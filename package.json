@@ -1,25 +1,8 @@
 {
-  "name": "family-finance-bot",
-  "version": "1.0.0",
-  "type": "module",
-  "scripts": {
-    "start": "node index.js",
-    "dashboard": "node dashboard.js",
-    "dev": "nodemon index.js",
-    "dev-dashboard": "nodemon dashboard.js",
-    "setup-db": "mysql -u root -p < database.sql"
-  },
   "dependencies": {
-    "chart.js": "^4.5.1",
-    "cors": "^2.8.6",
-    "express": "^4.22.1",
-    "moment": "^2.29.4",
-    "mysql2": "^3.6.0",
-    "node-cron": "^3.0.2",
-    "telegraf": "^4.12.2",
-    "winston": "^3.11.0"
-  },
-  "devDependencies": {
-    "nodemon": "^3.0.1"
+    "csv-parser": "^3.2.0",
+    "express": "^5.2.1",
+    "json2csv": "^6.0.0-alpha.2",
+    "multer": "^2.1.1"
   }
 }
