@@ -1,5 +1,12 @@
 @font-face {
     font-family: 'YS Text';
+    font-display: swap;
+    font-weight: 800;
+    src: url(https://fleet.yandex.ru/assets/text-heavy-DTPl8Fwg.woff2);
+}
+
+@font-face {
+    font-family: 'YS Text';
     src: url('https://yastatic.net/s3/home/fonts/ys/1/text-light.woff2') format('woff2');
     font-weight: 300;
     font-style: normal;
@@ -60,6 +67,10 @@
     padding: 0;
     box-sizing: border-box;
     -webkit-font-smoothing: antialiased;
+}
+
+html, body, button, input, select, textarea {
+    font-family: 'YS Text', -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", sans-serif;
 }
 
 body {
@@ -1122,3 +1133,4 @@ body {
 .MyVNLk {
     background-color: rgba(0, 0, 0, 0.05);
 }
+.nav-active{outline:2px solid #ffe100 !important; background:#fff3a3 !important;}

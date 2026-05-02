@@ -265,6 +265,34 @@ async function loadFreeZones() {
     }
 }
 
+
+function renderFreeZonesList(container, zones) {
+    if (!container) return;
+    if (!zones || zones.length === 0) {
+        container.innerHTML = '<div class="empty-state">🎉 Все зоны заняты</div>';
+        return;
+    }
+    container.innerHTML = zones.map(zone => `
+        <div class="zone-badge free ${isMskZone(zone) ? 'msk' : ''}" onclick="${isMskZone(zone) ? 'openTelegram()' : 'return false'}">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            ${escapeHtml(zone)}
+        </div>`).join('');
+}
+
+async function loadFreeZonesForSelectedDate(date) {
+    const selectedFreeDate = document.getElementById('selectedDateFreeDisplay');
+    if (selectedFreeDate) selectedFreeDate.textContent = formatDate(date);
+    const container = document.getElementById('freeZonesSelectedDesktop');
+    if (!container) return;
+    try {
+        const response = await fetch(`${API_BASE}/api/bookings/free-zones/${date}?roleType=${currentRole}`);
+        const freeZones = await response.json();
+        renderFreeZonesList(container, freeZones);
+    } catch (error) {
+        container.innerHTML = '<div class="empty-state">❌ Ошибка загрузки свободных зон</div>';
+    }
+}
+
 function updateLastUpdateTime() {
     const now = new Date();
     const timeStr = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -282,6 +310,7 @@ function escapeHtml(str) {
 function refreshAll() {
     loadBookedZones(currentDate);
     loadFreeZones();
+    loadFreeZonesForSelectedDate(currentDate);
 }
 
 function setCurrentDate(date) {
@@ -295,12 +324,14 @@ function setCurrentDate(date) {
     if (dateInputMobile) dateInputMobile.value = currentDate;
     
     loadBookedZones(currentDate);
+    loadFreeZonesForSelectedDate(currentDate);
 }
 
 function setRole(role) {
     currentRole = role;
     updatePageTitle();
     loadBookedZones(currentDate);
+    loadFreeZonesForSelectedDate(currentDate);
     
     // Закрываем подменю
     const desktopMenu = document.getElementById('desktopSlotsMenu');
@@ -430,11 +461,13 @@ if (dateInputMobile) dateInputMobile.value = currentDate;
 updatePageTitle();
 loadBookedZones(currentDate);
 loadFreeZones();
+loadFreeZonesForSelectedDate(currentDate);
 
 // Автообновление каждые 60 секунд
 setInterval(() => {
     loadBookedZones(currentDate);
     loadFreeZones();
+    loadFreeZonesForSelectedDate(currentDate);
 }, 60000);
 
 console.log('✅ Приложение запущено');
