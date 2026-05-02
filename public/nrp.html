@@ -37,7 +37,7 @@
         .menu-btn:hover { background: var(--bg-hover); }
 
         .nrp-legend { display:flex; flex-wrap:wrap; gap:8px; margin: 10px 0 12px; }
-        .nrp-legend-item { display:inline-flex; align-items:center; gap:6px; font-size:20px; color:#333; }
+        .nrp-legend-item { display:inline-flex; align-items:center; gap:6px; font-size:14px; color:#333; }
         .nrp-legend-dot { width:12px; height:12px; border-radius:4px; border:1px solid var(--border-color); }
 
     
@@ -53,7 +53,11 @@
         .chip-btn { border:0; background:#ddd; border-radius:16px; padding:8px 16px; font-size:20px; cursor:pointer; }
         .nrp-table-wrap { background:#fff; border-radius:18px; padding:14px 18px; }
         .nrp-table th,.nrp-table td { padding:14px 10px; font-size:13px; }
-
+.upload-area svg {
+    width: 40px;
+    height: 40px;
+    color: var(--text-secondary);
+}
     </style>
 </head>
 <body data-page="nrp">
@@ -150,21 +154,26 @@
 <div id="uploadOverlay" style="display:none; position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 10000;"></div>
 <div class="nrp-card" id="uploadModalCard" style="display:none; position: fixed; right: 0; top: 0; bottom: 0; z-index:10001; width:min(375px, 96vw); border-radius:18px 0 0 18px; background:#f6f6f6; padding:16px 12px; box-shadow: var(--shadow-lg);">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <h3 style="margin:0;font-size:42px; font-weight:700; line-height:1;">Новый слот</h3>
+        <h3 style="margin:0;font-size:24px; font-weight:500; line-height:1;">Добавление NRP</h3>
         <button type="button" class="nrp-btn" id="closeUploadModalBtn" style="background:transparent; font-size:20px; padding:2px 10px;">✕</button>
     </div>
     <div style="display:flex; background:#e8e8e8; border-radius:14px; padding:3px; margin-bottom:16px;">
-      <button class="nrp-btn" style="flex:1; background:#fff; border-radius:11px; font-size:32px; box-shadow:0 1px 2px rgba(0,0,0,.08);">Массовое</button>
-      <button class="nrp-btn" style="flex:1; background:transparent; color:#8a8a8a; font-size:32px;">Одиночное</button>
+      <button class="nrp-btn" style="font-weight: 200;flex:1; background:#fff; border-radius:11px; font-size:18px; box-shadow:0 1px 2px rgba(0,0,0,.08);">Массовое</button>
+      <button class="nrp-btn" style="font-weight: 200;flex:1; background:transparent; color:#8a8a8a; font-size:18px;">Одиночное</button>
     </div>
-    <h3 style="margin-bottom:8px; font-size:38px; font-weight:500;">Список слотов</h3>
-    <div style="border:2px dashed #cfcfcf; border-radius:18px; padding:14px; min-height:56px; margin-bottom:8px; text-align:center;">
+    <h3 style="margin-bottom:8px; font-size:18px; font-weight:400;">Список файлов</h3>
+    <div class="upload-area" style="border:2px dashed #cfcfcf; border-radius:18px; padding:14px; min-height:56px; margin-bottom:8px; text-align:center;">
       <input type="file" id="nrpFileDesktop" accept=".csv,.txt" style="display:none;">
-      <button class="nrp-btn" id="uploadBtnDesktop" style="width:100%; background:transparent; border:0; font-size:36px;">📎 Файл</button>
-      <div style="text-align:right; margin-top:8px;"><a href="#" style="color:#888; font-size:20px;">Пример файла</a></div>
-    </div>
+      <button class="nrp-btn" id="uploadBtnDesktop" style="width:100%; background:transparent; border:0; font-size:36px;">
+	  <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                        </svg>
+						<p style="font-size: 12px;color: var(--text-secondary);">Нажмите или перетащите CSV файл</p>
+	  </button>
+      </div>
+ 
     <div id="uploadInfoDesktop" style="min-height:20px; font-size:20px; color:#666;"></div>
-    <button class="nrp-btn" id="uploadCreateBtn" style="position:absolute; left:16px; right:16px; bottom:16px; border-radius:18px; padding:14px; font-size:40px; font-weight:700; background:#f8dd00;">Создать слоты</button>
+    <button class="nrp-btn" id="uploadCreateBtn" style="position:absolute; left:16px; right:16px; bottom:16px; border-radius:18px; padding:14px; font-size:18px; font-weight:500; background:#f8dd00;">Загрузить NRP</button>
 </div>
 
 <div class="nrp-card" id="editFormCard" style="display:none; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 10001; width:min(760px, 94vw); box-shadow: var(--shadow-lg);">
