@@ -1,5 +1,5 @@
 let currentDate = getCurrentDate();
-let currentRole = 'courier';
+let currentRole = window.APP_ROLE === 'engineer' ? 'engineer' : 'courier';
 
 // API базовый URL
 const API_BASE = window.location.origin;
@@ -35,6 +35,9 @@ function openTelegram() {
 function goToSalary() {
     window.location.href = '/salary';
 }
+function goToNrp() {
+    window.location.href = '/nrp';
+}
 
 function isMskZone(zoneName) {
     const mskZones = ['Кузнецкий', 'Окружная', 'Сухаревская', 'Тверская', 'Тимирязевская', 'Медведково', 'Свиблово', 'Ховрино'];
@@ -42,31 +45,50 @@ function isMskZone(zoneName) {
 }
 
 function updatePageTitle() {
-    const title = currentRole === 'courier' ? 'Расписание курьеров САО' : 'Расписание мувыров/инженеров САО';
+    const title = currentRole === 'courier' ? 'Расписание курьеров САО' : 'Расписание муверов/инженеров САО';
     const pageTitle = document.getElementById('pageTitle');
     if (pageTitle) pageTitle.textContent = title;
 }
 
+function getStatusClass(status) {
+    const normalized = (status || '').trim().toLowerCase();
+    if (normalized === 'завершён' || normalized === 'завершен') return 'status-completed';
+    if (normalized === 'в работе' || normalized === 'в процессе') return 'status-in-progress';
+    return '';
+}
+
+function getOverlappingZones(bookings) {
+    const zoneCounts = new Map();
+
+    bookings.forEach((booking) => {
+        const zone = (booking.zoneFull || booking.zone || '').trim();
+        if (!zone) return;
+        zoneCounts.set(zone, (zoneCounts.get(zone) || 0) + 1);
+    });
+
+    const overlaps = new Set();
+    zoneCounts.forEach((count, zone) => {
+        if (count > 1) overlaps.add(zone);
+    });
+
+    return overlaps;
+}
+
 async function loadBookedZones(date) {
     try {
-        const response = await fetch(`${API_BASE}/api/bookings/${date}`);
+        const response = await fetch(`${API_BASE}/api/bookings/${date}?roleType=${currentRole}`);
         const bookings = await response.json();
+        const filteredBookings = bookings;
         
-        // Фильтруем по роли
-        let filteredBookings = bookings;
-        if (currentRole === 'courier') {
-            filteredBookings = bookings.filter(b => b.role === 'Курьер' || b.role === 'Курьеры с расширенными правами' || b.role === '');
-        } else {
-            filteredBookings = bookings.filter(b => b.role === 'Инженер МСК' || b.role === 'Мувер МСК' || b.role === 'Инженер' || b.role === 'Мувер');
-        }
-        
+        const overlappingZones = getOverlappingZones(filteredBookings);
+
         // Desktop Booked List
         const containerDesktop = document.getElementById('bookedListDesktop');
         if (filteredBookings.length === 0) {
             containerDesktop.innerHTML = '<div class="empty-state">✨ На этот день нет бронирований</div>';
         } else {
             containerDesktop.innerHTML = filteredBookings.map(booking => `
-                <div class="zone-badge ${isMskZone(booking.zone) ? 'msk' : ''}" 
+                <div class="zone-badge ${isMskZone(booking.zone) ? 'msk' : ''} ${overlappingZones.has(booking.zoneFull || booking.zone) ? 'overlap' : ''}" 
                      onclick="${isMskZone(booking.zone) ? 'openTelegram()' : 'return false'}">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/>
@@ -90,11 +112,11 @@ async function loadBookedZones(date) {
             tableBody.innerHTML = '<tr><td colspan="4" class="empty-state">✨ На этот день нет бронирований</td></tr>';
         } else {
             tableBody.innerHTML = filteredBookings.map(booking => `
-                <tr>
+                <tr class="${overlappingZones.has(booking.zoneFull || booking.zone) ? 'overlap-row' : ''}">
                     <td>
-                        <div class="desktop-status">
-                            <div class="status-dot"></div>
-                            <span>Запланирован</span>
+                        <div class="desktop-status ${currentRole === 'engineer' ? getStatusClass(booking.status) : ''}">
+                            <div class="status-dot ${currentRole === 'engineer' ? getStatusClass(booking.status) : ''}"></div>
+                            <span>${escapeHtml(booking.status || 'Запланирован')}</span>
                         </div>
                     </td>
                     <td>
@@ -126,10 +148,10 @@ async function loadBookedZones(date) {
             mobileContainer.innerHTML = '<div class="empty-state">✨ На этот день нет бронирований</div>';
         } else {
             mobileContainer.innerHTML = filteredBookings.map(booking => `
-                <div class="list-item">
+                <div class="list-item ${overlappingZones.has(booking.zoneFull || booking.zone) ? 'overlap-item' : ''}">
                     <div class="item-left">
-                        <div class="status-dot"></div>
-                        <div class="status-text">Запланирован</div>
+                        <div class="status-dot ${currentRole === 'engineer' ? getStatusClass(booking.status) : ''}"></div>
+                        <div class="status-text">${escapeHtml(booking.status || 'Запланирован')}</div>
                     </div>
                     <div class="item-right">
                         <div class="exec-name">${escapeHtml(booking.fullname)}</div>
@@ -167,7 +189,7 @@ async function loadFreeZones() {
     
     try {
         // Сегодня
-        const responseToday = await fetch(`${API_BASE}/api/bookings/free-zones/${today}`);
+        const responseToday = await fetch(`${API_BASE}/api/bookings/free-zones/${today}?roleType=${currentRole}`);
         const freeToday = await responseToday.json();
         
         const desktopFreeTodayCount = document.getElementById('freeTodayCount');
@@ -200,7 +222,7 @@ async function loadFreeZones() {
         }
         
         // Завтра
-        const responseTomorrow = await fetch(`${API_BASE}/api/bookings/free-zones/${tomorrow}`);
+        const responseTomorrow = await fetch(`${API_BASE}/api/bookings/free-zones/${tomorrow}?roleType=${currentRole}`);
         const freeTomorrow = await responseTomorrow.json();
         
         const desktopFreeTomorrowCount = document.getElementById('freeTomorrowCount');
@@ -382,11 +404,15 @@ const sidebarTelegram = document.getElementById('sidebarTelegram');
 const mobileTelegram = document.getElementById('mobileTelegram');
 const navSalary = document.getElementById('navSalary');
 const mobileSalary = document.getElementById('mobileSalary');
+const navNrp = document.getElementById('navNrp');
+const mobileNrp = document.getElementById('mobileNrp');
 
 if (navTelegram) navTelegram.addEventListener('click', openTelegram);
 if (sidebarTelegram) sidebarTelegram.addEventListener('click', openTelegram);
 if (navSalary) navSalary.addEventListener('click', goToSalary);
 if (mobileSalary) mobileSalary.addEventListener('click', goToSalary);
+if (navNrp) navNrp.addEventListener('click', goToNrp);
+if (mobileNrp) mobileNrp.addEventListener('click', goToNrp);
 if (mobileTelegram) {
     mobileTelegram.addEventListener('click', () => {
         openTelegram();

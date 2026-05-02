@@ -1,7 +1,20 @@
 const fs = require('fs');
 const path = require('path');
 const csv = require('csv-parser');
+const iconv = require('iconv-lite');
 const { normalizeZone, isAllowedZone, getShortZoneName } = require('../config/zones');
+
+function detectCsvEncoding(csvPath) {
+    const fd = fs.openSync(csvPath, 'r');
+    const buffer = Buffer.alloc(4);
+    fs.readSync(fd, buffer, 0, 4, 0);
+    fs.closeSync(fd);
+
+    if (buffer[0] === 0xFF && buffer[1] === 0xFE) return 'utf16-le';
+    if (buffer[0] === 0xFE && buffer[1] === 0xFF) return 'utf16-be';
+    if (buffer[0] === 0xEF && buffer[1] === 0xBB && buffer[2] === 0xBF) return 'utf8';
+    return 'utf8';
+}
 
 // Чтение CSV файла с бронированиями
 async function readBookings(csvPath) {
@@ -15,9 +28,13 @@ async function readBookings(csvPath) {
     return new Promise((resolve, reject) => {
         let rowIndex = 0;
         
+        const encoding = detectCsvEncoding(csvPath);
+
         fs.createReadStream(csvPath)
+            .pipe(iconv.decodeStream(encoding))
             .pipe(csv({
                 headers: false,
+                separator: '\t',
                 skipEmptyLines: true
             }))
             .on('data', (row) => {

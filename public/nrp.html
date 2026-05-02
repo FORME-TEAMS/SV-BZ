@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>NRP - Слоты САО</title>
+    <link rel="icon" type="image/png" href="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png">
+    <link rel="stylesheet" href="/style.css">
+    <style>
+        .nrp-container { padding: 20px 32px; }
+        .nrp-card { background:#fff; border:1px solid var(--border-color); border-radius:16px; padding:16px; margin-bottom:16px; }
+        .nrp-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+        .nrp-grid input { padding:8px; border:1px solid var(--border-color); border-radius:8px; }
+        .nrp-actions { display:flex; gap:10px; margin-top:10px; align-items:center; flex-wrap:wrap; }
+        .nrp-btn { background:var(--yellow); border:none; border-radius:20px; padding:8px 14px; cursor:pointer; font-weight:600; }
+        .nrp-table { width:100%; border-collapse:collapse; font-size:13px; }
+        .nrp-table th,.nrp-table td { border-bottom:1px solid var(--border-color); padding:8px; text-align:left; }
+        .st-ok { color:#1f7a1f; font-weight:600; } .st-nr { color:#c62828; font-weight:600; }
+        .nrp-table tr.needs-action td { background:#ffe9e9; }
+        .nrp-table tr.has-tracker td { background:#e7f8eb; }
+        .nrp-table tr.tracker-task td { background:#fff6cc; }
+        .nrp-table tr.observed td { background:#f3e8ff; }
+        .action-btn {
+            width: 32px; height: 32px; border-radius: 50%;
+            border: 1px solid var(--border-color); background: #fff; cursor: pointer;
+            display: inline-flex; align-items: center; justify-content: center; margin-right: 6px;
+        }
+        .action-btn svg { width: 16px; height: 16px; }
+        .actions-wrap { position: relative; display: inline-block; }
+        .actions-menu {
+            display: none; position: absolute; right: 0; top: 36px; min-width: 170px; z-index: 30;
+            background: #fff; border: 1px solid var(--border-color); border-radius: 10px; box-shadow: var(--shadow-md);
+            padding: 6px;
+        }
+        .actions-menu.open { display: block; }
+        .menu-btn { width: 100%; text-align: left; padding: 8px; border: 0; background: transparent; border-radius: 8px; cursor: pointer; }
+        .menu-btn:hover { background: var(--bg-hover); }
+
+        .nrp-legend { display:flex; flex-wrap:wrap; gap:8px; margin: 10px 0 12px; }
+        .nrp-legend-item { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#333; }
+        .nrp-legend-dot { width:12px; height:12px; border-radius:4px; border:1px solid var(--border-color); }
+
+    
+        body { background:#efefef; }
+        .nrp-shell { background:#efefef; border-radius:18px; }
+        .ap-header { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+        .ap-title { font-size:26px; font-weight:700; margin:0; }
+        .ap-plus { width:44px; height:44px; border-radius:14px; border:0; background:#ffe100; font-size:30px; line-height:1; cursor:pointer; }
+        .ap-search { flex:1; background:#ddd; border-radius:18px; padding:10px 14px; border:1px solid #d2d2d2; font-size:14px; }
+        .ap-stats { display:flex; justify-content:center; gap:70px; font-size:20px; margin:18px 0 14px; color:#666; }
+        .ap-stats b { color:#222; }
+        .ap-toolbar { display:flex; justify-content:space-between; align-items:center; margin:10px 0 12px; }
+        .chip-btn { border:0; background:#ddd; border-radius:16px; padding:8px 16px; font-size:20px; cursor:pointer; }
+        .nrp-table-wrap { background:#fff; border-radius:18px; padding:14px 18px; }
+        .nrp-table th,.nrp-table td { padding:14px 10px; font-size:13px; }
+
+    </style>
+</head>
+<body>
+<div class="mobile-container">
+    <div class="mobile-header">
+        <div class="mobile-header-left">
+            <button class="menu-btn" id="mobileMenuBtnNrp">☰</button>
+            <img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" alt="logo" class="logo-img">
+            <h1 class="page-title">NRP</h1>
+        </div>
+    </div>
+    <div class="mobile-sidebar" id="mobileSidebarNrp">
+        <div class="mobile-sidebar-header"><img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" class="logo-img"><div class="app-name">YANDEX GO</div><button class="close-sidebar" id="closeSidebarNrp">✕</button></div>
+        <div class="mobile-nav-section">
+            <div class="mobile-nav-item" id="mobileSlotsNrp"><span class="nav-label">Слоты</span></div>
+            <div class="mobile-nav-item" id="mobileEngineersNrp"><span class="nav-label">Мувыры/Инженеры</span></div>
+            <div class="mobile-nav-item" id="mobileSalaryNrp"><span class="nav-label">Зарплата</span></div>
+            <div class="mobile-nav-item"><span class="nav-label">NRP</span></div>
+        </div>
+    </div>
+    <div class="mobile-sidebar-overlay" id="mobileSidebarOverlayNrp"></div>
+    <div class="nrp-container nrp-shell">
+        <div class="nrp-card">
+            <h3>Загрузка файла NRP</h3>
+            <div class="nrp-actions">
+                <input type="file" id="nrpFile" accept=".csv,.txt">
+                <button class="nrp-btn" id="uploadBtnMobile">Загрузить файл</button>
+                <button class="nrp-btn" id="downloadBtnMobile">Скачать CSV</button>
+                <span id="uploadInfo"></span>
+            </div>
+        </div>
+        <div class="nrp-card">
+            <h3>Добавить вручную</h3>
+            <div class="nrp-grid">
+                <input id="placeName" placeholder="Название"><input id="displayNumber" placeholder="DisplayNumber"><input id="address" placeholder="Адрес"><input id="reason" placeholder="Причина">
+            </div>
+            <div class="nrp-actions"><button class="nrp-btn" id="addBtnMobile">Добавить</button></div>
+        </div>
+        <div class="nrp-card nrp-table-wrap"><h3>Список NRP</h3>
+                <div class="nrp-legend">
+                    <span class="nrp-legend-item"><span class="nrp-legend-dot" style="background:#ffe9e9"></span>Нужно действие</span>
+                    <span class="nrp-legend-item"><span class="nrp-legend-dot" style="background:#e7f8eb"></span>Есть трекер</span>
+                    <span class="nrp-legend-item"><span class="nrp-legend-dot" style="background:#fff6cc"></span>Трекер-задача</span>
+                    <span class="nrp-legend-item"><span class="nrp-legend-dot" style="background:#f3e8ff"></span>Наблюдение</span>
+                </div>
+<table class="nrp-table" id="nrpTable"></table></div>
+        <div class="nrp-card">
+            <label>Поиск по номеру аппарата:</label>
+            <input id="searchDisplayMobile" placeholder="Введите номер аппарата" oninput="renderTables()" style="margin-top:8px;padding:8px;border:1px solid var(--border-color);border-radius:8px;width:100%;">
+        </div>
+    </div>
+</div>
+
+<div class="desktop-container">
+    <div class="desktop-wrapper">
+        <aside class="desktop-sidebar">
+            <div class="sidebar-header"><img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" class="logo-img"></div>
+            <div class="nav-section">
+			<div class="eltgej vGEKNl THUkpl BcWlAh xoOMJe REsbCk"><button type="button" tabindex="0" data-react-aria-pressable="true" aria-label="Общее" id="navSlotsNrp" class="IOtiej xBcMNl BcWlAh xoOMJe REsbCk AOYnjj VMcoRf ibeiqd lYRHWg ruXjNl Guzchn DQAXLd IfNAIm PptQdl knoQFk shlKBl uikJoc"><svg width="24" height="24" fill="none" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12.767 2h2.537l-1.29 7.09h4.775v2.487L9.313 22h-2.59l1.72-7.09h-4.47v-2.546L12.767 2ZM6.133 12.91h4.853L9.57 18.743l6.958-7.653h-4.91l1.074-5.912-6.56 7.732Z" clip-rule="evenodd"></path></svg></button></div>
+            <div class="eltgej vGEKNl THUkpl BcWlAh xoOMJe REsbCk"><button type="button" tabindex="0" data-react-aria-pressable="true" aria-label="Персонал" id="navEngineersNrp" class="IOtiej xBcMNl BcWlAh xoOMJe REsbCk AOYnjj VMcoRf ibeiqd lYRHWg ruXjNl Guzchn DQAXLd IfNAIm PptQdl AtXTul MyVNLk uikJoc"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M5.01612 18.651C5.24 18.8081 5.64216 19.0167 6.26744 19.225C7.6418 19.6828 9.66832 20 12 20C14.3317 20 16.3582 19.6828 17.7326 19.225C18.3578 19.0167 18.76 18.8081 18.9839 18.651C18.9456 18.2578 18.8431 17.9755 18.7167 17.7624C18.5562 17.4916 18.285 17.2108 17.7963 16.9462C16.7447 16.3768 14.9066 16 12 16C9.09344 16 7.25528 16.3768 6.20374 16.9462C5.71501 17.2108 5.44382 17.4916 5.28326 17.7624C5.15685 17.9755 5.05435 18.2578 5.01612 18.651ZM3 19C3 15.5 6.00375 14 12 14C17.9963 14 21 15.5 21 19C21 20.66 16.9725 22 12 22C7.0275 22 3 20.66 3 19Z" fill="currentColor"></path><path fill-rule="evenodd" clip-rule="evenodd" d="M12 11.0044C13.1883 11.0044 15 9.71899 15 7.00439C15 5.5582 14.482 4.73993 13.933 4.25954C13.3247 3.7273 12.5529 3.50439 12 3.50439C11.4472 3.50439 10.6753 3.7273 10.067 4.25955C9.51799 4.73994 9 5.55821 9 7.00439C9 9.71897 10.8117 11.0044 12 11.0044ZM17 7.00439C17 10.6044 14.5 13.0044 12 13.0044C9.50002 13.0044 7 10.6044 7 7.00439C7 3.00439 10 1.50439 12 1.50439C14 1.50439 17 3.00439 17 7.00439Z" fill="currentColor"></path></svg></button></div>
+			<div class="eltgej vGEKNl THUkpl BcWlAh xoOMJe REsbCk"><button type="button" tabindex="0" data-react-aria-pressable="true" aria-label="Персонал" id="navSalaryNrp" class="IOtiej xBcMNl BcWlAh xoOMJe REsbCk AOYnjj VMcoRf ibeiqd lYRHWg ruXjNl Guzchn DQAXLd IfNAIm PptQdl AtXTul MyVNLk uikJoc"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M11 9.5h1.5A1.5 1.5 0 0 1 14 11m-3-1.5H9.5A1.5 1.5 0 0 0 8 11v.5A1.5 1.5 0 0 0 9.5 13h3a1.5 1.5 0 0 1 1.5 1.5v.5a1.5 1.5 0 0 1-1.5 1.5H11m0-7V8m0 8.5H9.5A1.5 1.5 0 0 1 8 15m3 1.5V18"/><path d="M12 4.055A9 9 0 1 0 19.945 12M18.5 2v7M22 5.5h-7"/></g></svg></button></div>
+            <div class="eltgej vGEKNl THUkpl BcWlAh xoOMJe REsbCk"><button type="button" tabindex="0" data-react-aria-pressable="true" aria-label="Общее" id="navSlotsNrp" class="IOtiej xBcMNl BcWlAh xoOMJe REsbCk AOYnjj VMcoRf ibeiqd lYRHWg ruXjNl Guzchn DQAXLd IfNAIm PptQdl knoQFk shlKBl uikJoc"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M9 16h6m-5-5L8.5 9.5m0 0L7 8m1.5 1.5L7 11m1.5-1.5L10 8m7 3l-1.5-1.5m0 0L14 8m1.5 1.5L14 11m1.5-1.5L17 8"/></g></svg></button></div>
+            </div>
+        </aside>
+        <main class="desktop-main">
+            <div class="nrp-container nrp-shell">
+                <div class="ap-header">
+                    <h2 class="ap-title">Аппараты NRP</h2>
+                    <button class="ap-plus" type="button" onclick="document.getElementById('displayNumberDesktop')?.focus()">+</button>
+                    <input class="ap-search" id="searchDisplayDesktop" placeholder="Поиск по дисплейному, серийному, модемному номеру аппарата" oninput="renderTables()">
+                </div>
+                <div class="ap-stats" id="apStats"><span>Всего <b>0</b></span><span>С трекером <b>0</b></span><span>Без трекера <b>0</b></span></div>
+                <div class="nrp-card">
+                    <h3>Загрузка файла NRP</h3>
+                    <div class="nrp-actions">
+                        <input type="file" id="nrpFileDesktop" accept=".csv,.txt">
+                        <button class="nrp-btn" id="uploadBtnDesktop">Загрузить файл</button>
+                        <button class="nrp-btn" id="downloadBtnDesktop">Скачать CSV</button>
+                    </div>
+                </div>
+                <div class="nrp-card">
+                    <h3>Ручное добавление</h3>
+                    <div class="nrp-grid">
+                        <input id="placeNameDesktop" placeholder="Название">
+                        <input id="displayNumberDesktop" placeholder="Номер аппарата">
+                        <input id="addressDesktop" placeholder="Адрес">
+                        <input id="reasonDesktop" placeholder="Причина">
+                    </div>
+                    <div class="nrp-actions"><button class="nrp-btn" id="addBtnDesktop">Добавить запись</button></div>
+                </div>
+                
+                <div class="nrp-card nrp-table-wrap"><h3>Список NRP</h3>
+                <div class="nrp-legend">
+                    <span class="nrp-legend-item"><span class="nrp-legend-dot" style="background:#ffe9e9"></span>Нужно действие</span>
+                    <span class="nrp-legend-item"><span class="nrp-legend-dot" style="background:#e7f8eb"></span>Есть трекер</span>
+                    <span class="nrp-legend-item"><span class="nrp-legend-dot" style="background:#fff6cc"></span>Трекер-задача</span>
+                    <span class="nrp-legend-item"><span class="nrp-legend-dot" style="background:#f3e8ff"></span>Наблюдение</span>
+                </div>
+<table class="nrp-table" id="nrpTableDesktop"></table></div>
+            </div>
+        </main>
+    </div>
+</div>
+
+<div class="nrp-card" id="editFormCard" style="display:none; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 10001; width:min(760px, 94vw); box-shadow: var(--shadow-lg);">
+    <h3>Редактирование записи</h3>
+    <div class="nrp-grid">
+        <input id="editDisplayNumber" placeholder="Номер аппарата" disabled>
+        <input id="editPlaceName" placeholder="Название">
+        <input id="editAddress" placeholder="Адрес">
+        <input id="editReason" placeholder="Причина">
+    </div>
+    <div class="nrp-actions">
+        <input id="editTracker" placeholder="Трекер" style="padding:8px;border:1px solid var(--border-color);border-radius:8px;">
+        <button type="button" class="nrp-btn" id="saveEditBtn">Сохранить</button>
+        <button type="button" class="nrp-btn" id="cancelEditBtn">Отмена</button>
+    </div>
+</div>
+<div id="editOverlay" style="display:none; position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 10000;"></div>
+
+<script>
+function go(path){ window.location.href = path; }
+document.getElementById('navSlotsNrp')?.addEventListener('click',()=>go('/'));
+document.getElementById('navEngineersNrp')?.addEventListener('click',()=>go('/engineers'));
+document.getElementById('navSalaryNrp')?.addEventListener('click',()=>go('/salary'));
+document.getElementById('mobileSlotsNrp')?.addEventListener('click',()=>go('/'));
+document.getElementById('mobileEngineersNrp')?.addEventListener('click',()=>go('/engineers'));
+document.getElementById('mobileSalaryNrp')?.addEventListener('click',()=>go('/salary'));
+
+document.getElementById('mobileMenuBtnNrp')?.addEventListener('click',()=>{document.getElementById('mobileSidebarNrp').classList.add('open');document.getElementById('mobileSidebarOverlayNrp').classList.add('open');});
+document.getElementById('closeSidebarNrp')?.addEventListener('click',()=>{document.getElementById('mobileSidebarNrp').classList.remove('open');document.getElementById('mobileSidebarOverlayNrp').classList.remove('open');});
+
+async function renderTables() {
+  const t1 = document.getElementById('nrpTable');
+  const t2 = document.getElementById('nrpTableDesktop');
+  try {
+    const response = await fetch('/api/nrp');
+    if (!response.ok) throw new Error(`Не удалось загрузить NRP (${response.status})`);
+  const data = await response.json();
+  const query = (document.getElementById('searchDisplayDesktop')?.value || document.getElementById('searchDisplayMobile')?.value || '').trim();
+  const filtered = query ? data.filter(r => (r.displayNumber || '').includes(query)) : data;
+  const withTracker = filtered.filter(r => (r.tracker || '').trim()).length;
+  const stats = document.getElementById('apStats');
+  if (stats) stats.innerHTML = `<span>Всего <b>${filtered.length}</b></span><span>С трекером <b>${withTracker}</b></span><span>Без трекера <b>${filtered.length - withTracker}</b></span>`;
+  const rows = filtered.map(r=>{
+    const rowClass = r.isObserved
+      ? 'observed'
+      : (r.isTrackerTask
+        ? 'tracker-task'
+        : ((r.tracker || '').trim() ? 'has-tracker' : ((r.isNew || r.isImportant) ? 'needs-action' : '')));
+    return `<tr class="${rowClass}"><td>${r.displayNumber||''}</td><td>${r.placeName||''}</td><td>${r.address||''}</td><td>${r.reason||''}</td><td>${r.tracker||''}</td><td>
+      <div class="actions-wrap">
+        <button type="button" class="action-btn menu-toggle-btn" data-display="${encodeURIComponent(r.displayNumber || '')}" title="Действия">
+          <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+        </button>
+        <div class="actions-menu">
+          <button class="menu-btn edit-row-btn" data-display="${encodeURIComponent(r.displayNumber || '')}">Редактировать</button>
+          <button class="menu-btn important-row-btn" data-display="${encodeURIComponent(r.displayNumber || '')}" data-important="${r.isImportant ? '1' : '0'}">${r.isImportant ? 'Снять важность' : 'Важная'}</button>
+          <button class="menu-btn tracker-task-btn" data-display="${encodeURIComponent(r.displayNumber || '')}" data-tracker-task="${r.isTrackerTask ? '1' : '0'}">${r.isTrackerTask ? 'Снять оформление трекера' : 'Оформить трекер'}</button>
+          <button class="menu-btn observe-row-btn" data-display="${encodeURIComponent(r.displayNumber || '')}" data-observed="${r.isObserved ? '1' : '0'}">${r.isObserved ? 'Снять наблюдение' : 'Наблюдать'}</button>
+          <button class="menu-btn delete-row-btn" data-display="${encodeURIComponent(r.displayNumber || '')}">Удалить строку</button>
+        </div>
+      </div>
+    </td></tr>`;
+  }).join('');
+  const html = `<thead><tr><th>Номер аппарата</th><th>PlaceName</th><th>Адрес</th><th>Причина</th><th>Трекер</th><th>Действия</th></tr></thead><tbody>${rows}</tbody>`;
+  if (t1) t1.innerHTML = html;
+  if (t2) t2.innerHTML = html;
+  document.querySelectorAll('.menu-toggle-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.querySelectorAll('.actions-menu').forEach(m => m.classList.remove('open'));
+      const menu = btn.closest('.actions-wrap')?.querySelector('.actions-menu');
+      if (menu) menu.classList.toggle('open');
+    });
+  });
+  document.querySelectorAll('.edit-row-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      editRow(decodeURIComponent(btn.getAttribute('data-display') || ''));
+    });
+  });
+  document.querySelectorAll('.important-row-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const display = decodeURIComponent(btn.getAttribute('data-display') || '');
+      const isImportant = btn.getAttribute('data-important') === '1';
+      markImportant(display, !isImportant);
+    });
+  });
+  document.querySelectorAll('.tracker-task-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const display = decodeURIComponent(btn.getAttribute('data-display') || '');
+      const active = btn.getAttribute('data-tracker-task') === '1';
+      toggleTrackerTask(display, !active);
+    });
+  });
+  document.querySelectorAll('.observe-row-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const display = decodeURIComponent(btn.getAttribute('data-display') || '');
+      const observed = btn.getAttribute('data-observed') === '1';
+      toggleObserve(display, !observed);
+    });
+  });
+  document.querySelectorAll('.delete-row-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const display = decodeURIComponent(btn.getAttribute('data-display') || '');
+      if (!confirm(`Удалить запись ${display}?`)) return;
+      await deleteRow(display);
+    });
+  });
+  } catch (e) {
+    console.error(e);
+    const fallback = '<tbody><tr><td colspan="5">Ошибка загрузки таблицы NRP</td></tr></tbody>';
+    if (t1) t1.innerHTML = fallback;
+    if (t2) t2.innerHTML = fallback;
+  }
+}
+async function uploadNrpWithInput(inputId){
+  const input = document.getElementById(inputId);
+  const file = input?.files?.[0];
+  if(!file) { alert('Выберите файл для загрузки'); return; }
+  const form = new FormData(); form.append('file', file);
+  const response = await fetch('/api/nrp/upload',{method:'POST',body:form});
+  if (!response.ok) {
+    const err = await response.text();
+    throw new Error(`Ошибка загрузки файла: ${err}`);
+  }
+  const json = await response.json();
+  const info = json.baselineCreated
+    ? `Базовый файл сохранен: ${json.total || 0} записей`
+    : `В файле: ${json.uploaded||0}, добавлено новых: ${json.added||0}, удалено: ${json.removed||0}, всего: ${json.total||0}`;
+  const infoEl = document.getElementById('uploadInfo'); if (infoEl) infoEl.textContent = info;
+  if (input) input.value = '';
+  await renderTables();
+}
+function uploadNrp(){ return uploadNrpWithInput('nrpFile').catch(e => { console.error(e); alert(e.message); }); }
+function uploadNrpDesktop(){ return uploadNrpWithInput('nrpFileDesktop').catch(e => { console.error(e); alert(e.message); }); }
+async function addManual(){
+  await fetch('/api/nrp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    placeName: document.getElementById('placeName').value,
+    displayNumber: document.getElementById('displayNumber').value,
+    address: document.getElementById('address').value,
+    reason: document.getElementById('reason').value
+  })});
+  await renderTables();
+}
+async function addManualDesktop(){
+  await fetch('/api/nrp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    placeName: document.getElementById('placeNameDesktop').value,
+    displayNumber: document.getElementById('displayNumberDesktop').value,
+    address: document.getElementById('addressDesktop').value,
+    reason: document.getElementById('reasonDesktop').value
+  })});
+  await renderTables();
+}
+function downloadNrp(){ window.location.href='/api/nrp/download'; }
+async function editRow(displayNumber){
+  const data = await (await fetch('/api/nrp')).json();
+  const row = data.find(r => (r.displayNumber||'') === displayNumber);
+  if (!row) return;
+  document.getElementById('editFormCard').style.display = 'block';
+  const overlay = document.getElementById('editOverlay');
+  if (overlay) overlay.style.display = 'block';
+  document.getElementById('editDisplayNumber').value = row.displayNumber || '';
+  document.getElementById('editPlaceName').value = row.placeName || '';
+  document.getElementById('editAddress').value = row.address || '';
+  document.getElementById('editReason').value = row.reason || '';
+  document.getElementById('editTracker').value = row.tracker || '';
+}
+async function saveEditForm(){
+  const displayNumber = document.getElementById('editDisplayNumber').value;
+  const placeName = document.getElementById('editPlaceName').value;
+  const address = document.getElementById('editAddress').value;
+  const reason = document.getElementById('editReason').value;
+  const tracker = document.getElementById('editTracker').value;
+  await fetch(`/api/nrp/${encodeURIComponent(displayNumber)}`, {
+    method:'PUT',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ placeName, address, reason, tracker })
+  });
+  cancelEditForm();
+  await renderTables();
+}
+function cancelEditForm() {
+  document.getElementById('editFormCard').style.display = 'none';
+  const overlay = document.getElementById('editOverlay');
+  if (overlay) overlay.style.display = 'none';
+}
+async function markImportant(displayNumber, value){
+  await fetch(`/api/nrp/${encodeURIComponent(displayNumber)}`, {
+    method:'PUT',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ isImportant: value })
+  });
+  await renderTables();
+}
+async function toggleTrackerTask(displayNumber, value){
+  await fetch(`/api/nrp/${encodeURIComponent(displayNumber)}`, {
+    method:'PUT',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ isTrackerTask: value })
+  });
+  await renderTables();
+}
+async function toggleObserve(displayNumber, value){
+  await fetch(`/api/nrp/${encodeURIComponent(displayNumber)}`, {
+    method:'PUT',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ isObserved: value })
+  });
+  await renderTables();
+}
+async function deleteRow(displayNumber){
+  await fetch(`/api/nrp/${encodeURIComponent(displayNumber)}`, { method:'DELETE' });
+  await renderTables();
+}
+renderTables();
+document.addEventListener('click', () => {
+  document.querySelectorAll('.actions-menu').forEach(m => m.classList.remove('open'));
+});
+
+document.getElementById('uploadBtnMobile')?.addEventListener('click', uploadNrp);
+document.getElementById('downloadBtnMobile')?.addEventListener('click', downloadNrp);
+document.getElementById('addBtnMobile')?.addEventListener('click', addManual);
+document.getElementById('uploadBtnDesktop')?.addEventListener('click', uploadNrpDesktop);
+document.getElementById('downloadBtnDesktop')?.addEventListener('click', downloadNrp);
+document.getElementById('addBtnDesktop')?.addEventListener('click', addManualDesktop);
+document.getElementById('saveEditBtn')?.addEventListener('click', saveEditForm);
+document.getElementById('cancelEditBtn')?.addEventListener('click', cancelEditForm);
+document.getElementById('editOverlay')?.addEventListener('click', cancelEditForm);
+</script>
+</body>
+</html>

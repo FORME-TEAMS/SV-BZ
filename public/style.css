@@ -345,6 +345,14 @@ body {
     border-radius: 50%;
 }
 
+.status-dot.status-completed {
+    background: #40A9FF;
+}
+
+.status-dot.status-in-progress {
+    background: #4CAF50;
+}
+
 .status-text {
     font-size: 15px;
 }
@@ -545,7 +553,7 @@ body {
 }
 
 .desktop-sidebar {
-    width: 280px;
+    width: 85px;
     background: var(--bg-sidebar);
     border-right: 1px solid var(--border-color);
     display: flex;
@@ -562,14 +570,14 @@ body {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 0 12px 24px 12px;
+    padding: 0px 19px 19px 0px;
     border-bottom: 1px solid var(--border-color);
     margin-bottom: 24px;
 }
 
 .sidebar-header .logo-img {
-    width: 32px;
-    height: 32px;
+    width: 50px;
+    height: 50px;
 }
 
 .app-name {
@@ -689,7 +697,7 @@ body {
 
 .desktop-main {
     flex: 1;
-    margin-left: 280px;
+    margin-left: 85px;
     display: flex;
     flex-direction: column;
     min-height: 100vh;
@@ -1026,4 +1034,91 @@ body {
 
 .file-type-select:focus {
     border-color: var(--yellow);
+}
+.zone-badge.overlap {
+    background: #FFECEC;
+    border-left-color: #FF6B6B;
+}
+
+.desktop-table tr.overlap-row {
+    background: #FFF1F1;
+}
+
+.desktop-table tr.overlap-row:hover {
+    background: #FFE6E6;
+}
+
+.list-item.overlap-item {
+    background: #FFF1F1;
+}
+
+.list-item.overlap-item .status-dot {
+    background: #FF6B6B;
+}
+.IOtiej {
+    width: 40px;
+}
+
+.xBcMNl {
+    height: 40px;
+}
+
+.BcWlAh {
+    display: flex;
+}
+
+.xoOMJe {
+    justify-content: center;
+}
+
+.REsbCk {
+    align-items: center;
+	margin-bottom: 10px;
+}
+
+.AOYnjj {
+    border-block-start-width: 0px;
+}
+
+.VMcoRf {
+    border-block-end-width: 0px;
+}
+
+.ibeiqd {
+    border-inline-start-width: 0px;
+}
+
+.lYRHWg {
+    border-inline-end-width: 0px;
+}
+
+.ruXjNl {
+    border-top-left-radius: 13px;
+}
+
+.Guzchn {
+    border-top-right-radius: 13px;
+}
+
+.DQAXLd {
+    border-bottom-left-radius: 13px;
+}
+
+.IfNAIm {
+    border-bottom-right-radius: 13px;
+}
+
+.PptQdl {
+    cursor: pointer;
+}
+
+.uikJoc {
+    outline-style: none;
+
+.AtXTul {
+    color: rgb(33, 32, 31);
+}
+
+.MyVNLk {
+    background-color: rgba(0, 0, 0, 0.05);
 }
