@@ -4,6 +4,7 @@ const fs = require('fs');
 const https = require('https');
 const routes = require('./routes');
 const BASIC_AUTH_USERS = require('./config/authUsers');
+const { initDb, hasConfig } = require('./services/db');
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '443', 10);
@@ -105,7 +106,16 @@ app.get('/nrp', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'nrp.html'));
 });
 
-function startServer() {
+async function startServer() {
+    if (hasConfig()) {
+        try {
+            await initDb();
+            console.log('✅ MySQL подключен: таблица nrp_records готова');
+        } catch (error) {
+            console.error('⚠️ Ошибка инициализации MySQL, используется JSON fallback:', error.message);
+        }
+    }
+
     const sslKeyPath = path.join(__dirname, 'ssl.key');
     const sslCertPath = path.join(__dirname, 'ssl.crt');
     const hasSslFiles = fs.existsSync(sslKeyPath) && fs.existsSync(sslCertPath);

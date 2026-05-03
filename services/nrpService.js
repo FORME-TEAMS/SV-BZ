@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { getPool } = require('./db');
 
 const NRP_FILE = path.join(__dirname, '../data/nrp.json');
 const NRP_BASE_FILE = path.join(__dirname, '../data/nrp_base.json');
@@ -17,13 +18,56 @@ function ensureBaseFile() {
     }
 }
 
-function readNrpRecords() {
+async function readNrpRecords() {
+    const pool = await getPool();
+    if (pool) {
+        const [rows] = await pool.query('SELECT * FROM nrp_records');
+        return rows.map((row) => normalizeRecord({
+            placeName: row.place_name,
+            address: row.address,
+            displayNumber: row.display_number,
+            vendingType: row.vending_type,
+            cellsTotal: row.cells_total,
+            lastDisconnection: row.last_disconnection,
+            daysOffline: row.days_offline,
+            franchiseeName: row.franchisee_name,
+            b2b: row.b2b,
+            reason: row.reason,
+            tracker: row.tracker,
+            status: row.status,
+            reportDate: row.report_date,
+            isNew: row.is_new,
+            isImportant: row.is_important,
+            isTrackerTask: row.is_tracker_task,
+            isObserved: row.is_observed
+        }));
+    }
+
     ensureNrpFile();
     const raw = fs.readFileSync(NRP_FILE, 'utf8');
     return JSON.parse(raw);
 }
 
-function saveNrpRecords(records) {
+async function saveNrpRecords(records) {
+    const pool = await getPool();
+    if (pool) {
+        await pool.query('TRUNCATE TABLE nrp_records');
+        if (records.length) {
+            const values = records.map((r) => [
+                r.displayNumber, r.placeName, r.address, r.vendingType, r.cellsTotal, r.lastDisconnection,
+                r.daysOffline, r.franchiseeName, r.b2b, r.reason, r.tracker, r.status, r.reportDate,
+                Number(Boolean(r.isNew)), Number(Boolean(r.isImportant)), Number(Boolean(r.isTrackerTask)), Number(Boolean(r.isObserved))
+            ]);
+            await pool.query(
+                `INSERT INTO nrp_records
+                (display_number, place_name, address, vending_type, cells_total, last_disconnection, days_offline, franchisee_name, b2b, reason, tracker, status, report_date, is_new, is_important, is_tracker_task, is_observed)
+                VALUES ?`,
+                [values]
+            );
+        }
+        return;
+    }
+
     fs.writeFileSync(NRP_FILE, JSON.stringify(records, null, 2), 'utf8');
 }
 
@@ -305,8 +349,8 @@ function isFilled(value) {
     return value !== undefined && value !== null && String(value).trim() !== '';
 }
 
-function syncNrpFromMasterJson() {
-    const records = readNrpRecords();
+async function syncNrpFromMasterJson() {
+    const records = await readNrpRecords();
     const master = readMasterRecords();
 
     const masterByDisplay = new Map();
@@ -359,7 +403,7 @@ function syncNrpFromMasterJson() {
         return patched;
     });
 
-    saveNrpRecords(next);
+    await saveNrpRecords(next);
     return { updated, skipped, total: next.length, source: MASTER_FILE };
 }
 
@@ -374,5 +418,6 @@ module.exports = {
     parseFlexibleBuffer,
     mergeByDisplayNumber,
     replaceWithIncomingByDisplayNumber,
-    sortNrpRecords
+    sortNrpRecords,
+    syncNrpFromMasterJson
 };
