@@ -3,6 +3,7 @@ const path = require('path');
 
 const NRP_FILE = path.join(__dirname, '../data/nrp.json');
 const NRP_BASE_FILE = path.join(__dirname, '../data/nrp_base.json');
+const MASTER_FILE = process.env.MASTER_APPARATUS_FILE || process.env.MASTER_APPARATUS_JSON || path.join(__dirname, '../data/apparatus_master.cvs');
 
 function ensureNrpFile() {
     if (!fs.existsSync(NRP_FILE)) {
@@ -267,6 +268,99 @@ function sortNrpRecords(records) {
 
         return (a.displayNumber || '').localeCompare((b.displayNumber || ''), 'ru');
     });
+}
+
+
+
+function readMasterRecords() {
+    if (!fs.existsSync(MASTER_FILE)) return [];
+    const ext = path.extname(MASTER_FILE).toLowerCase();
+    const raw = fs.readFileSync(MASTER_FILE, 'utf8').replace(/^﻿/, '');
+
+    if (ext === '.json') {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+    }
+
+    if (ext === '.csv' || ext === '.cvs' || ext === '.txt') {
+        const lines = raw.split(/\r?\n/).filter(Boolean);
+        if (lines.length < 2) return [];
+        const delimiter = detectDelimiter(lines[0]);
+        const rows = lines.map((line) => splitDelimitedLine(line, delimiter));
+        const headers = rows[0];
+        const idxDisplay = findHeaderIndex(headers, ['displaynumber', 'display number', 'номер аппарата', 'номер']);
+
+        return rows.slice(1).map((cols) => {
+            const obj = {};
+            headers.forEach((h, i) => { obj[h] = cols[i] || ''; });
+            if (idxDisplay >= 0) obj.displayNumber = cols[idxDisplay] || '';
+            return obj;
+        }).filter((r) => (r.displayNumber || r.DisplayNumber || r.number || '').toString().trim());
+    }
+
+    return [];
+}
+
+function isFilled(value) {
+    return value !== undefined && value !== null && String(value).trim() !== '';
+}
+
+function syncNrpFromMasterJson() {
+    const records = readNrpRecords();
+    const master = readMasterRecords();
+
+    const masterByDisplay = new Map();
+    master.forEach((item) => {
+        const key = String(item.displayNumber || item.DisplayNumber || item.number || '').trim();
+        if (key) masterByDisplay.set(key, item);
+    });
+
+    const fieldMap = {
+        placeName: ['placeName', 'PlaceName', 'name', 'locationName'],
+        address: ['address', 'Address', 'locationAddress'],
+        vendingType: ['vendingType', 'VendingType', 'type'],
+        cellsTotal: ['cellsTotal', 'CellsTotal', 'cellCount'],
+        lastDisconnection: ['lastDisconnection', 'LastDisconnection'],
+        daysOffline: ['daysOffline', 'DaysOffline'],
+        franchiseeName: ['franchiseeName', 'FranchiseeName', 'franchisee'],
+        b2b: ['b2b', 'B2B'],
+        latitude: ['latitude', 'lat', 'Latitude'],
+        longitude: ['longitude', 'lng', 'Longitude']
+    };
+
+    let updated = 0;
+    let skipped = 0;
+
+    const pickSourceValue = (source, aliases) => {
+        for (const key of aliases) {
+            if (isFilled(source[key])) return source[key];
+        }
+        return '';
+    };
+
+    const next = records.map((record) => {
+        const key = String(record.displayNumber || '').trim();
+        const source = masterByDisplay.get(key);
+        if (!source) return record;
+
+        const patched = { ...record };
+        let changed = false;
+
+        Object.entries(fieldMap).forEach(([targetField, aliases]) => {
+            if (isFilled(patched[targetField])) return; // уже заполнено — пропускаем
+            const sourceVal = pickSourceValue(source, aliases);
+            if (!isFilled(sourceVal)) return;
+            patched[targetField] = sourceVal;
+            changed = true;
+        });
+
+        if (changed) updated += 1;
+        else skipped += 1;
+        return patched;
+    });
+
+    saveNrpRecords(next);
+    return { updated, skipped, total: next.length, source: MASTER_FILE };
 }
 
 module.exports = {

@@ -36,6 +36,9 @@ const RATES = {
     courier: 85
 };
 
+const MOVER_DAILY_FIXED_PAY = 3000;
+const MOVER_DAILY_FIXED_RANGE = { min: 10, max: 15 };
+
 function getTaskType(cellValue, fileType) {
     if (!cellValue) return null;
     const cellStr = String(cellValue);
@@ -431,6 +434,14 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
     }
     
     for (const emp of employees.values()) {
+        for (const daily of emp.dailyData.values()) {
+            if (daily.moverCount >= MOVER_DAILY_FIXED_RANGE.min && daily.moverCount <= MOVER_DAILY_FIXED_RANGE.max) {
+                const moverPiece = daily.moverCount * RATES.mover;
+                const delta = MOVER_DAILY_FIXED_PAY - moverPiece;
+                daily.sum += delta;
+                emp.totalSum += delta;
+            }
+        }
         emp.shiftsCount = emp.uniqueDays.size;
     }
 

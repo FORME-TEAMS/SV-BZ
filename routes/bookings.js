@@ -1,12 +1,53 @@
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
 const router = express.Router();
 const { readBookings } = require('../services/csvParser');
 const { getAllowedZonesByRole, getShortZoneName, normalizeZone } = require('../config/zones');
 
-// Получить бронирования на конкретную дату
+function resolveBookingsCsvPath(app) {
+    const fallback = app.locals.csvPath || path.join(__dirname, '../data/bookings.csv');
+    const prefix = 'workshifts_';
+
+    const candidateDirs = [
+        app.locals.workshiftsDir,
+        process.env.WORKSHIFTS_DIR,
+        process.env.USERPROFILE ? path.join(process.env.USERPROFILE, 'Downloads') : null,
+        'C:\\Users\\Администратор\\Downloads',
+        'C:\\Users\\Administrator\\Downloads'
+    ].filter(Boolean);
+
+    try {
+        for (const dir of candidateDirs) {
+            if (!fs.existsSync(dir)) continue;
+            const candidates = fs.readdirSync(dir)
+                .filter((name) => name.toLowerCase().startsWith(prefix) && (name.toLowerCase().endsWith('.csv') || name.toLowerCase().endsWith('.cvs')))
+                .map((name) => {
+                    const fullPath = path.join(dir, name);
+                    const stat = fs.statSync(fullPath);
+                    return { fullPath, mtimeMs: stat.mtimeMs };
+                })
+                .sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+            if (candidates.length > 0) {
+                app.locals.lastResolvedCsvPath = candidates[0].fullPath;
+                return candidates[0].fullPath;
+            }
+        }
+    } catch (e) {
+        console.error('Ошибка поиска workshifts файла:', e.message);
+    }
+
+    if (app.locals.lastResolvedCsvPath && fs.existsSync(app.locals.lastResolvedCsvPath)) {
+        return app.locals.lastResolvedCsvPath;
+    }
+
+    return fallback;
+}
+
 router.get('/:date', async (req, res) => {
     try {
-        const csvPath = req.app.locals.csvPath || require('path').join(__dirname, '../data/bookings.csv');
+        const csvPath = resolveBookingsCsvPath(req.app);
         const bookings = await readBookings(csvPath);
         const roleType = req.query.roleType === 'engineer' ? 'engineer' : 'courier';
         const allowedZones = getAllowedZonesByRole(roleType).map(normalizeZone);
@@ -25,12 +66,11 @@ router.get('/:date', async (req, res) => {
     }
 });
 
-// Получить свободные зоны на дату
 router.get('/free-zones/:date', async (req, res) => {
     try {
-        const csvPath = req.app.locals.csvPath || require('path').join(__dirname, '../data/bookings.csv');
+        const csvPath = resolveBookingsCsvPath(req.app);
         const bookings = await readBookings(csvPath);
-        
+
         const roleType = req.query.roleType === 'engineer' ? 'engineer' : 'courier';
         const allowedZones = getAllowedZonesByRole(roleType);
 
@@ -45,14 +85,13 @@ router.get('/free-zones/:date', async (req, res) => {
                 freeZones.push(getShortZoneName(allowedZones[i]));
             }
         }
-        
+
         res.json(freeZones);
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
 });
 
-// Получить все зоны
 router.get('/zones/all', (req, res) => {
     const roleType = req.query.roleType === 'engineer' ? 'engineer' : 'courier';
     const shortZones = getAllowedZonesByRole(roleType).map(zone => getShortZoneName(zone));

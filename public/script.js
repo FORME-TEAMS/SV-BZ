@@ -4,6 +4,12 @@ let currentRole = window.APP_ROLE === 'engineer' ? 'engineer' : 'courier';
 // API базовый URL
 const API_BASE = window.location.origin;
 
+const DashboardModules = {
+    loaders: {},
+    actions: {},
+    ui: {}
+};
+
 function getCurrentDate() {
     const now = new Date();
     const year = now.getFullYear();
@@ -307,13 +313,13 @@ function escapeHtml(str) {
     return div.innerHTML;
 }
 
-function refreshAll() {
+DashboardModules.actions.refreshAll = function refreshAll() {
     loadBookedZones(currentDate);
     loadFreeZones();
     loadFreeZonesForSelectedDate(currentDate);
 }
 
-function setCurrentDate(date) {
+DashboardModules.actions.setCurrentDate = function setCurrentDate(date) {
     currentDate = date;
     const selectedDateDisplay = document.getElementById('selectedDateDisplay');
     if (selectedDateDisplay) selectedDateDisplay.textContent = formatDate(currentDate);
@@ -327,7 +333,7 @@ function setCurrentDate(date) {
     loadFreeZonesForSelectedDate(currentDate);
 }
 
-function setRole(role) {
+DashboardModules.actions.setRole = function setRole(role) {
     currentRole = role;
     updatePageTitle();
     loadBookedZones(currentDate);
@@ -359,7 +365,7 @@ if (desktopSlotsMenu) {
         item.addEventListener('click', (e) => {
             e.stopPropagation();
             const role = item.getAttribute('data-role');
-            setRole(role);
+            DashboardModules.actions.setRole(role);
         });
     });
 }
@@ -404,7 +410,7 @@ if (mobileSlotsMenu) {
         item.addEventListener('click', (e) => {
             e.stopPropagation();
             const role = item.getAttribute('data-role');
-            setRole(role);
+            DashboardModules.actions.setRole(role);
         });
     });
 }
@@ -412,23 +418,23 @@ if (mobileSlotsMenu) {
 // Event Listeners
 const refreshBtnDesktop = document.getElementById('refreshBtnDesktop');
 const refreshBtnMobile = document.getElementById('refreshBtnMobile');
-if (refreshBtnDesktop) refreshBtnDesktop.addEventListener('click', refreshAll);
-if (refreshBtnMobile) refreshBtnMobile.addEventListener('click', refreshAll);
+if (refreshBtnDesktop) refreshBtnDesktop.addEventListener('click', DashboardModules.actions.refreshAll);
+if (refreshBtnMobile) refreshBtnMobile.addEventListener('click', DashboardModules.actions.refreshAll);
 
 const todayFilterDesktop = document.getElementById('todayFilterDesktop');
 const todayFilterMobile = document.getElementById('todayFilterMobile');
-if (todayFilterDesktop) todayFilterDesktop.addEventListener('click', () => setCurrentDate(getCurrentDate()));
-if (todayFilterMobile) todayFilterMobile.addEventListener('click', () => setCurrentDate(getCurrentDate()));
+if (todayFilterDesktop) todayFilterDesktop.addEventListener('click', () => DashboardModules.actions.setCurrentDate(getCurrentDate()));
+if (todayFilterMobile) todayFilterMobile.addEventListener('click', () => DashboardModules.actions.setCurrentDate(getCurrentDate()));
 
 const tomorrowFilterDesktop = document.getElementById('tomorrowFilterDesktop');
 const tomorrowFilterMobile = document.getElementById('tomorrowFilterMobile');
-if (tomorrowFilterDesktop) tomorrowFilterDesktop.addEventListener('click', () => setCurrentDate(getDateOffset(1)));
-if (tomorrowFilterMobile) tomorrowFilterMobile.addEventListener('click', () => setCurrentDate(getDateOffset(1)));
+if (tomorrowFilterDesktop) tomorrowFilterDesktop.addEventListener('click', () => DashboardModules.actions.setCurrentDate(getDateOffset(1)));
+if (tomorrowFilterMobile) tomorrowFilterMobile.addEventListener('click', () => DashboardModules.actions.setCurrentDate(getDateOffset(1)));
 
 const dateInputDesktop = document.getElementById('dateInputDesktop');
 const dateInputMobile = document.getElementById('dateInputMobile');
-if (dateInputDesktop) dateInputDesktop.addEventListener('change', (e) => setCurrentDate(e.target.value));
-if (dateInputMobile) dateInputMobile.addEventListener('change', (e) => setCurrentDate(e.target.value));
+if (dateInputDesktop) dateInputDesktop.addEventListener('change', (e) => DashboardModules.actions.setCurrentDate(e.target.value));
+if (dateInputMobile) dateInputMobile.addEventListener('change', (e) => DashboardModules.actions.setCurrentDate(e.target.value));
 
 const navTelegram = document.getElementById('navTelegram');
 const sidebarTelegram = document.getElementById('sidebarTelegram');

@@ -37,7 +37,7 @@
         .menu-btn:hover { background: var(--bg-hover); }
 
         .nrp-legend { display:flex; flex-wrap:wrap; gap:8px; margin: 10px 0 12px; }
-        .nrp-legend-item { display:inline-flex; align-items:center; gap:6px; font-size:14px; color:#333; }
+        .nrp-legend-item { display:inline-flex; align-items:center; gap:6px; font-size:20px; color:#333; }
         .nrp-legend-dot { width:12px; height:12px; border-radius:4px; border:1px solid var(--border-color); }
 
     
@@ -53,11 +53,7 @@
         .chip-btn { border:0; background:#ddd; border-radius:16px; padding:8px 16px; font-size:20px; cursor:pointer; }
         .nrp-table-wrap { background:#fff; border-radius:18px; padding:14px 18px; }
         .nrp-table th,.nrp-table td { padding:14px 10px; font-size:13px; }
-.upload-area svg {
-    width: 40px;
-    height: 40px;
-    color: var(--text-secondary);
-}
+
     </style>
 </head>
 <body data-page="nrp">
@@ -92,7 +88,7 @@
         <div class="nrp-card">
             <h3>Добавить вручную</h3>
             <div class="nrp-grid">
-                <input id="placeName" placeholder="Название"><input id="displayNumber" placeholder="DisplayNumber"><input id="address" placeholder="Адрес"><input id="reason" placeholder="Причина">
+                <input id="placeName" placeholder="Название"><input id="displayNumber" placeholder="DisplayNumber"><input id="address" placeholder="Адрес"><select id="reason" style="padding:8px;border:1px solid var(--border-color);border-radius:8px;"><option value="">Причина</option><option>Администрация выключает</option><option>Заведение Закрыто</option><option>Каток закрылся</option><option>Коммерческая причина</option><option>Закрытая территория</option><option>Потерян</option><option>Сервис</option><option>Создана задача</option><option>Направить сотрудника</option><option>Проблемы с сетью</option><option>Другое</option></select><input id="reasonOther" placeholder="Уточните причину" style="display:none;padding:8px;border:1px solid var(--border-color);border-radius:8px;">
             </div>
             <div class="nrp-actions"><button class="nrp-btn" id="addBtnMobile">Добавить</button></div>
         </div>
@@ -124,7 +120,7 @@
                 <div class="ap-stats" id="apStats"><span>Всего <b>0</b></span><span>С трекером <b>0</b></span><span>Без трекера <b>0</b></span></div>
                 <div class="nrp-card" style="display:flex;justify-content:space-between;align-items:center;">
                     <h3 style="margin:0;">Файлы NRP</h3>
-                    <button class="nrp-btn" id="downloadBtnDesktop">Скачать CSV</button>
+                    <div style="display:flex; gap:8px;"><button class="nrp-btn" id="syncMasterBtnDesktop">Синхронизировать JSON</button><button class="nrp-btn" id="downloadBtnDesktop">Скачать CSV</button></div>
                 </div>
                 <div class="nrp-card">
                     <h3>Ручное добавление</h3>
@@ -132,7 +128,7 @@
                         <input id="placeNameDesktop" placeholder="Название">
                         <input id="displayNumberDesktop" placeholder="Номер аппарата">
                         <input id="addressDesktop" placeholder="Адрес">
-                        <input id="reasonDesktop" placeholder="Причина">
+                        <select id="reasonDesktop" style="padding:8px;border:1px solid var(--border-color);border-radius:8px;"><option value="">Причина</option><option>Администрация выключает</option><option>Заведение Закрыто</option><option>Каток закрылся</option><option>Коммерческая причина</option><option>Закрытая территория</option><option>Потерян</option><option>Сервис</option><option>Создана задача</option><option>Направить сотрудника</option><option>Проблемы с сетью</option><option>Другое</option></select><input id="reasonOtherDesktop" placeholder="Уточните причину" style="display:none;padding:8px;border:1px solid var(--border-color);border-radius:8px;">
                     </div>
                     <div class="nrp-actions"><button class="nrp-btn" id="addBtnDesktop">Добавить запись</button></div>
                 </div>
@@ -154,40 +150,38 @@
 <div id="uploadOverlay" style="display:none; position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 10000;"></div>
 <div class="nrp-card" id="uploadModalCard" style="display:none; position: fixed; right: 0; top: 0; bottom: 0; z-index:10001; width:min(375px, 96vw); border-radius:18px 0 0 18px; background:#f6f6f6; padding:16px 12px; box-shadow: var(--shadow-lg);">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <h3 style="margin:0;font-size:24px; font-weight:500; line-height:1;">Добавление NRP</h3>
+        <h3 style="margin:0;font-size:42px; font-weight:700; line-height:1;">Новый слот</h3>
         <button type="button" class="nrp-btn" id="closeUploadModalBtn" style="background:transparent; font-size:20px; padding:2px 10px;">✕</button>
     </div>
     <div style="display:flex; background:#e8e8e8; border-radius:14px; padding:3px; margin-bottom:16px;">
-      <button class="nrp-btn" style="font-weight: 200;flex:1; background:#fff; border-radius:11px; font-size:18px; box-shadow:0 1px 2px rgba(0,0,0,.08);">Массовое</button>
-      <button class="nrp-btn" style="font-weight: 200;flex:1; background:transparent; color:#8a8a8a; font-size:18px;">Одиночное</button>
+      <button class="nrp-btn" style="flex:1; background:#fff; border-radius:11px; font-size:32px; box-shadow:0 1px 2px rgba(0,0,0,.08);">Массовое</button>
+      <button class="nrp-btn" style="flex:1; background:transparent; color:#8a8a8a; font-size:32px;">Одиночное</button>
     </div>
-    <h3 style="margin-bottom:8px; font-size:18px; font-weight:400;">Список файлов</h3>
-    <div class="upload-area" style="border:2px dashed #cfcfcf; border-radius:18px; padding:14px; min-height:56px; margin-bottom:8px; text-align:center;">
+    <h3 style="margin-bottom:8px; font-size:38px; font-weight:500;">Список слотов</h3>
+    <div style="border:2px dashed #cfcfcf; border-radius:18px; padding:14px; min-height:56px; margin-bottom:8px; text-align:center;">
       <input type="file" id="nrpFileDesktop" accept=".csv,.txt" style="display:none;">
-      <button class="nrp-btn" id="uploadBtnDesktop" style="width:100%; background:transparent; border:0; font-size:36px;">
-	  <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
-                        </svg>
-						<p style="font-size: 12px;color: var(--text-secondary);">Нажмите или перетащите CSV файл</p>
-	  </button>
-      </div>
- 
+      <button class="nrp-btn" id="uploadBtnDesktop" style="width:100%; background:transparent; border:0; font-size:36px;">📎 Файл</button>
+      <div style="text-align:right; margin-top:8px;"><a href="#" style="color:#888; font-size:20px;">Пример файла</a></div>
+    </div>
     <div id="uploadInfoDesktop" style="min-height:20px; font-size:20px; color:#666;"></div>
-    <button class="nrp-btn" id="uploadCreateBtn" style="position:absolute; left:16px; right:16px; bottom:16px; border-radius:18px; padding:14px; font-size:18px; font-weight:500; background:#f8dd00;">Загрузить NRP</button>
+    <button class="nrp-btn" id="uploadCreateBtn" style="position:absolute; left:16px; right:16px; bottom:16px; border-radius:18px; padding:14px; font-size:40px; font-weight:700; background:#f8dd00;">Создать слоты</button>
 </div>
 
-<div class="nrp-card" id="editFormCard" style="display:none; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 10001; width:min(760px, 94vw); box-shadow: var(--shadow-lg);">
-    <h3>Редактирование записи</h3>
-    <div class="nrp-grid">
-        <input id="editDisplayNumber" placeholder="Номер аппарата" disabled>
-        <input id="editPlaceName" placeholder="Название">
-        <input id="editAddress" placeholder="Адрес">
-        <input id="editReason" placeholder="Причина">
+<div class="nrp-card" id="editFormCard" style="display:none; position: fixed; right: 0; top: 0; bottom: 0; z-index: 10001; width:min(375px, 96vw); border-radius:18px 0 0 18px; background:#f6f6f6; padding:16px 12px; box-shadow: var(--shadow-lg);">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 style="margin:0;font-size:42px;line-height:1;">Редактирование</h3>
+        <button type="button" class="nrp-btn" id="cancelEditBtnTop" style="background:transparent; font-size:20px; padding:2px 10px;">✕</button>
     </div>
-    <div class="nrp-actions">
-        <input id="editTracker" placeholder="Трекер" style="padding:8px;border:1px solid var(--border-color);border-radius:8px;">
-        <button type="button" class="nrp-btn" id="saveEditBtn">Сохранить</button>
-        <button type="button" class="nrp-btn" id="cancelEditBtn">Отмена</button>
+    <div class="nrp-grid" style="grid-template-columns:1fr; gap:10px; margin-top:10px;">
+        <input id="editDisplayNumber" placeholder="Номер аппарата" disabled style="padding:12px;border:1px solid #ddd;border-radius:12px;background:#eee;">
+        <input id="editPlaceName" placeholder="Название" style="padding:12px;border:1px solid #ddd;border-radius:12px;background:#fff;">
+        <input id="editAddress" placeholder="Адрес" style="padding:12px;border:1px solid #ddd;border-radius:12px;background:#fff;">
+        <select id="editReason" style="padding:12px;border:1px solid #ddd;border-radius:12px;background:#fff; font-weight:600;"><option value="">Причина</option><option>Администрация выключает</option><option>Заведение Закрыто</option><option>Каток закрылся</option><option>Коммерческая причина</option><option>Закрытая территория</option><option>Потерян</option><option>Сервис</option><option>Создана задача</option><option>Направить сотрудника</option><option>Проблемы с сетью</option><option>Другое</option></select><input id="editReasonOther" placeholder="Уточните причину" style="display:none;padding:12px;border:1px solid #ddd;border-radius:12px;background:#fff;">
+        <input id="editTracker" placeholder="Трекер" style="padding:12px;border:1px solid #ddd;border-radius:12px;background:#fff;">
+    </div>
+    <div class="nrp-actions" style="position:absolute;left:12px;right:12px;bottom:16px;display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button type="button" class="nrp-btn" id="cancelEditBtn" style="background:#ddd;border-radius:16px;padding:12px;">Отмена</button>
+        <button type="button" class="nrp-btn" id="saveEditBtn" style="background:#f8dd00;border-radius:16px;padding:12px;">Сохранить</button>
     </div>
 </div>
 <div id="editOverlay" style="display:none; position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 10000;"></div>
@@ -313,6 +307,29 @@ async function uploadNrpWithInput(inputId){
 }
 function uploadNrp(){ return uploadNrpWithInput('nrpFile').catch(e => { console.error(e); alert(e.message); }); }
 function uploadNrpDesktop(){ return uploadNrpWithInput('nrpFileDesktop').catch(e => { console.error(e); alert(e.message); }); }
+async function syncFromMaster(){
+  const response = await fetch('/api/nrp/sync-master', { method: 'POST' });
+  const json = await response.json();
+  if(!response.ok) throw new Error(json.error || 'Ошибка синхронизации');
+  alert(`Синхронизация завершена. Обновлено: ${json.updated}, пропущено: ${json.skipped}`);
+  await renderTables();
+}
+
+function bindReasonSelect(selectId, otherId){
+  const select = document.getElementById(selectId);
+  const other = document.getElementById(otherId);
+  if(!select || !other) return;
+  const toggle = () => { other.style.display = select.value === 'Другое' ? 'block' : 'none'; if (select.value !== 'Другое') other.value = ''; };
+  select.addEventListener('change', toggle);
+  toggle();
+}
+function getReasonValue(selectId, otherId){
+  const select = document.getElementById(selectId);
+  const other = document.getElementById(otherId);
+  if(!select) return '';
+  return select.value === 'Другое' ? (other?.value || '').trim() : (select.value || '').trim();
+}
+
 async function addManual(){
   await fetch('/api/nrp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
     placeName: document.getElementById('placeName').value,
@@ -403,10 +420,15 @@ document.getElementById('addBtnMobile')?.addEventListener('click', addManual);
 document.getElementById('uploadBtnDesktop')?.addEventListener('click', ()=>document.getElementById('nrpFileDesktop')?.click());
 document.getElementById('uploadCreateBtn')?.addEventListener('click', uploadNrpDesktop);
 document.getElementById('downloadBtnDesktop')?.addEventListener('click', downloadNrp);
+document.getElementById('syncMasterBtnDesktop')?.addEventListener('click', ()=>syncFromMaster().catch(e=>alert(e.message)));
 document.getElementById('addBtnDesktop')?.addEventListener('click', addManualDesktop);
 document.getElementById('saveEditBtn')?.addEventListener('click', saveEditForm);
 document.getElementById('cancelEditBtn')?.addEventListener('click', cancelEditForm);
+document.getElementById('cancelEditBtnTop')?.addEventListener('click', cancelEditForm);
 document.getElementById('editOverlay')?.addEventListener('click', cancelEditForm);
+bindReasonSelect('reason','reasonOther');
+bindReasonSelect('reasonDesktop','reasonOtherDesktop');
+bindReasonSelect('editReason','editReasonOther');
 </script>
 <script src="/shared-menu.js"></script>
 </body>

@@ -1,6 +1,6 @@
 const express = require('express');
 const multer = require('multer');
-const { readNrpRecords, saveNrpRecords, parseFlexibleBuffer, normalizeRecord, toCsv, readBaseRecords, saveBaseRecords, replaceWithIncomingByDisplayNumber, sortNrpRecords } = require('../services/nrpService');
+const { readNrpRecords, saveNrpRecords, parseFlexibleBuffer, normalizeRecord, toCsv, readBaseRecords, saveBaseRecords, replaceWithIncomingByDisplayNumber, sortNrpRecords, syncNrpFromMasterJson } = require('../services/nrpService');
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -83,3 +83,12 @@ router.get('/download', (req, res) => {
 });
 
 module.exports = router;
+
+router.post('/sync-master', (req, res) => {
+    try {
+        const result = syncNrpFromMasterJson();
+        res.json({ success: true, ...result });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});

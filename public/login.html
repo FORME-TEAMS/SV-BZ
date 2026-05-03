@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Вход</title>
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    .login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg-app)}
+    .login-card{width:min(420px,92vw);background:#fff;border:1px solid var(--border-color);border-radius:20px;padding:24px;box-shadow:var(--shadow-md)}
+    .login-card h1{font-size:28px;margin-bottom:16px}
+    .login-card input{width:100%;padding:12px;border:1px solid var(--border-color);border-radius:12px;margin-bottom:10px}
+    .login-card button{width:100%;padding:12px;border:0;border-radius:14px;background:var(--yellow);font-weight:700;cursor:pointer}
+    .login-error{color:#c62828;min-height:20px;font-size:13px}
+  </style>
+</head>
+<body>
+  <div class="login-wrap">
+    <form class="login-card" id="loginForm">
+      <h1>Авторизация</h1>
+      <input id="login" placeholder="Логин" required />
+      <input id="password" type="password" placeholder="Пароль" required />
+      <div class="login-error" id="loginError"></div>
+      <button type="submit">Войти</button>
+    </form>
+  </div>
+  <script>
+    document.getElementById('loginForm').addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      const login = document.getElementById('login').value;
+      const password = document.getElementById('password').value;
+      const r = await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login,password})});
+      if(!r.ok){document.getElementById('loginError').textContent='Неверный логин или пароль';return;}
+      window.location.href='/';
+    });
+  </script>
+</body>
+</html>
