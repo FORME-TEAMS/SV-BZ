@@ -2,26 +2,19 @@ const fs = require('fs');
 const path = require('path');
 const { getPool } = require('./db');
 
-const NRP_FILE = path.join(__dirname, '../data/nrp.json');
-const NRP_BASE_FILE = path.join(__dirname, '../data/nrp_base.json');
 const MASTER_FILE = process.env.MASTER_APPARATUS_FILE || process.env.MASTER_APPARATUS_JSON || path.join(__dirname, '../data/apparatus_master.cvs');
 
-function ensureNrpFile() {
-    if (!fs.existsSync(NRP_FILE)) {
-        fs.writeFileSync(NRP_FILE, JSON.stringify([], null, 2), 'utf8');
-    }
-}
-
-function ensureBaseFile() {
-    if (!fs.existsSync(NRP_BASE_FILE)) {
-        fs.writeFileSync(NRP_BASE_FILE, JSON.stringify([], null, 2), 'utf8');
-    }
-}
-
 async function readNrpRecords() {
-    const pool = await getPool();
-    if (pool) {
-        const [rows] = await pool.query('SELECT * FROM nrp_records');
+    try {
+        const pool = await getPool();
+        if (!pool) {
+            console.log('⚠️ Database pool not available, returning empty array');
+            return [];
+        }
+        
+        const [rows] = await pool.query('SELECT * FROM nrp_records ORDER BY created_at DESC');
+        console.log(`📊 Successfully read ${rows.length} records from database`);
+        
         return rows.map((row) => normalizeRecord({
             placeName: row.place_name,
             address: row.address,
@@ -41,44 +34,92 @@ async function readNrpRecords() {
             isTrackerTask: row.is_tracker_task,
             isObserved: row.is_observed
         }));
+    } catch (error) {
+        console.error('❌ Error reading records from database:', error.message);
+        return [];
     }
-
-    ensureNrpFile();
-    const raw = fs.readFileSync(NRP_FILE, 'utf8');
-    return JSON.parse(raw);
 }
 
 async function saveNrpRecords(records) {
-    const pool = await getPool();
-    if (pool) {
-        await pool.query('TRUNCATE TABLE nrp_records');
-        if (records.length) {
-            const values = records.map((r) => [
-                r.displayNumber, r.placeName, r.address, r.vendingType, r.cellsTotal, r.lastDisconnection,
-                r.daysOffline, r.franchiseeName, r.b2b, r.reason, r.tracker, r.status, r.reportDate,
-                Number(Boolean(r.isNew)), Number(Boolean(r.isImportant)), Number(Boolean(r.isTrackerTask)), Number(Boolean(r.isObserved))
-            ]);
-            await pool.query(
-                `INSERT INTO nrp_records
-                (display_number, place_name, address, vending_type, cells_total, last_disconnection, days_offline, franchisee_name, b2b, reason, tracker, status, report_date, is_new, is_important, is_tracker_task, is_observed)
-                VALUES ?`,
-                [values]
-            );
+    try {
+        const pool = await getPool();
+        if (!pool) {
+            console.log('⚠️ Database pool not available, cannot save records');
+            return false;
         }
-        return;
+
+        const connection = await pool.getConnection();
+        await connection.beginTransaction();
+        
+        try {
+            await connection.query('TRUNCATE TABLE nrp_records');
+            
+            if (records.length > 0) {
+                const values = records.map((r) => [
+                    r.displayNumber,
+                    r.placeName || '',
+                    r.address || '',
+                    r.vendingType || '',
+                    r.cellsTotal || '',
+                    r.lastDisconnection || '',
+                    r.daysOffline || '',
+                    r.franchiseeName || '',
+                    r.b2b || '',
+                    r.reason || '',
+                    r.tracker || '',
+                    r.status || '',
+                    r.reportDate || '',
+                    Number(Boolean(r.isNew)),
+                    Number(Boolean(r.isImportant)),
+                    Number(Boolean(r.isTrackerTask)),
+                    Number(Boolean(r.isObserved))
+                ]);
+                
+                await connection.query(
+                    `INSERT INTO nrp_records (
+                        display_number, place_name, address, vending_type, cells_total, 
+                        last_disconnection, days_offline, franchisee_name, b2b, reason, 
+                        tracker, status, report_date, is_new, is_important, is_tracker_task, is_observed
+                    ) VALUES ?`,
+                    [values]
+                );
+            }
+            
+            await connection.commit();
+            console.log(`✅ Successfully saved ${records.length} records to database`);
+            return true;
+        } catch (error) {
+            await connection.rollback();
+            console.error('❌ Error in transaction:', error.message);
+            throw error;
+        } finally {
+            connection.release();
+        }
+    } catch (error) {
+        console.error('❌ Error saving records to database:', error.message);
+        return false;
     }
-
-    fs.writeFileSync(NRP_FILE, JSON.stringify(records, null, 2), 'utf8');
 }
 
-function readBaseRecords() {
-    ensureBaseFile();
-    const raw = fs.readFileSync(NRP_BASE_FILE, 'utf8');
-    return JSON.parse(raw);
+async function clearAllRecords() {
+    try {
+        const pool = await getPool();
+        if (!pool) return false;
+        await pool.query('TRUNCATE TABLE nrp_records');
+        console.log('🗑️ All records cleared from database');
+        return true;
+    } catch (error) {
+        console.error('❌ Error clearing records:', error.message);
+        return false;
+    }
 }
 
-function saveBaseRecords(records) {
-    fs.writeFileSync(NRP_BASE_FILE, JSON.stringify(records, null, 2), 'utf8');
+async function readBaseRecords() {
+    return [];
+}
+
+async function saveBaseRecords(records) {
+    // Для совместимости
 }
 
 function normalizeRecord(record) {
@@ -209,7 +250,7 @@ function parseFlexibleBuffer(buffer) {
         reason: findHeaderIndex(headers, ['причина', 'reason', 'название локации']),
         tracker: findHeaderIndex(headers, ['трекер', 'tracker']),
         status: findHeaderIndex(headers, ['status', 'статус']),
-        reportDate: findHeaderIndex(headers, ['28.04', 'reportdate', 'report date'])
+        reportDate: findHeaderIndex(headers, ['reportdate', 'report date', '28.04', 'дата'])
     };
 
     const hasHeaderMapping = Object.values(idx).some(v => v >= 0);
@@ -220,23 +261,21 @@ function parseFlexibleBuffer(buffer) {
     };
 
     return rows.slice(1).map((cols) => {
-        const placeName = pick(cols, idx.placeName, 0);
-
         return normalizeRecord({
-        placeName: placeName,
-        address: pick(cols, idx.address, -1),
-        displayNumber: pick(cols, idx.displayNumber, 1),
-        vendingType: pick(cols, idx.vendingType, 2),
-        cellsTotal: pick(cols, idx.cellsTotal, 3),
-        lastDisconnection: pick(cols, idx.lastDisconnection, 4),
-        daysOffline: pick(cols, idx.daysOffline, 5),
-        franchiseeName: pick(cols, idx.franchiseeName, 6),
-        b2b: pick(cols, idx.b2b, 7),
-        reason: pick(cols, idx.reason, 8),
-        tracker: pick(cols, idx.tracker, 9),
-        status: pick(cols, idx.status, 10),
-        reportDate: pick(cols, idx.reportDate, 11)
-    });
+            placeName: pick(cols, idx.placeName, 0),
+            address: pick(cols, idx.address, -1),
+            displayNumber: pick(cols, idx.displayNumber, 1),
+            vendingType: pick(cols, idx.vendingType, 2),
+            cellsTotal: pick(cols, idx.cellsTotal, 3),
+            lastDisconnection: pick(cols, idx.lastDisconnection, 4),
+            daysOffline: pick(cols, idx.daysOffline, 5),
+            franchiseeName: pick(cols, idx.franchiseeName, 6),
+            b2b: pick(cols, idx.b2b, 7),
+            reason: pick(cols, idx.reason, 8),
+            tracker: pick(cols, idx.tracker, 9),
+            status: pick(cols, idx.status, 10),
+            reportDate: pick(cols, idx.reportDate, 11)
+        });
     }).filter(item => item.placeName || item.displayNumber);
 }
 
@@ -299,7 +338,7 @@ function sortNrpRecords(records) {
     return [...records].sort((a, b) => {
         const aRed = Boolean(a.isNew || a.isImportant);
         const bRed = Boolean(b.isNew || b.isImportant);
-        if (aRed !== bRed) return aRed ? 1 : -1; // красные внизу
+        if (aRed !== bRed) return aRed ? 1 : -1;
 
         const aTracker = (a.tracker || '').trim();
         const bTracker = (b.tracker || '').trim();
@@ -313,8 +352,6 @@ function sortNrpRecords(records) {
         return (a.displayNumber || '').localeCompare((b.displayNumber || ''), 'ru');
     });
 }
-
-
 
 function readMasterRecords() {
     if (!fs.existsSync(MASTER_FILE)) return [];
@@ -360,16 +397,14 @@ async function syncNrpFromMasterJson() {
     });
 
     const fieldMap = {
-        placeName: ['placeName', 'PlaceName', 'name', 'locationName'],
-        address: ['address', 'Address', 'locationAddress'],
-        vendingType: ['vendingType', 'VendingType', 'type'],
-        cellsTotal: ['cellsTotal', 'CellsTotal', 'cellCount'],
-        lastDisconnection: ['lastDisconnection', 'LastDisconnection'],
-        daysOffline: ['daysOffline', 'DaysOffline'],
-        franchiseeName: ['franchiseeName', 'FranchiseeName', 'franchisee'],
-        b2b: ['b2b', 'B2B'],
-        latitude: ['latitude', 'lat', 'Latitude'],
-        longitude: ['longitude', 'lng', 'Longitude']
+        placeName: ['placeName', 'PlaceName', 'name', 'locationName', 'place_name'],
+        address: ['address', 'Address', 'locationAddress', 'location_address'],
+        vendingType: ['vendingType', 'VendingType', 'type', 'vending_type'],
+        cellsTotal: ['cellsTotal', 'CellsTotal', 'cellCount', 'cells_total'],
+        lastDisconnection: ['lastDisconnection', 'LastDisconnection', 'last_disconnection'],
+        daysOffline: ['daysOffline', 'DaysOffline', 'days_offline'],
+        franchiseeName: ['franchiseeName', 'FranchiseeName', 'franchisee', 'franchisee_name'],
+        b2b: ['b2b', 'B2B']
     };
 
     let updated = 0;
@@ -391,7 +426,7 @@ async function syncNrpFromMasterJson() {
         let changed = false;
 
         Object.entries(fieldMap).forEach(([targetField, aliases]) => {
-            if (isFilled(patched[targetField])) return; // уже заполнено — пропускаем
+            if (isFilled(patched[targetField])) return;
             const sourceVal = pickSourceValue(source, aliases);
             if (!isFilled(sourceVal)) return;
             patched[targetField] = sourceVal;
@@ -410,6 +445,7 @@ async function syncNrpFromMasterJson() {
 module.exports = {
     readNrpRecords,
     saveNrpRecords,
+    clearAllRecords,
     readBaseRecords,
     saveBaseRecords,
     parseNrpBuffer,
