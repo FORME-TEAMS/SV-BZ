@@ -98,6 +98,49 @@ const vendorList = [
     { name: "Илья Антонов", vendor: "ТД" }
 ];
 
+
+
+// Точечные переопределения по ФИО (приоритетнее базового списка)
+const vendorOverrides = [
+    ['Евгений Енцов', 'СИВИ'],
+    ['Александр Виноградов', 'СИВИ'],
+    ['Александр Дашин', 'СИВИ'],
+    ['Александр Полетаев', 'СИВИ'],
+    ['Александр Спиридонов', 'СИВИ'],
+    ['Александр Терентьев', 'СИВИ'],
+    ['Алексей Горлов', 'СИВИ'],
+    ['Алексей Морковин', 'СИВИ'],
+    ['Алексей Харитонов', 'СИВИ'],
+    ['Валерий Белоусов', 'СИВИ'],
+    ['Глеб Витязев', 'СИВИ'],
+    ['Данила Белякович', 'СИВИ'],
+    ['Дима Аристов', 'СИВИ'],
+    ['Дмитрий Жуков', 'СИВИ'],
+    ['Дмитрий Кокин', 'СИВИ'],
+    ['Евгений Давыдов', 'СИВИ'],
+    ['Евгений Казанов', 'СИВИ'],
+    ['Елена Ипполитова', 'СИВИ'],
+    ['Иван Шаповалов', 'СИВИ'],
+    ['Игорь Одинцов', 'СИВИ'],
+    ['Михаил Серегин', 'СИВИ'],
+    ['Олег Назаров', 'СИВИ'],
+    ['Орхан Аскеров', 'СИВИ'],
+    ['Роман Славков', 'СИВИ'],
+    ['Сергей Веденеев', 'СИВИ'],
+
+    ['Владислав Баткаев', 'ИП'],
+    ['Владислав Родионов', 'ИП'],
+    ['Худаярхан Сабиров', 'ИП'],
+    ['Всеволод Елин', 'ИП'],
+    ['Александр Иванов', 'ИП'],
+    ['Александр Гнучий', 'ИП'],
+    ['Никита Гнучий', 'ИП'],
+    ['Лев Колесниченко', 'ИП'],
+    ['Сергей Мухлынин', 'ИП'],
+    ['Юрий Стариков', 'ИП'],
+    ['Савелий Смирнов', 'ИП']
+];
+
 const VENDOR_MAP = new Map();
 
 for (const item of vendorList) {
@@ -114,9 +157,29 @@ for (const item of vendorList) {
     }
 }
 
+for (const [name, vendor] of vendorOverrides) {
+    VENDOR_MAP.set(normalizeName(name), vendor);
+}
+
 function findVendor(fio) {
     if (!fio) return '';
-    return VENDOR_MAP.get(normalizeName(fio)) || '';
+
+    const normalized = normalizeName(fio);
+    const direct = VENDOR_MAP.get(normalized);
+    if (direct) return direct;
+
+    const parts = normalized.split(' ').filter(Boolean);
+    if (parts.length >= 2) {
+        const short = `${parts[0]} ${parts[1]}`;
+        const byShort = VENDOR_MAP.get(short);
+        if (byShort) return byShort;
+
+        const reversed = `${parts[1]} ${parts[0]}`;
+        const byReversed = VENDOR_MAP.get(reversed);
+        if (byReversed) return byReversed;
+    }
+
+    return '';
 }
 
 module.exports = { findVendor, normalizeName };

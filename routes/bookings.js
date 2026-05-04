@@ -92,6 +92,27 @@ router.get('/free-zones/:date', async (req, res) => {
     }
 });
 
+
+router.get('/executors/all', async (req, res) => {
+    try {
+        const csvPath = resolveBookingsCsvPath(req.app);
+        const bookings = await readBookings(csvPath);
+        const roleType = req.query.roleType === 'engineer' ? 'engineer' : 'courier';
+        const allowedZones = getAllowedZonesByRole(roleType).map(normalizeZone);
+
+        const executors = [...new Set(
+            bookings
+                .filter((b) => allowedZones.includes(b.zoneFull) && b.fullname)
+                .map((b) => b.fullname.trim())
+                .filter(Boolean)
+        )].sort((a, b) => a.localeCompare(b, 'ru'));
+
+        res.json(executors);
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
 router.get('/zones/all', (req, res) => {
     const roleType = req.query.roleType === 'engineer' ? 'engineer' : 'courier';
     const shortZones = getAllowedZonesByRole(roleType).map(zone => getShortZoneName(zone));
