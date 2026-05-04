@@ -41,11 +41,11 @@ function getShortZoneName(fullZone) {
     const normalized = normalizeZone(fullZone);
 
     if (/^МУВ_МСК\s+Корецкий\s+/i.test(normalized)) {
-        return `Мувер — ${normalized.replace(/^МУВ_МСК\s+Корецкий\s+/i, '').trim()}`;
+        return normalized;
     }
 
     if (/^ИНЖ_МСК\s+Корецкий\s+/i.test(normalized)) {
-        return `Инженер — ${normalized.replace(/^ИНЖ_МСК\s+Корецкий\s+/i, '').trim()}`;
+        return normalized;
     }
 
     let short = normalized

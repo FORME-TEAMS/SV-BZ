@@ -37,7 +37,7 @@
         .menu-btn:hover { background: var(--bg-hover); }
 
         .nrp-legend { display:flex; flex-wrap:wrap; gap:8px; margin: 10px 0 12px; }
-        .nrp-legend-item { display:inline-flex; align-items:center; gap:6px; font-size:20px; color:#333; }
+        .nrp-legend-item { display:inline-flex; align-items:center; gap:6px; font-size:15px; color:#333; }
         .nrp-legend-dot { width:12px; height:12px; border-radius:4px; border:1px solid var(--border-color); }
 
         body { background:#efefef; }
@@ -54,6 +54,25 @@
         .nrp-table th,.nrp-table td { padding:14px 10px; font-size:13px; }
         .tracker-link { color: #0066cc; text-decoration: none; }
         .tracker-link:hover { text-decoration: underline; }
+        .nrp-tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+        .nrp-tab-btn {
+            border:1px solid var(--border-color);
+            background:#fff;
+            border-radius:10px;
+            padding:8px 12px;
+            cursor:pointer;
+            font-weight:600;
+        }
+        .nrp-tab-btn.active { background:#f8dd00; border-color:#f8dd00; }
+        .mobile-main-row { cursor:pointer; }
+        .mobile-main-row td { vertical-align:top; }
+        .mobile-expand-icon { float:right; color:#666; }
+        .mobile-detail-row { display:none; background:#fafafa; }
+        .mobile-detail-row.open { display:table-row; }
+        .mobile-detail-content { padding:10px 8px; }
+        .mobile-detail-content p { margin:0 0 8px; font-size:12px; }
+        .mobile-actions { display:flex; flex-wrap:wrap; gap:6px; }
+        .mobile-actions .menu-btn { font-size:12px; padding:6px 8px; border-radius:8px; border:1px solid var(--border-color); background:#fff; cursor:pointer; }
     </style>
 </head>
 <body data-page="nrp">
@@ -111,6 +130,11 @@
         </div>
         <div class="nrp-card nrp-table-wrap">
             <h3>Список NRP</h3>
+            <div class="nrp-tabs">
+                <button class="nrp-tab-btn active" type="button" data-tab="tracker">С трекером</button>
+                <button class="nrp-tab-btn" type="button" data-tab="observed">Наблюдать</button>
+                <button class="nrp-tab-btn" type="button" data-tab="important">Важные</button>
+            </div>
             <div class="nrp-legend">
                 <span class="nrp-legend-item"><span class="nrp-legend-dot" style="background:#ffe9e9"></span>Нужно действие</span>
                 <span class="nrp-legend-item"><span class="nrp-legend-dot" style="background:#e7f8eb"></span>Есть трекер</span>
@@ -171,6 +195,11 @@
                 
                 <div class="nrp-card nrp-table-wrap">
                     <h3>Список NRP</h3>
+                    <div class="nrp-tabs">
+                        <button class="nrp-tab-btn active" type="button" data-tab="tracker">С трекером</button>
+                        <button class="nrp-tab-btn" type="button" data-tab="observed">Наблюдать</button>
+                        <button class="nrp-tab-btn" type="button" data-tab="important">Важные</button>
+                    </div>
                     <div class="nrp-legend">
                         <span class="nrp-legend-item"><span class="nrp-legend-dot" style="background:#ffe9e9"></span>Нужно действие</span>
                         <span class="nrp-legend-item"><span class="nrp-legend-dot" style="background:#e7f8eb"></span>Есть трекер</span>
@@ -257,6 +286,16 @@ function closeUploadModal(){document.getElementById('uploadModalCard').style.dis
 document.getElementById('openUploadModalBtn')?.addEventListener('click', openUploadModal);
 document.getElementById('closeUploadModalBtn')?.addEventListener('click', closeUploadModal);
 document.getElementById('uploadOverlay')?.addEventListener('click', closeUploadModal);
+let activeTab = 'tracker';
+
+document.querySelectorAll('.nrp-tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+        activeTab = btn.getAttribute('data-tab') || 'tracker';
+        document.querySelectorAll('.nrp-tab-btn').forEach((item) => item.classList.remove('active'));
+        btn.classList.add('active');
+        renderTables();
+    });
+});
 
 async function renderTables() {
   const t1 = document.getElementById('nrpTable');
@@ -267,7 +306,12 @@ async function renderTables() {
     const data = await response.json();
     
     const query = (document.getElementById('searchDisplayDesktop')?.value || document.getElementById('searchDisplayMobile')?.value || '').trim();
-    const filtered = query ? data.filter(r => (r.displayNumber || '').includes(query)) : data;
+    const tabFiltered = data.filter((r) => {
+        if (activeTab === 'observed') return !!r.isObserved;
+        if (activeTab === 'important') return !!r.isImportant;
+        return !!(r.tracker || '').trim();
+    });
+    const filtered = query ? tabFiltered.filter(r => (r.displayNumber || '').includes(query)) : tabFiltered;
     const withTracker = filtered.filter(r => (r.tracker || '').trim()).length;
     
     const stats = document.getElementById('apStats');
@@ -329,18 +373,70 @@ async function renderTables() {
         </tr>
     </thead>
     <tbody>${rows || '<tr><td colspan="6">Нет данных</td></tr>'}</tbody>`;
-    
-    if (t1) t1.innerHTML = html;
+
+    const mobileRows = filtered.map((r, index) => {
+        const rowClass = r.isObserved
+            ? 'observed'
+            : (r.isTrackerTask
+                ? 'tracker-task'
+                : ((r.tracker || '').trim() ? 'has-tracker' : ((r.isNew || r.isImportant) ? 'needs-action' : '')));
+        const detailId = `nrp-mobile-detail-${index}`;
+        const trackerDisplay = r.tracker && r.tracker.trim()
+            ? `<a href="${r.tracker}" target="_blank" class="tracker-link">${r.tracker.substring(0, 50)}${r.tracker.length > 50 ? '...' : ''}</a>`
+            : '—';
+        return `
+        <tr class="${rowClass} mobile-main-row" data-detail-id="${detailId}">
+            <td>${r.displayNumber || ''}</td>
+            <td>${r.address || ''}<span class="mobile-expand-icon">▾</span></td>
+        </tr>
+        <tr class="mobile-detail-row" id="${detailId}">
+            <td colspan="2" class="mobile-detail-content">
+                <p><b>PlaceName:</b> ${r.placeName || '—'}</p>
+                <p><b>Причина:</b> ${r.reason || '—'}</p>
+                <p><b>Трекер:</b> ${trackerDisplay}</p>
+                <div class="mobile-actions">
+                    <button class="menu-btn edit-row-btn" data-display="${encodeURIComponent(r.displayNumber || '')}">✏️ Редактировать</button>
+                    <button class="menu-btn important-row-btn" data-display="${encodeURIComponent(r.displayNumber || '')}" data-important="${r.isImportant ? '1' : '0'}">${r.isImportant ? '⭐ Снять важность' : '⭐ Важная'}</button>
+                    <button class="menu-btn tracker-task-btn" data-display="${encodeURIComponent(r.displayNumber || '')}" data-tracker-task="${r.isTrackerTask ? '1' : '0'}">${r.isTrackerTask ? '📋 Снять трекер-задачу' : '📋 Оформить трекер'}</button>
+                    <button class="menu-btn observe-row-btn" data-display="${encodeURIComponent(r.displayNumber || '')}" data-observed="${r.isObserved ? '1' : '0'}">${r.isObserved ? '👁️ Снять наблюдение' : '👁️ Наблюдать'}</button>
+                    <button class="menu-btn delete-row-btn" data-display="${encodeURIComponent(r.displayNumber || '')}">🗑️ Удалить</button>
+                </div>
+            </td>
+        </tr>`;
+    }).join('');
+
+    const mobileHtml = `<thead>
+        <tr>
+            <th>Номер аппарата</th>
+            <th>Адрес</th>
+        </tr>
+    </thead>
+    <tbody>${mobileRows || '<tr><td colspan="2">Нет данных</td></tr>'}</tbody>`;
+
+    if (t1) t1.innerHTML = mobileHtml;
     if (t2) t2.innerHTML = html;
     
     // Привязываем обработчики кнопок
     attachActionHandlers();
+    attachMobileRowToggleHandlers();
   } catch (e) {
     console.error('Error loading data:', e);
     const errorHtml = '<tbody><tr><td colspan="6">Ошибка загрузки данных</td></tr></tbody>';
     if (t1) t1.innerHTML = errorHtml;
     if (t2) t2.innerHTML = errorHtml;
   }
+}
+
+function attachMobileRowToggleHandlers() {
+    document.querySelectorAll('.mobile-main-row').forEach((row) => {
+        row.addEventListener('click', () => {
+            const detailId = row.getAttribute('data-detail-id');
+            if (!detailId) return;
+            const detailRow = document.getElementById(detailId);
+            if (!detailRow) return;
+            detailRow.classList.toggle('open');
+        });
+    });
 }
 
 function attachActionHandlers() {

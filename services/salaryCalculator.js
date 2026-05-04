@@ -100,20 +100,6 @@ function getTaskType(cellValue, fileType) {
     return null;
 }
 
-
-function normalizeVendorName(vendorRaw) {
-    if (!vendorRaw) return '';
-    const value = String(vendorRaw).trim();
-    if (!value) return '';
-
-    const low = value.toLowerCase();
-    if (low.includes('сиви') || low.includes('civi') || low.includes('civy')) return 'СИВИ';
-    if (low === 'ип' || low.includes(' ип ') || low.startsWith('ип ') || low.endsWith(' ип') || low.includes('индивидуал')) return 'ИП';
-    if (low === 'тд' || low.includes(' тд ') || low.startsWith('тд ') || low.endsWith(' тд') || low.includes('торгов')) return 'ТД';
-
-    return value;
-}
-
 function parseDateTime(dateTimeStr) {
     if (!dateTimeStr) return null;
     const str = String(dateTimeStr);
@@ -176,7 +162,6 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
     // Определяем индексы в зависимости от типа файла
     let idxFio = 2;        // ФИО исполнителя (везде одинаково)
     let idxTask = 7;       // Тип задачи (везде одинаково)
-    let idxVendor = 6;     // Вендер/ID вендера
     let idxStatus = 0;     // Итоговый статус
     let idxDateStatus = 0; // Дата итогового статуса
     let idxDateAssign = 0; // Дата назначения
@@ -197,7 +182,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         console.log(`📋 МУВЕР/ИНЖЕНЕР/ОБЩИЙ файл (17 колонок): статус в [${idxStatus}], дата статуса в [${idxDateStatus}]`);
     }
     
-    console.log(`📋 Индексы: ФИО=[${idxFio}], Вендер=[${idxVendor}], Задача=[${idxTask}], Статус=[${idxStatus}], Дата статуса=[${idxDateStatus}], Дата назначения=[${idxDateAssign}]`);
+    console.log(`📋 Индексы: ФИО=[${idxFio}], Задача=[${idxTask}], Статус=[${idxStatus}], Дата статуса=[${idxDateStatus}], Дата назначения=[${idxDateAssign}]`);
     
     if (hasHeader) {
         console.log(`📋 Заголовок обнаружен, начинаем с строки ${startRow}`);
@@ -238,7 +223,6 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         
         const fio = row[idxFio];                    // ФИО исполнителя
         const taskRaw = row[idxTask];               // Тип задачи
-        const vendorRaw = normalizeVendorName(row[idxVendor]); // Вендер
         const finalStatus = row[idxStatus];         // Итоговый статус
         const finalDateStr = row[idxDateStatus];    // Дата итогового статуса
         const assignedDateStr = row[idxDateAssign]; // Дата назначения
@@ -299,8 +283,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
             taskName: taskRaw,
             completedDate: taskDate,
             executionTime: executionTime,
-            timestamp: taskDate.getTime(),
-            vendor: vendorRaw ? String(vendorRaw).trim() : ''
+            timestamp: taskDate.getTime()
         });
         
         stats.added++;
@@ -386,7 +369,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         if (!employees.has(visit.fio)) {
             employees.set(visit.fio, {
                 fio: visit.fio,
-                vendor: visit.vendor || findVendor(visit.fio),
+                vendor: findVendor(visit.fio),
                 engineeringOps: 0,
                 moverOps: 0,
                 courierOps: 0,
@@ -401,10 +384,6 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         
         const emp = employees.get(visit.fio);
         const dateKey = formatDate(visit.date);
-
-        if (!emp.vendor && visit.vendor) {
-            emp.vendor = visit.vendor;
-        }
         
         if (!emp.dailyData.has(dateKey)) {
             emp.dailyData.set(dateKey, {

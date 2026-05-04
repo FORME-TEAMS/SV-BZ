@@ -272,29 +272,6 @@ async function loadFreeZones() {
 }
 
 
-
-async function loadAllExecutors() {
-    const desktopContainer = document.getElementById('allExecutorsDesktop');
-    const mobileContainer = document.getElementById('allExecutorsMobile');
-    if (!desktopContainer && !mobileContainer) return;
-
-    try {
-        const response = await fetch(`${API_BASE}/api/bookings/executors/all?roleType=${currentRole}`);
-        const executors = await response.json();
-
-        const html = executors.length === 0
-            ? '<div class="empty-state">Нет доступных исполнителей</div>'
-            : executors.map((name) => `<div class="zone-badge">${escapeHtml(name)}</div>`).join('');
-
-        if (desktopContainer) desktopContainer.innerHTML = html;
-        if (mobileContainer) mobileContainer.innerHTML = html;
-    } catch (error) {
-        const errorHtml = '<div class="empty-state">❌ Ошибка загрузки исполнителей</div>';
-        if (desktopContainer) desktopContainer.innerHTML = errorHtml;
-        if (mobileContainer) mobileContainer.innerHTML = errorHtml;
-    }
-}
-
 function renderFreeZonesList(container, zones) {
     if (!container) return;
     if (!zones || zones.length === 0) {
@@ -340,7 +317,6 @@ DashboardModules.actions.refreshAll = function refreshAll() {
     loadBookedZones(currentDate);
     loadFreeZones();
     loadFreeZonesForSelectedDate(currentDate);
-    loadAllExecutors();
 }
 
 DashboardModules.actions.setCurrentDate = function setCurrentDate(date) {
@@ -355,7 +331,6 @@ DashboardModules.actions.setCurrentDate = function setCurrentDate(date) {
     
     loadBookedZones(currentDate);
     loadFreeZonesForSelectedDate(currentDate);
-    loadAllExecutors();
 }
 
 DashboardModules.actions.setRole = function setRole(role) {
@@ -363,7 +338,6 @@ DashboardModules.actions.setRole = function setRole(role) {
     updatePageTitle();
     loadBookedZones(currentDate);
     loadFreeZonesForSelectedDate(currentDate);
-    loadAllExecutors();
     
     // Закрываем подменю
     const desktopMenu = document.getElementById('desktopSlotsMenu');
@@ -500,7 +474,6 @@ setInterval(() => {
     loadBookedZones(currentDate);
     loadFreeZones();
     loadFreeZonesForSelectedDate(currentDate);
-    loadAllExecutors();
 }, 60000);
 
 console.log('✅ Приложение запущено');
