@@ -443,6 +443,7 @@ const navSalary = document.getElementById('navSalary');
 const mobileSalary = document.getElementById('mobileSalary');
 const navNrp = document.getElementById('navNrp');
 const mobileNrp = document.getElementById('mobileNrp');
+const mobileTasks = document.getElementById('mobileTasks');
 
 if (navTelegram) navTelegram.addEventListener('click', openTelegram);
 if (sidebarTelegram) sidebarTelegram.addEventListener('click', openTelegram);
@@ -450,6 +451,7 @@ if (navSalary) navSalary.addEventListener('click', goToSalary);
 if (mobileSalary) mobileSalary.addEventListener('click', goToSalary);
 if (navNrp) navNrp.addEventListener('click', goToNrp);
 if (mobileNrp) mobileNrp.addEventListener('click', goToNrp);
+if (mobileTasks) mobileTasks.addEventListener('click', () => window.location.href = '/tasks');
 if (mobileTelegram) {
     mobileTelegram.addEventListener('click', () => {
         openTelegram();

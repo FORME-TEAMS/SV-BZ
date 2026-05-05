@@ -91,6 +91,7 @@
             <div class="mobile-nav-item" id="mobileEngineersNrp"><span class="nav-label">Мувыры/Инженеры</span></div>
             <div class="mobile-nav-item" id="mobileSalaryNrp"><span class="nav-label">Зарплата</span></div>
             <div class="mobile-nav-item"><span class="nav-label">NRP</span></div>
+            <div class="mobile-nav-item" id="mobileTasksNrp"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span class="nav-label">Задачи</span></div>
         </div>
     </div>
     <div class="mobile-sidebar-overlay" id="mobileSidebarOverlayNrp"></div>
@@ -271,6 +272,7 @@ function go(path){ window.location.href = path; }
 document.getElementById('mobileSlotsNrp')?.addEventListener('click',()=>go('/'));
 document.getElementById('mobileEngineersNrp')?.addEventListener('click',()=>go('/engineers'));
 document.getElementById('mobileSalaryNrp')?.addEventListener('click',()=>go('/salary'));
+document.getElementById('mobileTasksNrp')?.addEventListener('click',()=>go('/tasks'));
 
 document.getElementById('mobileMenuBtnNrp')?.addEventListener('click',()=>{
     document.getElementById('mobileSidebarNrp').classList.add('open');

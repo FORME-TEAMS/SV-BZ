@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Задачи</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    .task-wrap{padding:16px}.task-card{background:#fff;border:1px solid var(--border-color);border-radius:16px;padding:14px;margin-bottom:12px}
+    .task-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.task-grid input,.task-grid select{padding:10px;border:1px solid var(--border-color);border-radius:10px}
+    .task-btn{background:var(--yellow);border:0;border-radius:10px;padding:10px 14px;font-weight:600;cursor:pointer}
+    .task-toolbar{display:flex;gap:8px;flex-wrap:wrap}.task-table{width:100%;border-collapse:collapse}.task-table th,.task-table td{padding:10px;border-bottom:1px solid var(--border-color);text-align:left}
+    @media(max-width:900px){.task-grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body data-page="tasks">
+<div class="mobile-container">
+  <div class="mobile-header"><div class="mobile-header-left"><button class="menu-btn" id="mobileMenuBtnTasks">☰</button><img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" class="logo-img"><div class="page-title">Задачи</div></div></div>
+  <div class="mobile-sidebar" id="mobileSidebarTasks"><div class="mobile-sidebar-header"><img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" class="logo-img"><div class="app-name">YANDEX GO</div><button class="close-sidebar" id="closeSidebarTasks">✕</button></div><div class="mobile-nav-section"><div class="mobile-nav-item" id="mobileSlotsTasks"><span class="nav-label">Слоты</span></div><div class="mobile-nav-item" id="mobileEngineersTasks"><span class="nav-label">Мувыры/Инженеры</span></div><div class="mobile-nav-item" id="mobileSalaryTasks"><span class="nav-label">Зарплата</span></div><div class="mobile-nav-item" id="mobileNrpTasks"><span class="nav-label">NRP</span></div></div></div>
+  <div class="mobile-sidebar-overlay" id="mobileSidebarOverlayTasks"></div>
+  <div class="task-wrap" id="tasksContentMobile"></div>
+</div>
+
+<div class="desktop-container">
+  <div class="desktop-wrapper">
+    <aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside>
+    <main class="desktop-main">
+      <div class="task-wrap" id="tasksContentDesktop"></div>
+    </main>
+  </div>
+</div>
+
+<script src="/shared-menu.js"></script>
+<script>
+function go(p){window.location.href=p;}
+mobileMenuBtnTasks.onclick=()=>{mobileSidebarTasks.classList.add('open');mobileSidebarOverlayTasks.classList.add('open')};
+closeSidebarTasks.onclick=()=>{mobileSidebarTasks.classList.remove('open');mobileSidebarOverlayTasks.classList.remove('open')};
+mobileSidebarOverlayTasks.onclick=closeSidebarTasks.onclick;
+mobileSlotsTasks.onclick=()=>go('/'); mobileEngineersTasks.onclick=()=>go('/engineers'); mobileSalaryTasks.onclick=()=>go('/salary'); mobileNrpTasks.onclick=()=>go('/nrp');
+
+let tasks=[], categories=[];
+function layout(){return `
+<div class="task-card"><h2>Управление задачами</h2></div>
+<div class="task-card"><h3>Добавить категорию</h3><div class="task-toolbar"><input id="newCategory" placeholder="Новая категория"><button class="task-btn" id="addCategory">Добавить</button></div></div>
+<div class="task-card"><h3>Добавить задачу</h3><div class="task-grid"><input id="displayNumber" placeholder="Номер"><input id="placeName" placeholder="Заведение"><input id="address" placeholder="Адрес"><select id="status"><option value="">Статус</option><option>Новая</option><option>В работе</option><option>Ожидание</option><option>Завершена</option></select><select id="category"></select></div><div style="margin-top:10px"><button class="task-btn" id="addTask">Добавить задачу</button></div></div>
+<div class="task-card"><div class="task-toolbar"><input id="q" placeholder="Поиск"><select id="fStatus"><option value="">Все статусы</option><option>Новая</option><option>В работе</option><option>Ожидание</option><option>Завершена</option></select><select id="fCategory"><option value="">Все категории</option></select><select id="sort"><option value="new">Сначала новые</option><option value="old">Сначала старые</option><option value="status">По статусу</option></select></div><table class="task-table" id="table"></table></div>`;}
+
+document.getElementById('tasksContentMobile').innerHTML = layout();
+document.getElementById('tasksContentDesktop').innerHTML = layout();
+const root = document.getElementById('tasksContentDesktop');
+const ids=['newCategory','addCategory','displayNumber','placeName','address','status','category','addTask','q','fStatus','fCategory','sort','table'];
+const el={}; ids.forEach(id=>el[id]=root.querySelector('#'+id));
+
+async function loadCategories(){const r=await fetch('/api/tasks/categories');categories=await r.json();const opts='<option value="">Категория</option>'+categories.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');el.category.innerHTML=opts;el.fCategory.innerHTML='<option value="">Все категории</option>'+categories.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');}
+async function loadTasks(){const r=await fetch('/api/tasks');tasks=await r.json();render();}
+function render(){let arr=[...tasks];const qv=el.q.value.toLowerCase().trim();if(qv)arr=arr.filter(t=>`${t.display_number} ${t.place_name} ${t.address}`.toLowerCase().includes(qv));if(el.fStatus.value)arr=arr.filter(t=>t.status===el.fStatus.value);if(el.fCategory.value)arr=arr.filter(t=>String(t.category_id)===el.fCategory.value);if(el.sort.value==='new')arr.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));if(el.sort.value==='old')arr.sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));if(el.sort.value==='status')arr.sort((a,b)=>a.status.localeCompare(b.status,'ru'));el.table.innerHTML='<tr><th>ID</th><th>Номер</th><th>Заведение</th><th>Адрес</th><th>Статус</th><th>Категория</th></tr>'+arr.map(t=>`<tr><td>${t.id}</td><td>${t.display_number}</td><td>${t.place_name}</td><td>${t.address||''}</td><td>${t.status}</td><td>${t.category_name}</td></tr>`).join('');}
+
+el.addCategory.onclick=async()=>{if(!el.newCategory.value.trim())return;await fetch('/api/tasks/categories',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:el.newCategory.value})});el.newCategory.value='';await loadCategories();};
+el.addTask.onclick=async()=>{await fetch('/api/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({displayNumber:el.displayNumber.value,placeName:el.placeName.value,address:el.address.value,status:el.status.value,categoryId:el.category.value})});el.displayNumber.value='';el.placeName.value='';el.address.value='';el.status.value='';await loadTasks();};
+[el.q,el.fStatus,el.fCategory,el.sort].forEach(x=>x.addEventListener('input',render));
+(async()=>{await loadCategories();await loadTasks();})();
+</script>
+</body></html>

@@ -106,6 +106,10 @@ app.get('/nrp', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'nrp.html'));
 });
 
+app.get('/tasks', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'tasks.html'));
+});
+
 async function startServer() {
     if (hasConfig()) {
         try {
