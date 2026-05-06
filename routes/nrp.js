@@ -17,6 +17,11 @@ const {
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
 
+function currentLogin(req) {
+    return req.authUser?.login || 'unknown';
+}
+
+
 router.get('/', async (req, res) => {
     try {
         const records = sortNrpRecords(await readNrpRecords());
@@ -31,7 +36,7 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
     try {
         const records = await readNrpRecords();
-        const record = normalizeRecord(req.body || {});
+        const record = normalizeRecord({ ...(req.body || {}), createdBy: currentLogin(req) });
         if (!record.placeName || !record.displayNumber) {
             return res.status(400).json({ error: 'PlaceName и DisplayNumber обязательны' });
         }
@@ -90,13 +95,13 @@ router.post('/upload', upload.single('file'), async (req, res) => {
             return res.status(400).json({ error: 'Файл не загружен' });
         }
         
-        const parsed = parseFlexibleBuffer(req.file.buffer);
+        const parsed = parseFlexibleBuffer(req.file.buffer).map((item) => ({ ...item, createdBy: currentLogin(req) }));
         console.log(`📁 Parsed ${parsed.length} records from file`);
         
         const existing = await readNrpRecords();
 
         if (existing.length === 0) {
-            const baseRecords = parsed.map(item => ({ ...item, isNew: false }));
+            const baseRecords = parsed.map(item => ({ ...item, isNew: false, createdBy: currentLogin(req) }));
             saveBaseRecords(baseRecords);
             await saveNrpRecords(baseRecords);
             return res.json({ success: true, uploaded: parsed.length, added: 0, total: baseRecords.length, baselineCreated: true });

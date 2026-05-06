@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Компенсации - Слоты САО</title>
+  <link rel="icon" type="image/png" href="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .comp-container { padding: 20px 32px; }
+    .comp-card { background: var(--bg-card); border-radius: var(--radius-xl); padding: 24px; margin-bottom: 24px; border: 1px solid var(--border-color); }
+    .comp-card-title { font-size: 18px; font-weight: 700; margin-bottom: 18px; display: flex; align-items: center; gap: 8px; }
+    .comp-form { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; align-items: end; }
+    .field { display: flex; flex-direction: column; gap: 7px; }
+    .field label { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+    .field input, .field select { width: 100%; background: var(--bg-input); padding: 11px 12px; border: 1px solid var(--border-color); border-radius: var(--radius-md); font-size: 14px; color: var(--text-primary); outline: none; }
+    .field input:focus, .field select:focus { border-color: var(--yellow); box-shadow: 0 0 0 3px rgba(253, 224, 71, .25); }
+    .span-2 { grid-column: span 2; } .span-3 { grid-column: span 3; } .span-4 { grid-column: span 4; }
+    .btn-primary { background: var(--yellow); border: none; padding: 12px 20px; border-radius: 30px; font-size: 14px; font-weight: 700; cursor: pointer; transition: all .2s; }
+    .btn-primary:hover { background: var(--yellow-hover); transform: translateY(-1px); }
+    .btn-primary:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+    .btn-secondary { background: var(--bg-input); border: 1px solid var(--border-color); padding: 11px 18px; border-radius: 30px; font-size: 14px; font-weight: 700; cursor: pointer; }
+    .helper { margin-top: 12px; color: var(--text-secondary); font-size: 13px; }
+    .existing-box { display: none; margin-top: 16px; background: #FEF9E6; border: 1px solid #F5D630; border-radius: var(--radius-lg); padding: 14px 16px; }
+    .existing-box.show { display: block; }
+    .existing-title { font-weight: 700; margin-bottom: 10px; }
+    .existing-list { display: grid; gap: 8px; }
+    .existing-item { display: flex; justify-content: space-between; gap: 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 10px 12px; cursor: pointer; }
+    .stats-salary { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .stat-salary-card { background: var(--bg-card); border-radius: var(--radius-lg); padding: 20px; text-align: center; border: 1px solid var(--border-color); }
+    .stat-salary-value { font-size: 28px; font-weight: 700; }
+    .stat-salary-label { font-size: 12px; color: var(--text-secondary); margin-top: 8px; }
+    .table-salary-container { background: var(--bg-card); border-radius: var(--radius-xl); overflow: hidden; border: 1px solid var(--border-color); }
+    .table-salary-wrapper { overflow-x: auto; }
+    .salary-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .salary-table th { background: var(--bg-app); padding: 14px 16px; text-align: left; font-weight: 600; color: var(--text-secondary); border-bottom: 1px solid var(--border-color); white-space: nowrap; }
+    .salary-table td { padding: 12px 16px; border-bottom: 1px solid var(--border-color); }
+    .salary-table tr:hover td { background: var(--bg-hover); }
+    .daily-details { padding: 20px 24px; background: var(--bg-app); }
+    .daily-title { font-size: 14px; font-weight: 700; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+    .daily-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+    .daily-card { background: var(--bg-card); border-radius: var(--radius-md); padding: 14px 16px; border: 1px solid var(--border-color); }
+    .daily-date { font-size: 14px; font-weight: 700; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; }
+    .daily-stats { display: flex; flex-direction: column; gap: 8px; }
+    .daily-stat { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; padding: 7px 9px; background: var(--bg-input); border-radius: 12px; }
+    .message { padding: 14px 16px; border-radius: var(--radius-lg); margin-bottom: 16px; font-size: 14px; }
+    .message.success { background: #E8F3EC; color: #248A3D; } .message.error { background: rgba(255,59,48,.1); color: #FF3B30; }
+    @media (max-width: 768px) { .comp-container { padding: 16px; } .comp-form { grid-template-columns: 1fr; } .span-2,.span-3,.span-4 { grid-column: span 1; } .stats-salary { grid-template-columns: repeat(2, 1fr); gap: 12px; } .stat-salary-value { font-size: 20px; } .daily-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body data-page="compensations">
+<div class="mobile-container">
+  <div class="mobile-header">
+    <div class="mobile-header-left">
+      <button class="menu-btn" id="mobileMenuBtn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg></button>
+      <img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" alt="logo" class="logo-img"><div class="page-title">Компенсации</div>
+    </div>
+    <div class="mobile-avatar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div>
+  </div>
+  <div class="mobile-sidebar" id="mobileSidebar">
+    <div class="mobile-sidebar-header"><img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" alt="logo" class="logo-img"><div class="app-name">YANDEX GO</div><button class="close-sidebar" id="closeSidebar">×</button></div>
+    <div class="mobile-nav-section">
+      <div class="mobile-nav-item" onclick="location.href='/'"><span class="nav-label">Слоты</span></div>
+      <div class="mobile-nav-item" onclick="location.href='/salary'"><span class="nav-label">Зарплата</span></div>
+      <div class="mobile-nav-item" onclick="location.href='/tasks'"><span class="nav-label">Задачи</span></div>
+      <div class="mobile-nav-item" onclick="location.href='/nrp'"><span class="nav-label">NRP</span></div>
+    </div>
+  </div>
+  <div class="mobile-sidebar-overlay" id="mobileSidebarOverlay"></div>
+  <div class="comp-container" id="mobileContent"></div>
+</div>
+
+<div class="desktop-container">
+  <div class="desktop-wrapper">
+    <aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside>
+    <main class="desktop-main">
+      <div class="desktop-header"><div class="desktop-header-left"><h1 class="desktop-title">Компенсации</h1></div></div>
+      <div class="comp-container" id="desktopContent"></div>
+    </main>
+  </div>
+</div>
+
+<template id="pageTemplate">
+  <div id="message"></div>
+  <div class="comp-card">
+    <div class="comp-card-title">➕ Добавление компенсации</div>
+    <form class="comp-form" id="compForm">
+      <div class="field span-2"><label>Дата внесения</label><input type="date" id="date" required></div>
+      <div class="field span-3"><label>ФИО</label><input type="text" id="fio" list="peopleList" placeholder="Иванов Иван" autocomplete="off" required><datalist id="peopleList"></datalist></div>
+      <div class="field span-2"><label>Сумма</label><input type="number" id="amount" min="0" step="0.01" placeholder="0" required></div>
+      <div class="field span-3"><label>За что</label><select id="reason" required></select></div>
+      <div class="field span-2"><label>Специализация</label><select id="specialization" required></select></div>
+      <button class="btn-primary span-2" id="saveBtn" type="submit">Сохранить</button>
+    </form>
+    <div class="helper">Если ФИО уже есть в базе, ниже появится подсказка с ФИО, специализацией и общей суммой — нажмите на нее для автозаполнения.</div>
+    <div class="existing-box" id="existingBox"><div class="existing-title">Найденные пользователи</div><div class="existing-list" id="existingList"></div></div>
+  </div>
+  <div class="comp-card">
+    <div class="comp-card-title">📅 Статистика по дням</div>
+    <form class="comp-form" id="statsForm">
+      <div class="field span-3"><label>С даты</label><input type="date" id="dateFrom" required></div>
+      <div class="field span-3"><label>По дату</label><input type="date" id="dateTo" required></div>
+      <button class="btn-primary span-2" id="statsBtn" type="submit">Получить статистику</button>
+      <button class="btn-secondary span-2" id="todayBtn" type="button">Сегодня</button>
+      <button class="btn-secondary span-2" id="downloadCsvBtn" type="button">Скачать CSV</button>
+    </form>
+  </div>
+  <div id="statsContainer"></div>
+  <div id="resultsContainer"></div>
+</template>
+
+<script>
+  const REASONS = ['NRP', 'Почасовая оплата', 'Чеки', 'Стажировка', 'Аренда', 'Переклейка', 'Модульный ремонт', 'QR', 'Добавление ПБ'];
+  const SPECIALIZATIONS = ['Мувер МСК', 'Инженер МСК', 'Инженер IOT', 'Курьер'];
+  const today = new Date().toISOString().slice(0, 10);
+
+  function money(value) { return Number(value || 0).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽'; }
+  function formatDate(date) { return date ? date.split('-').reverse().join('.') : '—'; }
+  function escapeHtml(str) { return String(str || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m])); }
+
+  const mountedHosts = new WeakSet();
+
+  function mountPage(host) {
+    if (!host || mountedHosts.has(host)) return;
+    mountedHosts.add(host);
+    const clone = document.getElementById('pageTemplate').content.cloneNode(true);
+    host.appendChild(clone);
+    const root = host;
+    const reason = root.querySelector('#reason');
+    const specialization = root.querySelector('#specialization');
+    reason.innerHTML = REASONS.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
+    specialization.innerHTML = SPECIALIZATIONS.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
+    root.querySelector('#date').value = today;
+    root.querySelector('#dateFrom').value = today;
+    root.querySelector('#dateTo').value = today;
+
+    let peopleTimer = null;
+    root.querySelector('#fio').addEventListener('input', () => {
+      clearTimeout(peopleTimer);
+      peopleTimer = setTimeout(() => loadPeople(root), 250);
+    });
+    root.querySelector('#compForm').addEventListener('submit', (event) => saveCompensation(event, root));
+    root.querySelector('#statsForm').addEventListener('submit', (event) => loadStats(event, root));
+    root.querySelector('#todayBtn').addEventListener('click', () => { root.querySelector('#dateFrom').value = today; root.querySelector('#dateTo').value = today; loadStats(null, root); });
+    root.querySelector('#downloadCsvBtn').addEventListener('click', () => downloadCsv(root));
+    loadStats(null, root);
+  }
+
+  function showMessage(root, text, type) {
+    root.querySelector('#message').innerHTML = `<div class="message ${type}">${escapeHtml(text)}</div>`;
+    setTimeout(() => { root.querySelector('#message').innerHTML = ''; }, 3500);
+  }
+
+  async function loadPeople(root) {
+    const q = root.querySelector('#fio').value.trim();
+    const box = root.querySelector('#existingBox');
+    const list = root.querySelector('#existingList');
+    const datalist = root.querySelector('#peopleList');
+    if (q.length < 2) { box.classList.remove('show'); list.innerHTML = ''; datalist.innerHTML = ''; return; }
+    const res = await fetch(`/api/compensations/people?q=${encodeURIComponent(q)}`);
+    const people = await res.json();
+    datalist.innerHTML = people.map(p => `<option value="${escapeHtml(p.fio)}"></option>`).join('');
+    if (!people.length) { box.classList.remove('show'); list.innerHTML = ''; return; }
+    list.innerHTML = people.map(p => `<div class="existing-item" data-fio="${escapeHtml(p.fio)}" data-spec="${escapeHtml(p.specialization)}"><span><strong>${escapeHtml(p.fio)}</strong><br><small>${escapeHtml(p.specialization)}</small></span><span><strong>${money(p.totalAmount)}</strong><br><small>всего</small></span></div>`).join('');
+    list.querySelectorAll('.existing-item').forEach(item => item.addEventListener('click', () => {
+      root.querySelector('#fio').value = item.dataset.fio;
+      root.querySelector('#specialization').value = item.dataset.spec;
+      box.classList.remove('show');
+    }));
+    box.classList.add('show');
+  }
+
+  async function saveCompensation(event, root) {
+    event.preventDefault();
+    const btn = root.querySelector('#saveBtn');
+    btn.disabled = true;
+    try {
+      const payload = {
+        date: root.querySelector('#date').value,
+        fio: root.querySelector('#fio').value,
+        amount: root.querySelector('#amount').value,
+        reason: root.querySelector('#reason').value,
+        specialization: root.querySelector('#specialization').value
+      };
+      const res = await fetch('/api/compensations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Ошибка сохранения');
+      root.querySelector('#amount').value = '';
+      showMessage(root, 'Компенсация сохранена', 'success');
+      loadStats(null, root);
+    } catch (error) {
+      showMessage(root, error.message, 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+
+
+  function downloadCsv(root) {
+    const from = root.querySelector('#dateFrom').value;
+    const to = root.querySelector('#dateTo').value;
+    if (!from || !to) {
+      showMessage(root, 'Выберите период для скачивания CSV', 'error');
+      return;
+    }
+    window.location.href = `/api/compensations/download?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+  }
+
+  async function loadStats(event, root) {
+    if (event) event.preventDefault();
+    const from = root.querySelector('#dateFrom').value;
+    const to = root.querySelector('#dateTo').value;
+    const results = root.querySelector('#resultsContainer');
+    results.innerHTML = '<div class="comp-card">⏳ Загружаем статистику...</div>';
+    try {
+      const res = await fetch(`/api/compensations/stats?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Ошибка загрузки');
+      renderStats(root, data);
+      renderResults(root, data);
+    } catch (error) {
+      results.innerHTML = `<div class="message error">${escapeHtml(error.message)}</div>`;
+    }
+  }
+
+  function renderStats(root, data) {
+    root.querySelector('#statsContainer').innerHTML = `<div class="stats-salary">
+      <div class="stat-salary-card"><div class="stat-salary-value">${money(data.stats.totalAmount)}</div><div class="stat-salary-label">Общая сумма</div></div>
+      <div class="stat-salary-card"><div class="stat-salary-value">${data.stats.totalRecords}</div><div class="stat-salary-label">Начислений</div></div>
+      <div class="stat-salary-card"><div class="stat-salary-value">${data.stats.totalEmployees}</div><div class="stat-salary-label">Сотрудников</div></div>
+      <div class="stat-salary-card"><div class="stat-salary-value">${data.stats.totalDays}</div><div class="stat-salary-label">Дней</div></div>
+    </div>`;
+  }
+
+  function renderResults(root, data) {
+    const dayCards = data.days.map(day => `<div class="daily-card"><div class="daily-date"><span>📅 ${formatDate(day.date)}</span><span>${money(day.totalAmount)}</span></div><div class="daily-stats">${day.records.map(item => `<div class="daily-stat"><span><strong>${escapeHtml(item.fio)}</strong><br>${escapeHtml(item.specialization)} · ${escapeHtml(item.reason)}</span><span>${money(item.amount)}</span></div>`).join('')}</div></div>`).join('');
+    const categoryHeaders = REASONS.map(reason => `<th>${escapeHtml(reason)}</th>`).join('');
+    const employees = data.employees.map(item => `<tr><td><strong>${escapeHtml(item.fio)}</strong></td><td>${escapeHtml(item.specialization)}</td>${REASONS.map(reason => `<td>${money((item.categories && item.categories[reason]) || 0)}</td>`).join('')}<td><strong>${money(item.totalAmount)}</strong></td></tr>`).join('');
+    const reasons = data.reasons.map(item => `<tr><td>${escapeHtml(item.reason)}</td><td>${item.count}</td><td><strong>${money(item.totalAmount)}</strong></td></tr>`).join('');
+    root.querySelector('#resultsContainer').innerHTML = `<div class="table-salary-container"><div class="daily-details"><div class="daily-title">Детализация по дням</div><div class="daily-grid">${dayCards || '<div class="daily-card">Нет компенсаций за выбранный период</div>'}</div></div></div>
+      <br><div class="table-salary-container"><div class="table-salary-wrapper"><table class="salary-table"><thead><tr><th>ФИО</th><th>Роль</th>${categoryHeaders}<th>Итого</th></tr></thead><tbody>${employees || `<tr><td colspan="${REASONS.length + 3}">Нет данных</td></tr>`}</tbody></table></div></div>
+      <br><div class="table-salary-container"><div class="table-salary-wrapper"><table class="salary-table"><thead><tr><th>За что</th><th>Начислений</th><th>Сумма</th></tr></thead><tbody>${reasons || '<tr><td colspan="3">Нет данных</td></tr>'}</tbody></table></div></div>`;
+  }
+
+  function mountVisiblePage() {
+    const isMobile = window.matchMedia('(max-width: 768px)').matches;
+    mountPage(document.getElementById(isMobile ? 'mobileContent' : 'desktopContent'));
+  }
+
+  mountVisiblePage();
+  window.addEventListener('resize', mountVisiblePage);
+
+  document.getElementById('mobileMenuBtn')?.addEventListener('click', () => { document.getElementById('mobileSidebar')?.classList.add('open'); document.getElementById('mobileSidebarOverlay')?.classList.add('open'); });
+  document.getElementById('closeSidebar')?.addEventListener('click', () => { document.getElementById('mobileSidebar')?.classList.remove('open'); document.getElementById('mobileSidebarOverlay')?.classList.remove('open'); });
+  document.getElementById('mobileSidebarOverlay')?.addEventListener('click', () => { document.getElementById('mobileSidebar')?.classList.remove('open'); document.getElementById('mobileSidebarOverlay')?.classList.remove('open'); });
+</script>
+<script src="/shared-menu.js"></script>
+</body>
+</html>

@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Красный список</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    .red-wrap{padding:16px}
+    .red-card{background:#fff;border:1px solid var(--border-color);border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:var(--shadow-sm)}
+    .red-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .red-title-wrap{display:flex;align-items:center;gap:10px}
+    .red-plus{width:38px;height:38px;border-radius:12px;border:0;background:var(--yellow);font-size:28px;line-height:1;cursor:pointer}
+    .red-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .red-filter{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px}
+    .red-grid input,.red-grid select,.red-grid textarea,.red-filter input,.red-filter select{padding:10px;border:1px solid var(--border-color);border-radius:10px;background:#fff;font-family:inherit}
+    .red-grid textarea{min-height:96px;resize:vertical;grid-column:1/-1}
+    .red-btn{background:var(--yellow);border:0;border-radius:10px;padding:10px 14px;font-weight:600;cursor:pointer}
+    .red-table{width:100%;border-collapse:collapse}
+    .red-table th,.red-table td{padding:10px;border-bottom:1px solid var(--border-color);text-align:left;vertical-align:middle}
+    .red-table tr:hover td{background:var(--bg-hover)}
+    .indicator-dot{width:14px;height:14px;border-radius:50%;display:inline-block;box-shadow:0 0 0 3px rgba(0,0,0,.03)}
+    .indicator-critical{background:#d32f2f}.indicator-warning{background:#ffb3b3}.indicator-tolerable{background:#9e9e9e}
+    .indicator-select{padding:7px 9px;border:1px solid var(--border-color);border-radius:8px;background:#fff;min-width:150px}
+    .edit-btn{border:1px solid var(--border-color);background:#fff;border-radius:8px;padding:6px 8px;cursor:pointer}
+    .delete-btn{border:1px solid #f2c2c2;background:#fff;border-radius:8px;padding:6px 8px;cursor:pointer;color:#c62828}
+    .red-modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;z-index:10000}
+    .red-modal-overlay.open{display:flex}
+    .red-modal{position:fixed;right:0;top:0;bottom:0;z-index:10001;width:min(390px,96vw);border-radius:18px 0 0 18px;background:#f6f6f6;padding:16px 12px;box-shadow:var(--shadow-lg);border:0}
+    .red-modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+    .red-close{border:0;background:transparent;font-size:20px;cursor:pointer;color:#666;padding:2px 10px}
+    .red-message{font-size:13px;margin-top:10px;color:#c62828;min-height:18px}
+    .muted{font-size:13px;color:#666}
+    @media(max-width:900px){.red-grid,.red-filter{grid-template-columns:1fr}.red-table{font-size:13px}.indicator-select{min-width:120px}}
+  </style>
+</head>
+<body data-page="red-list">
+<div class="mobile-container">
+  <div class="mobile-header"><div class="mobile-header-left"><button class="menu-btn" id="mobileMenuBtnRed">☰</button><img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" class="logo-img"><div class="page-title">Красный список</div></div></div>
+  <div class="mobile-sidebar" id="mobileSidebarRed"><div class="mobile-sidebar-header"><img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" class="logo-img"><div class="app-name">YANDEX GO</div><button class="close-sidebar" id="closeSidebarRed">✕</button></div><div class="mobile-nav-section"><div class="mobile-nav-item" data-go="/"><span class="nav-label">Слоты</span></div><div class="mobile-nav-item" data-go="/tasks"><span class="nav-label">Задачи</span></div><div class="mobile-nav-item" data-go="/compensations"><span class="nav-label">Компенсации</span></div><div class="mobile-nav-item" data-go="/nrp"><span class="nav-label">NRP</span></div></div></div>
+  <div class="mobile-sidebar-overlay" id="mobileSidebarOverlayRed"></div>
+  <div class="red-wrap" id="redContentMobile"></div>
+</div>
+
+<div class="desktop-container">
+  <div class="desktop-wrapper">
+    <aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside>
+    <main class="desktop-main"><div class="red-wrap" id="redContentDesktop"></div></main>
+  </div>
+</div>
+
+<template id="redTemplate">
+  <div class="red-card"><div class="red-header"><div class="red-title-wrap"><h2>Красный список исполнителей</h2><button class="red-plus" data-open-modal type="button">+</button></div><span class="muted">Категория меняется прямо в таблице</span></div></div>
+  <div class="red-card"><h3>Фильтры и поиск</h3><div class="red-filter"><input data-q placeholder="Поиск по ФИО или причине"><select data-filter-spec></select><select data-filter-indicator></select></div></div>
+  <div class="red-card"><table class="red-table" data-table></table></div>
+  <div class="red-modal-overlay" data-modal-overlay>
+    <div class="red-modal">
+      <div class="red-modal-head"><h3 data-modal-title>Добавить исполнителя</h3><button class="red-close" data-close-modal type="button">✕</button></div>
+      <div class="red-grid">
+        <input data-fio placeholder="ФИО">
+        <select data-specialization></select>
+        <select data-indicator style="grid-column:1/-1"></select>
+        <textarea data-reason placeholder="Причина попадания в список"></textarea>
+      </div>
+      <div class="red-message" data-message></div>
+      <div style="position:absolute;left:12px;right:12px;bottom:16px;"><button class="red-btn" data-save style="width:100%;border-radius:16px;padding:12px;background:#f8dd00;">Добавить пользователя</button></div>
+    </div>
+  </div>
+</template>
+
+<script src="/shared-menu.js"></script>
+<script>
+const SPECIALIZATIONS = ['Мувер МСК', 'Инженер МСК', 'Курьер'];
+const INDICATORS = [
+  { value: 'critical', label: 'Совсем плохо', className: 'indicator-critical' },
+  { value: 'warning', label: 'Средне', className: 'indicator-warning' },
+  { value: 'tolerable', label: 'Терпимо', className: 'indicator-tolerable' }
+];
+const mountedHosts = new WeakSet();
+const state = new WeakMap();
+
+function escapeHtml(str){return String(str||'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));}
+function indicatorMeta(value){return INDICATORS.find(x=>x.value===value)||INDICATORS[2];}
+function optionList(items, selected){return items.map(item=>`<option value="${escapeHtml(item.value||item)}" ${(item.value||item)===selected?'selected':''}>${escapeHtml(item.label||item)}</option>`).join('');}
+function go(path){window.location.href=path;}
+
+function mountPage(host){
+  if(!host || mountedHosts.has(host)) return;
+  mountedHosts.add(host);
+  host.appendChild(document.getElementById('redTemplate').content.cloneNode(true));
+  const ctx = {
+    host,
+    records: [],
+    editingId: null,
+    els: {
+      q: host.querySelector('[data-q]'),
+      filterSpec: host.querySelector('[data-filter-spec]'),
+      filterIndicator: host.querySelector('[data-filter-indicator]'),
+      table: host.querySelector('[data-table]'),
+      overlay: host.querySelector('[data-modal-overlay]'),
+      modalTitle: host.querySelector('[data-modal-title]'),
+      fio: host.querySelector('[data-fio]'),
+      specialization: host.querySelector('[data-specialization]'),
+      indicator: host.querySelector('[data-indicator]'),
+      reason: host.querySelector('[data-reason]'),
+      message: host.querySelector('[data-message]'),
+      save: host.querySelector('[data-save]')
+    }
+  };
+  state.set(host, ctx);
+  ctx.els.filterSpec.innerHTML = '<option value="">Все специализации</option>' + SPECIALIZATIONS.map(x=>`<option>${escapeHtml(x)}</option>`).join('');
+  ctx.els.filterIndicator.innerHTML = '<option value="">Все индикаторы</option>' + optionList(INDICATORS);
+  ctx.els.specialization.innerHTML = '<option value="">Специализация</option>' + SPECIALIZATIONS.map(x=>`<option>${escapeHtml(x)}</option>`).join('');
+  ctx.els.indicator.innerHTML = '<option value="">Категория индикатора</option>' + optionList(INDICATORS);
+  host.querySelector('[data-open-modal]').onclick = () => openModal(ctx);
+  host.querySelector('[data-close-modal]').onclick = () => closeModal(ctx);
+  ctx.els.overlay.onclick = (e) => { if(e.target === ctx.els.overlay) closeModal(ctx); };
+  ctx.els.save.onclick = () => saveRecord(ctx);
+  [ctx.els.q, ctx.els.filterSpec, ctx.els.filterIndicator].forEach(el => el.addEventListener('input', () => render(ctx)));
+  loadRecords(ctx);
+}
+
+async function loadRecords(ctx){
+  const res = await fetch('/api/red-list');
+  const data = await res.json();
+  ctx.records = Array.isArray(data) ? data : [];
+  render(ctx);
+}
+
+function filteredRecords(ctx){
+  const q = ctx.els.q.value.toLowerCase().trim();
+  return ctx.records.filter(item => {
+    if(q && !`${item.fio} ${item.reason}`.toLowerCase().includes(q)) return false;
+    if(ctx.els.filterSpec.value && item.specialization !== ctx.els.filterSpec.value) return false;
+    if(ctx.els.filterIndicator.value && item.indicator !== ctx.els.filterIndicator.value) return false;
+    return true;
+  });
+}
+
+function render(ctx){
+  const rows = filteredRecords(ctx);
+  ctx.els.table.innerHTML = '<tr><th></th><th>ФИО</th><th>Специализация</th><th>Причина</th><th>Категория</th><th></th></tr>' + rows.map(item => {
+    const meta = indicatorMeta(item.indicator);
+    return `<tr data-row-id="${item.id}"><td><span class="indicator-dot ${meta.className}" title="${escapeHtml(meta.label)}"></span></td><td><strong>${escapeHtml(item.fio)}</strong></td><td>${escapeHtml(item.specialization)}</td><td>${escapeHtml(item.reason)}</td><td><select class="indicator-select" data-live-indicator="${item.id}">${optionList(INDICATORS, item.indicator)}</select></td><td><button class="edit-btn" data-edit="${item.id}" title="Редактировать">✎</button> <button class="delete-btn" data-delete="${item.id}" title="Удалить">🗑</button></td></tr>`;
+  }).join('');
+  ctx.els.table.querySelectorAll('[data-live-indicator]').forEach(select => select.onchange = () => updateIndicator(ctx, Number(select.dataset.liveIndicator), select.value));
+  ctx.els.table.querySelectorAll('[data-edit]').forEach(btn => btn.onclick = () => startEdit(ctx, Number(btn.dataset.edit)));
+  ctx.els.table.querySelectorAll('[data-delete]').forEach(btn => btn.onclick = () => deleteRecord(ctx, Number(btn.dataset.delete)));
+}
+
+function openModal(ctx){
+  ctx.editingId = null;
+  ctx.els.modalTitle.textContent = 'Добавить исполнителя';
+  ctx.els.save.textContent = 'Добавить пользователя';
+  ctx.els.fio.value = '';
+  ctx.els.reason.value = '';
+  ctx.els.specialization.value = '';
+  ctx.els.indicator.value = '';
+  ctx.els.message.textContent = '';
+  ctx.els.overlay.classList.add('open');
+}
+function closeModal(ctx){ctx.els.overlay.classList.remove('open');}
+function startEdit(ctx, id){
+  const item = ctx.records.find(x => x.id === id);
+  if(!item) return;
+  ctx.editingId = id;
+  ctx.els.modalTitle.textContent = 'Редактирование исполнителя';
+  ctx.els.save.textContent = 'Сохранить';
+  ctx.els.fio.value = item.fio || '';
+  ctx.els.reason.value = item.reason || '';
+  ctx.els.specialization.value = item.specialization || '';
+  ctx.els.indicator.value = item.indicator || '';
+  ctx.els.message.textContent = '';
+  ctx.els.overlay.classList.add('open');
+}
+
+function payload(ctx){return {fio: ctx.els.fio.value, reason: ctx.els.reason.value, specialization: ctx.els.specialization.value, indicator: ctx.els.indicator.value};}
+async function saveRecord(ctx){
+  ctx.els.message.textContent = '';
+  const url = ctx.editingId ? `/api/red-list/${ctx.editingId}` : '/api/red-list';
+  const method = ctx.editingId ? 'PUT' : 'POST';
+  const res = await fetch(url, {method, headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload(ctx))});
+  const data = await res.json();
+  if(!res.ok || data.error){ctx.els.message.textContent = data.error || 'Ошибка сохранения'; return;}
+  closeModal(ctx);
+  await loadRecords(ctx);
+}
+async function updateIndicator(ctx, id, indicator){
+  const current = ctx.records.find(item => item.id === id);
+  if(!current) return;
+  const previous = current.indicator;
+  current.indicator = indicator;
+  render(ctx);
+  const res = await fetch(`/api/red-list/${id}/indicator`, {method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({indicator})});
+  if(!res.ok){current.indicator = previous; render(ctx); alert('Не удалось обновить категорию'); return;}
+  await loadRecords(ctx);
+}
+async function deleteRecord(ctx, id){
+  if(!confirm('Удалить исполнителя из красного списка?')) return;
+  await fetch(`/api/red-list/${id}`, {method:'DELETE'});
+  await loadRecords(ctx);
+}
+
+function mountVisiblePage(){const isMobile = window.matchMedia('(max-width: 768px)').matches; mountPage(document.getElementById(isMobile ? 'redContentMobile' : 'redContentDesktop'));}
+mountVisiblePage();
+window.addEventListener('resize', mountVisiblePage);
+
+document.getElementById('mobileMenuBtnRed')?.addEventListener('click',()=>{mobileSidebarRed.classList.add('open');mobileSidebarOverlayRed.classList.add('open')});
+document.getElementById('closeSidebarRed')?.addEventListener('click',()=>{mobileSidebarRed.classList.remove('open');mobileSidebarOverlayRed.classList.remove('open')});
+document.getElementById('mobileSidebarOverlayRed')?.addEventListener('click',()=>{mobileSidebarRed.classList.remove('open');mobileSidebarOverlayRed.classList.remove('open')});
+document.querySelectorAll('[data-go]').forEach(item => item.addEventListener('click', () => go(item.dataset.go)));
+</script>
+</body>
+</html>

@@ -63,6 +63,18 @@ async function initDb() {
     }
     
     console.log('📋 Creating table if not exists...');
+
+    await pool.query(`CREATE TABLE IF NOT EXISTS app_users (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      login VARCHAR(128) NOT NULL UNIQUE,
+      password_hash VARCHAR(255) NOT NULL,
+      password_salt VARCHAR(64) NOT NULL,
+      is_active TINYINT(1) NOT NULL DEFAULT 1,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX idx_app_users_login_active (login, is_active)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`);
+
     await pool.query(`CREATE TABLE IF NOT EXISTS nrp_records (
       display_number VARCHAR(128) PRIMARY KEY,
       place_name TEXT,
@@ -81,10 +93,58 @@ async function initDb() {
       is_important TINYINT(1) NOT NULL DEFAULT 0,
       is_tracker_task TINYINT(1) NOT NULL DEFAULT 0,
       is_observed TINYINT(1) NOT NULL DEFAULT 0,
+      created_by VARCHAR(128),
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`);
+
+    const [nrpCreatedByColumns] = await pool.query("SHOW COLUMNS FROM nrp_records LIKE 'created_by'");
+    if (!nrpCreatedByColumns.length) {
+      await pool.query('ALTER TABLE nrp_records ADD COLUMN created_by VARCHAR(128) NULL AFTER is_observed');
+    }
     
+
+    await pool.query(`CREATE TABLE IF NOT EXISTS compensations (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      compensation_date DATE NOT NULL,
+      fio VARCHAR(255) NOT NULL,
+      reason VARCHAR(128) NOT NULL,
+      specialization VARCHAR(128) NOT NULL,
+      amount DECIMAL(12,2) NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX idx_compensations_date (compensation_date),
+      INDEX idx_compensations_fio (fio),
+      INDEX idx_compensations_date_fio_reason (compensation_date, fio, reason)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`);
+
+
+    await pool.query(`CREATE TABLE IF NOT EXISTS red_list_performers (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      fio VARCHAR(255) NOT NULL,
+      reason TEXT NOT NULL,
+      specialization VARCHAR(128) NOT NULL,
+      indicator VARCHAR(32) NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX idx_red_list_indicator (indicator),
+      INDEX idx_red_list_specialization (specialization),
+      INDEX idx_red_list_fio (fio)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`);
+
+
+    await pool.query(`CREATE TABLE IF NOT EXISTS consumables_records (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      fio VARCHAR(255) NOT NULL,
+      item_name VARCHAR(255) NOT NULL,
+      quantity DECIMAL(12,2) NOT NULL,
+      status VARCHAR(32) NOT NULL DEFAULT 'issued',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX idx_consumables_status (status),
+      INDEX idx_consumables_fio (fio),
+      INDEX idx_consumables_item_name (item_name)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`);
     console.log('✅ Database initialized successfully');
     return true;
   } catch (error) {

@@ -28,7 +28,8 @@ async function readNrpRecords() {
             isNew: row.is_new,
             isImportant: row.is_important,
             isTrackerTask: row.is_tracker_task,
-            isObserved: row.is_observed
+            isObserved: row.is_observed,
+            createdBy: row.created_by
         }));
     } catch (error) {
         console.error('❌ Error reading records:', error.message);
@@ -60,14 +61,15 @@ async function saveNrpRecords(records) {
             Number(Boolean(r.isNew)),
             Number(Boolean(r.isImportant)),
             Number(Boolean(r.isTrackerTask)),
-            Number(Boolean(r.isObserved))
+            Number(Boolean(r.isObserved)),
+            r.createdBy || ''
         ]);
 
         await pool.query(
             `INSERT INTO nrp_records (
                 display_number, place_name, address, vending_type, cells_total, 
                 last_disconnection, days_offline, franchisee_name, b2b, reason, 
-                tracker, status, report_date, is_new, is_important, is_tracker_task, is_observed
+                tracker, status, report_date, is_new, is_important, is_tracker_task, is_observed, created_by
             ) VALUES ?
             ON DUPLICATE KEY UPDATE
                 place_name = VALUES(place_name),
@@ -85,7 +87,8 @@ async function saveNrpRecords(records) {
                 is_new = VALUES(is_new),
                 is_important = VALUES(is_important),
                 is_tracker_task = VALUES(is_tracker_task),
-                is_observed = VALUES(is_observed)
+                is_observed = VALUES(is_observed),
+                created_by = COALESCE(NULLIF(VALUES(created_by), ''), created_by)
             `,
             [values]
         );
@@ -130,7 +133,8 @@ function normalizeRecord(record) {
         isNew: Boolean(record.isNew),
         isImportant: Boolean(record.isImportant),
         isTrackerTask: Boolean(record.isTrackerTask),
-        isObserved: Boolean(record.isObserved)
+        isObserved: Boolean(record.isObserved),
+        createdBy: (record.createdBy || '').trim()
     };
 }
 

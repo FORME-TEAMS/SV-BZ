@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Расходники</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    .task-wrap{padding:16px}
+    .task-card{background:#fff;border:1px solid var(--border-color);border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:var(--shadow-sm)}
+    .task-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .task-grid input,.task-grid select,.task-filter input,.task-filter select{padding:10px;border:1px solid var(--border-color);border-radius:10px;background:#fff;font-family:inherit}
+    .task-btn{background:var(--yellow);border:0;border-radius:10px;padding:10px 14px;font-weight:600;cursor:pointer}
+    .task-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .task-table{width:100%;border-collapse:collapse}
+    .task-table th,.task-table td{padding:10px;border-bottom:1px solid var(--border-color);text-align:left;vertical-align:middle}
+    .task-table tr:hover td{background:var(--bg-hover)}
+    .status-dot-round{width:14px;height:14px;border-radius:50%;display:inline-block}
+    .status-issued{background:#16a34a}.status-not-returned{background:#d32f2f}
+    .status-select{padding:7px 9px;border:1px solid var(--border-color);border-radius:8px;background:#fff;min-width:130px;font-family:inherit}
+    .edit-btn{border:1px solid var(--border-color);background:#fff;border-radius:8px;padding:6px 8px;cursor:pointer}
+    .delete-btn{border:1px solid #f2c2c2;background:#fff;border-radius:8px;padding:6px 8px;cursor:pointer;color:#c62828}
+    .task-header{display:flex;align-items:center;justify-content:space-between}
+    .task-title-wrap{display:flex;align-items:center;gap:10px}
+    .task-plus{width:38px;height:38px;border-radius:12px;border:0;background:var(--yellow);font-size:28px;line-height:1;cursor:pointer}
+    .task-filter{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px}
+    .task-modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;z-index:10000}
+    .task-modal-overlay.open{display:flex}
+    .task-modal{position:fixed;right:0;top:0;bottom:0;z-index:10001;width:min(375px,96vw);border-radius:18px 0 0 18px;background:#f6f6f6;padding:16px 12px;box-shadow:var(--shadow-lg);border:0}
+    .task-modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+    .task-close{border:0;background:transparent;font-size:20px;cursor:pointer;color:#666;padding:2px 10px}
+    .form-message{font-size:13px;margin-top:10px;color:#c62828;min-height:18px}
+    .legend{display:flex;gap:12px;flex-wrap:wrap;color:#666;font-size:13px}
+    .legend-item{display:flex;align-items:center;gap:6px}
+    @media(max-width:900px){.task-grid,.task-filter{grid-template-columns:1fr}.task-table{font-size:13px}.status-select{min-width:110px}}
+  </style>
+</head>
+<body data-page="consumables">
+<div class="mobile-container">
+  <div class="mobile-header"><div class="mobile-header-left"><button class="menu-btn" id="mobileMenuBtnConsumables">☰</button><img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" class="logo-img"><div class="page-title">Расходники</div></div></div>
+  <div class="mobile-sidebar" id="mobileSidebarConsumables"><div class="mobile-sidebar-header"><img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" class="logo-img"><div class="app-name">YANDEX GO</div><button class="close-sidebar" id="closeSidebarConsumables">✕</button></div><div class="mobile-nav-section"><div class="mobile-nav-item" data-go="/"><span class="nav-label">Слоты</span></div><div class="mobile-nav-item" data-go="/tasks"><span class="nav-label">Задачи</span></div><div class="mobile-nav-item" data-go="/nrp"><span class="nav-label">NRP</span></div><div class="mobile-nav-item" data-go="/red-list"><span class="nav-label">Красный список</span></div></div></div>
+  <div class="mobile-sidebar-overlay" id="mobileSidebarOverlayConsumables"></div>
+  <div class="task-wrap" id="consumablesContentMobile"></div>
+</div>
+
+<div class="desktop-container">
+  <div class="desktop-wrapper">
+    <aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside>
+    <main class="desktop-main"><div class="task-wrap" id="consumablesContentDesktop"></div></main>
+  </div>
+</div>
+
+<template id="consumablesTemplate">
+  <div class="task-card"><div class="task-header"><div class="task-title-wrap"><h2>Расходники</h2><button class="task-plus" data-open-modal type="button">+</button></div><button class="task-btn" data-export type="button">CSV выгрузка</button></div></div>
+  <div class="task-card"><div class="legend"><span class="legend-item"><span class="status-dot-round status-issued"></span>Выдано</span><span class="legend-item"><span class="status-dot-round status-not-returned"></span>Не вернул</span></div></div>
+  <div class="task-card"><h3>Фильтры и поиск</h3><div class="task-filter"><input data-q placeholder="Поиск по ФИО или расходнику"><select data-status-filter></select><select data-sort><option value="new">Сначала новые</option><option value="old">Сначала старые</option><option value="fio">По ФИО</option></select></div></div>
+  <div class="task-card"><table class="task-table" data-table></table></div>
+  <div class="task-modal-overlay" data-modal-overlay>
+    <div class="task-modal">
+      <div class="task-modal-head"><h3 data-modal-title>Добавить расходник</h3><button class="task-close" data-close-modal type="button">✕</button></div>
+      <div class="task-grid">
+        <input data-fio placeholder="ФИО">
+        <input data-quantity type="number" min="0" step="0.01" placeholder="Количество">
+        <input data-item placeholder="Что выдано" style="grid-column:1/-1">
+        <select data-status style="grid-column:1/-1"></select>
+      </div>
+      <div class="form-message" data-message></div>
+      <div style="position:absolute;left:12px;right:12px;bottom:16px;"><button class="task-btn" data-save style="width:100%;border-radius:16px;padding:12px;background:#f8dd00;">Добавить</button></div>
+    </div>
+  </div>
+</template>
+
+<script src="/shared-menu.js"></script>
+<script>
+const STATUSES = [
+  { value: 'issued', label: 'Выдано', className: 'status-issued' },
+  { value: 'not_returned', label: 'Не вернул', className: 'status-not-returned' }
+];
+const mountedHosts = new WeakSet();
+
+function escapeHtml(str){return String(str||'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));}
+function statusMeta(value){return STATUSES.find(item=>item.value===value)||STATUSES[0];}
+function statusOptions(selected){return STATUSES.map(item=>`<option value="${item.value}" ${item.value===selected?'selected':''}>${escapeHtml(item.label)}</option>`).join('');}
+function go(path){window.location.href=path;}
+function formatDate(value){return value ? new Date(value).toLocaleString('ru-RU') : '—';}
+
+function layoutHost(host){
+  if(!host || mountedHosts.has(host)) return;
+  mountedHosts.add(host);
+  host.appendChild(document.getElementById('consumablesTemplate').content.cloneNode(true));
+  const ctx = {
+    host,
+    rows: [],
+    editingId: null,
+    els: {
+      q: host.querySelector('[data-q]'),
+      statusFilter: host.querySelector('[data-status-filter]'),
+      sort: host.querySelector('[data-sort]'),
+      table: host.querySelector('[data-table]'),
+      overlay: host.querySelector('[data-modal-overlay]'),
+      modalTitle: host.querySelector('[data-modal-title]'),
+      fio: host.querySelector('[data-fio]'),
+      quantity: host.querySelector('[data-quantity]'),
+      item: host.querySelector('[data-item]'),
+      status: host.querySelector('[data-status]'),
+      message: host.querySelector('[data-message]'),
+      save: host.querySelector('[data-save]')
+    }
+  };
+  ctx.els.statusFilter.innerHTML = '<option value="">Все статусы</option>' + statusOptions('');
+  ctx.els.status.innerHTML = statusOptions('issued');
+  host.querySelector('[data-open-modal]').onclick = () => openModal(ctx);
+  host.querySelector('[data-close-modal]').onclick = () => closeModal(ctx);
+  host.querySelector('[data-export]').onclick = () => window.location.href = '/api/consumables/export.csv';
+  ctx.els.overlay.onclick = (e) => { if(e.target === ctx.els.overlay) closeModal(ctx); };
+  ctx.els.save.onclick = () => saveRecord(ctx);
+  [ctx.els.q, ctx.els.statusFilter, ctx.els.sort].forEach(el => el.addEventListener('input', () => render(ctx)));
+  loadRows(ctx);
+}
+
+async function loadRows(ctx){
+  const res = await fetch('/api/consumables');
+  const data = await res.json();
+  ctx.rows = Array.isArray(data) ? data : [];
+  render(ctx);
+}
+
+function filteredRows(ctx){
+  const q = ctx.els.q.value.toLowerCase().trim();
+  let rows = ctx.rows.filter(row => {
+    if(q && !`${row.fio} ${row.itemName}`.toLowerCase().includes(q)) return false;
+    if(ctx.els.statusFilter.value && row.status !== ctx.els.statusFilter.value) return false;
+    return true;
+  });
+  if(ctx.els.sort.value === 'old') rows.sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt));
+  if(ctx.els.sort.value === 'new') rows.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
+  if(ctx.els.sort.value === 'fio') rows.sort((a,b)=>String(a.fio).localeCompare(String(b.fio),'ru'));
+  return rows;
+}
+
+function render(ctx){
+  const rows = filteredRows(ctx);
+  ctx.els.table.innerHTML = '<tr><th></th><th>ФИО</th><th>Количество</th><th>Что выдано</th><th>Статус</th><th>Дата</th><th></th></tr>' + rows.map(row => {
+    const meta = statusMeta(row.status);
+    return `<tr><td><span class="status-dot-round ${meta.className}" title="${escapeHtml(meta.label)}"></span></td><td><strong>${escapeHtml(row.fio)}</strong></td><td>${escapeHtml(row.quantity)}</td><td>${escapeHtml(row.itemName)}</td><td><select class="status-select" data-status-id="${row.id}">${statusOptions(row.status)}</select></td><td>${escapeHtml(formatDate(row.createdAt))}</td><td><button class="edit-btn" data-edit="${row.id}" title="Редактировать">✎</button> <button class="delete-btn" data-delete="${row.id}" title="Удалить">🗑</button></td></tr>`;
+  }).join('');
+  if(!rows.length) ctx.els.table.innerHTML += '<tr><td colspan="7">Нет данных</td></tr>';
+  ctx.els.table.querySelectorAll('[data-status-id]').forEach(select => select.onchange = () => updateStatus(ctx, Number(select.dataset.statusId), select.value));
+  ctx.els.table.querySelectorAll('[data-edit]').forEach(btn => btn.onclick = () => startEdit(ctx, Number(btn.dataset.edit)));
+  ctx.els.table.querySelectorAll('[data-delete]').forEach(btn => btn.onclick = () => deleteRecord(ctx, Number(btn.dataset.delete)));
+}
+
+function openModal(ctx){
+  ctx.editingId = null;
+  ctx.els.modalTitle.textContent = 'Добавить расходник';
+  ctx.els.save.textContent = 'Добавить';
+  ctx.els.fio.value = '';
+  ctx.els.quantity.value = '';
+  ctx.els.item.value = '';
+  ctx.els.status.value = 'issued';
+  ctx.els.message.textContent = '';
+  ctx.els.overlay.classList.add('open');
+}
+function closeModal(ctx){ctx.els.overlay.classList.remove('open');}
+function startEdit(ctx,id){
+  const row = ctx.rows.find(item=>item.id===id);
+  if(!row) return;
+  ctx.editingId = id;
+  ctx.els.modalTitle.textContent = 'Редактировать расходник';
+  ctx.els.save.textContent = 'Сохранить';
+  ctx.els.fio.value = row.fio || '';
+  ctx.els.quantity.value = row.quantity || '';
+  ctx.els.item.value = row.itemName || '';
+  ctx.els.status.value = row.status || 'issued';
+  ctx.els.message.textContent = '';
+  ctx.els.overlay.classList.add('open');
+}
+function payload(ctx){return {fio: ctx.els.fio.value, quantity: ctx.els.quantity.value, itemName: ctx.els.item.value, status: ctx.els.status.value};}
+async function saveRecord(ctx){
+  ctx.els.message.textContent = '';
+  const url = ctx.editingId ? `/api/consumables/${ctx.editingId}` : '/api/consumables';
+  const method = ctx.editingId ? 'PUT' : 'POST';
+  const res = await fetch(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(payload(ctx))});
+  const data = await res.json();
+  if(!res.ok || data.error){ctx.els.message.textContent = data.error || 'Ошибка сохранения'; return;}
+  closeModal(ctx);
+  await loadRows(ctx);
+}
+async function updateStatus(ctx,id,status){
+  const row = ctx.rows.find(item=>item.id===id);
+  if(!row) return;
+  const previous = row.status;
+  row.status = status;
+  render(ctx);
+  const res = await fetch(`/api/consumables/${id}/status`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});
+  if(!res.ok){row.status = previous; render(ctx); alert('Не удалось обновить статус'); return;}
+  await loadRows(ctx);
+}
+async function deleteRecord(ctx,id){
+  if(!confirm('Удалить запись о расходнике?')) return;
+  await fetch(`/api/consumables/${id}`,{method:'DELETE'});
+  await loadRows(ctx);
+}
+
+function mountVisible(){const isMobile=window.matchMedia('(max-width: 768px)').matches;layoutHost(document.getElementById(isMobile?'consumablesContentMobile':'consumablesContentDesktop'));}
+mountVisible();
+window.addEventListener('resize', mountVisible);
+
+document.getElementById('mobileMenuBtnConsumables')?.addEventListener('click',()=>{mobileSidebarConsumables.classList.add('open');mobileSidebarOverlayConsumables.classList.add('open')});
+document.getElementById('closeSidebarConsumables')?.addEventListener('click',()=>{mobileSidebarConsumables.classList.remove('open');mobileSidebarOverlayConsumables.classList.remove('open')});
+document.getElementById('mobileSidebarOverlayConsumables')?.addEventListener('click',()=>{mobileSidebarConsumables.classList.remove('open');mobileSidebarOverlayConsumables.classList.remove('open')});
+document.querySelectorAll('[data-go]').forEach(item=>item.addEventListener('click',()=>go(item.dataset.go)));
+</script>
+</body>
+</html>
