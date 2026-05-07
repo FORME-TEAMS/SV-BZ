@@ -486,7 +486,7 @@
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
                 </svg>
-                <p>Нажмите или перетащите CSV файл</p>
+                <p>Нажмите или перетащите CSV файл</p><a href="/api/salary/template.csv" style="color:#666;font-size:13px;">Скачать шаблон зарплаты</a>
                 <small>Файл с выполненными операциями</small>
                 <input type="file" id="fileInputMobile" accept=".csv" style="display:none">
             </div>
@@ -532,7 +532,7 @@
                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
                         </svg>
-                        <p>Нажмите или перетащите CSV файл</p>
+                        <p>Нажмите или перетащите CSV файл</p><a href="/api/salary/template.csv" style="color:#666;font-size:13px;">Скачать шаблон зарплаты</a>
                         <small>Файл с выполненными операциями</small>
                         <input type="file" id="fileInputDesktop" accept=".csv" style="display:none">
                     </div>
@@ -562,6 +562,7 @@
     </div>
 </div>
 
+<script src="/ui-utils.js"></script>
 <script>
     let currentFile = null;
     let currentReportData = null;
@@ -869,7 +870,7 @@
             if (file && file.name.endsWith('.csv')) {
                 handleFile(file, calculateBtnDesktop, uploadAreaDesktop);
             } else {
-                alert('Пожалуйста, загрузите CSV файл');
+                AppUI.notify('Пожалуйста, загрузите CSV файл','warning');
             }
         });
     }
@@ -916,7 +917,7 @@
             if (file && file.name.endsWith('.csv')) {
                 handleFile(file, calculateBtnMobile, uploadAreaMobile);
             } else {
-                alert('Пожалуйста, загрузите CSV файл');
+                AppUI.notify('Пожалуйста, загрузите CSV файл','warning');
             }
         });
     }
@@ -1024,5 +1025,6 @@
 </script>
 
 <script src="/shared-menu.js"></script>
+<script src="/shared-mobile-menu.js"></script>
 </body>
 </html>

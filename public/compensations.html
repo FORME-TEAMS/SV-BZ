@@ -44,6 +44,23 @@
     .daily-stats { display: flex; flex-direction: column; gap: 8px; }
     .daily-stat { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; padding: 7px 9px; background: var(--bg-input); border-radius: 12px; }
     .message { padding: 14px 16px; border-radius: var(--radius-lg); margin-bottom: 16px; font-size: 14px; }
+
+    .comp-title-row { display:flex; align-items:center; gap:10px; }
+    .comp-title-plus { width:44px; height:44px; border:0; border-radius:14px; background:var(--yellow); color:#1d1d1f; font-size:30px; line-height:1; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; }
+    .comp-title-plus:hover { background:var(--yellow-hover); transform:translateY(-1px); }
+    .comp-modal-overlay { display:none; position:fixed; inset:0; background:rgba(15,23,42,.42); z-index:10000; backdrop-filter:blur(2px); }
+    .comp-drawer { display:none; position:fixed; top:0; right:0; bottom:0; z-index:10001; width:min(430px, 96vw); overflow-y:auto; background:#fff; border-left:1px solid var(--border-color); border-radius:22px 0 0 22px; padding:20px; padding-bottom:96px; box-shadow:-14px 0 40px rgba(15,23,42,.18); }
+    .comp-modal-header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
+    .comp-modal-title { margin:0; font-size:24px; line-height:1.15; font-weight:800; color:var(--text-primary); }
+    .comp-close-btn { width:36px; height:36px; border:0; border-radius:50%; background:#f3f4f6; font-size:18px; cursor:pointer; }
+    .comp-close-btn:hover { background:#e7e8ec; }
+    .comp-modal-form { display:grid; grid-template-columns:1fr; gap:12px; }
+    .comp-modal-form .field input,.comp-modal-form .field select { padding:12px; border-radius:12px; }
+    .comp-modal-footer { position:fixed; right:20px; bottom:18px; width:min(390px, calc(96vw - 40px)); display:grid; grid-template-columns:1fr 1fr; gap:8px; z-index:10002; }
+    .comp-modal-submit,.comp-modal-secondary { border:0; border-radius:14px; padding:12px 14px; font-size:15px; font-weight:800; cursor:pointer; }
+    .comp-modal-submit { background:var(--yellow); }
+    .comp-modal-secondary { background:#e5e7eb; }
+    @media (max-width: 640px) { .comp-drawer { left:10px; right:10px; top:10px; bottom:10px; width:auto; border-radius:20px; padding:16px; padding-bottom:92px; } .comp-modal-footer { left:26px; right:26px; width:auto; bottom:24px; } .comp-modal-title { font-size:21px; } }
     .message.success { background: #E8F3EC; color: #248A3D; } .message.error { background: rgba(255,59,48,.1); color: #FF3B30; }
     @media (max-width: 768px) { .comp-container { padding: 16px; } .comp-form { grid-template-columns: 1fr; } .span-2,.span-3,.span-4 { grid-column: span 1; } .stats-salary { grid-template-columns: repeat(2, 1fr); gap: 12px; } .stat-salary-value { font-size: 20px; } .daily-grid { grid-template-columns: 1fr; } }
   </style>
@@ -53,7 +70,7 @@
   <div class="mobile-header">
     <div class="mobile-header-left">
       <button class="menu-btn" id="mobileMenuBtn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg></button>
-      <img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" alt="logo" class="logo-img"><div class="page-title">Компенсации</div>
+      <img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" alt="logo" class="logo-img"><div class="page-title">Компенсации</div><button class="comp-title-plus" id="openCompModalMobile" type="button" aria-label="Добавить компенсацию">+</button>
     </div>
     <div class="mobile-avatar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div>
   </div>
@@ -74,7 +91,7 @@
   <div class="desktop-wrapper">
     <aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside>
     <main class="desktop-main">
-      <div class="desktop-header"><div class="desktop-header-left"><h1 class="desktop-title">Компенсации</h1></div></div>
+      <div class="desktop-header"><div class="desktop-header-left comp-title-row"><h1 class="desktop-title">Компенсации</h1><button class="comp-title-plus" id="openCompModalDesktop" type="button" aria-label="Добавить компенсацию">+</button></div></div>
       <div class="comp-container" id="desktopContent"></div>
     </main>
   </div>
@@ -82,18 +99,25 @@
 
 <template id="pageTemplate">
   <div id="message"></div>
-  <div class="comp-card">
-    <div class="comp-card-title">➕ Добавление компенсации</div>
-    <form class="comp-form" id="compForm">
-      <div class="field span-2"><label>Дата внесения</label><input type="date" id="date" required></div>
-      <div class="field span-3"><label>ФИО</label><input type="text" id="fio" list="peopleList" placeholder="Иванов Иван" autocomplete="off" required><datalist id="peopleList"></datalist></div>
-      <div class="field span-2"><label>Сумма</label><input type="number" id="amount" min="0" step="0.01" placeholder="0" required></div>
-      <div class="field span-3"><label>За что</label><select id="reason" required></select></div>
-      <div class="field span-2"><label>Специализация</label><select id="specialization" required></select></div>
-      <button class="btn-primary span-2" id="saveBtn" type="submit">Сохранить</button>
+  <div id="compModalOverlay" class="comp-modal-overlay"></div>
+  <div id="compModalCard" class="comp-drawer">
+    <div class="comp-modal-header">
+      <h3 class="comp-modal-title">Добавление компенсации</h3>
+      <button type="button" class="comp-close-btn" id="closeCompModalTop" aria-label="Закрыть">✕</button>
+    </div>
+    <form class="comp-modal-form" id="compForm">
+      <div class="field"><label>Дата внесения</label><input type="date" id="date" required></div>
+      <div class="field"><label>ФИО</label><input type="text" id="fio" list="peopleList" placeholder="Иванов Иван" autocomplete="off" required><datalist id="peopleList"></datalist></div>
+      <div class="field"><label>Сумма</label><input type="number" id="amount" min="0" step="0.01" placeholder="0" required></div>
+      <div class="field"><label>За что</label><select id="reason" required></select></div>
+      <div class="field"><label>Специализация</label><select id="specialization" required></select></div>
+      <div class="helper">Если ФИО уже есть в базе, ниже появится подсказка — нажмите на нее для автозаполнения.</div>
+      <div class="existing-box" id="existingBox"><div class="existing-title">Найденные пользователи</div><div class="existing-list" id="existingList"></div></div>
+      <div class="comp-modal-footer">
+        <button class="comp-modal-secondary" id="cancelCompModal" type="button">Отмена</button>
+        <button class="comp-modal-submit" id="saveBtn" type="submit">Сохранить</button>
+      </div>
     </form>
-    <div class="helper">Если ФИО уже есть в базе, ниже появится подсказка с ФИО, специализацией и общей суммой — нажмите на нее для автозаполнения.</div>
-    <div class="existing-box" id="existingBox"><div class="existing-title">Найденные пользователи</div><div class="existing-list" id="existingList"></div></div>
   </div>
   <div class="comp-card">
     <div class="comp-card-title">📅 Статистика по дням</div>
@@ -109,6 +133,7 @@
   <div id="resultsContainer"></div>
 </template>
 
+<script src="/ui-utils.js"></script>
 <script>
   const REASONS = ['NRP', 'Почасовая оплата', 'Чеки', 'Стажировка', 'Аренда', 'Переклейка', 'Модульный ремонт', 'QR', 'Добавление ПБ'];
   const SPECIALIZATIONS = ['Мувер МСК', 'Инженер МСК', 'Инженер IOT', 'Курьер'];
@@ -119,6 +144,31 @@
   function escapeHtml(str) { return String(str || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m])); }
 
   const mountedHosts = new WeakSet();
+  let activeCompRoot = null;
+
+  function getVisibleRoot() {
+    const isMobile = window.matchMedia('(max-width: 768px)').matches;
+    return document.getElementById(isMobile ? 'mobileContent' : 'desktopContent');
+  }
+
+  function openCompModal(root = getVisibleRoot()) {
+    if (!root) return;
+    mountPage(root);
+    activeCompRoot = root;
+    const modal = root.querySelector('#compModalCard');
+    const overlay = root.querySelector('#compModalOverlay');
+    if (modal) modal.style.display = 'block';
+    if (overlay) overlay.style.display = 'block';
+    root.querySelector('#fio')?.focus();
+  }
+
+  function closeCompModal(root = activeCompRoot || getVisibleRoot()) {
+    if (!root) return;
+    const modal = root.querySelector('#compModalCard');
+    const overlay = root.querySelector('#compModalOverlay');
+    if (modal) modal.style.display = 'none';
+    if (overlay) overlay.style.display = 'none';
+  }
 
   function mountPage(host) {
     if (!host || mountedHosts.has(host)) return;
@@ -140,6 +190,9 @@
       peopleTimer = setTimeout(() => loadPeople(root), 250);
     });
     root.querySelector('#compForm').addEventListener('submit', (event) => saveCompensation(event, root));
+    root.querySelector('#closeCompModalTop').addEventListener('click', () => closeCompModal(root));
+    root.querySelector('#cancelCompModal').addEventListener('click', () => closeCompModal(root));
+    root.querySelector('#compModalOverlay').addEventListener('click', () => closeCompModal(root));
     root.querySelector('#statsForm').addEventListener('submit', (event) => loadStats(event, root));
     root.querySelector('#todayBtn').addEventListener('click', () => { root.querySelector('#dateFrom').value = today; root.querySelector('#dateTo').value = today; loadStats(null, root); });
     root.querySelector('#downloadCsvBtn').addEventListener('click', () => downloadCsv(root));
@@ -186,6 +239,7 @@
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'Ошибка сохранения');
       root.querySelector('#amount').value = '';
+      closeCompModal(root);
       showMessage(root, 'Компенсация сохранена', 'success');
       loadStats(null, root);
     } catch (error) {
@@ -250,11 +304,14 @@
 
   mountVisiblePage();
   window.addEventListener('resize', mountVisiblePage);
+  document.getElementById('openCompModalMobile')?.addEventListener('click', () => openCompModal(document.getElementById('mobileContent')));
+  document.getElementById('openCompModalDesktop')?.addEventListener('click', () => openCompModal(document.getElementById('desktopContent')));
 
   document.getElementById('mobileMenuBtn')?.addEventListener('click', () => { document.getElementById('mobileSidebar')?.classList.add('open'); document.getElementById('mobileSidebarOverlay')?.classList.add('open'); });
   document.getElementById('closeSidebar')?.addEventListener('click', () => { document.getElementById('mobileSidebar')?.classList.remove('open'); document.getElementById('mobileSidebarOverlay')?.classList.remove('open'); });
   document.getElementById('mobileSidebarOverlay')?.addEventListener('click', () => { document.getElementById('mobileSidebar')?.classList.remove('open'); document.getElementById('mobileSidebarOverlay')?.classList.remove('open'); });
 </script>
 <script src="/shared-menu.js"></script>
+<script src="/shared-mobile-menu.js"></script>
 </body>
 </html>

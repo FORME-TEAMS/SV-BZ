@@ -1,3 +1,4 @@
+require('./services/env');
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
@@ -5,14 +6,25 @@ const https = require('https');
 const crypto = require('crypto');
 const routes = require('./routes');
 const { initDb, hasConfig } = require('./services/db');
-const { findActiveUser, verifyCredentials, seedAuthUsersFromConfig } = require('./services/authService');
+const { logAudit } = require('./services/auditService');
+const { findActiveUser, verifyCredentials, seedAuthUsersFromConfig, changeOwnPassword, canManageUsers, canMutateData, canAccessModule, canExportCsv, canDeleteRecords } = require('./services/authService');
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '443', 10);
 const DOMAIN = process.env.DOMAIN || 'sv-bz.ru';
 const HOST = process.env.HOST || '0.0.0.0';
 const AUTH_COOKIE = 'app_auth';
-const AUTH_SECRET = process.env.AUTH_SECRET || 'money-app-auth-secret';
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+const AUTH_SECRET = process.env.AUTH_SECRET || (IS_PRODUCTION ? '' : 'money-app-auth-secret');
+const AUTH_TOKEN_TTL_MS = Number(process.env.AUTH_TOKEN_TTL_MS || 12 * 60 * 60 * 1000);
+const LOGIN_RATE_LIMIT_WINDOW_MS = Number(process.env.LOGIN_RATE_LIMIT_WINDOW_MS || 15 * 60 * 1000);
+const LOGIN_RATE_LIMIT_MAX = Number(process.env.LOGIN_RATE_LIMIT_MAX || 5);
+const SECURE_COOKIES = IS_PRODUCTION || process.env.SECURE_COOKIES === 'true';
+const loginAttempts = new Map();
+
+if (!AUTH_SECRET) {
+    throw new Error('AUTH_SECRET is required in production');
+}
 
 
 
@@ -31,6 +43,7 @@ async function verifyAuthToken(token) {
     if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
     try {
         const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+        if (!parsed.ts || Date.now() - Number(parsed.ts) > AUTH_TOKEN_TTL_MS) return null;
         return await findActiveUser(parsed.login);
     } catch (e) {
         return null;
@@ -43,6 +56,64 @@ function parseCookies(req) {
         const idx = v.indexOf('=');
         return [v.slice(0, idx).trim(), decodeURIComponent(v.slice(idx + 1))];
     }));
+}
+
+
+function getClientIp(req) {
+    return String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '')
+        .split(',')[0]
+        .trim() || 'unknown';
+}
+
+function loginAttemptKey(req, login) {
+    return `${getClientIp(req)}:${String(login || '').trim().toLowerCase()}`;
+}
+
+function isLoginRateLimited(req, login) {
+    const key = loginAttemptKey(req, login);
+    const now = Date.now();
+    const attempt = loginAttempts.get(key);
+    if (!attempt || now > attempt.resetAt) return false;
+    return attempt.count >= LOGIN_RATE_LIMIT_MAX;
+}
+
+function recordLoginFailure(req, login) {
+    const key = loginAttemptKey(req, login);
+    const now = Date.now();
+    const current = loginAttempts.get(key);
+    if (!current || now > current.resetAt) {
+        loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_RATE_LIMIT_WINDOW_MS });
+        return;
+    }
+    current.count += 1;
+}
+
+function clearLoginFailures(req, login) {
+    loginAttempts.delete(loginAttemptKey(req, login));
+}
+
+function buildAuthCookie(value, extra = '') {
+    const secure = SECURE_COOKIES ? '; Secure' : '';
+    return `${AUTH_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax${secure}${extra}`;
+}
+
+function securityHeaders(req, res, next) {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'same-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Content-Security-Policy', [
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-inline'",
+        "style-src 'self' 'unsafe-inline' https://yastatic.net https://fleet.yandex.ru",
+        "font-src 'self' https://yastatic.net https://fleet.yandex.ru data:",
+        "img-src 'self' https://yastatic.net data:",
+        "connect-src 'self'",
+        "base-uri 'self'",
+        "frame-ancestors 'none'",
+        "form-action 'self'"
+    ].join('; '));
+    next();
 }
 
 async function getSessionUser(req) {
@@ -59,11 +130,34 @@ async function hasSessionAuth(req) {
     return Boolean(setRequestUser(req, await getSessionUser(req)));
 }
 
+
+function moduleForPath(pathname) {
+    if (pathname.startsWith('/api/nrp') || pathname === '/nrp' || pathname === '/nrp.html') return 'nrp';
+    if (pathname.startsWith('/api/salary') || pathname === '/salary' || pathname === '/salary.html') return 'salary';
+    if (pathname.startsWith('/api/compensations') || pathname === '/compensations' || pathname === '/compensations.html') return 'compensations';
+    if (pathname.startsWith('/api/consumables') || pathname === '/consumables' || pathname === '/consumables.html') return 'consumables';
+    return '';
+}
+
+function isCsvExportPath(pathname) {
+    return /download|export/.test(pathname) || pathname.endsWith('.csv');
+}
+
 async function requirePageAuth(req, res, next) {
     const openPaths = ['/login', '/api/login', '/style.css'];
     if (openPaths.includes(req.path)) return next();
     try {
-        if (await hasSessionAuth(req)) return next();
+        const user = await getSessionUser(req);
+        if (setRequestUser(req, user)) {
+            if (req.path === '/settings.html' && !canManageUsers(user)) {
+                return res.status(403).send('Недостаточно прав: нужны права администратора');
+            }
+            const moduleName = moduleForPath(req.path);
+            if (moduleName && !canAccessModule(user, moduleName)) {
+                return res.status(403).send('Нет доступа к разделу');
+            }
+            return next();
+        }
     } catch (error) {
         console.error('Auth check failed:', error.message);
     }
@@ -89,12 +183,31 @@ async function getValidBasicAuthUser(req) {
 }
 
 async function requireAuthForActions(req, res, next) {
-    if (req.path === '/login') return next();
+    if (req.path === '/login' || req.path === '/logout') return next();
     const isReadOnlyMethod = req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS';
-    if (isReadOnlyMethod) return next();
 
     try {
-        if (await hasSessionAuth(req) || setRequestUser(req, await getValidBasicAuthUser(req))) return next();
+        const user = await getSessionUser(req) || await getValidBasicAuthUser(req);
+        if (!setRequestUser(req, user)) {
+            return res.status(401).json({ error: 'Требуется авторизация для изменения данных' });
+        }
+        if (req.path === '/me/password') return next();
+        const moduleName = moduleForPath(req.path);
+        if (moduleName && !canAccessModule(user, moduleName)) {
+            return res.status(403).json({ error: 'Нет доступа к разделу' });
+        }
+        if (isCsvExportPath(req.path) && !canExportCsv(user)) {
+            return res.status(403).json({ error: 'Нет права выгрузки CSV' });
+        }
+        if (isReadOnlyMethod && !isCsvExportPath(req.path)) return next();
+        if (req.method === 'DELETE' && !canDeleteRecords(user)) {
+            return res.status(403).json({ error: 'Нет права удаления записей' });
+        }
+        if (req.method === 'DELETE') return next();
+        if (!canMutateData(user)) {
+            return res.status(403).json({ error: 'Недостаточно прав для изменения данных' });
+        }
+        return next();
     } catch (error) {
         console.error('Auth check failed:', error.message);
     }
@@ -102,12 +215,23 @@ async function requireAuthForActions(req, res, next) {
     return res.status(401).json({ error: 'Требуется авторизация для изменения данных' });
 }
 
+async function requireAdminPage(req, res, next) {
+    try {
+        if (canManageUsers(req.authUser || await getSessionUser(req))) return next();
+    } catch (error) {
+        console.error('Admin page check failed:', error.message);
+    }
+    return res.status(403).send('Недостаточно прав: нужны права администратора');
+}
+
 // Настройка путей
 app.locals.csvPath = path.join(__dirname, 'data', 'bookings.csv');
 app.locals.workshiftsDir = process.env.WORKSHIFTS_DIR || 'C:\\Users\\Администратор\\Downloads';
 
 // Middleware
-app.use(express.json());
+app.disable('x-powered-by');
+app.use(securityHeaders);
+app.use(express.json({ limit: '1mb' }));
 app.use(requirePageAuth);
 app.use(express.static('public'));
 app.use('/api', requireAuthForActions);
@@ -115,10 +239,20 @@ app.use('/api', requireAuthForActions);
 app.post('/api/login', async (req, res) => {
     try {
         const { login, password } = req.body || {};
+        if (isLoginRateLimited(req, login)) {
+            await logAudit({ entityType: 'auth', entityId: String(login || ''), action: 'login_rate_limited', createdBy: String(login || ''), after: { ip: getClientIp(req) } });
+            return res.status(429).json({ error: 'Слишком много попыток входа. Попробуйте позже.' });
+        }
         const user = await verifyCredentials(login, password);
-        if (!user) return res.status(401).json({ error: 'Неверные данные' });
-        res.setHeader('Set-Cookie', `${AUTH_COOKIE}=${encodeURIComponent(signAuth(user.login))}; Path=/; HttpOnly; SameSite=Lax`);
-        return res.json({ success: true, user: { login: user.login } });
+        if (!user) {
+            recordLoginFailure(req, login);
+            await logAudit({ entityType: 'auth', entityId: String(login || ''), action: 'login_failed', createdBy: String(login || ''), after: { ip: getClientIp(req) } });
+            return res.status(401).json({ error: 'Неверные данные' });
+        }
+        clearLoginFailures(req, login);
+        await logAudit({ entityType: 'auth', entityId: user.id, action: 'login_success', createdBy: user.login, after: { ip: getClientIp(req) } });
+        res.setHeader('Set-Cookie', buildAuthCookie(encodeURIComponent(signAuth(user.login))));
+        return res.json({ success: true, user });
     } catch (error) {
         console.error('Login failed:', error.message);
         return res.status(500).json({ error: 'Ошибка авторизации' });
@@ -127,6 +261,22 @@ app.post('/api/login', async (req, res) => {
 
 app.get('/api/me', (req, res) => {
     return res.json({ user: req.authUser || null });
+});
+
+
+app.put('/api/me/password', async (req, res) => {
+    try {
+        if (!req.authUser) return res.status(401).json({ error: 'Требуется авторизация' });
+        await changeOwnPassword(req.authUser.id, req.body?.currentPassword, req.body?.newPassword);
+        return res.json({ success: true });
+    } catch (error) {
+        return res.status(400).json({ error: error.message });
+    }
+});
+
+app.post('/api/logout', (req, res) => {
+    res.setHeader('Set-Cookie', buildAuthCookie('', '; Max-Age=0'));
+    return res.json({ success: true });
 });
 
 app.get('/login', async (req, res) => {
@@ -171,6 +321,10 @@ app.get('/consumables', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'consumables.html'));
 });
 
+app.get('/settings', requireAdminPage, (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'settings.html'));
+});
+
 async function startServer() {
     if (hasConfig()) {
         try {
@@ -182,7 +336,7 @@ async function startServer() {
                 console.warn('⚠️ MySQL недоступен: функции с сохранением в базе могут не работать');
             }
         } catch (error) {
-            console.error('⚠️ Ошибка инициализации MySQL, используется JSON fallback:', error.message);
+            console.error('⚠️ Ошибка инициализации MySQL:', error.message);
         }
     }
 
@@ -204,6 +358,7 @@ async function startServer() {
             console.log(`➕ Компенсации: https://${DOMAIN}:${PORT}/compensations`);
             console.log(`🚨 Красный список: https://${DOMAIN}:${PORT}/red-list`);
             console.log(`📦 Расходники: https://${DOMAIN}:${PORT}/consumables`);
+            console.log(`⚙️ Настройки: https://${DOMAIN}:${PORT}/settings`);
             console.log(`📁 SSL key: ${sslKeyPath}`);
             console.log(`📁 SSL cert: ${sslCertPath}\n`);
         });
@@ -218,6 +373,7 @@ async function startServer() {
     console.log(`➕ Компенсации: http://${DOMAIN}:${PORT}/compensations`);
     console.log(`🚨 Красный список: http://${DOMAIN}:${PORT}/red-list`);
     console.log(`📦 Расходники: http://${DOMAIN}:${PORT}/consumables`);
+    console.log(`⚙️ Настройки: http://${DOMAIN}:${PORT}/settings`);
     console.log(`📁 CSV файл ожидается: ${app.locals.csvPath}`);
     console.log(`📁 Workshifts директория: ${app.locals.workshiftsDir}\n`);
     });

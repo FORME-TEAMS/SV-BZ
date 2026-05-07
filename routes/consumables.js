@@ -1,5 +1,6 @@
 const express = require('express');
 const { getPool } = require('../services/db');
+const { buildCsv } = require('../services/csvService');
 
 const router = express.Router();
 
@@ -22,13 +23,6 @@ function normalizeQuantity(value) {
 
 function statusLabel(value) {
   return STATUSES.find((item) => item.value === value)?.label || value;
-}
-
-function csvEscape(value) {
-  let str = String(value ?? '');
-  if (/^[=+\-@]/.test(str)) str = `'${str}`;
-  if (/[";\n\r]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
-  return str;
 }
 
 function formatDateTime(value) {
@@ -219,20 +213,20 @@ router.get('/export.csv', async (req, res) => {
        ORDER BY created_at DESC, id DESC`
     );
 
-    const lines = [['ФИО', 'Количество', 'Что выдано', 'Статус', 'Дата выдачи'].map(csvEscape).join(';')];
-    for (const row of rows) {
-      lines.push([
+    const csv = buildCsv(
+      ['ФИО', 'Количество', 'Что выдано', 'Статус', 'Дата выдачи'],
+      rows.map((row) => [
         row.fio,
         Number(row.quantity || 0).toString().replace('.', ','),
         row.item_name,
         statusLabel(row.status),
         formatDateTime(row.created_at)
-      ].map(csvEscape).join(';'));
-    }
+      ])
+    );
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="consumables.csv"');
-    res.send('\uFEFF' + lines.join('\n'));
+    res.send(csv);
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

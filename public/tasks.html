@@ -38,6 +38,20 @@
       .task-grid,.task-filter{grid-template-columns:1fr}
       .task-table{font-size:13px}
     }
+    @media(max-width:768px){
+      .task-wrap{padding:12px}
+      .task-card{padding:12px;border-radius:14px}
+      .task-header{align-items:flex-start;gap:10px}
+      .task-title-wrap h2{font-size:20px;margin:0}
+      .task-toolbar input,.task-toolbar .task-btn,.task-toolbar a.task-btn{width:100%;box-sizing:border-box;text-align:center}
+      .task-modal{left:10px;right:10px;top:10px;bottom:10px;width:auto;border-radius:20px;padding:16px;padding-bottom:84px;overflow-y:auto;background:#fff}
+      .task-modal .task-grid{grid-template-columns:1fr}
+      .task-table,.task-table tbody,.task-table tr,.task-table td{display:block;width:100%;box-sizing:border-box}
+      .task-table tr:first-child{display:none}
+      .task-table tr{background:#fff;border:1px solid var(--border-color);border-radius:14px;margin-bottom:10px;padding:10px;box-shadow:var(--shadow-sm)}
+      .task-table td{border-bottom:0;padding:7px 0}.task-table td::before{display:block;margin-bottom:3px;color:var(--text-secondary);font-size:11px;font-weight:800;text-transform:uppercase}
+      .task-table td:nth-child(1)::before{content:'Заявка'} .task-table td:nth-child(2)::before{content:'ID'} .task-table td:nth-child(3)::before{content:'Номер'} .task-table td:nth-child(4)::before{content:'Заведение'} .task-table td:nth-child(5)::before{content:'Адрес'} .task-table td:nth-child(6)::before{content:'Статус'} .task-table td:nth-child(7)::before{content:'Категория'} .task-table td:nth-child(8)::before{content:'Действия'}
+    }
   </style>
 </head>
 <body data-page="tasks">
@@ -58,6 +72,7 @@
 </div>
 
 <script src="/shared-menu.js"></script>
+<script src="/ui-utils.js"></script>
 <script>
 function go(p){window.location.href=p;}
 mobileMenuBtnTasks.onclick=()=>{mobileSidebarTasks.classList.add('open');mobileSidebarOverlayTasks.classList.add('open')};
@@ -69,7 +84,7 @@ let tasks=[], categories=[];
 function layout(){return `
 <div class="task-card"><div class="task-header"><div class="task-title-wrap"><h2>Управление задачами</h2><button class="task-plus" id="openTaskModal" type="button">+</button></div></div></div>
 <div class="task-card"><h3>Добавить категорию</h3><div class="task-toolbar"><input id="newCategory" placeholder="Новая категория"><button class="task-btn" id="addCategory">Добавить</button></div></div>
-<div class="task-card"><h3>Импорт задач из CSV</h3><div class="task-grid"><input id="csvFile" type="file" accept=".csv,.txt"><select id="importStatus"><option value="">Статус для импорта</option><option>Новая</option><option>В работе</option><option>Ожидание</option><option>Завершена</option></select><select id="importCategory" style="grid-column:1/-1"></select></div><div style="margin-top:10px" class="task-toolbar"><button class="task-btn" id="importTasksBtn">Загрузить CSV</button><span id="importInfo" style="font-size:13px;color:#666;"></span></div></div>
+<div class="task-card"><h3>Импорт задач из CSV</h3><div class="task-grid"><input id="csvFile" type="file" accept=".csv,.txt"><select id="importStatus"><option value="">Статус для импорта</option><option>Новая</option><option>В работе</option><option>Ожидание</option><option>Завершена</option></select><select id="importCategory" style="grid-column:1/-1"></select></div><div style="margin-top:10px" class="task-toolbar"><button class="task-btn" id="importTasksBtn">Загрузить CSV</button><a class="task-btn" href="/api/tasks/template.csv" style="text-decoration:none;display:inline-block;">Скачать шаблон задач</a><span id="importInfo" style="font-size:13px;color:#666;"></span></div></div>
 <div class="task-card"><h3>Фильтры и поиск</h3><div class="task-filter"><input id="q" placeholder="Поиск по номеру, заведению или адресу"><select id="fStatus"><option value="">Все статусы</option><option>Новая</option><option>В работе</option><option>Ожидание</option><option>Завершена</option></select><select id="fCategory"><option value="">Все категории</option></select><select id="sort"><option value="new">Сначала новые</option><option value="old">Сначала старые</option><option value="status">По статусу</option></select></div><div style="margin-top:10px"><button class="task-btn" id="exportFilteredCsvBtn">CSV по фильтру</button></div></div>
 <div class="task-card"><table class="task-table" id="table"></table></div>
 
@@ -83,7 +98,7 @@ function layout(){return `
 
 document.getElementById('tasksContentMobile').innerHTML = layout();
 document.getElementById('tasksContentDesktop').innerHTML = layout();
-const root = document.getElementById('tasksContentDesktop');
+const root = document.getElementById(window.matchMedia('(max-width: 768px)').matches ? 'tasksContentMobile' : 'tasksContentDesktop');
 const ids=['newCategory','addCategory','displayNumber','placeName','address','status','category','addTask','q','fStatus','fCategory','sort','table','openTaskModal','taskModalOverlay','closeTaskModal','csvFile','importStatus','importCategory','importTasksBtn','importInfo','taskModalTitle','exportFilteredCsvBtn'];
 const el={}; ids.forEach(id=>el[id]=root.querySelector('#'+id));
 let editingTaskId = null;
@@ -121,7 +136,7 @@ function parseCsvRows(raw){
 
 function openCreate(){editingTaskId=null;el.taskModalTitle.textContent='Создание задачи';el.addTask.textContent='Добавить задачу';el.displayNumber.value='';el.placeName.value='';el.address.value='';el.status.value='';el.category.value='';el.taskModalOverlay.classList.add('open');}
 function startEdit(id){const t=tasks.find(x=>x.id===id);if(!t)return;editingTaskId=id;el.taskModalTitle.textContent='Редактирование заявки';el.addTask.textContent='Сохранить';el.displayNumber.value=t.display_number||'';el.placeName.value=t.place_name||'';el.address.value=t.address||'';el.status.value=t.status||'';el.category.value=String(t.category_id||'');el.taskModalOverlay.classList.add('open');}
-async function deleteTask(id){if(!confirm('Удалить задачу?'))return;await fetch('/api/tasks/'+id,{method:'DELETE'});await loadTasks();}
+async function deleteTask(id){if(!(await AppUI.confirmDanger('Удалить задачу?')))return;await fetch('/api/tasks/'+id,{method:'DELETE'});await loadTasks();}
 el.openTaskModal.onclick=openCreate;
 el.closeTaskModal.onclick=()=>el.taskModalOverlay.classList.remove('open');
 el.taskModalOverlay.onclick=(e)=>{if(e.target===el.taskModalOverlay)el.taskModalOverlay.classList.remove('open');};
@@ -151,4 +166,5 @@ el.exportFilteredCsvBtn.onclick=()=>{
 [el.q,el.fStatus,el.fCategory,el.sort].forEach(x=>x.addEventListener('input',render));
 (async()=>{await loadCategories();await loadTasks();})();
 </script>
+<script src="/shared-mobile-menu.js"></script>
 </body></html>

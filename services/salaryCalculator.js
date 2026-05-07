@@ -1,4 +1,6 @@
 const { findVendor } = require('./vendorMap');
+const { DEFAULT_SALARY_SETTINGS, normalizeSalarySettings } = require('./salarySettings');
+const { parseCsvFile } = require('./csvService');
 
 // Категории задач
 const ENGINEERING_TASKS = [
@@ -28,16 +30,23 @@ const IOT_TASKS = [
     'Настройка IoT'
 ];
 
-// Ставки оплаты
+// Ставки оплаты по умолчанию
 const RATES = {
-    engineering: 600,
-    iot: 1000,
-    mover: 200,
-    courier: 85
+    engineering: DEFAULT_SALARY_SETTINGS.engineeringRate,
+    iot: DEFAULT_SALARY_SETTINGS.iotRate,
+    mover: DEFAULT_SALARY_SETTINGS.moverRate,
+    courier: DEFAULT_SALARY_SETTINGS.courierRate
 };
 
-const MOVER_DAILY_FIXED_PAY = 3000;
-const MOVER_DAILY_FIXED_RANGE = { min: 10, max: 15 };
+function buildRates(settings = DEFAULT_SALARY_SETTINGS) {
+    const normalized = normalizeSalarySettings(settings);
+    return {
+        engineering: normalized.engineeringRate,
+        iot: normalized.iotRate,
+        mover: normalized.moverRate,
+        courier: normalized.courierRate
+    };
+}
 
 function getTaskType(cellValue, fileType) {
     if (!cellValue) return null;
@@ -117,38 +126,34 @@ function formatDate(date) {
     return `${String(date.getDate()).padStart(2, '0')}.${String(date.getMonth() + 1).padStart(2, '0')}.${date.getFullYear()}`;
 }
 
-function readCSVAsArray(filePath, fs) {
-    return new Promise((resolve, reject) => {
-        const content = fs.readFileSync(filePath, 'utf8');
-        const lines = content.split(/\r?\n/);
-        const result = [];
-        
-        for (const line of lines) {
-            if (!line.trim()) continue;
-            const values = [];
-            let inQuotes = false;
-            let currentValue = '';
-            
-            for (let i = 0; i < line.length; i++) {
-                const char = line[i];
-                if (char === '"') {
-                    inQuotes = !inQuotes;
-                } else if (char === ',' && !inQuotes) {
-                    values.push(currentValue);
-                    currentValue = '';
-                } else {
-                    currentValue += char;
-                }
-            }
-            values.push(currentValue);
-            result.push(values.map(v => v.replace(/^"|"$/g, '').trim()));
-        }
-        resolve(result);
-    });
+function applyMoverDailyFixedPay(emp, daily, settings = DEFAULT_SALARY_SETTINGS) {
+    const normalized = normalizeSalarySettings(settings);
+    const rates = buildRates(normalized);
+    if (daily.moverCount < normalized.moverFixedMin || daily.moverCount > normalized.moverFixedMax) {
+        return;
+    }
+
+    const fixedEquivalentOps = normalized.moverRate ? normalized.moverFixedPay / normalized.moverRate : daily.moverCount;
+    const additionalMoverOps = fixedEquivalentOps - daily.moverCount;
+    if (additionalMoverOps <= 0) return;
+
+    const delta = additionalMoverOps * rates.mover;
+    daily.moverCount = fixedEquivalentOps;
+    emp.moverOps += additionalMoverOps;
+    daily.sum += delta;
+    emp.totalSum += delta;
 }
 
-async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType = 'general') {
-    const rows = await readCSVAsArray(filePath, fs);
+function readCSVAsArray(filePath) {
+    const parsed = parseCsvFile(filePath, { headers: false });
+    return Promise.resolve(parsed.rows.map((row) => row.values));
+}
+
+
+async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType = 'general', salarySettings = DEFAULT_SALARY_SETTINGS) {
+    const normalizedSalarySettings = normalizeSalarySettings(salarySettings);
+    const rates = buildRates(normalizedSalarySettings);
+    const rows = await readCSVAsArray(filePath);
     
     if (rows.length === 0) throw new Error('Файл пуст');
 
@@ -400,7 +405,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         if (visit.engineeringCount > 0) {
             emp.engineeringOps += visit.engineeringCount;
             daily.engineeringCount += visit.engineeringCount;
-            const cost = visit.engineeringCount * RATES.engineering;
+            const cost = visit.engineeringCount * rates.engineering;
             emp.totalSum += cost;
             daily.sum += cost;
         }
@@ -408,7 +413,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         if (visit.moverCount > 0) {
             emp.moverOps += visit.moverCount;
             daily.moverCount += visit.moverCount;
-            const cost = visit.moverCount * RATES.mover;
+            const cost = visit.moverCount * rates.mover;
             emp.totalSum += cost;
             daily.sum += cost;
         }
@@ -416,7 +421,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         if (visit.courierCount > 0) {
             emp.courierOps += visit.courierCount;
             daily.courierCount += visit.courierCount;
-            const cost = visit.courierCount * RATES.courier;
+            const cost = visit.courierCount * rates.courier;
             emp.totalSum += cost;
             daily.sum += cost;
         }
@@ -424,7 +429,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         if (visit.iotCount > 0) {
             emp.iotOps += visit.iotCount;
             daily.iotCount += visit.iotCount;
-            const cost = visit.iotCount * RATES.iot;
+            const cost = visit.iotCount * rates.iot;
             emp.totalSum += cost;
             daily.sum += cost;
         }
@@ -435,12 +440,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
     
     for (const emp of employees.values()) {
         for (const daily of emp.dailyData.values()) {
-            if (daily.moverCount >= MOVER_DAILY_FIXED_RANGE.min && daily.moverCount <= MOVER_DAILY_FIXED_RANGE.max) {
-                const moverPiece = daily.moverCount * RATES.mover;
-                const delta = MOVER_DAILY_FIXED_PAY - moverPiece;
-                daily.sum += delta;
-                emp.totalSum += delta;
-            }
+            applyMoverDailyFixedPay(emp, daily, normalizedSalarySettings);
         }
         emp.shiftsCount = emp.uniqueDays.size;
     }
@@ -501,5 +501,7 @@ module.exports = {
     COURIER_TASKS,
     MOVER_TASKS,
     IOT_TASKS,
-    RATES
+    RATES,
+    buildRates,
+    applyMoverDailyFixedPay
 };

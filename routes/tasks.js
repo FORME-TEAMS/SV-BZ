@@ -2,7 +2,7 @@ const express = require('express');
 const { getPool } = require('../services/db');
 const fs = require('fs');
 const path = require('path');
-const readline = require('readline');
+const { parseCsvFile, buildCsv, csvTemplate } = require('../services/csvService');
 
 const router = express.Router();
 
@@ -134,50 +134,29 @@ router.delete('/:id', async (req, res) => {
   }
 });
 
-function detectDelimiter(sampleLine) {
-  const variants = [',', ';', '\t'];
-  let best = ',';
-  let bestCount = 0;
-  for (const d of variants) {
-    const count = sampleLine.split(d).length;
-    if (count > bestCount) {
-      bestCount = count;
-      best = d;
-    }
-  }
-  return best;
-}
-
-async function buildCoordsMap(csvPath) {
-  const firstLine = await new Promise((resolve, reject) => {
-    const rs = fs.createReadStream(csvPath, { encoding: 'utf8' });
-    const rl = readline.createInterface({ input: rs, crlfDelay: Infinity });
-    let done = false;
-    rl.on('line', (line) => {
-      if (done) return;
-      done = true;
-      rl.close();
-      rs.destroy();
-      resolve(line || '');
-    });
-    rl.on('close', () => { if (!done) resolve(''); });
-    rl.on('error', reject);
-    rs.on('error', reject);
-  });
-
-  const delimiter = detectDelimiter(firstLine);
-  const content = await fs.promises.readFile(csvPath, 'utf8');
+function buildCoordsMap(csvPath) {
+  const parsed = parseCsvFile(csvPath, { headers: false });
   const map = new Map();
-  for (const line of content.split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    const cols = line.split(delimiter).map((v) => v.trim().replace(/^"|"$/g, ''));
-    const machine = cols[2]; // C
-    const lat = cols[20]; // U
-    const lon = cols[21]; // V
-    if (machine) map.set(machine, { lat, lon });
+  for (const row of parsed.rows) {
+    const cols = row.values;
+    const machine = cols[2];
+    const lat = cols[20];
+    const lon = cols[21];
+    if (machine) map.set(String(machine).trim(), { lat, lon });
   }
   return map;
 }
+
+
+router.get('/template.csv', (req, res) => {
+  const csv = csvTemplate(
+    ['display_number', 'place_name', 'address', 'status', 'category'],
+    [{ display_number: '12345', place_name: 'Название точки', address: 'Москва, улица 1', status: 'Новая', category: 'Сервис' }]
+  );
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="tasks_template.csv"');
+  res.send(csv);
+});
 
 router.get('/export/filtered.csv', async (req, res) => {
   try {
@@ -209,16 +188,18 @@ router.get('/export/filtered.csv', async (req, res) => {
     }
 
     const coordsMap = await buildCoordsMap(csvPath);
-    const lines = ['ширина,долгота,адрес,номер,название локации'];
-    for (const task of rows) {
-      const coords = coordsMap.get(String(task.display_number).trim()) || { lat: '', lon: '' };
-      const safe = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      lines.push([safe(coords.lat), safe(coords.lon), safe(task.address), safe(task.display_number), safe(task.place_name)].join(','));
-    }
+    const csv = buildCsv(
+      ['ширина', 'долгота', 'адрес', 'номер', 'название локации'],
+      rows.map((task) => {
+        const coords = coordsMap.get(String(task.display_number).trim()) || { lat: '', lon: '' };
+        return [coords.lat, coords.lon, task.address, task.display_number, task.place_name];
+      }),
+      { delimiter: ',' }
+    );
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename=\"tasks_filtered.csv\"');
-    res.send('\uFEFF' + lines.join('\n'));
+    res.send(csv);
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

@@ -32,6 +32,11 @@
     .red-message{font-size:13px;margin-top:10px;color:#c62828;min-height:18px}
     .muted{font-size:13px;color:#666}
     @media(max-width:900px){.red-grid,.red-filter{grid-template-columns:1fr}.red-table{font-size:13px}.indicator-select{min-width:120px}}
+    @media(max-width:768px){
+      .red-wrap{padding:12px}.red-card{padding:12px;border-radius:14px}.red-title-wrap h2{font-size:20px;margin:0}.red-header{align-items:flex-start}.red-modal{left:10px;right:10px;top:10px;bottom:10px;width:auto;border-radius:20px;background:#fff;overflow-y:auto;padding:16px;padding-bottom:84px}.red-grid{grid-template-columns:1fr}
+      .red-table,.red-table tbody,.red-table tr,.red-table td{display:block;width:100%;box-sizing:border-box}.red-table tr:first-child{display:none}.red-table tr{background:#fff;border:1px solid var(--border-color);border-radius:14px;margin-bottom:10px;padding:10px;box-shadow:var(--shadow-sm)}.red-table td{border-bottom:0;padding:7px 0}.red-table td::before{display:block;margin-bottom:3px;color:var(--text-secondary);font-size:11px;font-weight:800;text-transform:uppercase}.red-table select{width:100%;min-width:0}
+      .red-table td:nth-child(1)::before{content:'Индикатор'} .red-table td:nth-child(2)::before{content:'ФИО'} .red-table td:nth-child(3)::before{content:'Специализация'} .red-table td:nth-child(4)::before{content:'Причина'} .red-table td:nth-child(5)::before{content:'Категория'} .red-table td:nth-child(6)::before{content:'Действия'}
+    }
   </style>
 </head>
 <body data-page="red-list">
@@ -69,6 +74,7 @@
 </template>
 
 <script src="/shared-menu.js"></script>
+<script src="/ui-utils.js"></script>
 <script>
 const SPECIALIZATIONS = ['Мувер МСК', 'Инженер МСК', 'Курьер'];
 const INDICATORS = [
@@ -192,11 +198,11 @@ async function updateIndicator(ctx, id, indicator){
   current.indicator = indicator;
   render(ctx);
   const res = await fetch(`/api/red-list/${id}/indicator`, {method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({indicator})});
-  if(!res.ok){current.indicator = previous; render(ctx); alert('Не удалось обновить категорию'); return;}
+  if(!res.ok){current.indicator = previous; render(ctx); AppUI.notify('Не удалось обновить категорию','error'); return;}
   await loadRecords(ctx);
 }
 async function deleteRecord(ctx, id){
-  if(!confirm('Удалить исполнителя из красного списка?')) return;
+  if(!(await AppUI.confirmDanger('Удалить исполнителя из красного списка?'))) return;
   await fetch(`/api/red-list/${id}`, {method:'DELETE'});
   await loadRecords(ctx);
 }
@@ -210,5 +216,6 @@ document.getElementById('closeSidebarRed')?.addEventListener('click',()=>{mobile
 document.getElementById('mobileSidebarOverlayRed')?.addEventListener('click',()=>{mobileSidebarRed.classList.remove('open');mobileSidebarOverlayRed.classList.remove('open')});
 document.querySelectorAll('[data-go]').forEach(item => item.addEventListener('click', () => go(item.dataset.go)));
 </script>
+<script src="/shared-mobile-menu.js"></script>
 </body>
 </html>

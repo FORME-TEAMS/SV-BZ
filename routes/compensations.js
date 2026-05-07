@@ -1,5 +1,6 @@
 const express = require('express');
 const { getPool } = require('../services/db');
+const { buildCsv } = require('../services/csvService');
 
 const router = express.Router();
 
@@ -118,17 +119,6 @@ function buildEmployeeCategorySummary(records) {
   return Array.from(employeesMap.values()).sort((a, b) => b.totalAmount - a.totalAmount || a.fio.localeCompare(b.fio));
 }
 
-function csvEscape(value) {
-  let str = String(value ?? '');
-  if (/^[=+\-@]/.test(str)) {
-    str = `'${str}`;
-  }
-  if (/[";\n\r]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
-
 function formatCsvMoney(value) {
   return Number(value || 0).toFixed(2).replace('.', ',');
 }
@@ -137,31 +127,31 @@ function buildCompensationsCsv(employees) {
   const headers = ['ФИО', 'Роль', ...REASONS, 'Итого'];
   const totals = Object.fromEntries(REASONS.map(reason => [reason, 0]));
   let grandTotal = 0;
+  const rows = [];
 
-  const lines = [headers.map(csvEscape).join(';')];
   for (const employee of employees) {
     for (const reason of REASONS) {
       totals[reason] += employee.categories[reason] || 0;
     }
     grandTotal += employee.totalAmount;
-
-    lines.push([
+    rows.push([
       employee.fio,
       employee.specialization,
       ...REASONS.map(reason => formatCsvMoney(employee.categories[reason] || 0)),
       formatCsvMoney(employee.totalAmount)
-    ].map(csvEscape).join(';'));
+    ]);
   }
 
-  lines.push([
+  rows.push([
     'Итого',
     '',
     ...REASONS.map(reason => formatCsvMoney(totals[reason] || 0)),
     formatCsvMoney(grandTotal)
-  ].map(csvEscape).join(';'));
+  ]);
 
-  return `\uFEFF${lines.join('\n')}`;
+  return buildCsv(headers, rows);
 }
+
 
 router.get('/meta', (req, res) => {
   res.json({ reasons: REASONS, specializations: SPECIALIZATIONS });
