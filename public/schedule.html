@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Расписание</title>
+  <link rel="icon" type="image/png" href="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png">
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    .schedule-wrap{padding:24px 32px;max-width:none;width:100%;margin:0;display:flex;flex-direction:column;gap:14px}
+    .schedule-hero{position:relative;overflow:hidden;background:linear-gradient(135deg,#fff 0%,#fff8bf 54%,#f7f7fb 100%);border:1px solid var(--border-color);border-radius:24px;padding:22px;box-shadow:var(--shadow-card)}
+    .schedule-hero:after{content:"";position:absolute;right:-70px;top:-90px;width:260px;height:260px;border-radius:50%;background:rgba(253,224,71,.34)}
+    .schedule-hero-content{position:relative;z-index:1;display:flex;justify-content:space-between;gap:18px;align-items:flex-start}
+    .schedule-kicker{display:inline-flex;align-items:center;gap:8px;background:#fff;border:1px solid rgba(29,29,31,.08);border-radius:999px;padding:7px 11px;color:var(--text-secondary);font-size:13px;font-weight:700;margin-bottom:10px}
+    .schedule-title{font-size:32px;line-height:1.1;margin:0 0 8px;font-weight:800}
+    .schedule-subtitle{margin:0;color:var(--text-secondary);max-width:760px;line-height:1.45}
+    .schedule-controls{display:grid;grid-template-columns:1.2fr .8fr .8fr auto auto;gap:10px;align-items:end;background:#fff;border:1px solid var(--border-color);border-radius:20px;padding:14px;box-shadow:var(--shadow-sm)}
+    .schedule-field label{display:block;font-size:12px;font-weight:800;color:var(--text-secondary);text-transform:uppercase;margin-bottom:6px;letter-spacing:.02em}
+    .schedule-field input,.schedule-field select{width:100%;border:1px solid var(--border-color);border-radius:14px;background:var(--bg-input);padding:13px 14px;font-size:15px;min-height:46px}
+    .schedule-field input:focus,.schedule-field select:focus{background:#fff;border-color:#e7c900;box-shadow:var(--focus-ring);outline:none}
+    .schedule-btn{border:0;border-radius:14px;background:var(--yellow);min-height:46px;padding:12px 18px;font-weight:800;cursor:pointer;color:var(--text-primary);box-shadow:0 10px 22px rgba(253,224,71,.22)}
+    .schedule-btn:hover{background:var(--yellow-hover);transform:translateY(-1px)}
+    .schedule-stats{display:grid;grid-template-columns:repeat(4,minmax(160px,1fr));gap:12px}
+    .schedule-stat{background:#fff;border:1px solid var(--border-color);border-radius:20px;padding:16px;box-shadow:var(--shadow-card)}
+    .schedule-stat-label{color:var(--text-secondary);font-size:13px;font-weight:700;margin-bottom:8px}.schedule-stat-value{font-size:28px;font-weight:800;line-height:1}.schedule-stat-note{margin-top:6px;color:var(--text-tertiary);font-size:12px}
+    .schedule-main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}
+    .schedule-card{background:#fff;border:1px solid var(--border-color);border-radius:22px;box-shadow:var(--shadow-card);overflow:hidden}
+    .schedule-card-head{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:16px 18px;border-bottom:1px solid var(--border-color)}
+    .schedule-card-head h2{margin:0;font-size:20px}.schedule-muted{color:var(--text-secondary);font-size:13px}
+    .schedule-table-scroll{overflow-x:auto;overflow-y:visible;max-height:none}
+    .schedule-table{width:100%;border-collapse:separate;border-spacing:0;min-width:1040px;font-size:14px}
+    .schedule-table th{position:sticky;top:0;z-index:2;background:#fafafa;color:var(--text-secondary);font-size:12px;text-transform:uppercase;letter-spacing:.03em;text-align:left;padding:12px;border-bottom:1px solid var(--border-color)}
+    .schedule-table th:first-child,.schedule-table td:first-child{position:sticky;left:0;z-index:3;background:#fff;box-shadow:1px 0 0 var(--border-color)}
+    .schedule-table th:first-child{z-index:4;background:#fafafa}.schedule-table td{padding:12px;border-bottom:1px solid var(--border-color);vertical-align:top}.schedule-person{min-width:220px}.schedule-person-name{font-weight:800;margin-bottom:4px}.schedule-person-meta{color:var(--text-secondary);font-size:12px}
+    .schedule-day-head{display:flex;flex-direction:column;gap:2px}.schedule-day-name{font-weight:800;color:var(--text-primary)}.schedule-day-date{font-weight:700;color:var(--text-secondary)}
+    .slot-card{border:1px solid rgba(22,163,74,.18);background:linear-gradient(180deg,#f0fff6,#fff);border-radius:14px;padding:10px;min-width:128px;margin-bottom:6px}.slot-card:last-child{margin-bottom:0}.slot-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}.slot-status{font-size:11px;font-weight:800;color:#16803a;background:#dcfce7;border-radius:999px;padding:4px 7px}.slot-time{font-weight:800;font-size:13px}.slot-zone{font-size:13px;font-weight:700;line-height:1.25}.slot-role{margin-top:5px;color:var(--text-secondary);font-size:12px}.off-cell{min-height:70px;display:flex;align-items:center;justify-content:center;border:1px dashed #e0e0e6;border-radius:14px;background:#fafafa;color:var(--text-tertiary);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.03em}
+    .zone-day{padding:14px 16px;border-bottom:1px solid var(--border-color)}.zone-day:last-child{border-bottom:0}.zone-day-head{display:flex;justify-content:space-between;gap:10px;margin-bottom:10px}.zone-day-title{font-weight:800}.zone-day-count{color:var(--text-secondary);font-size:12px;font-weight:700}.zone-list{display:flex;flex-wrap:wrap;gap:6px}.zone-pill{background:var(--bg-input);border:1px solid var(--border-color);border-radius:999px;padding:6px 9px;font-size:12px;font-weight:700;color:var(--text-secondary)}
+    .schedule-empty{padding:34px;text-align:center;color:var(--text-secondary);font-weight:700}.schedule-error{padding:14px 16px;margin:0 18px 18px;border-radius:14px;background:#fff1f2;color:#be123c;font-weight:700;display:none}.schedule-error.show{display:block}
+    .manual-cell{min-height:70px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:1px dashed #e0e0e6;border-radius:14px;background:#fafafa;color:var(--text-secondary);font-weight:800;font-size:12px}.manual-cell.working{border-color:rgba(253,224,71,.8);background:#fffbe8;color:var(--text-primary)}.manual-details{display:flex;flex-direction:column;align-items:center;gap:3px;font-weight:700;color:var(--text-secondary);font-size:11px;text-align:center}.manual-cell.working .manual-details{color:var(--text-primary)}.manual-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}.manual-toggle{border:0;border-radius:999px;background:#fff;padding:6px 10px;font-weight:800;font-size:11px;cursor:pointer;box-shadow:var(--shadow-sm)}.manual-toggle:hover{background:var(--yellow)}
+    .schedule-modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:10000;padding:16px}.schedule-modal-overlay.open{display:flex}.schedule-modal{width:min(440px,100%);background:#fff;border-radius:24px;padding:18px;box-shadow:var(--shadow-lg);border:1px solid var(--border-color)}.schedule-modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.schedule-modal-head h3{margin:0}.schedule-close{border:0;background:var(--bg-input);border-radius:12px;width:36px;height:36px;cursor:pointer;font-weight:800}.schedule-modal-grid{display:grid;gap:12px}.schedule-modal-message{min-height:18px;color:#be123c;font-size:13px;font-weight:700}
+    @media(max-width:1100px){.schedule-main{grid-template-columns:1fr}.schedule-table-scroll{max-height:none}.schedule-controls{grid-template-columns:1fr 1fr}.schedule-btn{grid-column:1/-1}.schedule-stats{grid-template-columns:repeat(2,1fr)}}
+    @media(max-width:768px){body[data-page="schedule"] .desktop-container{display:block!important}body[data-page="schedule"] .desktop-wrapper{display:block;min-height:0}body[data-page="schedule"] .desktop-sidebar{display:none}body[data-page="schedule"] .desktop-main{width:100%;min-height:0}.schedule-wrap{padding:12px}.schedule-hero{border-radius:18px;padding:16px}.schedule-hero-content{display:block}.schedule-title{font-size:24px}.schedule-controls{grid-template-columns:1fr;padding:12px;border-radius:16px}.schedule-stats{grid-template-columns:1fr 1fr;gap:10px}.schedule-stat{border-radius:16px;padding:13px}.schedule-stat-value{font-size:23px}.schedule-card{border-radius:18px}.schedule-card-head{align-items:flex-start;flex-direction:column}.schedule-table{min-width:920px}.schedule-table-scroll{margin:0 -1px}.zone-pill{font-size:11px}.mobile-container{display:block}}
+    @media(min-width:769px){.mobile-container{display:none}.desktop-container{display:block}}
+  </style>
+</head>
+<body data-page="schedule">
+<div class="mobile-container"></div>
+<div class="desktop-container">
+  <div class="desktop-wrapper">
+    <aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside>
+    <main class="desktop-main"><div class="schedule-wrap" id="scheduleApp"></div></main>
+  </div>
+</div>
+<script src="/shared-menu.js"></script>
+<script src="/ui-utils.js"></script>
+<script>
+const app = document.getElementById('scheduleApp');
+const state = { data: null, loading: false, pendingStatus: null };
+
+function todayIso(){ const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function addDaysIso(iso, days){ const [y,m,d]=iso.split('-').map(Number); const date=new Date(Date.UTC(y,m-1,d)); date.setUTCDate(date.getUTCDate()+days); return date.toISOString().slice(0,10); }
+function mondayOf(iso){ const [y,m,d]=iso.split('-').map(Number); const date=new Date(Date.UTC(y,m-1,d)); const day=date.getUTCDay() || 7; date.setUTCDate(date.getUTCDate()-day+1); return date.toISOString().slice(0,10); }
+function daysUntilWeekEnd(iso){ const [y,m,d]=iso.split('-').map(Number); const date=new Date(Date.UTC(y,m-1,d)); const day=date.getUTCDay() || 7; return 8 - day; }
+function formatDay(iso){ const [y,m,d]=iso.split('-').map(Number); return new Date(Date.UTC(y,m-1,d)).toLocaleDateString('ru-RU',{day:'2-digit',month:'short'}).replace('.',''); }
+function dayName(iso){ const [y,m,d]=iso.split('-').map(Number); return new Date(Date.UTC(y,m-1,d)).toLocaleDateString('ru-RU',{weekday:'short'}).replace('.',''); }
+function escapeHtml(value){return String(value ?? '').replace(/[&<>"']/g,(char)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]));}
+function roleLabel(role){ return role === 'engineer' ? 'Муверы/инженеры' : 'Курьеры'; }
+
+function renderShell(){
+  const start = mondayOf(todayIso());
+  app.innerHTML = `
+    <section class="schedule-hero">
+      <div class="schedule-hero-content">
+        <div>
+          <div class="schedule-kicker">◷ Расписание по слотам</div>
+          <h1 class="schedule-title">Кто работает, кто выходной и где стоят слоты</h1>
+          <p class="schedule-subtitle">Сетка показывает ФИО по строкам и дни по колонкам. Если слот проставлен — видно зону и время, если слота нет — день отмечен как выходной.</p>
+        </div>
+      </div>
+    </section>
+    <section class="schedule-controls">
+      <div class="schedule-field"><label>Поиск ФИО</label><input id="scheduleSearch" placeholder="Введите имя исполнителя"></div>
+      <div class="schedule-field"><label>Тип слотов</label><select id="scheduleRole"><option value="engineer">Муверы/инженеры</option><option value="courier">Курьеры</option></select></div>
+      <div class="schedule-field"><label>Начало периода</label><input id="scheduleStart" type="date" value="${start}"></div>
+      <button class="schedule-btn" id="scheduleRefresh" type="button">Обновить</button>
+      <button class="schedule-btn" id="openWorkerModal" type="button">Добавить работника</button>
+    </section>
+    <section class="schedule-stats">
+      <div class="schedule-stat"><div class="schedule-stat-label">Исполнителей</div><div class="schedule-stat-value" data-stat="performers">—</div><div class="schedule-stat-note">из базы работников</div></div>
+      <div class="schedule-stat"><div class="schedule-stat-label">Слотов за неделю</div><div class="schedule-stat-value" data-stat="slots">—</div><div class="schedule-stat-note">по выбранному типу зон</div></div>
+      <div class="schedule-stat"><div class="schedule-stat-label">Работают в первый день</div><div class="schedule-stat-value" data-stat="working">—</div><div class="schedule-stat-note">слот проставлен</div></div>
+      <div class="schedule-stat"><div class="schedule-stat-label">Без слота в первый день</div><div class="schedule-stat-value" data-stat="off">—</div><div class="schedule-stat-note">выходной / нет графика</div></div>
+    </section>
+    <section class="schedule-main">
+      <div class="schedule-card">
+        <div class="schedule-card-head"><div><h2>Недельная сетка</h2><div class="schedule-muted" id="scheduleCaption">Загрузка...</div></div></div>
+        <div class="schedule-error" id="scheduleError"></div>
+        <div class="schedule-table-scroll"><table class="schedule-table" id="scheduleTable"></table></div>
+      </div>
+      <aside class="schedule-card">
+        <div class="schedule-card-head"><div><h2>Свободные зоны</h2><div class="schedule-muted">С сегодня до конца недели</div></div></div>
+        <div id="zonesPanel"><div class="schedule-empty">Загрузка зон...</div></div>
+      </aside>
+    </section>
+    <div class="schedule-modal-overlay" id="workerModalOverlay">
+      <div class="schedule-modal">
+        <div class="schedule-modal-head"><h3>Добавить работника</h3><button class="schedule-close" id="closeWorkerModal" type="button">✕</button></div>
+        <div class="schedule-modal-grid">
+          <div class="schedule-field"><label>ФИО</label><input id="workerFullname" placeholder="Например: Иванов Иван Иванович"></div>
+          <div class="schedule-field"><label>Тип</label><select id="workerRole"><option value="engineer">Муверы/инженеры</option><option value="courier">Курьеры</option></select></div>
+          <div class="schedule-modal-message" id="workerModalMessage"></div>
+          <button class="schedule-btn" id="saveWorker" type="button">Сохранить</button>
+        </div>
+      </div>
+    </div>
+    <div class="schedule-modal-overlay" id="statusModalOverlay">
+      <div class="schedule-modal">
+        <div class="schedule-modal-head"><h3>Рабочий день</h3><button class="schedule-close" id="closeStatusModal" type="button">✕</button></div>
+        <div class="schedule-modal-grid">
+          <div class="schedule-muted" id="statusModalContext"></div>
+          <div class="schedule-field"><label>Начало</label><input id="statusStartTime" type="time" value="09:00"></div>
+          <div class="schedule-field"><label>Окончание</label><input id="statusEndTime" type="time" value="21:00"></div>
+          <div class="schedule-field"><label>Локация</label><select id="statusZone"></select></div>
+          <div class="schedule-modal-message" id="statusModalMessage"></div>
+          <button class="schedule-btn" id="saveStatus" type="button">Сохранить рабочий день</button>
+        </div>
+      </div>
+    </div>`;
+  document.getElementById('scheduleRefresh').addEventListener('click', loadSchedule);
+  document.getElementById('scheduleRole').addEventListener('change', loadSchedule);
+  document.getElementById('scheduleStart').addEventListener('change', loadSchedule);
+  document.getElementById('scheduleSearch').addEventListener('input', renderData);
+  document.getElementById('openWorkerModal').addEventListener('click', openWorkerModal);
+  document.getElementById('closeWorkerModal').addEventListener('click', closeWorkerModal);
+  document.getElementById('workerModalOverlay').addEventListener('click', (event)=>{ if(event.target.id === 'workerModalOverlay') closeWorkerModal(); });
+  document.getElementById('saveWorker').addEventListener('click', saveWorker);
+  document.getElementById('closeStatusModal').addEventListener('click', closeStatusModal);
+  document.getElementById('statusModalOverlay').addEventListener('click', (event)=>{ if(event.target.id === 'statusModalOverlay') closeStatusModal(); });
+  document.getElementById('saveStatus').addEventListener('click', saveWorkingStatus);
+}
+
+async function loadSchedule(){
+  const role = document.getElementById('scheduleRole').value;
+  const start = document.getElementById('scheduleStart').value || mondayOf(todayIso());
+  const error = document.getElementById('scheduleError');
+  error.classList.remove('show'); error.textContent = '';
+  document.getElementById('scheduleTable').innerHTML = '<tr><td class="schedule-empty">Загрузка расписания...</td></tr>';
+  try{
+    const zoneStart = todayIso();
+    const zoneDays = daysUntilWeekEnd(zoneStart);
+    const response = await fetch(`/api/bookings/schedule/range?roleType=${encodeURIComponent(role)}&start=${encodeURIComponent(start)}&days=7&zonesStart=${encodeURIComponent(zoneStart)}&zonesDays=${zoneDays}`);
+    const data = await response.json();
+    if(!response.ok) throw new Error(data.error || `Ошибка ${response.status}`);
+    state.data = data;
+    renderData();
+  }catch(err){
+    error.textContent = err.message || 'Не удалось загрузить расписание';
+    error.classList.add('show');
+    document.getElementById('scheduleTable').innerHTML = '<tr><td class="schedule-empty">Не удалось загрузить данные</td></tr>';
+    document.getElementById('zonesPanel').innerHTML = '<div class="schedule-empty">Нет данных по зонам</div>';
+  }
+}
+
+function renderData(){
+  const data = state.data;
+  if(!data) return;
+  const query = document.getElementById('scheduleSearch').value.trim().toLowerCase();
+  const performers = data.performers.filter((person)=>person.fullname.toLowerCase().includes(query));
+  document.querySelector('[data-stat="performers"]').textContent = data.stats.performers;
+  document.querySelector('[data-stat="slots"]').textContent = data.stats.totalSlots;
+  document.querySelector('[data-stat="working"]').textContent = data.stats.workingToday;
+  document.querySelector('[data-stat="off"]').textContent = data.stats.withoutSlotToday;
+  document.getElementById('scheduleCaption').textContent = `${roleLabel(data.roleType)} · ${formatDay(data.dates[0])} — ${formatDay(data.dates[data.dates.length-1])}`;
+
+  const head = `<tr><th>ФИО</th>${data.dates.map((date)=>`<th><span class="schedule-day-head"><span class="schedule-day-name">${escapeHtml(dayName(date))}</span><span class="schedule-day-date">${escapeHtml(formatDay(date))}</span></span></th>`).join('')}</tr>`;
+  const rows = performers.map((person)=>`<tr>
+    <td class="schedule-person"><div class="schedule-person-name">${escapeHtml(person.fullname)}</div><div class="schedule-person-meta">${escapeHtml(person.role || roleLabel(data.roleType))} · ${person.workingDays}/7 дней</div></td>
+    ${data.dates.map((date)=>renderDayCell(person, date)).join('')}
+  </tr>`).join('');
+  document.getElementById('scheduleTable').innerHTML = head + (rows || `<tr><td colspan="8" class="schedule-empty">По фильтру никого не найдено</td></tr>`);
+  document.querySelectorAll('[data-status-worker]').forEach((btn)=>btn.addEventListener('click',()=>saveDayStatus(btn)));
+  renderZones(data);
+}
+
+function renderDayCell(person, date){
+  const slots = person.days[date] || [];
+  if(slots.length) return `<td>${slots.map((slot)=>`<div class="slot-card"><div class="slot-top"><span class="slot-status">Работает</span><span class="slot-time">${escapeHtml(slot.timeRange || 'время —')}</span></div><div class="slot-zone">${escapeHtml(slot.zone)}</div><div class="slot-role">${escapeHtml(slot.status || 'Запланирован')}</div></div>`).join('')}</td>`;
+  const dayStatus = person.dayStatuses?.[date] || { status: 'off', label: 'Выходной', timeRange: '', zoneName: '' };
+  const status = dayStatus.status === 'working' ? 'working' : 'off';
+  const label = status === 'working' ? 'Рабочий' : 'Выходной';
+  const canEdit = Number.isInteger(Number(person.id));
+  const details = status === 'working' ? `<span class="manual-details"><span>${escapeHtml(dayStatus.timeRange || 'время не указано')}</span><span>${escapeHtml(dayStatus.zoneName || 'локация не указана')}</span></span>` : '';
+  const statusAttrs = `data-status-worker="${person.id}" data-status-name="${escapeHtml(person.fullname)}" data-status-date="${date}" data-status-start="${escapeHtml(dayStatus.startTime || '')}" data-status-end="${escapeHtml(dayStatus.endTime || '')}" data-status-zone-id="${escapeHtml(dayStatus.zoneId || '')}" data-status-zone-name="${escapeHtml(dayStatus.zoneName || '')}"`;
+  const actions = canEdit ? (status === 'working'
+    ? `<span class="manual-actions"><button class="manual-toggle" type="button" ${statusAttrs} data-status-next="working" data-status-action="edit">Изменить</button><button class="manual-toggle" type="button" ${statusAttrs} data-status-next="off">Сделать выходным</button></span>`
+    : `<span class="manual-actions"><button class="manual-toggle" type="button" ${statusAttrs} data-status-next="working">Сделать рабочим</button></span>`) : '';
+  return `<td><div class="manual-cell ${status}"><span>${label}</span>${details}${actions}</div></td>`;
+}
+
+function renderZones(data){
+  document.getElementById('zonesPanel').innerHTML = data.stats.zones.map((day)=>`
+    <div class="zone-day">
+      <div class="zone-day-head"><div class="zone-day-title">${escapeHtml(dayName(day.date))}, ${escapeHtml(formatDay(day.date))}</div><div class="zone-day-count">${day.busy}/${day.total} занято</div></div>
+      <div class="zone-list">${day.free.slice(0,10).map((zone)=>`<span class="zone-pill">${escapeHtml(zone)}</span>`).join('') || '<span class="zone-pill">Все зоны заняты</span>'}${day.free.length > 10 ? `<span class="zone-pill">+${day.free.length - 10}</span>` : ''}</div>
+    </div>`).join('');
+}
+
+
+function openWorkerModal(){
+  document.getElementById('workerFullname').value = '';
+  document.getElementById('workerRole').value = document.getElementById('scheduleRole').value;
+  document.getElementById('workerModalMessage').textContent = '';
+  document.getElementById('workerModalOverlay').classList.add('open');
+  setTimeout(()=>document.getElementById('workerFullname').focus(), 50);
+}
+
+function closeWorkerModal(){
+  document.getElementById('workerModalOverlay').classList.remove('open');
+}
+
+async function saveWorker(){
+  const fullname = document.getElementById('workerFullname').value.trim();
+  const roleType = document.getElementById('workerRole').value;
+  const message = document.getElementById('workerModalMessage');
+  message.textContent = '';
+  if(!fullname){ message.textContent = 'Введите ФИО работника'; return; }
+  try{
+    const response = await fetch('/api/bookings/schedule/workers', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ fullname, roleType }) });
+    const json = await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(json.error || `Ошибка ${response.status}`);
+    document.getElementById('scheduleRole').value = roleType;
+    closeWorkerModal();
+    await loadSchedule();
+  }catch(error){
+    message.textContent = error.message || 'Не удалось сохранить работника';
+  }
+}
+
+function openStatusModal(button){
+  state.pendingStatus = {
+    workerId: Number(button.dataset.statusWorker),
+    workerName: button.dataset.statusName || '',
+    date: button.dataset.statusDate
+  };
+  const zones = state.data?.zones || [];
+  const zoneSelect = document.getElementById('statusZone');
+  document.getElementById('statusModalContext').textContent = `${state.pendingStatus.workerName} · ${formatDay(state.pendingStatus.date)}`;
+  zoneSelect.innerHTML = zones.map((zone)=>`<option value="${escapeHtml(zone.id)}" data-name="${escapeHtml(zone.name)}">${escapeHtml(zone.shortName || zone.name)}</option>`).join('');
+  document.getElementById('statusStartTime').value = button.dataset.statusStart || '09:00';
+  document.getElementById('statusEndTime').value = button.dataset.statusEnd || '21:00';
+  if(button.dataset.statusZoneId){
+    zoneSelect.value = button.dataset.statusZoneId;
+  }else if(button.dataset.statusZoneName){
+    const option = Array.from(zoneSelect.options).find((item)=>item.dataset.name === button.dataset.statusZoneName);
+    if(option) zoneSelect.value = option.value;
+  }
+  document.getElementById('statusModalMessage').textContent = '';
+  document.getElementById('statusModalOverlay').classList.add('open');
+}
+
+function closeStatusModal(){
+  document.getElementById('statusModalOverlay').classList.remove('open');
+  state.pendingStatus = null;
+}
+
+async function saveWorkingStatus(){
+  const pending = state.pendingStatus;
+  const message = document.getElementById('statusModalMessage');
+  const zoneSelect = document.getElementById('statusZone');
+  const selectedZone = zoneSelect.options[zoneSelect.selectedIndex];
+  const payload = {
+    workerId: pending?.workerId,
+    date: pending?.date,
+    status: 'working',
+    startTime: document.getElementById('statusStartTime').value,
+    endTime: document.getElementById('statusEndTime').value,
+    zoneId: Number(zoneSelect.value) || null,
+    zoneName: selectedZone?.dataset.name || selectedZone?.textContent || ''
+  };
+  message.textContent = '';
+  if(!payload.workerId || !payload.date){ message.textContent = 'Не выбран работник или дата'; return; }
+  if(!payload.startTime || !payload.endTime || !payload.zoneName){ message.textContent = 'Укажите время и локацию'; return; }
+  try{
+    await saveDayStatus(payload);
+    closeStatusModal();
+  }catch(error){
+    message.textContent = error.message || 'Не удалось сохранить статус дня';
+  }
+}
+
+async function saveDayStatus(source){
+  const isButton = source instanceof HTMLElement;
+  if(isButton && source.dataset.statusNext === 'working'){
+    openStatusModal(source);
+    return;
+  }
+  const payload = isButton ? { workerId: Number(source.dataset.statusWorker), date: source.dataset.statusDate, status: source.dataset.statusNext } : source;
+  if(isButton) source.disabled = true;
+  try{
+    const response = await fetch('/api/bookings/schedule/day-status', { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
+    const json = await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(json.error || `Ошибка ${response.status}`);
+    await loadSchedule();
+  }catch(error){
+    if(isButton){
+      alert(error.message || 'Не удалось сохранить статус дня');
+      source.disabled = false;
+      return;
+    }
+    throw error;
+  }
+}
+
+renderShell();
+loadSchedule();
+</script>
+<script src="/shared-mobile-menu.js"></script>
+</body>
+</html>

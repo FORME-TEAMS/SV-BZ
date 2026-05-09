@@ -71,6 +71,7 @@
 
 html, body, button, input, select, textarea {
     font-family: 'YS Text', -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", sans-serif;
+    color: var(--text-primary);
 }
 
 body {

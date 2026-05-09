@@ -3,6 +3,8 @@ const { normalizeZone, isAllowedZone, getShortZoneName } = require('../config/zo
 const {
   parseCsvFile,
   parseCsvBuffer,
+  decodeCsvBuffer,
+  parseDelimitedLine,
   parseCsvText,
   buildCsv,
   csvEscape,
@@ -12,33 +14,45 @@ const {
 } = require('./csvService');
 
 // Чтение CSV/TSV файла с бронированиями через общий CSV-сервис.
-async function readBookings(csvPath) {
+async function readBookings(csvPath, options = {}) {
   if (!fs.existsSync(csvPath)) {
     console.log('❌ CSV файл не найден:', csvPath);
     return [];
   }
 
-  const parsed = parseCsvFile(csvPath, { headers: false, delimiter: '\t' });
+  const rows = decodeCsvBuffer(fs.readFileSync(csvPath))
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/);
+  const allowedZones = Array.isArray(options.allowedZones) ? new Set(options.allowedZones.map(normalizeZone)) : null;
+  const selectedDates = options.dates ? new Set(Array.from(options.dates).map((date) => String(date || '').trim()).filter(Boolean)) : null;
+  const isZoneAllowed = (zone) => allowedZones ? allowedZones.has(normalizeZone(zone)) : isAllowedZone(zone);
   const bookings = [];
 
-  for (const row of parsed.rows) {
-    const values = row.values;
+  for (const line of rows) {
+    if (!line.trim()) continue;
+    const values = parseDelimitedLine(line, '\t');
     if (values.length < 11) continue;
 
-    const fullname = values[2] ? values[2].trim() : '';
-    const status = values[3] ? values[3].trim() : '';
-    const zone = values[5] ? values[5].trim() : '';
     const date = values[10] ? values[10].trim() : '';
-    const role = values[6] ? values[6].trim() : '';
+    if (!date || (selectedDates && !selectedDates.has(date))) continue;
 
-    if (!fullname || !zone || !date) continue;
+    const status = values[3] ? values[3].trim() : '';
     if (status === 'Отменён') continue;
 
-    if (isAllowedZone(zone)) {
-      const normalizedZone = normalizeZone(zone);
-      const shortZone = getShortZoneName(normalizedZone);
-      bookings.push({ fullname, zone: shortZone, zoneFull: normalizedZone, date, status, role });
-    }
+    const zone = values[5] ? values[5].trim() : '';
+    if (!zone || !isZoneAllowed(zone)) continue;
+
+    const fullname = values[2] ? values[2].trim() : '';
+    if (!fullname) continue;
+
+    const startTime = values[11] ? values[11].trim() : '';
+    const endDate = values[12] ? values[12].trim() : '';
+    const endTime = values[13] ? values[13].trim() : '';
+    const role = values[6] ? values[6].trim() : '';
+
+    const normalizedZone = normalizeZone(zone);
+    const shortZone = getShortZoneName(normalizedZone);
+    bookings.push({ fullname, zone: shortZone, zoneFull: normalizedZone, date, startTime, endDate, endTime, status, role });
   }
 
   console.log(`📊 Загружено ${bookings.length} активных бронирований`);
@@ -49,6 +63,8 @@ module.exports = {
   readBookings,
   parseCsvFile,
   parseCsvBuffer,
+  decodeCsvBuffer,
+  parseDelimitedLine,
   parseCsvText,
   buildCsv,
   csvEscape,

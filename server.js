@@ -296,17 +296,16 @@ app.get('/salary', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'salary.html'));
 });
 
-// Страница муверов/инженеров
-app.get('/engineers', (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'engineers.html'));
-});
-
 app.get('/nrp', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'nrp.html'));
 });
 
 app.get('/tasks', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'tasks.html'));
+});
+
+app.get('/schedule', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'schedule.html'));
 });
 
 app.get('/compensations', (req, res) => {

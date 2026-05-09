@@ -26,6 +26,7 @@
     .permissions-grid input{min-width:auto;width:auto}
     .audit-details{font-size:12px;color:var(--text-secondary);max-width:360px;white-space:normal}
     .role-pill{display:inline-flex;border-radius:999px;padding:5px 10px;background:#f1f1f4;font-weight:700;font-size:12px}
+    .settings-card-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:12px}.settings-card-head h2{margin:0}.zone-role-pill{display:inline-flex;border-radius:999px;padding:5px 9px;background:#fff8bf;font-weight:800;font-size:12px}.settings-danger-btn{border:0;border-radius:10px;background:#ffe8e8;color:#c62828;font-weight:800;padding:9px 11px;cursor:pointer}
     .settings-message{min-height:22px;color:var(--text-secondary);font-size:14px;margin-top:10px}
     .settings-message.error{color:#c62828}.settings-message.ok{color:#2e7d32}
     @media(max-width:768px){
@@ -34,6 +35,7 @@
       .settings-table-wrap{overflow:visible}.settings-table,.settings-table thead,.settings-table tbody,.settings-table tr,.settings-table td{display:block;width:100%}.settings-table thead{display:none}.settings-table tr{background:#fff;border:1px solid var(--border-color);border-radius:14px;margin-bottom:10px;padding:10px}.settings-table td{border-bottom:0;padding:8px 0}.settings-table td::before{display:block;margin-bottom:4px;color:var(--text-secondary);font-size:11px;font-weight:800;text-transform:uppercase}.settings-table input,.settings-table select{width:100%;min-width:0}.permissions-grid{grid-template-columns:1fr}
       .users-settings-table td:nth-child(1)::before{content:'Логин'}.users-settings-table td:nth-child(2)::before{content:'Роль'}.users-settings-table td:nth-child(3)::before{content:'Права'}.users-settings-table td:nth-child(4)::before{content:'Статус'}.users-settings-table td:nth-child(5)::before{content:'Новый пароль'}.users-settings-table td:nth-child(6)::before{content:'Действия'}
       .audit-settings-table td:nth-child(1)::before{content:'Дата'}.audit-settings-table td:nth-child(2)::before{content:'Пользователь'}.audit-settings-table td:nth-child(3)::before{content:'Сущность'}.audit-settings-table td:nth-child(4)::before{content:'Действие'}.audit-settings-table td:nth-child(5)::before{content:'ID'}.audit-settings-table td:nth-child(6)::before{content:'Изменения'}
+      .zones-settings-table td:nth-child(1)::before{content:'Зона'}.zones-settings-table td:nth-child(2)::before{content:'Тип'}.zones-settings-table td:nth-child(3)::before{content:'Действия'}
     }
   </style>
 </head>
@@ -95,6 +97,27 @@
         </section>
 
         <section class="settings-card">
+          <div class="settings-card-head">
+            <div>
+              <h2>Зоны расписания</h2>
+              <div class="settings-subtitle">Зоны хранятся в базе, используются в слотах и расписании. Удаление доступно только администратору.</div>
+            </div>
+          </div>
+          <form class="settings-grid" id="zoneForm">
+            <div class="settings-field"><label>Название зоны</label><input id="zoneName" placeholder="Например: МУВ_МСК Новая зона" required></div>
+            <div class="settings-field"><label>Тип</label><select id="zoneRole"><option value="engineer">Муверы/инженеры</option><option value="courier">Курьеры</option></select></div>
+            <button class="settings-btn" type="submit">Добавить зону</button>
+          </form>
+          <div class="settings-message" id="zonesMessage"></div>
+          <div class="settings-table-wrap">
+            <table class="settings-table zones-settings-table">
+              <thead><tr><th>Зона</th><th>Тип</th><th>Действия</th></tr></thead>
+              <tbody id="zonesBody"><tr><td colspan="3">Загрузка...</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="settings-card">
           <h2>Аудит действий</h2>
           <div class="settings-table-wrap">
             <table class="settings-table audit-settings-table">
@@ -111,6 +134,7 @@
 <script>
 const ROLE_LABELS = { admin: 'Администратор', manager: 'Менеджер', viewer: 'Только просмотр' };
 const PERMISSION_LABELS = { nrp: 'NRP', salary: 'Зарплата', compensations: 'Компенсации', consumables: 'Расходники', csvExport: 'Выгрузка CSV', deleteRecords: 'Удаление записей' };
+const ZONE_ROLE_LABELS = { engineer: 'Муверы/инженеры', courier: 'Курьеры' };
 let roles = ['admin', 'manager', 'viewer'];
 let permissions = Object.keys(PERMISSION_LABELS);
 let rolePermissions = {};
@@ -268,6 +292,66 @@ document.getElementById('salarySettingsForm').addEventListener('submit', async (
   }
 });
 
+
+function setZonesMessage(text, type = '') {
+  const el = document.getElementById('zonesMessage');
+  el.textContent = text || '';
+  el.className = `settings-message ${type}`.trim();
+}
+
+async function loadZones() {
+  try {
+    const role = document.getElementById('zoneRole').value;
+    const zones = await apiJson(`/api/bookings/schedule/zones?roleType=${encodeURIComponent(role)}`);
+    const rows = (zones || []).map((zone) => `
+      <tr data-zone-id="${zone.id}">
+        <td><b>${escapeHtml(zone.name)}</b><br><span class="settings-subtitle">${escapeHtml(zone.shortName || zone.name)}</span></td>
+        <td><span class="zone-role-pill">${ZONE_ROLE_LABELS[zone.roleType] || zone.roleType}</span></td>
+        <td>${Number.isInteger(Number(zone.id)) ? `<button class="settings-danger-btn" type="button" data-delete-zone>Удалить</button>` : '<span class="settings-subtitle">Базовая зона</span>'}</td>
+      </tr>`).join('');
+    document.getElementById('zonesBody').innerHTML = rows || '<tr><td colspan="3">Зон пока нет</td></tr>';
+    document.querySelectorAll('[data-delete-zone]').forEach((btn) => btn.addEventListener('click', deleteZone));
+  } catch (error) {
+    document.getElementById('zonesBody').innerHTML = `<tr><td colspan="3">${escapeHtml(error.message)}</td></tr>`;
+  }
+}
+
+document.getElementById('zoneRole').addEventListener('change', loadZones);
+
+document.getElementById('zoneForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  setZonesMessage('');
+  try {
+    await apiJson('/api/bookings/schedule/zones', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: document.getElementById('zoneName').value, roleType: document.getElementById('zoneRole').value })
+    });
+    document.getElementById('zoneName').value = '';
+    setZonesMessage('Зона добавлена', 'ok');
+    await loadZones();
+    await loadAudit();
+  } catch (error) {
+    setZonesMessage(error.message, 'error');
+  }
+});
+
+async function deleteZone(event) {
+  const row = event.currentTarget.closest('tr');
+  if (!(await AppUI.confirmDanger('Удалить зону из расписания?'))) return;
+  const doneLoading = AppUI.setLoading(event.currentTarget, 'Удаляем...');
+  try {
+    await apiJson(`/api/bookings/schedule/zones/${row.dataset.zoneId}`, { method: 'DELETE' });
+    setZonesMessage('Зона удалена', 'ok');
+    await loadZones();
+    await loadAudit();
+  } catch (error) {
+    setZonesMessage(error.message, 'error');
+  } finally {
+    doneLoading();
+  }
+}
+
 function parseMaybeJson(value) {
   if (typeof value !== 'string') return value;
   try { return JSON.parse(value); } catch (e) { return value; }
@@ -293,6 +377,7 @@ async function loadAudit() {
 async function initSettingsPage() {
   await loadUsers();
   await loadSalarySettings();
+  await loadZones();
   await loadAudit();
 }
 

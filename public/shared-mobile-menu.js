@@ -2,9 +2,9 @@
   const MENU_GROUPS = [
     { title: 'Основное', items: [
       { page: 'slots', label: 'Слоты', path: '/', icon: '▦' },
-      { page: 'engineers', label: 'Мувыры/Инженеры', path: '/engineers', icon: '⚙️' },
       { page: 'salary', label: 'Зарплата', path: '/salary', icon: '₽' },
       { page: 'tasks', label: 'Задачи', path: '/tasks', icon: '☑' },
+      { page: 'schedule', label: 'Расписание', path: '/schedule', icon: '◷' },
       { page: 'nrp', label: 'NRP', path: '/nrp', icon: '▤' },
     ] },
     { title: 'Управление', items: [

@@ -9,9 +9,27 @@
     .task-wrap{padding:16px}
     .task-card{background:#fff;border:1px solid var(--border-color);border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:var(--shadow-sm)}
     .task-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-    .task-grid input,.task-grid select,.task-filter input,.task-filter select{padding:10px;border:1px solid var(--border-color);border-radius:10px;background:#fff}
-    .task-btn{background:var(--yellow);border:0;border-radius:10px;padding:10px 14px;font-weight:600;cursor:pointer}
-    .task-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .task-grid input,.task-grid select,.task-filter input,.task-filter select,.task-action-panel input,.task-import-grid select{width:100%;padding:13px 14px;border:1px solid var(--border-color);border-radius:14px;background:var(--bg-input);font-size:15px;line-height:1.25;box-shadow:inset 0 1px 0 rgba(255,255,255,.72)}
+    .task-grid input::placeholder,.task-filter input::placeholder,.task-action-panel input::placeholder{color:var(--text-tertiary)}
+    .task-grid input:focus,.task-grid select:focus,.task-filter input:focus,.task-filter select:focus,.task-action-panel input:focus,.task-import-grid select:focus{background:#fff;border-color:#e7c900;box-shadow:var(--focus-ring)}
+    .task-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;background:var(--yellow);border:0;border-radius:14px;padding:12px 16px;font-weight:700;cursor:pointer;color:var(--text-primary);text-decoration:none;box-shadow:0 8px 18px rgba(253,224,71,.20)}
+    .task-btn:hover{background:var(--yellow-hover)}
+    .task-toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    .task-section-head{margin-bottom:12px}
+    .task-section-head h3{margin:0 0 4px;font-size:18px;line-height:1.2}
+    .task-section-head p{margin:0;color:var(--text-secondary);font-size:13px;line-height:1.35}
+    .task-action-panel{display:grid;grid-template-columns:minmax(220px,1fr) auto;gap:10px;align-items:center;padding:12px;background:linear-gradient(180deg,#fff,rgba(242,242,247,.65));border:1px solid var(--border-color);border-radius:18px}
+    .task-import-grid{display:grid;grid-template-columns:minmax(240px,1.3fr) minmax(160px,.85fr) minmax(160px,.85fr);gap:10px;align-items:center}
+    .task-file-input{position:absolute;inline-size:1px;block-size:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+    .task-file-label{min-height:48px;display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px dashed #d1d1d6;border-radius:16px;background:var(--bg-input);cursor:pointer;transition:border-color .14s ease,background .14s ease,box-shadow .14s ease,transform .14s ease}
+    .task-file-label:hover{background:#fff;border-color:#d6bf00;transform:translateY(-1px);box-shadow:0 8px 18px rgba(15,23,42,.06)}
+    .task-file-label:has(.task-file-input:focus-visible){box-shadow:var(--focus-ring);border-color:#e7c900;background:#fff}
+    .task-file-icon{width:34px;height:34px;border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow-sm);font-size:18px;flex:0 0 auto}
+    .task-file-text{display:flex;flex-direction:column;min-width:0}
+    .task-file-title{font-weight:700;font-size:14px;line-height:1.2}
+    .task-file-name{margin-top:3px;color:var(--text-secondary);font-size:12px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .task-import-actions{margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    .task-info{font-size:13px;color:var(--text-secondary);line-height:1.35}
     .task-table{width:100%;border-collapse:collapse}
     .task-table th,.task-table td{padding:10px;border-bottom:1px solid var(--border-color);text-align:left}
     .status-dot-round{width:14px;height:14px;border-radius:50%;display:inline-block}
@@ -44,6 +62,9 @@
       .task-header{align-items:flex-start;gap:10px}
       .task-title-wrap h2{font-size:20px;margin:0}
       .task-toolbar input,.task-toolbar .task-btn,.task-toolbar a.task-btn{width:100%;box-sizing:border-box;text-align:center}
+      .task-action-panel,.task-import-grid{grid-template-columns:1fr}
+      .task-import-actions .task-btn{width:100%}
+      .task-info{width:100%;text-align:center}
       .task-modal{left:10px;right:10px;top:10px;bottom:10px;width:auto;border-radius:20px;padding:16px;padding-bottom:84px;overflow-y:auto;background:#fff}
       .task-modal .task-grid{grid-template-columns:1fr}
       .task-table,.task-table tbody,.task-table tr,.task-table td{display:block;width:100%;box-sizing:border-box}
@@ -57,7 +78,7 @@
 <body data-page="tasks">
 <div class="mobile-container">
   <div class="mobile-header"><div class="mobile-header-left"><button class="menu-btn" id="mobileMenuBtnTasks">☰</button><img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" class="logo-img"><div class="page-title">Задачи</div></div></div>
-  <div class="mobile-sidebar" id="mobileSidebarTasks"><div class="mobile-sidebar-header"><img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" class="logo-img"><div class="app-name">YANDEX GO</div><button class="close-sidebar" id="closeSidebarTasks">✕</button></div><div class="mobile-nav-section"><div class="mobile-nav-item" id="mobileSlotsTasks"><span class="nav-label">Слоты</span></div><div class="mobile-nav-item" id="mobileEngineersTasks"><span class="nav-label">Мувыры/Инженеры</span></div><div class="mobile-nav-item" id="mobileSalaryTasks"><span class="nav-label">Зарплата</span></div><div class="mobile-nav-item" id="mobileNrpTasks"><span class="nav-label">NRP</span></div></div></div>
+  <div class="mobile-sidebar" id="mobileSidebarTasks"><div class="mobile-sidebar-header"><img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" class="logo-img"><div class="app-name">YANDEX GO</div><button class="close-sidebar" id="closeSidebarTasks">✕</button></div><div class="mobile-nav-section"><div class="mobile-nav-item" id="mobileSlotsTasks"><span class="nav-label">Слоты</span></div><div class="mobile-nav-item" id="mobileScheduleTasks"><span class="nav-label">Расписание</span></div><div class="mobile-nav-item" id="mobileSalaryTasks"><span class="nav-label">Зарплата</span></div><div class="mobile-nav-item" id="mobileNrpTasks"><span class="nav-label">NRP</span></div></div></div>
   <div class="mobile-sidebar-overlay" id="mobileSidebarOverlayTasks"></div>
   <div class="task-wrap" id="tasksContentMobile"></div>
 </div>
@@ -78,13 +99,24 @@ function go(p){window.location.href=p;}
 mobileMenuBtnTasks.onclick=()=>{mobileSidebarTasks.classList.add('open');mobileSidebarOverlayTasks.classList.add('open')};
 closeSidebarTasks.onclick=()=>{mobileSidebarTasks.classList.remove('open');mobileSidebarOverlayTasks.classList.remove('open')};
 mobileSidebarOverlayTasks.onclick=closeSidebarTasks.onclick;
-mobileSlotsTasks.onclick=()=>go('/'); mobileEngineersTasks.onclick=()=>go('/engineers'); mobileSalaryTasks.onclick=()=>go('/salary'); mobileNrpTasks.onclick=()=>go('/nrp');
+mobileSlotsTasks.onclick=()=>go('/'); mobileScheduleTasks.onclick=()=>go('/schedule'); mobileSalaryTasks.onclick=()=>go('/salary'); mobileNrpTasks.onclick=()=>go('/nrp');
 
 let tasks=[], categories=[];
 function layout(){return `
 <div class="task-card"><div class="task-header"><div class="task-title-wrap"><h2>Управление задачами</h2><button class="task-plus" id="openTaskModal" type="button">+</button></div></div></div>
-<div class="task-card"><h3>Добавить категорию</h3><div class="task-toolbar"><input id="newCategory" placeholder="Новая категория"><button class="task-btn" id="addCategory">Добавить</button></div></div>
-<div class="task-card"><h3>Импорт задач из CSV</h3><div class="task-grid"><input id="csvFile" type="file" accept=".csv,.txt"><select id="importStatus"><option value="">Статус для импорта</option><option>Новая</option><option>В работе</option><option>Ожидание</option><option>Завершена</option></select><select id="importCategory" style="grid-column:1/-1"></select></div><div style="margin-top:10px" class="task-toolbar"><button class="task-btn" id="importTasksBtn">Загрузить CSV</button><a class="task-btn" href="/api/tasks/template.csv" style="text-decoration:none;display:inline-block;">Скачать шаблон задач</a><span id="importInfo" style="font-size:13px;color:#666;"></span></div></div>
+<div class="task-card">
+  <div class="task-section-head"><h3>Добавить категорию</h3><p>Создайте аккуратную группу задач — она сразу появится в списках и фильтрах.</p></div>
+  <div class="task-action-panel"><input id="newCategory" placeholder="Например: Ремонт терминалов" autocomplete="off"><button class="task-btn" id="addCategory" type="button">Добавить категорию</button></div>
+</div>
+<div class="task-card">
+  <div class="task-section-head"><h3>Импорт задач из CSV</h3><p>Прикрепите CSV/TXT, выберите статус и категорию для всех импортируемых задач.</p></div>
+  <div class="task-import-grid">
+    <div class="task-file-control"><label class="task-file-label"><input class="task-file-input" id="csvFile" type="file" accept=".csv,.txt"><span class="task-file-icon">📎</span><span class="task-file-text"><span class="task-file-title">Прикрепить файл</span><span class="task-file-name" id="csvFileName">CSV или TXT до загрузки</span></span></label></div>
+    <select id="importStatus"><option value="">Статус для импорта</option><option>Новая</option><option>В работе</option><option>Ожидание</option><option>Завершена</option></select>
+    <select id="importCategory"></select>
+  </div>
+  <div class="task-import-actions"><button class="task-btn" id="importTasksBtn" type="button">Загрузить CSV</button><a class="task-btn" href="/api/tasks/template.csv">Скачать шаблон</a><span class="task-info" id="importInfo"></span></div>
+</div>
 <div class="task-card"><h3>Фильтры и поиск</h3><div class="task-filter"><input id="q" placeholder="Поиск по номеру, заведению или адресу"><select id="fStatus"><option value="">Все статусы</option><option>Новая</option><option>В работе</option><option>Ожидание</option><option>Завершена</option></select><select id="fCategory"><option value="">Все категории</option></select><select id="sort"><option value="new">Сначала новые</option><option value="old">Сначала старые</option><option value="status">По статусу</option></select></div><div style="margin-top:10px"><button class="task-btn" id="exportFilteredCsvBtn">CSV по фильтру</button></div></div>
 <div class="task-card"><table class="task-table" id="table"></table></div>
 
@@ -99,7 +131,7 @@ function layout(){return `
 document.getElementById('tasksContentMobile').innerHTML = layout();
 document.getElementById('tasksContentDesktop').innerHTML = layout();
 const root = document.getElementById(window.matchMedia('(max-width: 768px)').matches ? 'tasksContentMobile' : 'tasksContentDesktop');
-const ids=['newCategory','addCategory','displayNumber','placeName','address','status','category','addTask','q','fStatus','fCategory','sort','table','openTaskModal','taskModalOverlay','closeTaskModal','csvFile','importStatus','importCategory','importTasksBtn','importInfo','taskModalTitle','exportFilteredCsvBtn'];
+const ids=['newCategory','addCategory','displayNumber','placeName','address','status','category','addTask','q','fStatus','fCategory','sort','table','openTaskModal','taskModalOverlay','closeTaskModal','csvFile','csvFileName','importStatus','importCategory','importTasksBtn','importInfo','taskModalTitle','exportFilteredCsvBtn'];
 const el={}; ids.forEach(id=>el[id]=root.querySelector('#'+id));
 let editingTaskId = null;
 
@@ -143,6 +175,10 @@ el.taskModalOverlay.onclick=(e)=>{if(e.target===el.taskModalOverlay)el.taskModal
 
 el.addCategory.onclick=async()=>{if(!el.newCategory.value.trim())return;await fetch('/api/tasks/categories',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:el.newCategory.value})});el.newCategory.value='';await loadCategories();};
 el.addTask.onclick=async()=>{const payload={displayNumber:el.displayNumber.value,placeName:el.placeName.value,address:el.address.value,status:el.status.value,categoryId:el.category.value};if(editingTaskId){await fetch('/api/tasks/'+editingTaskId,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});}else{await fetch('/api/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});}el.taskModalOverlay.classList.remove('open');await loadTasks();};
+el.csvFile.addEventListener('change',()=>{
+  const file = el.csvFile.files[0];
+  el.csvFileName.textContent = file ? file.name : 'CSV или TXT до загрузки';
+});
 el.importTasksBtn.onclick=async()=>{
   const file = el.csvFile.files[0];
   if(!file){el.importInfo.textContent='Выберите CSV/TXT файл.'; return;}
@@ -157,6 +193,7 @@ el.importTasksBtn.onclick=async()=>{
   }
   el.importInfo.textContent=`Импортировано задач: ${ok} из ${rows.length}. Тип задачи: ${el.importStatus.value}.`;
   el.csvFile.value='';
+  el.csvFileName.textContent='CSV или TXT до загрузки';
   await loadTasks();
 };
 el.exportFilteredCsvBtn.onclick=()=>{
