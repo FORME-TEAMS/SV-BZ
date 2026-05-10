@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Зарплата - Слоты САО</title>
+    <link rel="icon" type="image/png" href="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png">
+    <link rel="stylesheet" href="style.css">
+    <style>
+        /* Дополнительные стили для страницы зарплаты */
+        .salary-container {
+            padding: 20px 32px;
+        }
+        
+        .upload-card {
+            background: var(--bg-card);
+            border-radius: var(--radius-xl);
+            padding: 24px;
+            margin-bottom: 24px;
+            border: 1px solid var(--border-color);
+        }
+        
+        .upload-area {
+            border: 2px dashed var(--border-color);
+            border-radius: var(--radius-lg);
+            padding: 40px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .upload-area:hover {
+            border-color: var(--yellow);
+            background: #FEF9E6;
+        }
+        
+        .upload-area svg {
+            width: 48px;
+            height: 48px;
+            color: var(--text-secondary);
+            margin-bottom: 16px;
+        }
+        
+        .settings-bar {
+            display: flex;
+            gap: 16px;
+            margin-top: 20px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        
+        .settings-bar label {
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-secondary);
+        }
+        
+        .settings-bar input {
+            background: var(--bg-input);
+            padding: 8px 12px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            font-size: 14px;
+            width: 80px;
+        }
+        
+        .file-type-select {
+            background: var(--bg-input);
+            padding: 8px 16px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            font-size: 14px;
+            font-family: inherit;
+            color: var(--text-primary);
+            cursor: pointer;
+            outline: none;
+        }
+        
+        .file-type-select:focus {
+            border-color: var(--yellow);
+        }
+        
+        .btn-calculate {
+            background: var(--yellow);
+            border: none;
+            padding: 10px 24px;
+            border-radius: 30px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .btn-calculate:hover {
+            background: var(--yellow-hover);
+            transform: translateY(-1px);
+        }
+        
+        .btn-calculate:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .stats-salary {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        
+        .stat-salary-card {
+            background: var(--bg-card);
+            border-radius: var(--radius-lg);
+            padding: 20px;
+            text-align: center;
+            border: 1px solid var(--border-color);
+        }
+        
+        .stat-salary-value {
+            font-size: 28px;
+            font-weight: 700;
+        }
+        
+        .stat-salary-label {
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-top: 8px;
+        }
+        
+        .table-salary-container {
+            background: var(--bg-card);
+            border-radius: var(--radius-xl);
+            overflow: hidden;
+            border: 1px solid var(--border-color);
+        }
+        
+        .table-salary-wrapper {
+            overflow-x: auto;
+        }
+        
+        .salary-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+        
+        .salary-table th {
+            background: var(--bg-app);
+            padding: 14px 16px;
+            text-align: left;
+            font-weight: 600;
+            color: var(--text-secondary);
+            border-bottom: 1px solid var(--border-color);
+            white-space: nowrap;
+        }
+        
+        .salary-table td {
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border-color);
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        
+        .salary-table tr:hover td {
+            background: var(--bg-hover);
+        }
+        
+        .salary-table tr.expanded td {
+            background: var(--bg-app);
+        }
+        
+        /* Детализация по дням */
+        .details-row {
+            background: var(--bg-app);
+        }
+        
+        .details-cell {
+            padding: 0 !important;
+        }
+        
+        .daily-details {
+            padding: 20px 24px;
+            background: var(--bg-app);
+        }
+        
+        .daily-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .daily-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 12px;
+        }
+        
+        .daily-card {
+            background: var(--bg-card);
+            border-radius: var(--radius-md);
+            padding: 14px 16px;
+            border: 1px solid var(--border-color);
+            transition: all 0.2s;
+        }
+        
+        .daily-card:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-sm);
+        }
+        
+        .daily-date {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 10px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+        }
+        
+        .daily-date span:first-child {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        .daily-stats {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        
+        .daily-stat {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            padding: 4px 8px;
+            background: var(--bg-input);
+            border-radius: 20px;
+        }
+        
+        .daily-stat.courier {
+            background: #FEF9E6;
+            color: #D4A000;
+        }
+        
+        .daily-stat.engineering {
+            background: #FFE5E0;
+            color: #FF6B35;
+        }
+        
+        .daily-stat.mover {
+            background: #E8F3EC;
+            color: #34C759;
+        }
+        
+        .daily-stat.iot {
+            background: #E8EAF6;
+            color: #5856D6;
+        }
+        
+        .daily-sum {
+            margin-top: 10px;
+            padding-top: 8px;
+            border-top: 1px solid var(--border-color);
+            font-weight: 600;
+            font-size: 13px;
+            text-align: right;
+            color: var(--text-primary);
+        }
+        
+        .employee-row {
+            cursor: pointer;
+        }
+        
+        .expand-icon {
+            display: inline-block;
+            transition: transform 0.2s;
+            margin-right: 8px;
+        }
+        
+        .expanded .expand-icon {
+            transform: rotate(90deg);
+        }
+        
+        .download-btn-salary {
+            background: var(--yellow);
+            border: none;
+            padding: 14px 24px;
+            border-radius: var(--radius-md);
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 20px;
+            width: 100%;
+            transition: all 0.2s;
+        }
+        
+        .download-btn-salary:hover {
+            background: var(--yellow-hover);
+            transform: translateY(-1px);
+        }
+        
+        .loading-state {
+            text-align: center;
+            padding: 60px;
+            color: var(--text-secondary);
+        }
+        
+        .error-state {
+            background: rgba(255, 59, 48, 0.1);
+            color: #FF3B30;
+            padding: 16px;
+            border-radius: var(--radius-lg);
+            margin-bottom: 20px;
+        }
+        
+        .rate-info {
+            background: var(--bg-input);
+            border-radius: var(--radius-md);
+            padding: 12px 16px;
+            margin-top: 16px;
+            display: flex;
+            gap: 24px;
+            flex-wrap: wrap;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+        
+        .rate-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .rate-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+        
+        .rate-dot.engineering { background: #FF6B35; }
+        .rate-dot.mover { background: #34C759; }
+        .rate-dot.courier { background: #FDE047; }
+        .rate-dot.iot { background: #5856D6; }
+        
+        @media (max-width: 768px) {
+            .salary-container {
+                padding: 16px;
+            }
+            
+            .stats-salary {
+                grid-template-columns: repeat(2, 1fr);
+                gap: 12px;
+            }
+            
+            .stat-salary-value {
+                font-size: 20px;
+            }
+            
+            .rate-info {
+                flex-direction: column;
+                gap: 8px;
+            }
+            
+            .settings-bar {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            
+            .file-type-select {
+                width: 100%;
+            }
+            
+            .daily-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body data-page="salary">
+
+<!-- ==================== MOBILE VERSION ==================== -->
+<div class="mobile-container">
+    <div class="mobile-header">
+        <div class="mobile-header-left">
+            <button class="menu-btn" id="mobileMenuBtnSalary">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="3" y1="12" x2="21" y2="12"></line>
+                    <line x1="3" y1="6" x2="21" y2="6"></line>
+                    <line x1="3" y1="18" x2="21" y2="18"></line>
+                </svg>
+            </button>
+            <img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" alt="logo" class="logo-img">
+            <div class="page-title">Расчет зарплаты</div>
+        </div>
+        <div class="mobile-avatar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
+            </svg>
+        </div>
+    </div>
+
+    <!-- Mobile Sidebar -->
+    <div class="mobile-sidebar" id="mobileSidebarSalary">
+        <div class="mobile-sidebar-header">
+            <img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" alt="logo" class="logo-img">
+            <div class="app-name">YANDEX GO</div>
+            <button class="close-sidebar" id="closeSidebarSalary">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="18" y1="6" x2="6" y2="18"/>
+                    <line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+            </button>
+        </div>
+        <div class="mobile-nav-section">
+            <div class="mobile-nav-item has-submenu" id="mobileSlotsMenuSalary">
+                <div class="mobile-nav-item-main">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                        <path d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>
+                    </svg>
+                    <span class="nav-label">Слоты</span>
+                    <svg class="submenu-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="6 9 12 15 18 9"/>
+                    </svg>
+                </div>
+                <div class="mobile-submenu">
+                    <div class="mobile-submenu-item" data-role="courier" id="mobileSlotCourierSalary">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/>
+                        </svg>
+                        <span>Курьеры</span>
+                    </div>
+                    <div class="mobile-submenu-item" data-role="engineer" id="mobileSlotEngineerSalary">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
+                            <circle cx="12" cy="12" r="3"/>
+                        </svg>
+                        <span>Мувыры/Инженеры</span>
+                    </div>
+                </div>
+            </div>
+            <div class="mobile-nav-item" id="mobileTelegramSalary">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                    <path d="M21.5 4.5L19 15.5L15.5 20L9 16.5L4.5 11.5L9 3.5L14 4.5L18.5 3.5L21.5 4.5Z"/>
+                </svg>
+                <span class="nav-label">Telegram</span>
+            </div>
+            <div class="mobile-nav-item" id="mobileNrpSalary">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                    <path d="M9 12h6M9 16h6M9 8h6M5 4h14v16H5z"/>
+                </svg>
+                <span class="nav-label">NRP</span>
+            </div>
+            <div class="mobile-nav-item" id="mobileTasksSalary">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+                <span class="nav-label">Задачи</span>
+            </div>
+        </div>
+        <div class="mobile-sidebar-footer">
+            <div class="user-avatar">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/>
+                    <circle cx="12" cy="7" r="4"/>
+                </svg>
+            </div>
+            <div class="user-info">
+                <div class="user-name">Максим К.</div>
+                <div class="user-role">Москва</div>
+            </div>
+        </div>
+    </div>
+    <div class="mobile-sidebar-overlay" id="mobileSidebarOverlaySalary"></div>
+
+    <!-- Mobile Content -->
+    <div class="salary-container">
+        <div class="upload-card">
+            <div class="upload-area" id="uploadAreaMobile">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+                </svg>
+                <p>Нажмите или перетащите CSV файл</p><a href="/api/salary/template.csv" style="color:#666;font-size:13px;">Скачать шаблон зарплаты</a>
+                <small>Файл с выполненными операциями</small>
+                <input type="file" id="fileInputMobile" accept=".csv" style="display:none">
+            </div>
+            <div class="settings-bar">
+                <label>Тип файла:</label>
+                <select id="fileTypeMobile" class="file-type-select">
+                    <option value="courier">Курьеры (Загрузка/Выгрузка)</option>
+                    <option value="mover">Муверы/Инженеры (полевые)</option>
+                    <option value="general">Общий (все типы)</option>
+                </select>
+                <label>Интервал (мин):</label>
+                <input type="number" id="intervalMobile" value="30" min="1" max="120">
+                <button class="btn-calculate" id="calculateBtnMobile" disabled>Рассчитать</button>
+            </div>
+            <div class="rate-info">
+                <div class="rate-item"><div class="rate-dot engineering"></div><span>ИНЖ: 600₽</span></div>
+                <div class="rate-item"><div class="rate-dot mover"></div><span>МУВ (полевые): 200₽</span></div>
+                <div class="rate-item"><div class="rate-dot courier"></div><span>КУРЬЕР (Загрузка/Выгрузка): 85₽</span></div>
+                <div class="rate-item"><div class="rate-dot iot"></div><span>IoT: 1000₽</span></div>
+            </div>
+        </div>
+
+        <div id="statsContainerMobile"></div>
+        <div id="resultsContainerMobile"></div>
+    </div>
+</div>
+
+<!-- ==================== DESKTOP VERSION ==================== -->
+<div class="desktop-container">
+    <div class="desktop-wrapper">
+        <aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside>
+
+        <main class="desktop-main">
+            <div class="desktop-header">
+                <div class="desktop-header-left">
+                    <h1 class="desktop-title">Расчет зарплаты</h1>
+                </div>
+            </div>
+
+            <div class="salary-container">
+                <div class="upload-card">
+                    <div class="upload-area" id="uploadAreaDesktop">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+                        </svg>
+                        <p>Нажмите или перетащите CSV файл</p><a href="/api/salary/template.csv" style="color:#666;font-size:13px;">Скачать шаблон зарплаты</a>
+                        <small>Файл с выполненными операциями</small>
+                        <input type="file" id="fileInputDesktop" accept=".csv" style="display:none">
+                    </div>
+                    <div class="settings-bar">
+                        <label>Тип файла:</label>
+                        <select id="fileTypeDesktop" class="file-type-select">
+                            <option value="courier">Курьеры (Загрузка/Выгрузка)</option>
+                            <option value="mover">Муверы/Инженеры (полевые)</option>
+                            <option value="general">Общий (все типы)</option>
+                        </select>
+                        <label>Интервал (мин):</label>
+                        <input type="number" id="intervalDesktop" value="30" min="1" max="120">
+                        <button class="btn-calculate" id="calculateBtnDesktop" disabled>Рассчитать</button>
+                    </div>
+                    <div class="rate-info">
+                        <div class="rate-item"><div class="rate-dot engineering"></div><span>ИНЖ: 600₽</span></div>
+                        <div class="rate-item"><div class="rate-dot mover"></div><span>МУВ (полевые): 200₽</span></div>
+                        <div class="rate-item"><div class="rate-dot courier"></div><span>КУРЬЕР (Загрузка/Выгрузка): 85₽</span></div>
+                        <div class="rate-item"><div class="rate-dot iot"></div><span>IoT: 1000₽</span></div>
+                    </div>
+                </div>
+
+                <div id="statsContainerDesktop"></div>
+                <div id="resultsContainerDesktop"></div>
+            </div>
+        </main>
+    </div>
+</div>
+
+<script src="/ui-utils.js"></script>
+<script>
+    let currentFile = null;
+    let currentReportData = null;
+    let expandedRows = new Set();
+    // Общие функции
+    function openTelegram() {
+        window.open('https://t.me/llifegoldll', '_blank');
+    }
+
+    function goToSlots(role) {
+        if (role) {
+            localStorage.setItem('selectedRole', role);
+        }
+        window.location.href = '/';
+    }
+
+    function navSlotsNrp() {
+        window.location.href = '/';
+    }
+	    function navSalaryNrp() {
+        window.location.href = '/salary';
+    }
+	    function goToNrp() {
+        window.location.href = '/nrp';
+    }
+    function handleFile(file, calculateBtn, uploadArea) {
+        currentFile = file;
+        calculateBtn.disabled = false;
+        uploadArea.style.borderColor = '#34C759';
+        uploadArea.style.background = '#E8F3EC';
+        
+        setTimeout(() => {
+            uploadArea.style.borderColor = '#E5E5EA';
+            uploadArea.style.background = 'transparent';
+        }, 1000);
+    }
+
+    function toggleDetails(fio) {
+        if (expandedRows.has(fio)) {
+            expandedRows.delete(fio);
+        } else {
+            expandedRows.add(fio);
+        }
+        // Перерисовываем таблицу
+        if (currentReportData) {
+            displayResults(currentReportData, document.getElementById('resultsContainerDesktop'), false);
+        }
+    }
+
+    function getDailyDetailsHtml(emp) {
+        if (!emp.dailyData || emp.dailyData.length === 0) {
+            return '<div class="daily-details"><div class="daily-title">Нет данных по дням</div></div>';
+        }
+        
+        // Сортируем даты по убыванию
+        const sortedDaily = [...emp.dailyData].sort((a, b) => {
+            const [da, ma, ya] = a.date.split('.');
+            const [db, mb, yb] = b.date.split('.');
+            return new Date(yb, mb - 1, db) - new Date(ya, ma - 1, da);
+        });
+        
+        return `
+            <div class="daily-details">
+                <div class="daily-title">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                        <line x1="16" y1="2" x2="16" y2="6"/>
+                        <line x1="8" y1="2" x2="8" y2="6"/>
+                        <line x1="3" y1="10" x2="21" y2="10"/>
+                    </svg>
+                    Детализация по дням
+                </div>
+                <div class="daily-grid">
+                    ${sortedDaily.map(day => `
+                        <div class="daily-card">
+                            <div class="daily-date">
+                                <span>
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                                        <line x1="16" y1="2" x2="16" y2="6"/>
+                                        <line x1="8" y1="2" x2="8" y2="6"/>
+                                        <line x1="3" y1="10" x2="21" y2="10"/>
+                                    </svg>
+                                    ${day.date}
+                                </span>
+                                <span>${day.sum.toLocaleString()} ₽</span>
+                            </div>
+                            <div class="daily-stats">
+                                ${day.courierCount > 0 ? `<div class="daily-stat courier">📦 Курьер: ${day.courierCount}</div>` : ''}
+                                ${day.engineeringCount > 0 ? `<div class="daily-stat engineering">🔧 ИНЖ: ${day.engineeringCount}</div>` : ''}
+                                ${day.moverCount > 0 ? `<div class="daily-stat mover">📦 МУВ: ${day.moverCount}</div>` : ''}
+                                ${day.iotCount > 0 ? `<div class="daily-stat iot">🌐 IoT: ${day.iotCount}</div>` : ''}
+                            </div>
+                            <div class="daily-sum">
+                                Итого за день: ${day.sum.toLocaleString()} ₽
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        `;
+    }
+
+    async function calculateSalary(interval, fileType, calculateBtn, statsContainer, resultsContainer, isMobile = false) {
+        if (!currentFile) return;
+        
+        const formData = new FormData();
+        formData.append('file', currentFile);
+        formData.append('interval', interval);
+        formData.append('fileType', fileType);
+        
+        calculateBtn.disabled = true;
+        calculateBtn.textContent = 'Загрузка...';
+        resultsContainer.innerHTML = '<div class="loading-state">⏳ Рассчитываем зарплату...</div>';
+        
+        try {
+            const response = await fetch('/api/salary/upload', {
+                method: 'POST',
+                body: formData
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                currentReportData = data;
+                expandedRows.clear();
+                displayStats(data.stats, statsContainer);
+                displayResults(data, resultsContainer, isMobile);
+            } else {
+                throw new Error(data.error);
+            }
+        } catch (error) {
+            resultsContainer.innerHTML = `<div class="error-state">❌ Ошибка: ${error.message}</div>`;
+        } finally {
+            calculateBtn.disabled = false;
+            calculateBtn.textContent = 'Рассчитать';
+        }
+    }
+
+    function displayStats(stats, container) {
+        const hours = Math.floor(stats.totalExecutionTime / 60);
+        const minutes = stats.totalExecutionTime % 60;
+        const timeStr = hours > 0 ? `${hours}ч ${minutes}м` : `${minutes}м`;
+        
+        container.innerHTML = `
+            <div class="stats-salary">
+                <div class="stat-salary-card">
+                    <div class="stat-salary-value">${stats.totalEmployees}</div>
+                    <div class="stat-salary-label">Сотрудников</div>
+                </div>
+                <div class="stat-salary-card">
+                    <div class="stat-salary-value">${stats.totalShifts}</div>
+                    <div class="stat-salary-label">Смен</div>
+                </div>
+                <div class="stat-salary-card">
+                    <div class="stat-salary-value">${stats.totalEngineering}</div>
+                    <div class="stat-salary-label">ИНЖ операции</div>
+                </div>
+                <div class="stat-salary-card">
+                    <div class="stat-salary-value">${stats.totalMover}</div>
+                    <div class="stat-salary-label">МУВ (полевые)</div>
+                </div>
+                <div class="stat-salary-card">
+                    <div class="stat-salary-value">${stats.totalCourier || 0}</div>
+                    <div class="stat-salary-label">КУРЬЕР (Загрузка/Выгрузка)</div>
+                </div>
+                <div class="stat-salary-card">
+                    <div class="stat-salary-value">${stats.totalIot || 0}</div>
+                    <div class="stat-salary-label">IoT операции</div>
+                </div>
+                <div class="stat-salary-card">
+                    <div class="stat-salary-value">${stats.totalSum.toLocaleString()} ₽</div>
+                    <div class="stat-salary-label">Общая сумма</div>
+                </div>
+                <div class="stat-salary-card">
+                    <div class="stat-salary-value">${timeStr}</div>
+                    <div class="stat-salary-label">Общее время</div>
+                </div>
+            </div>
+        `;
+    }
+
+    function displayResults(data, container, isMobile) {
+        let employeesHtml = `
+            <div class="table-salary-container">
+                <div class="table-salary-wrapper">
+                    <table class="salary-table" id="salaryTable">
+                        <thead>
+                            <tr>
+                                <th></th>
+                                <th>ФИО</th>
+                                <th>Спец.</th>
+                                <th>Вендер</th>
+                                <th>Смен</th>
+                                <th>ИНЖ</th>
+                                <th>МУВ</th>
+                                <th>КУРЬЕР</th>
+                                <th>IoT</th>
+                                <th>Время</th>
+                                <th>Сумма</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+        `;
+        
+        for (const emp of data.employees) {
+            const hoursEmp = Math.floor(emp.totalExecutionTime / 60);
+            const minutesEmp = emp.totalExecutionTime % 60;
+            const timeStr = hoursEmp > 0 ? `${hoursEmp}ч ${minutesEmp}м` : `${minutesEmp}м`;
+            const isExpanded = expandedRows.has(emp.fio);
+            
+            let specShort = '';
+            if (emp.specialization === 'engineering') specShort = 'ИНЖ';
+            else if (emp.specialization === 'iot') specShort = 'IoT';
+            else if (emp.specialization === 'courier') specShort = 'КУР';
+            else specShort = 'МУВ';
+            
+            employeesHtml += `
+                <tr class="employee-row" data-fio="${escapeHtml(emp.fio)}" onclick="toggleDetails('${escapeHtml(emp.fio)}')">
+                    <td class="expand-icon-cell">
+                        <svg class="expand-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="9 18 15 12 9 6"/>
+                        </svg>
+                    </td>
+                    <td><strong>${escapeHtml(emp.fio)}</strong></td>
+                    <td>${specShort}</td>
+                    <td>${emp.vendor || '—'}</td>
+                    <td>${emp.shiftsCount}</td>
+                    <td>${emp.engineeringOps}</td>
+                    <td>${emp.moverOps}</td>
+                    <td>${emp.courierOps || 0}</td>
+                    <td>${emp.iotOps || 0}</td>
+                    <td>${timeStr}</td>
+                    <td><strong>${emp.totalSum.toLocaleString()} ₽</strong></td>
+                </tr>
+            `;
+            
+            if (isExpanded && emp.dailyData && emp.dailyData.length > 0) {
+                employeesHtml += `
+                    <tr class="details-row">
+                        <td colspan="11" class="details-cell">
+                            ${getDailyDetailsHtml(emp)}
+                        </td>
+                    </tr>
+                `;
+            }
+        }
+        
+        employeesHtml += `
+                        </tbody>
+                    </table>
+                </div>
+                <button class="download-btn-salary" onclick="downloadReport()">📥 Скачать отчет CSV</button>
+            </div>
+        `;
+        
+        container.innerHTML = employeesHtml;
+    }
+
+    function downloadReport() {
+        if (currentReportData && currentReportData.filename) {
+            window.location.href = `/api/salary/download/${currentReportData.filename}`;
+        }
+    }
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return str.replace(/[&<>]/g, function(m) {
+            if (m === '&') return '&amp;';
+            if (m === '<') return '&lt;';
+            if (m === '>') return '&gt;';
+            return m;
+        });
+    }
+
+    // ==================== DESKTOP ====================
+    const uploadAreaDesktop = document.getElementById('uploadAreaDesktop');
+    const fileInputDesktop = document.getElementById('fileInputDesktop');
+    const calculateBtnDesktop = document.getElementById('calculateBtnDesktop');
+    const statsContainerDesktop = document.getElementById('statsContainerDesktop');
+    const resultsContainerDesktop = document.getElementById('resultsContainerDesktop');
+    const intervalDesktop = document.getElementById('intervalDesktop');
+    const fileTypeDesktop = document.getElementById('fileTypeDesktop');
+
+    if (uploadAreaDesktop) {
+        uploadAreaDesktop.addEventListener('click', () => fileInputDesktop.click());
+        
+        uploadAreaDesktop.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadAreaDesktop.style.borderColor = '#FDE047';
+            uploadAreaDesktop.style.background = '#FEF9E6';
+        });
+        
+        uploadAreaDesktop.addEventListener('dragleave', () => {
+            uploadAreaDesktop.style.borderColor = '#E5E5EA';
+            uploadAreaDesktop.style.background = 'transparent';
+        });
+        
+        uploadAreaDesktop.addEventListener('drop', (e) => {
+            e.preventDefault();
+            const file = e.dataTransfer.files[0];
+            if (file && file.name.endsWith('.csv')) {
+                handleFile(file, calculateBtnDesktop, uploadAreaDesktop);
+            } else {
+                AppUI.notify('Пожалуйста, загрузите CSV файл','warning');
+            }
+        });
+    }
+
+    if (fileInputDesktop) {
+        fileInputDesktop.addEventListener('change', (e) => {
+            if (e.target.files[0]) handleFile(e.target.files[0], calculateBtnDesktop, uploadAreaDesktop);
+        });
+    }
+
+    if (calculateBtnDesktop) {
+        calculateBtnDesktop.addEventListener('click', () => {
+            const fileType = fileTypeDesktop.value;
+            calculateSalary(intervalDesktop.value, fileType, calculateBtnDesktop, statsContainerDesktop, resultsContainerDesktop, false);
+        });
+    }
+
+    // ==================== MOBILE ====================
+    const uploadAreaMobile = document.getElementById('uploadAreaMobile');
+    const fileInputMobile = document.getElementById('fileInputMobile');
+    const calculateBtnMobile = document.getElementById('calculateBtnMobile');
+    const statsContainerMobile = document.getElementById('statsContainerMobile');
+    const resultsContainerMobile = document.getElementById('resultsContainerMobile');
+    const intervalMobile = document.getElementById('intervalMobile');
+    const fileTypeMobile = document.getElementById('fileTypeMobile');
+
+    if (uploadAreaMobile) {
+        uploadAreaMobile.addEventListener('click', () => fileInputMobile.click());
+        
+        uploadAreaMobile.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadAreaMobile.style.borderColor = '#FDE047';
+            uploadAreaMobile.style.background = '#FEF9E6';
+        });
+        
+        uploadAreaMobile.addEventListener('dragleave', () => {
+            uploadAreaMobile.style.borderColor = '#E5E5EA';
+            uploadAreaMobile.style.background = 'transparent';
+        });
+        
+        uploadAreaMobile.addEventListener('drop', (e) => {
+            e.preventDefault();
+            const file = e.dataTransfer.files[0];
+            if (file && file.name.endsWith('.csv')) {
+                handleFile(file, calculateBtnMobile, uploadAreaMobile);
+            } else {
+                AppUI.notify('Пожалуйста, загрузите CSV файл','warning');
+            }
+        });
+    }
+
+    if (fileInputMobile) {
+        fileInputMobile.addEventListener('change', (e) => {
+            if (e.target.files[0]) handleFile(e.target.files[0], calculateBtnMobile, uploadAreaMobile);
+        });
+    }
+
+    if (calculateBtnMobile) {
+        calculateBtnMobile.addEventListener('click', () => {
+            const fileType = fileTypeMobile.value;
+            calculateSalary(intervalMobile.value, fileType, calculateBtnMobile, statsContainerMobile, resultsContainerMobile, true);
+        });
+    }
+
+    // ==================== НАВИГАЦИЯ ====================
+    // Desktop navigation
+    const desktopSlotsMenu = document.getElementById('desktopSlotsMenuSalary');
+    const desktopSlotCourier = document.getElementById('desktopSlotCourierSalary');
+    const desktopSlotEngineer = document.getElementById('desktopSlotEngineerSalary');
+    const desktopTelegram = document.getElementById('desktopTelegramSalary');
+    const desktopNrp = document.getElementById('navNrpDesktop');
+    const sidebarTelegram = document.getElementById('sidebarTelegramSalary');
+    
+    if (desktopSlotsMenu) {
+        desktopSlotsMenu.addEventListener('click', (e) => {
+            e.stopPropagation();
+            desktopSlotsMenu.classList.toggle('open');
+        });
+    }
+    
+    if (desktopSlotCourier) {
+        desktopSlotCourier.addEventListener('click', () => goToSlots('courier'));
+    }
+    
+    if (desktopSlotEngineer) {
+        desktopSlotEngineer.addEventListener('click', () => goToSlots('engineer'));
+    }
+    
+    if (desktopTelegram) desktopTelegram.addEventListener('click', openTelegram);
+    if (desktopNrp) desktopNrp.addEventListener('click', goToNrp);
+    if (sidebarTelegram) sidebarTelegram.addEventListener('click', openTelegram);
+    
+    // Mobile navigation
+    const mobileSlotsMenu = document.getElementById('mobileSlotsMenuSalary');
+    const mobileSlotCourier = document.getElementById('mobileSlotCourierSalary');
+    const mobileSlotEngineer = document.getElementById('mobileSlotEngineerSalary');
+    const mobileTelegram = document.getElementById('mobileTelegramSalary');
+    const mobileNrp = document.getElementById('mobileNrpSalary');
+    const mobileTasks = document.getElementById('mobileTasksSalary');
+    const mobileMenuBtn = document.getElementById('mobileMenuBtnSalary');
+    const mobileSidebar = document.getElementById('mobileSidebarSalary');
+    const mobileOverlay = document.getElementById('mobileSidebarOverlaySalary');
+    const closeSidebar = document.getElementById('closeSidebarSalary');
+    
+    if (mobileSlotsMenu) {
+        mobileSlotsMenu.addEventListener('click', (e) => {
+            e.stopPropagation();
+            mobileSlotsMenu.classList.toggle('open');
+        });
+    }
+    
+    if (mobileSlotCourier) {
+        mobileSlotCourier.addEventListener('click', () => goToSlots('courier'));
+    }
+    
+    if (mobileSlotEngineer) {
+        mobileSlotEngineer.addEventListener('click', () => goToSlots('engineer'));
+    }
+    
+    if (mobileTelegram) mobileTelegram.addEventListener('click', openTelegram);
+    if (mobileNrp) mobileNrp.addEventListener('click', goToNrp);
+    if (mobileTasks) mobileTasks.addEventListener('click', () => window.location.href = '/tasks');
+    
+    if (mobileMenuBtn) {
+        mobileMenuBtn.addEventListener('click', () => {
+            if (mobileSidebar) mobileSidebar.classList.add('open');
+            if (mobileOverlay) mobileOverlay.classList.add('open');
+        });
+    }
+    
+    if (closeSidebar) {
+        closeSidebar.addEventListener('click', () => {
+            if (mobileSidebar) mobileSidebar.classList.remove('open');
+            if (mobileOverlay) mobileOverlay.classList.remove('open');
+        });
+    }
+    
+    if (mobileOverlay) {
+        mobileOverlay.addEventListener('click', () => {
+            if (mobileSidebar) mobileSidebar.classList.remove('open');
+            if (mobileOverlay) mobileOverlay.classList.remove('open');
+        });
+    }
+    
+    // Закрытие по Escape
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            if (mobileSidebar) mobileSidebar.classList.remove('open');
+            if (mobileOverlay) mobileOverlay.classList.remove('open');
+        }
+    });
+</script>
+
+<script src="/shared-menu.js"></script>
+<script src="/shared-mobile-menu.js"></script>
+</body>
+</html>

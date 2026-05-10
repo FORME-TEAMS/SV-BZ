@@ -1,0 +1,17 @@
+{
+  "dependencies": {
+    "csv-parser": "^3.2.0",
+    "express": "^5.2.1",
+    "json2csv": "^6.0.0-alpha.2",
+    "multer": "^2.1.1",
+    "mysql2": "^3.15.1"
+  },
+  "scripts": {
+    "migrate:nrp-json": "node scripts/migrate-nrp-json-to-mysql.js",
+    "test": "node tests/nrpValidation.test.js && node tests/nrpCsvParsing.test.js && node tests/heatmapService.test.js && node tests/heatmapMeta.test.js && node tests/requestValidation.test.js",
+    "test:nrp": "node tests/nrpValidation.test.js && node tests/nrpCsvParsing.test.js",
+    "migrate:nrp-json:dry": "node scripts/migrate-nrp-json-to-mysql.js --dry-run",
+    "migrate:nrp-json:jsondry": "node scripts/migrate-nrp-json-to-mysql.js --dry-run --json",
+    "test:heatmap": "node tests/heatmapService.test.js && node tests/heatmapMeta.test.js"
+  }
+}
