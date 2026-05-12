@@ -105,7 +105,8 @@
           </div>
           <form class="settings-grid" id="zoneForm">
             <div class="settings-field"><label>Название зоны</label><input id="zoneName" placeholder="Например: МУВ_МСК Новая зона" required></div>
-            <div class="settings-field"><label>Тип</label><select id="zoneRole"><option value="engineer">Муверы/инженеры</option></select></div>
+            <div class="settings-field"><label>Тип зоны (добавление)</label><select id="zoneRole"><option value="engineer">Муверы/инженеры</option><option value="courier">Курьеры</option></select></div>
+            <div class="settings-field"><label>Показать зоны</label><select id="zoneFilterRole"><option value="all">Все зоны</option><option value="courier">Только курьерские</option><option value="engineer">Только муверы/инженеры</option></select></div>
             <button class="settings-btn" type="submit">Добавить зону</button>
           </form>
           <div class="settings-message" id="zonesMessage"></div>

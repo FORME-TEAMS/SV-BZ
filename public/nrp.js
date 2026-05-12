@@ -136,6 +136,7 @@ async function renderTables() {
         pending_tracker: (r) => statusOf(r) === 'pending_tracker',
         observed: (r) => statusOf(r) === 'observed',
         important: (r) => statusOf(r) === 'important',
+        archived: (r) => statusOf(r) === 'archived',
         unprocessed: (r) => statusOf(r) === 'new'
     };
     Object.entries(tabMatches).forEach(([tab, matcher]) => {
@@ -148,9 +149,10 @@ async function renderTables() {
     const pendingTracker = data.filter(tabMatches.pending_tracker).length;
     const observedCount = data.filter(tabMatches.observed).length;
     const importantCount = data.filter(tabMatches.important).length;
+    const archivedCount = data.filter(tabMatches.archived).length;
     const newCount = data.filter(tabMatches.unprocessed).length;
     const stats = document.getElementById('apStats');
-    if (stats) stats.innerHTML = `<span>С трекером <b>${withTracker}</b></span><span>Ждут трекер <b>${pendingTracker}</b></span><span>Наблюдать <b>${observedCount}</b></span><span>Важные <b>${importantCount}</b></span><span>Новые <b>${newCount}</b></span>`;
+    if (stats) stats.innerHTML = `<span>С трекером <b>${withTracker}</b></span><span>Ждут трекер <b>${pendingTracker}</b></span><span>Наблюдать <b>${observedCount}</b></span><span>Важные <b>${importantCount}</b></span><span>Архив <b>${archivedCount}</b></span><span>Новые <b>${newCount}</b></span>`;
     const mobileStats = document.getElementById('nrpMobileStats');
     if (mobileStats) mobileStats.innerHTML = `<div><span>С трекером</span><b>${withTracker}</b></div><div><span>Ждут</span><b>${pendingTracker}</b></div><div><span>Важные</span><b>${importantCount}</b></div>`;
 
@@ -189,7 +191,7 @@ async function renderTables() {
                         <button class="menu-btn observe-row-btn" data-display="${encodeURIComponent(r.displayNumber || '')}" data-observed="${statusOf(r) === 'observed' ? '1' : '0'}">
                             ${statusOf(r) === 'observed' ? '👁️ Снять наблюдение' : '👁️ Наблюдать'}
                         </button>
-                        <button class="menu-btn history-row-btn" data-display="${encodeURIComponent(r.displayNumber || '')}">🕘 История</button>
+                        <button class="menu-btn archive-row-btn" data-display="${encodeURIComponent(r.displayNumber || '')}" data-archived="${statusOf(r) === 'archived' ? '1' : '0'}">${statusOf(r) === 'archived' ? '📤 Достать из архива' : '📥 В архив'}</button><button class="menu-btn history-row-btn" data-display="${encodeURIComponent(r.displayNumber || '')}">🕘 История</button>
                         <button class="menu-btn delete-row-btn" data-display="${encodeURIComponent(r.displayNumber || '')}">🗑️ Удалить строку</button>
                     </div>
                 </div>
@@ -236,7 +238,7 @@ async function renderTables() {
                     <button class="menu-btn create-tracker-btn" data-display="${encodeURIComponent(r.displayNumber || '')}" data-create-tracker="${statusOf(r) === 'pending_tracker' ? '1' : '0'}">${statusOf(r) === 'pending_tracker' ? '↩️ В новые' : '🧾 Создать трекер'}</button>
                     <button class="menu-btn tracker-task-btn" data-display="${encodeURIComponent(r.displayNumber || '')}" data-tracker-task="${statusOf(r) === 'tracker' ? '1' : '0'}">${statusOf(r) === 'tracker' ? '↩️ В новые' : '✅ С трекером'}</button>
                     <button class="menu-btn observe-row-btn" data-display="${encodeURIComponent(r.displayNumber || '')}" data-observed="${statusOf(r) === 'observed' ? '1' : '0'}">${statusOf(r) === 'observed' ? '👁️ Снять наблюдение' : '👁️ Наблюдать'}</button>
-                    <button class="menu-btn history-row-btn" data-display="${encodeURIComponent(r.displayNumber || '')}">🕘 История</button>
+                    <button class="menu-btn archive-row-btn" data-display="${encodeURIComponent(r.displayNumber || '')}" data-archived="${statusOf(r) === 'archived' ? '1' : '0'}">${statusOf(r) === 'archived' ? '📤 Достать из архива' : '📥 В архив'}</button><button class="menu-btn history-row-btn" data-display="${encodeURIComponent(r.displayNumber || '')}">🕘 История</button>
                     <button class="menu-btn delete-row-btn" data-display="${encodeURIComponent(r.displayNumber || '')}">🗑️ Удалить</button>
                 </div>
             </td>
@@ -310,6 +312,11 @@ function attachActionHandlers() {
         btn.addEventListener('click', handleObserve);
     });
 
+    document.querySelectorAll('.archive-row-btn').forEach((btn) => {
+        btn.removeEventListener('click', handleArchive);
+        btn.addEventListener('click', handleArchive);
+    });
+
     document.querySelectorAll('.history-row-btn').forEach((btn) => {
         btn.removeEventListener('click', handleHistory);
         btn.addEventListener('click', handleHistory);
@@ -355,6 +362,12 @@ function handleObserve(e) {
     const display = decodeURIComponent(e.currentTarget.getAttribute('data-display') || '');
     const observed = e.currentTarget.getAttribute('data-observed') === '1';
     toggleObserve(display, !observed);
+}
+
+async function handleArchive(e) {
+    const display = decodeURIComponent(e.currentTarget.getAttribute('data-display') || '');
+    const archived = e.currentTarget.getAttribute('data-archived') === '1';
+    await toggleArchive(display, !archived);
 }
 
 async function handleHistory(e) {
@@ -603,6 +616,15 @@ async function toggleObserve(displayNumber, value) {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ processingStatus: value ? 'observed' : 'new' })
+    });
+    await renderTables();
+}
+
+async function toggleArchive(displayNumber, value) {
+    await fetch(`/api/nrp/${encodeURIComponent(displayNumber)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ processingStatus: value ? 'archived' : 'new' })
     });
     await renderTables();
 }

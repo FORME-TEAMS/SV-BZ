@@ -36,17 +36,18 @@
       <div class="nav-section shared-user-box" style="margin-top:auto;margin-bottom:8px;font-size:11px;color:#666;text-align:center;"><div id="sharedUserLogin">...</div><button type="button" id="sharedLogoutBtn" style="margin-top:6px;border:0;background:#eee;border-radius:8px;padding:5px 6px;cursor:pointer;font-size:11px;">Выйти</button></div>
       <div class="nav-section" style="margin-bottom:0;">
         <div class="eltgej vGEKNl THUkpl BcWlAh xoOMJe REsbCk"><button type="button" id="navSettingsDesktop" class="IOtiej xBcMNl BcWlAh xoOMJe REsbCk AOYnjj VMcoRf ibeiqd lYRHWg ruXjNl Guzchn DQAXLd IfNAIm PptQdl knoQFk shlKBl uikJoc${isActive('settings')}" aria-label="Настройки"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" stroke-width="1.7"/><path d="M19.4 15a1.8 1.8 0 0 0 .36 1.98l.05.05a2.1 2.1 0 0 1-2.97 2.97l-.05-.05a1.8 1.8 0 0 0-1.98-.36 1.8 1.8 0 0 0-1.09 1.65V21.4a2.1 2.1 0 0 1-4.2 0v-.08A1.8 1.8 0 0 0 8.43 19.7a1.8 1.8 0 0 0-1.98.36l-.05.05a2.1 2.1 0 0 1-2.97-2.97l.05-.05A1.8 1.8 0 0 0 3.84 15a1.8 1.8 0 0 0-1.65-1.09H2.1a2.1 2.1 0 0 1 0-4.2h.08A1.8 1.8 0 0 0 3.83 8a1.8 1.8 0 0 0-.36-1.98l-.05-.05A2.1 2.1 0 0 1 6.4 3l.05.05a1.8 1.8 0 0 0 1.98.36h.01A1.8 1.8 0 0 0 9.52 1.8V1.7a2.1 2.1 0 0 1 4.2 0v.08a1.8 1.8 0 0 0 1.09 1.65 1.8 1.8 0 0 0 1.98-.36l.05-.05a2.1 2.1 0 0 1 2.97 2.97l-.05.05A1.8 1.8 0 0 0 19.4 8a1.8 1.8 0 0 0 1.65 1.09h.08a2.1 2.1 0 0 1 0 4.2h-.08A1.8 1.8 0 0 0 19.4 15Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></button></div>
-      </div>`;
+      <div class="eltgej vGEKNl THUkpl BcWlAh xoOMJe REsbCk"><button type="button" id="navFormAdminDesktop" class="IOtiej xBcMNl BcWlAh xoOMJe REsbCk AOYnjj VMcoRf ibeiqd lYRHWg ruXjNl Guzchn DQAXLd IfNAIm PptQdl knoQFk shlKBl uikJoc${isActive('form-admin')}" aria-label="Формы"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M7 3h8l4 4v14H7z" stroke="currentColor" stroke-width="1.8"/><path d="M15 3v4h4M10 12h6M10 16h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div></div>`;
     document.getElementById('navSlotsNrp')?.addEventListener('click',()=>go('/'));
     document.getElementById('navSalaryNrp')?.addEventListener('click',()=>go('/salary'));
     document.getElementById('navNrpDesktop')?.addEventListener('click',()=>go('/nrp'));
-    document.getElementById('navTasksDesktop')?.addEventListener('click',()=>go('/tasks'));
     document.getElementById('navScheduleDesktop')?.addEventListener('click',()=>go('/schedule'));
+    document.getElementById('navTasksDesktop')?.addEventListener('click',()=>go('/tasks'));
     document.getElementById('navHeatmapDesktop')?.addEventListener('click',()=>go('/heatmap'));
     document.getElementById('navCompensationsDesktop')?.addEventListener('click',()=>go('/compensations'));
     document.getElementById('navRedListDesktop')?.addEventListener('click',()=>go('/red-list'));
     document.getElementById('navConsumablesDesktop')?.addEventListener('click',()=>go('/consumables'));
     document.getElementById('navSettingsDesktop')?.addEventListener('click',()=>go('/settings'));
+    document.getElementById('navFormAdminDesktop')?.addEventListener('click',()=>go('/report-form-admin'));
     fetch('/api/me').then(r=>r.json()).then(({user})=>{
       const el=document.getElementById('sharedUserLogin');
       if(el&&user) el.textContent=`${user.login} (${user.role || '—'})`;

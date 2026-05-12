@@ -85,12 +85,13 @@ function getFirstQueryValue(value) {
 
 function filterNrpRecords(records, { tab = 'tracker', query = '' } = {}) {
     const requestTab = String(getFirstQueryValue(tab) || 'tracker');
-    const normalizedTab = ['tracker', 'pending_tracker', 'observed', 'important', 'unprocessed'].includes(requestTab) ? requestTab : 'tracker';
+    const normalizedTab = ['tracker', 'pending_tracker', 'observed', 'important', 'archived', 'unprocessed'].includes(requestTab) ? requestTab : 'tracker';
     const normalizedQuery = String(getFirstQueryValue(query) || '').trim();
     const source = normalizedQuery ? records : records.filter((record) => {
         if (normalizedTab === 'pending_tracker') return statusOf(record) === 'pending_tracker';
         if (normalizedTab === 'observed') return statusOf(record) === 'observed';
         if (normalizedTab === 'important') return statusOf(record) === 'important';
+        if (normalizedTab === 'archived') return statusOf(record) === 'archived';
         if (normalizedTab === 'unprocessed') return isUnprocessed(record);
         return isTrackerGroup(record);
     });
@@ -327,7 +328,7 @@ router.get('/download', async (req, res) => {
         const suffix = new Date().toISOString().slice(0, 10);
         const tabName = shouldExportAll
             ? 'all'
-            : ({ tracker: 'tracker', pending_tracker: 'pending_tracker', observed: 'observed', important: 'important', unprocessed: 'new' }[requestTab] || 'tracker');
+            : ({ tracker: 'tracker', pending_tracker: 'pending_tracker', observed: 'observed', important: 'important', archived: 'archived', unprocessed: 'new' }[requestTab] || 'tracker');
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
         res.setHeader('Content-Disposition', `attachment; filename="nrp_${tabName}_${suffix}.csv"`);
         res.send(csv);

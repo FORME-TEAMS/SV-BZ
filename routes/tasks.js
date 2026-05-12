@@ -148,6 +148,62 @@ function buildCoordsMap(csvPath) {
 }
 
 
+function buildVendingStatusMap(csvPath) {
+  const parsed = parseCsvFile(csvPath, { headers: false });
+  const statusMap = new Map();
+  for (const row of parsed.rows) {
+    const cols = row.values;
+    const machine = (cols[2] || '').toString().trim();
+    const status = (cols[8] || '').toString().trim().toLowerCase();
+    if (!machine) continue;
+    statusMap.set(machine, status);
+  }
+  return statusMap;
+}
+
+router.post('/sync/by-category', async (req, res) => {
+  try {
+    const categoryId = Number(req.body?.categoryId || 0);
+    if (!categoryId) return res.status(400).json({ error: 'categoryId обязателен' });
+
+    const pool = await ensureTasksTables();
+    const [taskRows] = await pool.query(
+      'SELECT id, display_number, status FROM tasks WHERE category_id = ?',
+      [categoryId]
+    );
+
+    const csvPath = path.join(process.cwd(), 'data', 'vendings.csv');
+    if (!fs.existsSync(csvPath)) {
+      return res.status(404).json({ error: 'Файл data/vendings.csv не найден' });
+    }
+
+    const vendingStatuses = buildVendingStatusMap(csvPath);
+    const idsToComplete = [];
+
+    for (const task of taskRows) {
+      const machine = String(task.display_number || '').trim();
+      if (!machine) continue;
+      const vendingStatus = vendingStatuses.get(machine);
+      if (vendingStatus === 'ok') idsToComplete.push(task.id);
+    }
+
+    if (idsToComplete.length) {
+      const placeholders = idsToComplete.map(() => '?').join(',');
+      await pool.query(`UPDATE tasks SET status = 'Завершена' WHERE id IN (${placeholders})`, idsToComplete);
+    }
+
+    return res.json({
+      success: true,
+      categoryId,
+      checked: taskRows.length,
+      completed: idsToComplete.length
+    });
+  } catch (error) {
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+
 router.get('/template.csv', (req, res) => {
   const csv = csvTemplate(
     ['display_number', 'place_name', 'address', 'status', 'category'],

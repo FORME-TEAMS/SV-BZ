@@ -386,7 +386,20 @@ async function listScheduleWorkers(roleType = 'engineer', existingPool = null) {
 async function listScheduleZones(roleType = 'engineer', existingPool = null) {
     const normalizedRole = normalizeRoleType(roleType);
     const pool = existingPool || await ensureScheduleTables();
-    if (!pool) return defaultZones(normalizedRole);
+    if (!pool) {
+        if (roleType === 'all') return ['courier', 'engineer'].flatMap((item) => defaultZones(item));
+        return defaultZones(normalizedRole);
+    }
+
+    if (roleType === 'all') {
+        const [rows] = await pool.query(
+            `SELECT id, name, role_type, is_active
+             FROM schedule_zones
+             WHERE is_active = 1
+             ORDER BY role_type ASC, name ASC`
+        );
+        return rows.map(rowToZone);
+    }
 
     const [rows] = await pool.query(
         `SELECT id, name, role_type, is_active

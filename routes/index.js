@@ -17,6 +17,7 @@ const redListRouter = require('./redList');
 const consumablesRouter = require('./consumables');
 const settingsRouter = require('./settings');
 const heatmapRouter = require('./heatmap');
+const reportFormRouter = require('./reportForm');
 const { canAccessModule } = require('../services/authService');
 
 router.use('/api/bookings', requireModule('slots'), bookingsRouter);
@@ -28,5 +29,6 @@ router.use('/api/red-list', redListRouter);
 router.use('/api/consumables', requireModule('consumables'), consumablesRouter);
 router.use('/api/settings', settingsRouter);
 router.use('/api/heatmap', requireModule('heatmap'), heatmapRouter);
+router.use('/api', reportFormRouter);
 
 module.exports = router;
