@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Тепловая карта операций</title>
+  <link rel="stylesheet" href="/style.css" />
+  <script src="https://api-maps.yandex.ru/2.1/?apikey=af322294-4703-4231-9453-02793a8f897c&lang=ru_RU" type="text/javascript"></script>
+  <style>
+    .heatmap-wrap{padding:20px 32px;display:flex;flex-direction:column;gap:12px}
+    .heatmap-card{background:#fff;border:1px solid var(--border-color);border-radius:18px;padding:16px;box-shadow:var(--shadow-card)}
+    #heatmapMap{height:75vh;border-radius:16px;border:1px solid var(--border-color);background:#fff}
+    @media(max-width:768px){.heatmap-wrap{padding:12px}#heatmapMap{height:65vh}}
+  </style>
+</head>
+<body data-page="heatmap">
+<div class="mobile-container"></div>
+<div class="desktop-container"><div class="desktop-wrapper"><aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside><main class="desktop-main">
+<div class="heatmap-wrap">
+  <div class="heatmap-card"><h2 style="margin:0 0 8px">Тепловая карта по операциям аппаратов</h2><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><select id="fileSelect"></select><select id="modeSelect"><option value="points">Точки</option><option value="heat">Heat</option></select><button id="saveMapBtn" class="nrp-btn">Сохранить скрин</button><button id="resetMapBtn" class="nrp-btn">Сбросить вид</button></div><div id="meta">Загрузка...</div><div style="font-size:12px;color:#666">Легенда: <span id="legendText"><span style="color:#22c55e">●</span> низкая · <span style="color:#f59e0b">●</span> средняя · <span style="color:#ef4444">●</span> высокая</span></div></div>
+  <div id="heatmapMap"></div>
+</div>
+</main></div></div>
+<script src="/apiClient.js"></script>
+<script src="/heatmap.js"></script>
+
+<script src="/shared-menu.js"></script><script src="/shared-mobile-menu.js"></script>
+</body></html>

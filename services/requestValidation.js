@@ -1,0 +1,26 @@
+function requiredString(value, field) {
+  const v = String(value || '').trim();
+  if (!v) return `${field} обязателен`;
+  return '';
+}
+
+function validateScheduleWorkerPayload(body = {}) {
+  const errors = [requiredString(body.fullname, 'fullname')].filter(Boolean);
+  const roleType = String(body.roleType || '').trim();
+  if (roleType && !['engineer', 'courier'].includes(roleType)) errors.push('roleType некорректен');
+  return { valid: errors.length === 0, errors };
+}
+
+function validateUserPayload(body = {}, isCreate = true) {
+  const errors = [];
+  if (isCreate) {
+    const e1 = requiredString(body.login, 'login');
+    const e2 = requiredString(body.password, 'password');
+    if (e1) errors.push(e1);
+    if (e2) errors.push(e2);
+  }
+  if (body.role && !['admin', 'manager', 'viewer'].includes(String(body.role))) errors.push('role некорректен');
+  return { valid: errors.length === 0, errors };
+}
+
+module.exports = { validateScheduleWorkerPayload, validateUserPayload };
