@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Тепловая карта операций</title>
+  <link rel="stylesheet" href="/style.css" />
+  <script src="https://api-maps.yandex.ru/2.1/?apikey=af322294-4703-4231-9453-02793a8f897c&lang=ru_RU" type="text/javascript"></script>
+</head>
+<body data-page="heatmap">
+<div class="mobile-container"></div>
+<div class="desktop-container"><div class="desktop-wrapper"><aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside><main class="desktop-main">
+<div class="heatmap-wrap">
+  <div class="heatmap-card">
+    <h2 class="heatmap-title">Тепловая карта по операциям аппаратов</h2>
+    <div class="heatmap-toolbar">
+      <select id="fileSelect" aria-label="Файл операций"></select>
+      <select id="modeSelect" aria-label="Режим карты"><option value="points">Точки</option><option value="heat">Heat</option></select>
+      <button id="saveMapBtn" class="nrp-btn" type="button">Сохранить скрин</button>
+      <button id="resetMapBtn" class="nrp-btn" type="button">Сбросить вид</button>
+      <button id="retryHeatmapBtn" class="nrp-btn is-hidden" type="button">Повторить загрузку</button>
+    </div>
+    <div id="meta" class="heatmap-status" role="status" aria-live="polite">Загрузка...</div>
+    <div class="heatmap-legend">Легенда: <span id="legendText"><span class="heatmap-dot heatmap-dot-low">●</span> низкая · <span class="heatmap-dot heatmap-dot-mid">●</span> средняя · <span class="heatmap-dot heatmap-dot-high">●</span> высокая</span></div>
+  </div>
+  <div id="heatmapMap"></div>
+</div>
+</main></div></div>
+<script src="/apiClient.js"></script>
+<script src="/heatmap.js"></script>
+
+<script src="/shared-menu.js"></script><script src="/shared-mobile-menu.js"></script>
+</body></html>
