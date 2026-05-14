@@ -307,3 +307,39 @@
 8. ✅ `red-list`: модалка получила `role="dialog"`, `aria-modal`, live status сообщений и закрытие по `Esc`.
 9. ✅ `red-list`: добавлен возврат фокуса после закрытия модалки и empty-state таблицы.
 10. ✅ Добавлен `tests/redListFrontend.smoke.test.js` и подключён в `npm test`.
+
+### 2026-05-13 (итерация: следующие 10 задач по NRP modal UX/code-health)
+1. ✅ `nrp.js`: `setHidden` синхронизирован с modal-state (`.open`) для `.nrp-drawer` и `.nrp-modal-overlay`.
+2. ✅ `nrp.js`: добавлен helper `rememberNrpTrigger(event)` для сохранения элемента, открывшего модалку.
+3. ✅ `nrp.js`: добавлен helper `restoreNrpTriggerFocus()` для возврата фокуса после закрытия модалок.
+4. ✅ `nrp.js`: открытие upload modal (desktop/mobile кнопки `+`) теперь сохраняет trigger перед open-flow.
+5. ✅ `nrp.js`: закрытие upload/edit модалок теперь восстанавливает фокус на исходный trigger.
+6. ✅ `nrp.js`: добавлено закрытие upload/edit модалок по `Escape`.
+7. ✅ `nrp.js`: refactor `attachActionHandlers` — массовая привязка через таблицу селектор/handler без дублирования блоков.
+8. ✅ `nrp.js`: добавлены общие helpers `eventDisplay` / `eventFlag` и переведены row-action handlers.
+9. ✅ `nrp.html`: модалки upload/edit получили `role="dialog"`, `aria-modal="true"` и `aria-labelledby`.
+10. ✅ Добавлен `tests/nrpFrontend.smoke.test.js` и включён в `npm test` для регрессий по modal/open/handlers.
+
+### 2026-05-13 (итерация: следующие 10 задач по NRP API/error-flow consistency)
+1. ✅ `nrp.js`: добавлен helper `updateNrpRecord(displayNumber, payload)` для унификации PUT запросов.
+2. ✅ `nrp.js`: `saveEditForm` переведен на `updateNrpRecord` вместо raw `fetch`.
+3. ✅ `nrp.js`: `markImportant` переведен на `updateNrpRecord`.
+4. ✅ `nrp.js`: `toggleCreateTracker` переведен на `updateNrpRecord`.
+5. ✅ `nrp.js`: `toggleTrackerTask` переведен на `updateNrpRecord`.
+6. ✅ `nrp.js`: `toggleObserve` переведен на `updateNrpRecord`.
+7. ✅ `nrp.js`: `toggleArchive` переведен на `updateNrpRecord`.
+8. ✅ `nrp.js`: `addManual` переведен с raw `fetch` на `AppApi.request`.
+9. ✅ `nrp.js`: `deleteRow` переведен с raw `fetch` на `AppApi.request`.
+10. ✅ `nrp.js`: добавлен `withNrpAction` и обработчики history/archive/delete теперь показывают пользовательский error-toast при сбоях API.
+
+### 2026-05-13 (итерация: следующие 10 задач по NRP status/pagination UX)
+1. ✅ `nrp.js`: добавлен helper `updateNrpPaginationInfo()` для синхронного обновления mobile/desktop page info.
+2. ✅ `nrp.js`: `updateNrpPaginationInfo()` управляет disabled-state кнопок prev/next по границам страниц.
+3. ✅ `nrp.js`: в `renderTables()` добавлено обновление `nrpTotalPages`/pagination info сразу после фильтрации.
+4. ✅ `nrp.js`: в empty-state `renderTables()` добавлено явное обновление pagination info.
+5. ✅ `nrp.js`: в success-state `renderTables()` добавлен текст статуса `Показано записей: N`.
+6. ✅ `nrp.js`: в error-state `renderTables()` добавлен человекочитаемый статус ошибки с текстом исключения.
+7. ✅ `nrp.js`: row-handler `important` переведен на `withNrpAction`.
+8. ✅ `nrp.js`: row-handlers `create-tracker` / `tracker-task` / `observe` переведены на `withNrpAction`.
+9. ✅ `nrp.js`: кнопки `addBtnMobile` / `addBtnDesktop` переведены на `withNrpAction`.
+10. ✅ `nrp.js`: `saveEditBtn` handler переведен на `withNrpAction(saveEditForm)`, чтобы ошибки сохранения показывались пользователю.

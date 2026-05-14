@@ -90,6 +90,7 @@
         .user-badge-dot { width:8px; height:8px; border-radius:50%; display:inline-block; }
 
         .nrp-modal-overlay { display:none; position:fixed; inset:0; background:rgba(15,23,42,.42); z-index:10000; backdrop-filter: blur(2px); }
+        .nrp-modal-overlay.open { display:block; }
         .nrp-drawer {
             display:none;
             position:fixed;
@@ -107,6 +108,7 @@
             padding-bottom:96px;
             box-shadow:-14px 0 40px rgba(15,23,42,.18);
         }
+        .nrp-drawer.open { display:block; }
         .nrp-modal-header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
         .nrp-modal-title { margin:0; font-size:24px; line-height:1.15; font-weight:800; color:#1d1d1f; }
         .nrp-close-btn { width:36px; height:36px; padding:0; border-radius:50%; background:#f3f4f6; color:#333; font-size:18px; }
@@ -425,9 +427,9 @@
 </div>
 
 <div id="uploadOverlay" class="nrp-modal-overlay"></div>
-<div class="nrp-drawer" id="uploadModalCard">
+<div class="nrp-drawer" id="uploadModalCard" role="dialog" aria-modal="true" aria-labelledby="nrpUploadModalTitle">
     <div class="nrp-modal-header">
-        <h3 class="nrp-modal-title">Новый слот</h3>
+        <h3 class="nrp-modal-title" id="nrpUploadModalTitle">Новый слот</h3>
         <button type="button" class="nrp-btn nrp-close-btn" id="closeUploadModalBtn" aria-label="Закрыть">✕</button>
     </div>
     <div class="upload-tab-switch">
@@ -484,9 +486,9 @@
     </div>
 </div>
 
-<div class="nrp-drawer" id="editFormCard">
+<div class="nrp-drawer" id="editFormCard" role="dialog" aria-modal="true" aria-labelledby="nrpEditModalTitle">
     <div class="nrp-modal-header">
-        <h3 class="nrp-modal-title">Редактирование</h3>
+        <h3 class="nrp-modal-title" id="nrpEditModalTitle">Редактирование</h3>
         <button type="button" class="nrp-btn nrp-close-btn" id="cancelEditBtnTop" aria-label="Закрыть">✕</button>
     </div>
     <div class="nrp-modal-grid">
