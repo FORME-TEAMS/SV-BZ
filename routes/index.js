@@ -1,0 +1,34 @@
+const express = require('express');
+const router = express.Router();
+
+function requireModule(moduleName) {
+  return (req, res, next) => {
+    if (!moduleName) return next();
+    if (canAccessModule(req.authUser, moduleName)) return next();
+    return res.status(403).json({ error: 'Нет доступа к разделу' });
+  };
+}
+const bookingsRouter = require('./bookings');
+const salaryRouter = require('./salary');
+const nrpRouter = require('./nrp');
+const tasksRouter = require('./tasks');
+const compensationsRouter = require('./compensations');
+const redListRouter = require('./redList');
+const consumablesRouter = require('./consumables');
+const settingsRouter = require('./settings');
+const heatmapRouter = require('./heatmap');
+const reportFormRouter = require('./reportForm');
+const { canAccessModule } = require('../services/authService');
+
+router.use('/api/bookings', requireModule('slots'), bookingsRouter);
+router.use('/api/salary', requireModule('salary'), salaryRouter);
+router.use('/api/nrp', requireModule('nrp'), nrpRouter);
+router.use('/api/tasks', tasksRouter);
+router.use('/api/compensations', requireModule('compensations'), compensationsRouter);
+router.use('/api/red-list', redListRouter);
+router.use('/api/consumables', requireModule('consumables'), consumablesRouter);
+router.use('/api/settings', settingsRouter);
+router.use('/api/heatmap', requireModule('heatmap'), heatmapRouter);
+router.use('/api', reportFormRouter);
+
+module.exports = router;

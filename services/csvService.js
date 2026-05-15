@@ -1,0 +1,120 @@
+const fs = require('fs');
+const { TextDecoder } = require('util');
+
+function decodeCsvBuffer(buffer) {
+  if (!buffer || !buffer.length) return '';
+  if (buffer[0] === 0xff && buffer[1] === 0xfe) return new TextDecoder('utf-16le').decode(buffer.subarray(2));
+  if (buffer[0] === 0xfe && buffer[1] === 0xff) return new TextDecoder('utf-16be').decode(buffer.subarray(2));
+  if (buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf) return buffer.subarray(3).toString('utf8');
+  if (buffer.subarray(0, Math.min(buffer.length, 200)).includes(0)) return new TextDecoder('utf-16le').decode(buffer);
+  return buffer.toString('utf8');
+}
+
+function splitRows(text) {
+  return String(text || '')
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .filter((line) => line.trim().length > 0);
+}
+
+function parseDelimitedLine(line, delimiter) {
+  const cells = [];
+  let cell = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i];
+    const next = line[i + 1];
+    if (char === '"') {
+      if (inQuotes && next === '"') {
+        cell += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (char === delimiter && !inQuotes) {
+      cells.push(cell);
+      cell = '';
+    } else {
+      cell += char;
+    }
+  }
+  cells.push(cell);
+  return cells.map((value) => value.trim());
+}
+
+function detectDelimiter(line) {
+  const variants = [',', ';', '\t'];
+  return variants
+    .map((delimiter) => ({ delimiter, count: parseDelimitedLine(String(line || ''), delimiter).length }))
+    .sort((a, b) => b.count - a.count)[0]?.delimiter || ',';
+}
+
+function parseCsvText(text, { delimiter = null, headers = true } = {}) {
+  const rows = splitRows(text);
+  if (!rows.length) return { headers: [], rows: [], delimiter: delimiter || ',' };
+  const selectedDelimiter = delimiter || detectDelimiter(rows[0]);
+  const first = parseDelimitedLine(rows[0], selectedDelimiter);
+  const dataLines = headers ? rows.slice(1) : rows;
+  const parsedRows = dataLines.map((line, index) => {
+    const values = parseDelimitedLine(line, selectedDelimiter);
+    if (!headers) return { rowNumber: index + 1, values };
+    const object = {};
+    first.forEach((header, columnIndex) => { object[header] = values[columnIndex] ?? ''; });
+    return { rowNumber: index + 2, values, object };
+  });
+  return { headers: headers ? first : [], rows: parsedRows, delimiter: selectedDelimiter };
+}
+
+function parseCsvBuffer(buffer, options = {}) {
+  return parseCsvText(decodeCsvBuffer(buffer), options);
+}
+
+function parseCsvFile(filePath, options = {}) {
+  return parseCsvBuffer(fs.readFileSync(filePath), options);
+}
+
+function csvEscape(value, delimiter = ';') {
+  let str = String(value ?? '');
+  if (/^[=+\-@]/.test(str)) str = `'${str}`;
+  const needsQuotes = str.includes('"') || str.includes('\n') || str.includes('\r') || str.includes(delimiter);
+  return needsQuotes ? `"${str.replace(/"/g, '""')}"` : str;
+}
+
+function buildCsv(headers, rows, { delimiter = ';', bom = true } = {}) {
+  const lines = [headers.map((header) => csvEscape(header, delimiter)).join(delimiter)];
+  rows.forEach((row) => {
+    const values = Array.isArray(row) ? row : headers.map((header) => row[header]);
+    lines.push(values.map((value) => csvEscape(value, delimiter)).join(delimiter));
+  });
+  return `${bom ? '\uFEFF' : ''}${lines.join('\n')}`;
+}
+
+function createImportError(row, column, value, reason) {
+  return { row, column, value: value ?? '', reason };
+}
+
+function validateRequiredColumns(headers, requiredColumns) {
+  const normalized = new Set(headers.map((header) => String(header || '').trim().toLowerCase()));
+  return requiredColumns
+    .filter((column) => !normalized.has(String(column).trim().toLowerCase()))
+    .map((column) => createImportError(1, column, '', 'Обязательная колонка отсутствует'));
+}
+
+function csvTemplate(headers, sampleRows = [], options = {}) {
+  return buildCsv(headers, sampleRows, options);
+}
+
+module.exports = {
+  decodeCsvBuffer,
+  splitRows,
+  parseDelimitedLine,
+  detectDelimiter,
+  parseCsvText,
+  parseCsvBuffer,
+  parseCsvFile,
+  csvEscape,
+  buildCsv,
+  createImportError,
+  validateRequiredColumns,
+  csvTemplate
+};
