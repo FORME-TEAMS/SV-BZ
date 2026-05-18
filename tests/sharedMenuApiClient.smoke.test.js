@@ -1,0 +1,41 @@
+const assert = require('assert');
+const fs = require('fs');
+
+const sharedMenu = fs.readFileSync('public/shared-menu.js', 'utf8');
+const sharedMobileMenu = fs.readFileSync('public/shared-mobile-menu.js', 'utf8');
+
+assert.ok(sharedMenu.includes('window.apiClient.json(url, options)'));
+assert.ok(sharedMenu.includes("apiJson('/api/me')"));
+assert.ok(sharedMenu.includes("apiJson('/api/logout', { method: 'POST' })"));
+assert.ok(sharedMobileMenu.includes('window.apiClient.json(url, options)'));
+assert.ok(sharedMobileMenu.includes("apiJson('/api/me')"));
+assert.ok(sharedMobileMenu.includes("apiJson('/api/logout', { method: 'POST' })"));
+assert.ok(sharedMenu.includes('cityScopeLabel(user)'));
+assert.ok(sharedMobileMenu.includes('cityScopeLabel(user)'));
+assert.ok(!sharedMenu.includes('fetch('));
+assert.ok(!sharedMobileMenu.includes('fetch('));
+
+const pages = [
+  'public/tasks.html',
+  'public/schedule.html',
+  'public/red-list.html',
+  'public/consumables.html',
+  'public/report-form-admin.html',
+  'public/engineers.html',
+  'public/nrp.html',
+  'public/compensations.html',
+  'public/settings.html',
+  'public/salary.html',
+];
+
+for (const page of pages) {
+  const html = fs.readFileSync(page, 'utf8');
+  if (!html.includes('/shared-menu.js')) continue;
+  assert.ok(html.includes('/apiClient.js'), `${page} must load apiClient before shared menus`);
+  assert.ok(html.indexOf('/apiClient.js') < html.indexOf('/shared-menu.js'), `${page} must load apiClient before shared-menu`);
+  if (html.includes('/shared-mobile-menu.js')) {
+    assert.ok(html.indexOf('/apiClient.js') < html.indexOf('/shared-mobile-menu.js'), `${page} must load apiClient before shared-mobile-menu`);
+  }
+}
+
+console.log('sharedMenuApiClient.smoke.test.js passed');

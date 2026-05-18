@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Тепловая карта операций</title>
+  <link rel="stylesheet" href="/style.css" />
+  <script src="https://api-maps.yandex.ru/2.1/?apikey=af322294-4703-4231-9453-02793a8f897c&lang=ru_RU" type="text/javascript"></script>
+</head>
+<body data-page="heatmap">
+<div class="mobile-container"></div>
+<div class="desktop-container"><div class="desktop-wrapper"><aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside><main class="desktop-main">
+<div class="heatmap-wrap">
+  <div class="heatmap-card">
+    <h2 class="heatmap-title">Тепловая карта по операциям аппаратов</h2>
+    <div class="heatmap-toolbar">
+      <select id="fileSelect" class="heatmap-control" aria-label="Файл операций"></select>
+      <select id="modeSelect" class="heatmap-control" aria-label="Режим карты"><option value="points">Точки</option><option value="heat">Heat</option></select>
+      <select id="polygonSelect" class="heatmap-control" aria-label="Полигон"><option value="">Все полигоны</option></select>
+      <select id="minCountSelect" class="heatmap-control" aria-label="Минимум операций"><option value="0">Все точки</option><option value="2">От 2</option><option value="5">От 5</option><option value="10">От 10</option></select>
+      <button id="saveMapBtn" class="nrp-btn heatmap-btn" type="button">Сохранить скрин</button>
+      <button id="downloadGeoJsonBtn" class="nrp-btn heatmap-btn" type="button">Скачать GeoJSON</button>
+      <button id="resetMapBtn" class="nrp-btn heatmap-btn" type="button">Сбросить вид</button>
+      <button id="retryHeatmapBtn" class="nrp-btn heatmap-btn is-hidden" type="button">Повторить загрузку</button>
+    </div>
+    <div id="meta" class="heatmap-status" role="status" aria-live="polite">Загрузка...</div>
+    <div class="heatmap-explainer">
+      <strong>Как читать сводку:</strong>
+      <ul>
+        <li><b>Файл</b> — CSV с операциями, по которому строится карта.</li>
+        <li><b>Полигон</b> — выбранный GeoJSON-контур; пустое значение означает все точки.</li>
+        <li><b>Точек в полигоне</b> — например, 768/3165 означает: 768 уникальных аппаратов попали в выбранный контур из 3165 аппаратов с координатами в выбранном файле.</li>
+        <li><b>Действий в точках полигона</b> — например, 4073/12000 означает: 4073 действия пришлись на аппараты внутри полигона из 12000 действий по всем аппаратам с координатами.</li>
+        <li><b>Операций в файле</b> — все строки операций из CSV, включая строки по аппаратам без координат; <b>действия в точках</b> считаются только по аппаратам, которые можно показать на карте.</li>
+        <li><b>Пик по точке</b> — максимальное число операций на одном аппарате среди отображаемых точек.</li>
+      </ul>
+    </div>
+    <div class="heatmap-legend" aria-live="polite">
+      <div class="heatmap-legend-title">Легенда и статистика отображаемых точек</div>
+      <div id="legendText" class="heatmap-legend-details">
+        <span><span class="heatmap-dot heatmap-dot-low">●</span> низкая: 1–5 операций на точке</span>
+        <span><span class="heatmap-dot heatmap-dot-mid">●</span> средняя: 6–10 операций</span>
+        <span><span class="heatmap-dot heatmap-dot-high">●</span> высокая: 11+ операций</span>
+      </div>
+    </div>
+  </div>
+  <div id="heatmapMap"></div>
+</div>
+</main></div></div>
+<script src="/apiClient.js"></script>
+<script src="/local-storage.js"></script>
+<script src="/heatmap.js"></script>
+
+<script src="/shared-menu.js"></script><script src="/shared-mobile-menu.js"></script>
+</body></html>

@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>NRP - Слоты САО</title>
+    <link rel="icon" type="image/png" href="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png">
+    <link rel="stylesheet" href="/style.css">
+    <style>
+        .nrp-container { padding: 20px 32px; }
+        .nrp-card { background:#fff; border:1px solid var(--border-color); border-radius:16px; padding:16px; margin-bottom:16px; }
+        .nrp-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+        .nrp-grid input { padding:8px; border:1px solid var(--border-color); border-radius:8px; }
+        .nrp-actions { display:flex; gap:10px; margin-top:10px; align-items:center; flex-wrap:wrap; }
+        .nrp-btn { background:var(--yellow); border:none; border-radius:20px; padding:8px 14px; cursor:pointer; font-weight:600; }
+        .nrp-table { width:100%; border-collapse:collapse; font-size:13px; }
+        .nrp-table th,.nrp-table td { border-bottom:1px solid var(--border-color); padding:8px; text-align:left; }
+        .st-ok { color:#1f7a1f; font-weight:600; } .st-nr { color:#c62828; font-weight:600; }
+        .nrp-table tr:hover td { background: var(--bg-hover); }
+        .nrp-table.nrp-loading { opacity:.62; position:relative; }
+        .nrp-table.nrp-loading td { background:linear-gradient(90deg,#f5f5f5,#fff,#f5f5f5); background-size:220% 100%; animation:nrpSkeleton 1.1s ease-in-out infinite; }
+        @keyframes nrpSkeleton { 0%{background-position:100% 0} 100%{background-position:-100% 0} }
+        .nrp-status-cell { width: 32px; text-align: center; }
+        .nrp-status-dot { width:14px; height:14px; border-radius:50%; display:inline-block; box-shadow:0 0 0 3px rgba(0,0,0,.03); vertical-align:middle; }
+        .nrp-dot-needs-action { background:#d32f2f; }
+        .nrp-dot-has-tracker { background:#16a34a; }
+        .nrp-dot-tracker-task { background:#f8dd00; }
+        .nrp-dot-observed { background:#8b5cf6; }
+        .nrp-dot-default { background:#9e9e9e; }
+        .action-btn {
+            width: 32px; height: 32px; border-radius: 50%;
+            border: 1px solid var(--border-color); background: #fff; cursor: pointer;
+            display: inline-flex; align-items: center; justify-content: center; margin-right: 6px;
+        }
+        .action-btn svg { width: 16px; height: 16px; }
+        .actions-wrap { position: relative; display: inline-block; }
+        .actions-menu {
+            display: none; position: absolute; right: 0; top: 36px; min-width: 170px; z-index: 30;
+            background: #fff; border: 1px solid var(--border-color); border-radius: 10px; box-shadow: var(--shadow-md);
+            padding: 6px;
+        }
+        .actions-menu.open { display: block; }
+        .menu-btn { width: 100%; text-align: left; padding: 8px; border: 0; background: transparent; border-radius: 8px; cursor: pointer; }
+        .menu-btn:hover { background: var(--bg-hover); }
+        .menu-hint { display:block; padding: 6px 8px; color: var(--muted-color); font-size: 12px; line-height: 1.3; }
+
+        .nrp-legend { display:flex; flex-wrap:wrap; gap:8px; margin: 10px 0 12px; }
+        .nrp-legend-item { display:inline-flex; align-items:center; gap:6px; font-size:15px; color:#333; }
+        .nrp-legend-dot { width:12px; height:12px; border-radius:50%; border:1px solid var(--border-color); display:inline-block; }
+
+        body { background:#efefef; }
+        .nrp-shell { background:#efefef; border-radius:18px; }
+        .ap-header { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+        .ap-title { font-size:26px; font-weight:700; margin:0; }
+        .ap-plus { width:44px; height:44px; border-radius:14px; border:0; background:#ffe100; font-size:30px; line-height:1; cursor:pointer; }
+        .ap-search { flex:1; background:#ddd; border-radius:18px; padding:10px 14px; border:1px solid #d2d2d2; font-size:14px; }
+        .ap-stats { display:flex; justify-content:center; gap:70px; font-size:20px; margin:18px 0 14px; color:#666; }
+        .ap-stats b { color:#222; }
+        .ap-toolbar { display:flex; justify-content:space-between; align-items:center; margin:10px 0 12px; }
+        .chip-btn { border:0; background:#ddd; border-radius:16px; padding:8px 16px; font-size:20px; cursor:pointer; }
+        .nrp-table-wrap { background:#fff; border-radius:18px; padding:14px 18px; }
+        .nrp-table th,.nrp-table td { padding:14px 10px; font-size:13px; }
+        .tracker-link { color: #0066cc; text-decoration: none; }
+        .tracker-link:hover { text-decoration: underline; }
+        .nrp-tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+        .nrp-tab-btn {
+            border:1px solid var(--border-color);
+            background:#fff;
+            border-radius:10px;
+            padding:8px 12px;
+            cursor:pointer;
+            font-weight:600;
+        }
+        .nrp-tab-btn.active { background:#f8dd00; border-color:#f8dd00; }
+        .tab-count{display:inline-flex;align-items:center;justify-content:center;min-width:22px;margin-left:6px;padding:1px 6px;border-radius:999px;background:#ececf0;font-size:12px}
+        .nrp-tab-btn.active .tab-count{background:#fff}
+        .upload-preview{background:#fff;border:1px solid var(--border-color);border-radius:12px;padding:10px;margin-top:8px;font-size:13px;color:#333;line-height:1.45}
+        .upload-preview.error{border-color:#ef9a9a;color:#b71c1c;background:#fff5f5}
+        .mobile-main-row { cursor:pointer; }
+        .mobile-main-row td { vertical-align:top; }
+        .mobile-expand-icon { float:right; color:#666; }
+        .mobile-detail-row { display:none; background:#fafafa; }
+        .mobile-detail-row.open { display:table-row; }
+        .mobile-detail-content { padding:10px 8px; }
+        .mobile-detail-content p { margin:0 0 8px; font-size:12px; }
+        .mobile-actions { display:flex; flex-wrap:wrap; gap:6px; }
+        .mobile-actions .menu-btn { font-size:12px; padding:6px 8px; border-radius:8px; border:1px solid var(--border-color); background:#fff; cursor:pointer; }
+        .upload-tab-btn.active { background:#fff !important; color:#222 !important; box-shadow:0 1px 2px rgba(0,0,0,.08); }
+        .upload-tab-panel { display:none; }
+        .upload-tab-panel.active { display:block; }
+        .upload-single-grid { display:grid; grid-template-columns:1fr; gap:10px; }
+        .upload-single-grid input,.upload-single-grid select { padding:12px; border:1px solid #ddd; border-radius:12px; background:#fff; font-family:inherit; }
+        .user-badge { display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:4px 9px; font-size:12px; font-weight:700; color:#1d1d1f; }
+        .user-badge-dot { width:8px; height:8px; border-radius:50%; display:inline-block; }
+        .user-color-0 { background:#FFE08A; } .user-color-1 { background:#B8F7D4; } .user-color-2 { background:#BFD7FF; }
+        .user-color-3 { background:#FFC6E0; } .user-color-4 { background:#D8C2FF; } .user-color-5 { background:#BDF4FF; }
+
+        .nrp-modal-overlay { display:none; position:fixed; inset:0; background:rgba(15,23,42,.42); z-index:10000; backdrop-filter: blur(2px); }
+        .nrp-modal-overlay.open { display:block; }
+        .nrp-drawer {
+            display:none;
+            position:fixed;
+            top:0;
+            right:0;
+            bottom:0;
+            z-index:10001;
+            width:min(420px, 96vw);
+            overflow-y:auto;
+            background:#fff;
+            border:0;
+            border-left:1px solid var(--border-color);
+            border-radius:22px 0 0 22px;
+            padding:20px;
+            padding-bottom:96px;
+            box-shadow:-14px 0 40px rgba(15,23,42,.18);
+        }
+        .nrp-drawer.open { display:block; }
+        .nrp-modal-header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
+        .nrp-modal-title { margin:0; font-size:24px; line-height:1.15; font-weight:800; color:#1d1d1f; }
+        .nrp-close-btn { width:36px; height:36px; padding:0; border-radius:50%; background:#f3f4f6; color:#333; font-size:18px; }
+        .nrp-close-btn:hover { background:#e7e8ec; }
+        .upload-tab-switch { display:flex; gap:4px; background:#f1f2f4; border-radius:14px; padding:4px; margin-bottom:18px; }
+        .upload-tab-switch .upload-tab-btn { flex:1; border-radius:11px; padding:10px 12px; background:transparent; color:#6b7280; font-size:14px; font-weight:700; }
+        .upload-tab-switch .upload-tab-btn.active { background:#fff !important; color:#1f2937 !important; box-shadow:0 1px 3px rgba(15,23,42,.10); }
+        .nrp-section-title { margin:0 0 10px; font-size:16px; font-weight:800; color:#1f2937; }
+        .nrp-dropzone { border:1.5px dashed #cfd4dc; border-radius:16px; padding:16px; margin-bottom:10px; text-align:center; background:#fafafa; }
+        .nrp-file-btn { width:100%; background:#fff; border:1px solid var(--border-color); border-radius:14px; padding:12px; font-size:15px; }
+        .nrp-template-row { text-align:center; margin-top:10px; }
+        .nrp-template-link { color:#475569; font-size:13px; font-weight:700; text-decoration:none; }
+        .nrp-template-link:hover { text-decoration:underline; }
+        .nrp-modal-info { min-height:20px; font-size:13px; color:#64748b; line-height:1.4; }
+        .nrp-modal-footer { position:fixed; right:20px; bottom:18px; width:min(380px, calc(96vw - 40px)); display:grid; gap:8px; z-index:10002; }
+        .nrp-modal-footer.two-cols { grid-template-columns:1fr 1fr; }
+        .nrp-modal-submit { border-radius:14px; padding:12px 14px; font-size:15px; font-weight:800; background:#f8dd00; }
+        .nrp-modal-secondary { border-radius:14px; padding:12px 14px; font-size:15px; font-weight:800; background:#e5e7eb; }
+        .nrp-modal-grid { display:grid; grid-template-columns:1fr; gap:10px; }
+        .nrp-modal-grid input,.nrp-modal-grid select { padding:12px; border:1px solid #d8dce3; border-radius:12px; background:#fff; font-family:inherit; font-size:14px; }
+        .nrp-modal-grid input:disabled { background:#f1f2f4; color:#6b7280; }
+        @media (max-width: 640px) {
+            .nrp-drawer { left:10px; right:10px; top:10px; bottom:10px; width:auto; border-radius:20px; padding:16px; padding-bottom:92px; }
+            .nrp-modal-footer { left:26px; right:26px; width:auto; bottom:24px; }
+            .nrp-modal-title { font-size:21px; }
+        }
+
+
+        /* NRP mobile redesign */
+        .nrp-mobile-hero, .nrp-mobile-stats { display:none; }
+        @media (max-width: 768px) {
+            body[data-page="nrp"] { background:#f4f5f8; }
+            .mobile-container .nrp-shell {
+                display:flex;
+                flex-direction:column;
+                gap:12px;
+                padding:12px;
+                background:linear-gradient(180deg,#fff8c8 0,#f5f6f9 170px);
+                border-radius:0;
+            }
+            .mobile-container .nrp-card {
+                margin:0;
+                padding:14px;
+                border-radius:20px;
+                border:1px solid rgba(229,229,234,.9);
+                background:rgba(255,255,255,.94);
+                box-shadow:0 10px 28px rgba(15,23,42,.07);
+            }
+            .nrp-mobile-hero {
+                display:flex;
+                justify-content:space-between;
+                align-items:flex-start;
+                gap:12px;
+                padding:12px 2px 2px;
+            }
+            .nrp-mobile-eyebrow {
+                margin-bottom:5px;
+                color:#8a6d00;
+                font-size:11px;
+                font-weight:900;
+                letter-spacing:.08em;
+                text-transform:uppercase;
+            }
+            .nrp-mobile-hero h2 { margin:0; font-size:28px; line-height:1; font-weight:900; color:#171717; }
+            .nrp-mobile-hero p { max-width:240px; margin:8px 0 0; color:#5f6368; font-size:13px; line-height:1.35; }
+            .nrp-mobile-hero-btn {
+                width:48px;
+                height:48px;
+                border:0;
+                border-radius:17px;
+                background:#1d1d1f;
+                color:#fff;
+                font-size:26px;
+                line-height:1;
+                box-shadow:0 14px 26px rgba(15,23,42,.22);
+            }
+            .nrp-mobile-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+            .nrp-mobile-stats div {
+                min-width:0;
+                padding:12px 10px;
+                border-radius:18px;
+                background:#fff;
+                border:1px solid rgba(229,229,234,.9);
+                box-shadow:0 8px 22px rgba(15,23,42,.06);
+            }
+            .nrp-mobile-stats span { display:block; color:#7a7d84; font-size:11px; font-weight:800; white-space:nowrap; }
+            .nrp-mobile-stats b { display:block; margin-top:4px; font-size:22px; line-height:1; }
+            .nrp-search-card { order:1; }
+            .nrp-list-card { order:2; }
+            .nrp-upload-card { order:3; }
+            .nrp-manual-card { order:4; }
+            .mobile-container .nrp-card h3 { margin:0 0 12px; font-size:17px; line-height:1.2; }
+            .nrp-search-card label { display:block; margin-bottom:8px; color:#60646c; font-size:12px; font-weight:900; text-transform:uppercase; }
+            .nrp-search-card input,
+            .mobile-container .nrp-grid input,
+            .mobile-container .nrp-grid select {
+                min-height:46px;
+                padding:12px 13px !important;
+                border-radius:15px !important;
+                background:#f7f8fa;
+                font-size:16px;
+            }
+            .mobile-container .nrp-grid { grid-template-columns:1fr; gap:9px; }
+            .mobile-container .nrp-actions { display:grid; grid-template-columns:1fr; gap:8px; margin-top:10px; }
+            .mobile-container .nrp-actions input[type="file"] { width:100%; padding:12px; border:1px dashed #c8ced8; border-radius:15px; background:#f9fafb; }
+            .mobile-container .nrp-btn { min-height:44px; border-radius:15px; padding:11px 14px; font-weight:900; text-align:center; }
+            .nrp-list-head span { color:#8a8d94; font-size:11px; font-weight:900; text-transform:uppercase; letter-spacing:.06em; }
+            .nrp-list-head h3 { margin-top:3px !important; }
+            .mobile-container .nrp-tabs {
+                flex-wrap:nowrap;
+                gap:7px;
+                margin:0 -14px 12px;
+                padding:0 14px 4px;
+                overflow-x:auto;
+                scrollbar-width:none;
+            }
+            .mobile-container .nrp-tabs::-webkit-scrollbar { display:none; }
+            .mobile-container .nrp-tab-btn {
+                flex:0 0 auto;
+                border-radius:999px;
+                padding:9px 11px;
+                background:#f3f4f6;
+                border-color:transparent;
+                font-size:13px;
+                white-space:nowrap;
+            }
+            .mobile-container .nrp-tab-btn.active { background:#1d1d1f; border-color:#1d1d1f; color:#fff; }
+            .mobile-container .nrp-tab-btn.active .tab-count { color:#1d1d1f; }
+            .mobile-container .nrp-legend { display:grid; grid-template-columns:1fr 1fr; gap:7px; margin:0 0 12px; }
+            .mobile-container .nrp-legend-item { padding:7px 8px; border-radius:999px; background:#f7f8fa; font-size:11px; font-weight:800; }
+            .mobile-container .nrp-table-wrap { padding:14px 0 0; overflow:hidden; }
+            .mobile-container .nrp-table { display:block; border-collapse:separate; border-spacing:0; padding:0 14px 14px; }
+            .mobile-container .nrp-table thead { display:none; }
+            .mobile-container .nrp-table tbody { display:block; }
+            .mobile-container .nrp-table tr { border:0; }
+            .mobile-container .nrp-table td { border:0; padding:0; }
+            .mobile-container .mobile-main-row {
+                display:grid;
+                grid-template-columns:22px minmax(0,1fr);
+                gap:10px;
+                margin-top:10px;
+                padding:13px;
+                border:1px solid #eceef2;
+                border-radius:18px;
+                background:#fff;
+                box-shadow:0 8px 20px rgba(15,23,42,.055);
+            }
+            .mobile-container .mobile-main-row:hover td { background:transparent; }
+            .mobile-container .mobile-main-row .nrp-status-cell { width:auto; padding-top:3px; }
+            .mobile-container .mobile-main-row td:nth-child(3) { grid-column:2; margin-top:8px; color:#5f6368; }
+            .nrp-mobile-row-title { display:flex; align-items:center; gap:8px; min-width:0; font-size:16px; font-weight:900; }
+            .nrp-mobile-row-title span { flex:0 0 auto; max-width:52%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border-radius:999px; padding:4px 8px; background:#f3f4f6; color:#667085; font-size:11px; font-weight:900; }
+            .nrp-mobile-row-place, .nrp-mobile-row-address { overflow:hidden; text-overflow:ellipsis; color:#667085; font-size:13px; line-height:1.35; }
+            .nrp-mobile-row-place { margin-top:4px; }
+            .mobile-expand-icon { float:none; display:inline-flex; margin-left:8px; color:#9aa0a6; }
+            .mobile-container .mobile-detail-row { display:none; }
+            .mobile-container .mobile-detail-row.open {
+                display:block;
+                margin:-4px 6px 12px 42px;
+                padding:12px;
+                border:1px solid #eceef2;
+                border-top:0;
+                border-radius:0 0 16px 16px;
+                background:#fbfcfd;
+            }
+            .mobile-container .mobile-detail-content { display:block; padding:0; }
+            .mobile-container .mobile-detail-content p { margin:0 0 9px; color:#475467; font-size:13px; line-height:1.35; }
+            .mobile-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+            .mobile-actions .menu-btn { min-height:38px; padding:8px 10px; border-radius:12px; background:#fff; font-size:12px; font-weight:800; text-align:center; }
+        }
+    </style>
+</head>
+<body data-page="nrp">
+<div class="mobile-container">
+    <div class="mobile-header">
+        <div class="mobile-header-left">
+            <button class="menu-btn" id="mobileMenuBtnNrp">☰</button>
+            <img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" alt="logo" class="logo-img">
+            <h1 class="page-title">NRP</h1>
+        </div>
+    </div>
+    <div class="mobile-sidebar" id="mobileSidebarNrp">
+        <div class="mobile-sidebar-header"><img src="https://yastatic.net/s3/fleet/brand/FaviconYandexTaxi.png" class="logo-img"><div class="app-name">YANDEX GO</div><button class="close-sidebar" id="closeSidebarNrp">✕</button></div>
+        <div class="mobile-nav-section">
+            <div class="mobile-nav-item" id="mobileSlotsNrp"><span class="nav-label">Слоты</span></div>
+            <div class="mobile-nav-item" id="mobileScheduleNrp"><span class="nav-label">Расписание</span></div>
+            <div class="mobile-nav-item" id="mobileSalaryNrp"><span class="nav-label">Зарплата</span></div>
+            <div class="mobile-nav-item"><span class="nav-label">NRP</span></div>
+            <div class="mobile-nav-item" id="mobileTasksNrp"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span class="nav-label">Задачи</span></div>
+        </div>
+    </div>
+    <div class="mobile-sidebar-overlay" id="mobileSidebarOverlayNrp"></div>
+    <div class="nrp-container nrp-shell">
+        <section class="nrp-mobile-hero">
+            <div>
+                <div class="nrp-mobile-eyebrow">Контроль NRP</div>
+                <h2>Аппараты NRP</h2>
+                <p>Быстрый обзор статусов, трекеров и важных аппаратов</p>
+            </div>
+            <button class="nrp-mobile-hero-btn" type="button" id="openUploadModalBtnMobile" aria-label="Добавить NRP">＋</button>
+        </section>
+        <div class="nrp-mobile-stats" id="nrpMobileStats">
+            <div><span>С трекером</span><b>0</b></div>
+            <div><span>Ждут</span><b>0</b></div>
+            <div><span>Важные</span><b>0</b></div>
+        </div>
+        <div class="nrp-card app-mobile-card nrp-upload-card">
+            <h3>Загрузка файла NRP</h3>
+            <div class="nrp-actions app-mobile-actions">
+                <input type="file" id="nrpFile" accept=".csv,.txt">
+                <button class="nrp-btn app-mobile-action" id="uploadBtnMobile">Загрузить файл</button>
+                <button class="nrp-btn app-mobile-action" id="downloadBtnMobile">Скачать CSV</button><span id="nrpSourceBadgeMobile" class="nrp-template-link" class="nrp-source-badge">Источник: ...</span>
+                <span id="uploadInfo"></span>
+            </div>
+        </div>
+        <div class="nrp-card app-mobile-card nrp-manual-card">
+            <h3>Добавить вручную</h3>
+            <div class="nrp-grid">
+                <input id="placeName" placeholder="Название">
+                <input id="displayNumber" placeholder="Номер аппарата">
+                <input id="address" placeholder="Адрес">
+                <input id="tracker" placeholder="Ссылка на трекер">
+                <select id="nrpStatus" class="nrp-input-compact">
+                    <option value="new">Новый</option>
+                    <option value="pending_tracker">Создать трекер</option>
+                    <option value="tracker">С трекером</option>
+                    <option value="observed">Наблюдать</option>
+                    <option value="important">Важное</option>
+                    <option value="done">Готово</option>
+                    <option value="archived">Архив</option>
+                </select>
+                <select id="reason" class="nrp-input-compact">
+                    <option value="">Причина</option>
+                    <option>Администрация выключает</option>
+                    <option>Заведение Закрыто</option>
+                    <option>Каток закрылся</option>
+                    <option>Коммерческая причина</option>
+                    <option>Закрытая территория</option>
+                    <option>Потерян</option>
+                    <option>Сервис</option>
+                    <option>Создана задача</option>
+                    <option>Направить сотрудника</option>
+                    <option>Проблемы с сетью</option>
+                    <option>Другое</option>
+                </select>
+                <input id="reasonOther" placeholder="Уточните причину" class="is-hidden">
+            </div>
+            <div class="nrp-actions app-mobile-actions"><button class="nrp-btn app-mobile-action" id="addBtnMobile">Добавить</button></div>
+        </div>
+        <div class="nrp-card app-mobile-card nrp-table-wrap nrp-list-card">
+            <div id="nrpTableStatus" class="nrp-table-status" aria-live="polite"></div>
+            <div class="nrp-list-head"><div><span>Активный список</span><h3>Список NRP</h3></div></div>
+            <div class="nrp-tabs app-mobile-chip-rail">
+                <button class="nrp-tab-btn app-mobile-chip active" type="button" data-tab="tracker">С трекером<span class="tab-count" data-count="tracker">0</span></button>
+                <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="pending_tracker">Ждут трекер<span class="tab-count" data-count="pending_tracker">0</span></button>
+                <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="observed">Наблюдать<span class="tab-count" data-count="observed">0</span></button>
+                <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="important">Важные<span class="tab-count" data-count="important">0</span></button>
+                <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="archived">Архив<span class="tab-count" data-count="archived">0</span></button>
+                <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="unprocessed">Новые<span class="tab-count" data-count="unprocessed">0</span></button>
+            </div>
+            <div class="nrp-legend">
+                <span class="nrp-legend-item"><span class="nrp-legend-dot nrp-dot-needs-action"></span>Нужно действие</span>
+                <span class="nrp-legend-item"><span class="nrp-legend-dot nrp-dot-has-tracker"></span>Есть трекер</span>
+                <span class="nrp-legend-item"><span class="nrp-legend-dot nrp-dot-tracker-task"></span>Трекер-задача</span>
+                <span class="nrp-legend-item"><span class="nrp-legend-dot nrp-dot-observed"></span>Наблюдение</span>
+            </div>
+            <table class="nrp-table" id="nrpTable"></table><div id="nrpPagination" class="nrp-pagination nrp-pagination-mobile"><button class="nrp-btn app-mobile-action" id="nrpPrevPage">←</button><span id="nrpPageInfo">1/1</span><button class="nrp-btn app-mobile-action" id="nrpNextPage">→</button></div>
+        </div>
+        <div class="nrp-card app-mobile-card nrp-search-card">
+            <label>Поиск по всем спискам:</label>
+            <input id="searchDisplayMobile" placeholder="Поиск по номеру, адресу, трекеру, причине" class="nrp-search-mobile"><select id="nrpCityFilterMobile" class="nrp-search-mobile"><option value="">Все доступные города</option></select>
+        </div>
+    </div>
+</div>
+
+<div class="desktop-container">
+    <div class="desktop-wrapper">
+        <aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside>
+        <main class="desktop-main">
+            <div class="nrp-container nrp-shell">
+                <div class="ap-header">
+                    <h2 class="ap-title">Аппараты NRP</h2>
+                    <button class="ap-plus" type="button" id="openUploadModalBtn">+</button>
+                    <input class="ap-search" id="searchDisplayDesktop" placeholder="Поиск по номеру, адресу, трекеру, причине"><select class="ap-search" id="nrpCityFilterDesktop"><option value="">Все доступные города</option></select><button class="chip-btn" id="nrpRetryBtn" type="button">Повторить</button>
+                </div>
+                <div class="ap-stats" id="apStats"><span>Всего <b>0</b></span><span>С трекером <b>0</b></span><span>Без трекера <b>0</b></span></div>
+                <div class="nrp-card app-mobile-card nrp-card-head">
+                    <h3 class="nrp-h3-reset">Файлы NRP</h3>
+                    <div class="nrp-head-actions">
+                        <button class="nrp-btn app-mobile-action" id="syncMasterBtnDesktop">Синхронизировать JSON</button>
+                        <button class="nrp-btn app-mobile-action" id="downloadBtnDesktop">Скачать CSV</button><span id="nrpSourceBadgeDesktop" class="nrp-template-link" class="nrp-source-badge">Источник: ...</span>
+                    </div>
+                </div>
+
+                <div class="nrp-card app-mobile-card nrp-table-wrap">
+                    <h3>Список NRP</h3>
+                    <div class="nrp-tabs app-mobile-chip-rail">
+                        <button class="nrp-tab-btn app-mobile-chip active" type="button" data-tab="tracker">С трекером<span class="tab-count" data-count="tracker">0</span></button>
+                        <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="pending_tracker">Ждут трекер<span class="tab-count" data-count="pending_tracker">0</span></button>
+                        <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="observed">Наблюдать<span class="tab-count" data-count="observed">0</span></button>
+                        <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="important">Важные<span class="tab-count" data-count="important">0</span></button>
+                        <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="archived">Архив<span class="tab-count" data-count="archived">0</span></button>
+                        <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="unprocessed">Новые<span class="tab-count" data-count="unprocessed">0</span></button>
+                    </div>
+                    <div class="nrp-legend">
+                        <span class="nrp-legend-item"><span class="nrp-legend-dot nrp-dot-needs-action"></span>Нужно действие</span>
+                        <span class="nrp-legend-item"><span class="nrp-legend-dot nrp-dot-has-tracker"></span>Есть трекер</span>
+                        <span class="nrp-legend-item"><span class="nrp-legend-dot nrp-dot-tracker-task"></span>Трекер-задача</span>
+                        <span class="nrp-legend-item"><span class="nrp-legend-dot nrp-dot-observed"></span>Наблюдение</span>
+                    </div>
+                    <table class="nrp-table" id="nrpTableDesktop"></table><div id="nrpPaginationDesktop" class="nrp-pagination"><button class="nrp-btn app-mobile-action" id="nrpPrevPageDesktop">←</button><span id="nrpPageInfoDesktop">1/1</span><button class="nrp-btn app-mobile-action" id="nrpNextPageDesktop">→</button></div>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+
+<div id="uploadOverlay" class="nrp-modal-overlay"></div>
+<div class="nrp-drawer app-mobile-card" id="uploadModalCard" role="dialog" aria-modal="true" aria-labelledby="nrpUploadModalTitle">
+    <div class="nrp-modal-header">
+        <h3 class="nrp-modal-title" id="nrpUploadModalTitle">Новый слот</h3>
+        <button type="button" class="nrp-btn nrp-close-btn" id="closeUploadModalBtn" aria-label="Закрыть">✕</button>
+    </div>
+    <div class="upload-tab-switch">
+      <button class="nrp-btn upload-tab-btn active" id="uploadTabMass" type="button" data-upload-tab="mass">Массовое</button>
+      <button class="nrp-btn upload-tab-btn" id="uploadTabSingle" type="button" data-upload-tab="single">Одиночные</button>
+    </div>
+    <div class="upload-tab-panel active" id="uploadMassPanel">
+      <h3 class="nrp-section-title">Список слотов</h3>
+      <div class="nrp-dropzone">
+        <input type="file" id="nrpFileDesktop" accept=".csv,.txt" class="is-hidden">
+        <button class="nrp-btn nrp-file-btn" id="uploadBtnDesktop" type="button">📎 Выбрать файл</button>
+        <div class="nrp-template-row"><a href="/api/nrp/template.csv" class="nrp-template-link">Скачать шаблон NRP</a></div>
+      </div>
+      <div id="uploadInfoDesktop" class="nrp-modal-info"></div>
+        <div id="uploadPreviewDesktop" class="upload-preview is-hidden"></div>
+    </div>
+    <div class="upload-tab-panel" id="uploadSinglePanel">
+      <h3 class="nrp-section-title">Одиночный NRP</h3>
+      <div class="nrp-modal-grid">
+        <input id="placeNameDesktop" placeholder="Название">
+        <input id="displayNumberDesktop" placeholder="Номер аппарата">
+        <input id="addressDesktop" placeholder="Адрес">
+        <input id="trackerDesktop" placeholder="Ссылка на трекер">
+        <select id="nrpStatusDesktop">
+            <option value="new">Новый</option>
+            <option value="pending_tracker">Создать трекер</option>
+            <option value="tracker">С трекером</option>
+            <option value="observed">Наблюдать</option>
+            <option value="important">Важное</option>
+            <option value="done">Готово</option>
+            <option value="archived">Архив</option>
+        </select>
+        <select id="reasonDesktop">
+            <option value="">Причина</option>
+            <option>Администрация выключает</option>
+            <option>Заведение Закрыто</option>
+            <option>Каток закрылся</option>
+            <option>Коммерческая причина</option>
+            <option>Закрытая территория</option>
+            <option>Потерян</option>
+            <option>Сервис</option>
+            <option>Создана задача</option>
+            <option>Направить сотрудника</option>
+            <option>Проблемы с сетью</option>
+            <option>Закрылось на ремонт</option>
+            <option>Другое</option>
+        </select>
+        <input id="reasonOtherDesktop" placeholder="Уточните причину" class="is-hidden">
+      </div>
+    </div>
+    <div class="nrp-modal-footer">
+        <button class="nrp-btn nrp-modal-submit" id="uploadCreateBtn" type="button">Создать слоты</button>
+        <button class="nrp-btn nrp-modal-submit is-hidden" id="addBtnDesktop" type="button">Добавить</button>
+    </div>
+</div>
+
+<div class="nrp-drawer app-mobile-card" id="editFormCard" role="dialog" aria-modal="true" aria-labelledby="nrpEditModalTitle">
+    <div class="nrp-modal-header">
+        <h3 class="nrp-modal-title" id="nrpEditModalTitle">Редактирование</h3><div id="editCurrentStatus" class="nrp-modal-info">Статус: —</div><div id="editDataSource" class="nrp-modal-info">Источник: —</div>
+        <button type="button" class="nrp-btn nrp-close-btn" id="cancelEditBtnTop" aria-label="Закрыть">✕</button>
+    </div>
+    <div class="nrp-modal-grid">
+        <input id="editDisplayNumber" placeholder="Номер аппарата" disabled>
+        <input id="editPlaceName" placeholder="Название" required><small class="nrp-template-link">Обязательное поле</small>
+        <input id="editAddress" placeholder="Адрес" required><small class="nrp-template-link">Обязательное поле</small>
+        <select id="editReason">
+            <option value="">Причина</option>
+            <option>Администрация выключает</option>
+            <option>Заведение Закрыто</option>
+            <option>Каток закрылся</option>
+            <option>Коммерческая причина</option>
+            <option>Закрытая территория</option>
+            <option>Потерян</option>
+            <option>Сервис</option>
+            <option>Создана задача</option>
+            <option>Направить сотрудника</option>
+            <option>Проблемы с сетью</option>
+            <option>Закрылось на ремонт</option>
+            <option>Другое</option>
+        </select>
+        <input id="editReasonOther" placeholder="Уточните причину" class="is-hidden">
+        <input id="editTracker" placeholder="Трекер"><small class="nrp-template-link">Можно ссылку без https</small>
+        <select id="editCreatedBy" class="is-hidden" aria-label="Пользователь публикации"></select>
+    </div>
+    <div class="nrp-modal-footer two-cols">
+        <button type="button" class="nrp-btn nrp-modal-secondary" id="cancelEditBtn">Отмена</button>
+        <button type="button" class="nrp-btn nrp-modal-submit" id="saveEditBtn">Сохранить</button>
+    </div>
+</div>
+<div id="editOverlay" class="nrp-modal-overlay"></div>
+
+<script src="/ui-utils.js"></script>
+<script src="/url-state.js"></script>
+<script src="/lib_uiFeedback.js"></script>
+<script src="/apiClient.js"></script>
+<script src="/nrp-shell.js"></script>
+<script src="/nrp.js"></script>
+<script src="/shared-menu.js"></script>
+<script src="/shared-mobile-menu.js"></script>
+</body>
+</html>

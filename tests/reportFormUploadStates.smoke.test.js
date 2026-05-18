@@ -1,0 +1,23 @@
+const assert = require('assert');
+const fs = require('fs');
+
+const html = fs.readFileSync('public/report-form.html', 'utf8');
+const js = fs.readFileSync('public/report-form.js', 'utf8');
+const css = fs.readFileSync('public/style.css', 'utf8');
+
+assert.ok(html.includes('accept="image/*"'));
+assert.ok(html.includes('id="fileName"'));
+assert.ok(html.includes('role="status" aria-live="polite"'));
+assert.ok(js.includes('function validatePhotos(fileList)'));
+assert.ok(js.includes('Можно прикрепить не больше'));
+assert.ok(js.includes('можно загружать только изображения JPG, PNG, WEBP, GIF или HEIC'));
+assert.ok(js.includes('фото больше 10 МБ'));
+assert.ok(js.includes("setMessage('⏳ Отправляем...', 'loading')"));
+assert.ok(js.includes("setMessage('✓ Форма успешно отправлена!', 'success')"));
+assert.ok(js.includes("fileName.textContent = 'Файлы не выбраны'"));
+assert.ok(css.includes('.rf-msg.is-error'));
+assert.ok(css.includes('.rf-msg.is-loading'));
+assert.ok(css.includes('.rf-msg.is-success'));
+assert.ok(css.includes('.error-field'));
+
+console.log('reportFormUploadStates.smoke.test.js passed');

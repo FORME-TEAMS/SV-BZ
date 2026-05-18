@@ -1,0 +1,238 @@
+const { getPool } = require('./db');
+
+function safeJsonParse(value, fallback) {
+  if (value === null || value === undefined) return fallback;
+  if (Array.isArray(value) || (typeof value === 'object' && value !== null)) return value;
+  const text = String(value).trim();
+  if (!text) return fallback;
+  try {
+    return JSON.parse(text);
+  } catch (_error) {
+    return fallback;
+  }
+}
+
+async function isReady() {
+  const pool = await getPool();
+  return Boolean(pool);
+}
+
+const SUBMISSION_STATUSES = ['new', 'in_progress', 'done', 'rejected'];
+
+function normalizeSubmissionStatus(value) {
+  return SUBMISSION_STATUSES.includes(String(value || '')) ? String(value) : 'new';
+}
+
+async function insertSubmission(payload) {
+  const pool = await getPool();
+  if (!pool) return null;
+
+  const {
+    city = '',
+    fio,
+    machineNumber,
+    category,
+    description = '',
+    online,
+    photos = [],
+    formListsSnapshot = {},
+    createdAt,
+    status = 'new',
+  } = payload;
+
+  const [result] = await pool.query(
+    `INSERT INTO report_form_submissions
+      (city, fio, machine_number, category, description, online, photos_json, form_lists_snapshot_json, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      city,
+      fio,
+      machineNumber,
+      category,
+      description,
+      online,
+      JSON.stringify(photos),
+      JSON.stringify(formListsSnapshot),
+      normalizeSubmissionStatus(status),
+      createdAt || new Date(),
+    ],
+  );
+
+  return result.insertId;
+}
+
+async function listSubmissions(filters = {}) {
+  const pool = await getPool();
+  if (!pool) return null;
+
+  const where = [];
+  const params = [];
+
+  if (Array.isArray(filters.cityScope) && filters.cityScope.length) {
+    where.push(`city IN (${filters.cityScope.map(() => '?').join(', ')})`);
+    params.push(...filters.cityScope);
+  }
+  if (filters.city) {
+    where.push('city = ?');
+    params.push(filters.city);
+  }
+  if (filters.category) {
+    where.push('category = ?');
+    params.push(filters.category);
+  }
+  if (filters.from) {
+    where.push('DATE(created_at) >= ?');
+    params.push(filters.from);
+  }
+  if (filters.to) {
+    where.push('DATE(created_at) <= ?');
+    params.push(filters.to);
+  }
+  if (filters.status) {
+    where.push('status = ?');
+    params.push(normalizeSubmissionStatus(filters.status));
+  }
+  if (filters.q) {
+    where.push('(LOWER(CONCAT_WS(" ", city, fio, machine_number, category, description, online)) LIKE ?)');
+    params.push(`%${String(filters.q).toLowerCase()}%`);
+  }
+
+  let baseWhere = ['deleted_at IS NULL'];
+  const includeDeleted = String(filters.includeDeleted || 'active');
+  if (includeDeleted === 'all') baseWhere = [];
+  if (includeDeleted === 'deleted') baseWhere = ['deleted_at IS NOT NULL'];
+  const sqlWhere = where.length ? baseWhere.concat(where) : baseWhere;
+
+  const sortColumns = { createdAt: 'created_at', category: 'category', fio: 'fio' };
+  const sortBy = sortColumns[String(filters.sortBy || '')] || 'created_at';
+  const sortOrder = String(filters.sortOrder || 'desc').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
+
+  let sql = `SELECT id, city, fio, machine_number, category, description, online, photos_json, form_lists_snapshot_json, status, created_at, updated_at
+               FROM report_form_submissions
+               ${sqlWhere.length ? `WHERE ${sqlWhere.join(' AND ')}` : ''}
+               ORDER BY ${sortBy} ${sortOrder}`;
+
+  const limit = Number(filters.limit);
+  const offset = Number(filters.offset);
+  if (Number.isFinite(limit) && limit > 0) {
+    sql += ' LIMIT ?';
+    params.push(Math.min(limit, 500));
+    if (Number.isFinite(offset) && offset >= 0) {
+      sql += ' OFFSET ?';
+      params.push(offset);
+    }
+  }
+
+  const [rows] = await pool.query(sql, params);
+  return rows.map((row) => ({
+    id: row.id,
+    city: row.city,
+    fio: row.fio,
+    machineNumber: row.machine_number,
+    category: row.category,
+    description: row.description,
+    online: row.online,
+    photos: safeJsonParse(row.photos_json, []),
+    formListsSnapshot: safeJsonParse(row.form_lists_snapshot_json, {}),
+    status: normalizeSubmissionStatus(row.status),
+    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+    updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
+  }));
+}
+
+
+
+async function getConfig() {
+  const pool = await getPool();
+  if (!pool) return null;
+
+  const [rows] = await pool.query(`SELECT fio_options_json, category_options_json
+                                   FROM report_form_config
+                                   WHERE id = 1
+                                   LIMIT 1`);
+  if (!rows.length) return { fioOptions: [], categoryOptions: ['NRP', 'Другое'] };
+
+  const fioOptions = safeJsonParse(rows[0].fio_options_json, []);
+  const categoryOptions = safeJsonParse(rows[0].category_options_json, ['NRP', 'Другое']);
+
+  return {
+    fioOptions: Array.isArray(fioOptions) ? fioOptions : [],
+    categoryOptions: Array.isArray(categoryOptions) ? categoryOptions : ['NRP', 'Другое'],
+  };
+}
+
+async function saveConfig(config) {
+  const pool = await getPool();
+  if (!pool) return false;
+
+  const fioOptions = Array.isArray(config?.fioOptions) ? config.fioOptions : [];
+  const categoryOptions = Array.isArray(config?.categoryOptions) ? config.categoryOptions : ['NRP', 'Другое'];
+
+  await pool.query(
+    `INSERT INTO report_form_config (id, fio_options_json, category_options_json)
+     VALUES (1, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       fio_options_json = VALUES(fio_options_json),
+       category_options_json = VALUES(category_options_json)`,
+    [JSON.stringify(fioOptions), JSON.stringify(categoryOptions)],
+  );
+
+  return true;
+}
+
+
+
+async function getSubmissionById(id) {
+  const pool = await getPool();
+  if (!pool) return null;
+  const [rows] = await pool.query(
+    `SELECT id, city, fio, machine_number, category, description, online, photos_json, form_lists_snapshot_json, status, created_at, updated_at
+       FROM report_form_submissions
+      WHERE id = ?
+      LIMIT 1`,
+    [id]
+  );
+  if (!rows.length) return null;
+  return {
+    id: rows[0].id,
+    city: rows[0].city,
+    fio: rows[0].fio,
+    machineNumber: rows[0].machine_number,
+    category: rows[0].category,
+    description: rows[0].description,
+    online: rows[0].online,
+    photos: safeJsonParse(rows[0].photos_json, []),
+    formListsSnapshot: safeJsonParse(rows[0].form_lists_snapshot_json, {}),
+    status: normalizeSubmissionStatus(rows[0].status),
+    createdAt: rows[0].created_at instanceof Date ? rows[0].created_at.toISOString() : rows[0].created_at,
+    updatedAt: rows[0].updated_at instanceof Date ? rows[0].updated_at.toISOString() : rows[0].updated_at,
+  };
+}
+
+async function updateSubmissionStatus(id, status) {
+  const pool = await getPool();
+  if (!pool) return null;
+  const normalized = normalizeSubmissionStatus(status);
+  const [result] = await pool.query('UPDATE report_form_submissions SET status = ? WHERE id = ? AND deleted_at IS NULL LIMIT 1', [normalized, id]);
+  if (!result.affectedRows) return null;
+  return getSubmissionById(id);
+}
+
+async function deleteSubmission(id) {
+  const pool = await getPool();
+  if (!pool) return null;
+  const [result] = await pool.query('UPDATE report_form_submissions SET deleted_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL LIMIT 1', [id]);
+  return result.affectedRows > 0;
+}
+
+module.exports = {
+  isReady,
+  insertSubmission,
+  listSubmissions,
+  getConfig,
+  saveConfig,
+  deleteSubmission,
+  getSubmissionById,
+  updateSubmissionStatus,
+  SUBMISSION_STATUSES,
+};
