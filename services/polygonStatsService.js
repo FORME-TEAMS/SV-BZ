@@ -6,6 +6,7 @@ const { listVendingsFiles, listPolygonFiles, readPolygon, pointInPolygonGeometry
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
 const EXCLUDED_MACHINE_PREFIXES = ['ldx', 'nas_rus'];
+const EXCLUDED_MACHINE_PREFIX_LABEL = 'ldx/LDX/nas_rus';
 
 function normalizeText(value) {
   return String(value || '').trim();
@@ -48,9 +49,24 @@ function findHeaderIndex(headers, patterns, fallback = -1) {
   return idx >= 0 ? idx : fallback;
 }
 
-function isExcludedMachine(displayNumber) {
-  const value = normalizeText(displayNumber).toLowerCase();
-  return EXCLUDED_MACHINE_PREFIXES.some((prefix) => value.startsWith(prefix));
+function normalizeMachinePrefix(value) {
+  return normalizeText(value)
+    .toLowerCase()
+    .replace(/[\s.()[\]{}\-]+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+function hasExcludedMachinePrefix(value) {
+  const normalized = normalizeMachinePrefix(value);
+  return normalized.startsWith('ldx') || normalized.startsWith('nas_rus') || normalized.startsWith('nasrus');
+}
+
+function isExcludedMachine(machine) {
+  if (machine && typeof machine === 'object') {
+    return [machine.displayNumber, machine.placeName, machine.address, machine.name].some(hasExcludedMachinePrefix);
+  }
+  return hasExcludedMachinePrefix(machine);
 }
 
 function isHiddenLocation(placeName) {
@@ -106,7 +122,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
 
   rows.forEach((row) => {
     if (!row.displayNumber) return;
-    if (isExcludedMachine(row.displayNumber)) { excluded.machinePrefix += 1; return; }
+    if (isExcludedMachine(row)) { excluded.machinePrefix += 1; return; }
     if (isHiddenLocation(row.placeName)) { excluded.hiddenLocation += 1; return; }
     if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) { excluded.invalidCoordinates += 1; return; }
     if (selectedPolygon && !pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry)) { excluded.outsidePolygon += 1; return; }
@@ -162,6 +178,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
 
 module.exports = {
   EXCLUDED_MACHINE_PREFIXES,
+  EXCLUDED_MACHINE_PREFIX_LABEL,
   buildPolygonStats,
   parseVendingsForPolygonStats,
   listPolygonFiles: (polygonsDir = DEFAULT_POLYGONS_DIR) => listPolygonFiles(polygonsDir)

@@ -17,13 +17,16 @@ fs.writeFileSync(path.join(dir, 'vendings.csv'), [
   '1002;Точка полная;Москва, адрес 2;Название 2;10;5;ok;55.76;37.62;100',
   '1003;Точка частичная;Москва, адрес 3;Название 3;10;5;not_responding;55.77;37.63',
   'ldx-77;Тех аппарат;Москва, адрес 4;Название 4;10;5;ok;55.75;37.61',
+  'LDX(123);Тех аппарат 2;Москва, адрес 4а;Название 4а;10;5;ok;55.75;37.61',
   'nas_rus_88;NAS аппарат;Москва, адрес 5;Название 5;10;5;ok;55.75;37.61',
+  'NAS RUS 99;NAS аппарат 2;Москва, адрес 5а;Название 5а;10;5;ok;55.75;37.61',
+  '1006;LDX Локация;Москва, адрес 5б;Название 5б;10;5;ok;55.75;37.61',
   '1004;@склад;Москва, адрес 6;Название 6;10;5;ok;55.75;37.61',
   '1005;Вне полигона;Москва, адрес 7;Название 7;10;5;ok;56.10;38.10'
 ].join('\n'));
 
 const rows = parseVendingsForPolygonStats(path.join(dir, 'vendings.csv'));
-assert.strictEqual(rows.length, 7);
+assert.strictEqual(rows.length, 10);
 assert.strictEqual(rows[0].displayNumber, '1001');
 assert.strictEqual(rows[0].address, 'Москва, адрес 1');
 assert.strictEqual(rows[0].name, 'Название 1');
@@ -43,8 +46,10 @@ assert.strictEqual(data.stats.empty, 1);
 assert.strictEqual(data.stats.emptyPercent, 33.33);
 assert.strictEqual(data.stats.full, 1);
 assert.strictEqual(data.stats.fullPercent, 33.33);
-assert.deepStrictEqual(data.stats.excluded, { machinePrefix: 2, hiddenLocation: 1, invalidCoordinates: 0, outsidePolygon: 1 });
-assert.ok(data.machines.every((item) => !String(item.displayNumber).toLowerCase().startsWith('ldx')));
+assert.deepStrictEqual(data.stats.excluded, { machinePrefix: 5, hiddenLocation: 1, invalidCoordinates: 0, outsidePolygon: 1 });
+assert.ok(data.machines.every((item) => !/^ldx/i.test(String(item.displayNumber))));
+assert.ok(data.machines.every((item) => !/^nas[\s_-]?rus/i.test(String(item.displayNumber))));
+assert.ok(data.machines.every((item) => !/^ldx/i.test(String(item.placeName))));
 assert.ok(data.machines.every((item) => !String(item.placeName).startsWith('@')));
 
 const largeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-stats-large-'));

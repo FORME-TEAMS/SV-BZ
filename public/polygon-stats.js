@@ -54,7 +54,7 @@
         statCard('Доступность', pct(stats.availabilityPercent), metricHint('availabilityPercent', `${fmt(stats.online)} ok / ${fmt(stats.total)} всего`), metricTone('availabilityPercent', stats.availabilityPercent)),
         statCard('Пустые', pct(stats.emptyPercent), metricHint('emptyPercent', `${fmt(stats.empty)} с запыленностью 0%`), metricTone('emptyPercent', stats.emptyPercent)),
         statCard('Полные', pct(stats.fullPercent), metricHint('fullPercent', `${fmt(stats.full)} с запыленностью 100%`), metricTone('fullPercent', stats.fullPercent)),
-        statCard('Исключено', fmt((excluded.machinePrefix || 0) + (excluded.hiddenLocation || 0)), `ldx/nas_rus: ${fmt(excluded.machinePrefix)}, @: ${fmt(excluded.hiddenLocation)}`),
+        statCard('Исключено', fmt((excluded.machinePrefix || 0) + (excluded.hiddenLocation || 0)), `ldx/LDX/nas_rus: ${fmt(excluded.machinePrefix)}, @: ${fmt(excluded.hiddenLocation)}`),
         statCard('Вне полигона', fmt(excluded.outsidePolygon || 0), `Файл: ${data.vendingsFile || '—'}`)
       ].join('');
     }
