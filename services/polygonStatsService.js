@@ -114,11 +114,20 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   const notResponding = machines.filter((row) => row.status === 'not_responding').length;
   const empty = machines.filter((row) => row.isEmpty).length;
   const full = machines.filter((row) => row.isFull).length;
+  const hasSelectedPolygon = Boolean(selectedPolygon);
+  const machineListLimit = hasSelectedPolygon ? machines.length : 500;
+  const responseMachines = hasSelectedPolygon ? machines : machines.slice(0, machineListLimit);
   return {
     vendingsFile: vendings.name,
     selectedPolygon: selectedPolygon?.name || '',
     polygons: listPolygonFiles(polygonsDir),
     generatedAt: new Date().toISOString(),
+    listLimit: {
+      applied: !hasSelectedPolygon && machines.length > machineListLimit,
+      limit: machineListLimit,
+      returned: responseMachines.length,
+      total
+    },
     stats: {
       total,
       online,
@@ -130,7 +139,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
       fullPercent: percent(full, total),
       excluded
     },
-    machines: machines.slice(0, 500).map((row) => ({
+    machines: responseMachines.map((row) => ({
       displayNumber: row.displayNumber,
       placeName: row.placeName,
       status: row.status,

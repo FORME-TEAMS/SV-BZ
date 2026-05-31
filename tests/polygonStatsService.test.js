@@ -45,4 +45,27 @@ assert.deepStrictEqual(data.stats.excluded, { machinePrefix: 2, hiddenLocation: 
 assert.ok(data.machines.every((item) => !String(item.displayNumber).toLowerCase().startsWith('ldx')));
 assert.ok(data.machines.every((item) => !String(item.placeName).startsWith('@')));
 
+const largeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-stats-large-'));
+const largePolygonsDir = path.join(largeDir, 'polygons');
+fs.mkdirSync(largePolygonsDir, { recursive: true });
+fs.writeFileSync(path.join(largePolygonsDir, 'all.geojson'), JSON.stringify({
+  type: 'FeatureCollection',
+  features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[37.60, 55.70], [37.60, 55.80], [37.70, 55.80], [37.70, 55.70], [37.60, 55.70]]] } }]
+}));
+const largeRows = ['DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent'];
+for (let i = 0; i < 505; i += 1) {
+  largeRows.push(`${90000 + i};Точка ${i};10;5;ok;55.75;37.61;50`);
+}
+fs.writeFileSync(path.join(largeDir, 'vendings.csv'), largeRows.join('\n'));
+const allPolygonsData = buildPolygonStats({ dataDir: largeDir, polygonsDir: largePolygonsDir, polygon: 'all.geojson' });
+assert.strictEqual(allPolygonsData.stats.total, 505);
+assert.strictEqual(allPolygonsData.machines.length, 505);
+assert.strictEqual(allPolygonsData.listLimit.applied, false);
+assert.strictEqual(allPolygonsData.listLimit.returned, 505);
+const noPolygonData = buildPolygonStats({ dataDir: largeDir, polygonsDir: largePolygonsDir });
+assert.strictEqual(noPolygonData.stats.total, 505);
+assert.strictEqual(noPolygonData.machines.length, 500);
+assert.strictEqual(noPolygonData.listLimit.applied, true);
+assert.strictEqual(noPolygonData.listLimit.returned, 500);
+
 console.log('polygonStatsService.test.js passed');

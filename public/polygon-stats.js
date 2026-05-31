@@ -60,7 +60,8 @@
     }
     currentMachines = Array.isArray(data.machines) ? data.machines : [];
     applyMachineFilters();
-    setStatus(`Готово: ${fmt(stats.total)} аппаратов, файл ${data.vendingsFile || '—'}`, 'success');
+    const limitNote = data.listLimit?.applied ? ` · показаны первые ${fmt(data.listLimit.returned)} из ${fmt(data.listLimit.total)} без выбранного полигона` : '';
+    setStatus(`Готово: ${fmt(stats.total)} аппаратов, файл ${data.vendingsFile || '—'}${limitNote}`, 'success');
   }
 
   function machineState(item) {
@@ -94,7 +95,7 @@
     const filtered = currentMachines.filter((item) => {
       if (!machineMatchesFilter(item, stateFilter)) return false;
       if (!query) return true;
-      return [item.displayNumber, item.placeName, item.status, machineState(item)].some((field) => normalize(field).includes(query));
+      return [item.lat, item.lon, item.displayNumber, item.placeName, item.status, machineState(item)].some((field) => normalize(field).includes(query));
     });
     visibleMachines = sortMachines(filtered, sortMode);
     renderTable(visibleMachines);
@@ -113,10 +114,10 @@
       table.innerHTML = '<tbody><tr><td>По выбранному полигону аппараты не найдены</td></tr></tbody>';
       return;
     }
-    table.innerHTML = `<thead><tr><th>Аппарат</th><th>Локация</th><th>Статус</th><th>Ячейки</th><th>Запыленность</th><th>Состояние</th></tr></thead><tbody>${machines.map((item) => {
+    table.innerHTML = `<thead><tr><th>Аппарат</th><th>Локация</th><th>Широта</th><th>Долгота</th><th>Статус</th><th>Ячейки</th><th>Запыленность</th><th>Состояние</th></tr></thead><tbody>${machines.map((item) => {
       const state = machineState(item);
       const rowClass = item.status === 'ok' ? 'is-online' : item.status === 'not_responding' ? 'is-offline' : '';
-      return `<tr class="${rowClass}"><td>${escapeHtml(item.displayNumber)}</td><td>${escapeHtml(item.placeName || '—')}</td><td>${escapeHtml(item.status || '—')}</td><td>${fmt(item.freeCells)}/${fmt(item.totalCells)}</td><td>${item.dustPercent === null ? '—' : pct(item.dustPercent)}</td><td>${state}</td></tr>`;
+      return `<tr class="${rowClass}"><td>${escapeHtml(item.displayNumber)}</td><td>${escapeHtml(item.placeName || '—')}</td><td>${Number.isFinite(Number(item.lat)) ? item.lat : '—'}</td><td>${Number.isFinite(Number(item.lon)) ? item.lon : '—'}</td><td>${escapeHtml(item.status || '—')}</td><td>${fmt(item.freeCells)}/${fmt(item.totalCells)}</td><td>${item.dustPercent === null ? '—' : pct(item.dustPercent)}</td><td>${state}</td></tr>`;
     }).join('')}</tbody>`;
   }
 
@@ -127,8 +128,10 @@
   }
 
   function exportVisibleCsv() {
-    const rows = [['Аппарат', 'Локация', 'Статус', 'Свободные ячейки', 'Всего ячеек', 'Запыленность', 'Состояние']];
+    const rows = [['Широта', 'Долгота', 'Аппарат', 'Локация', 'Статус', 'Свободные ячейки', 'Всего ячеек', 'Запыленность', 'Состояние']];
     visibleMachines.forEach((item) => rows.push([
+      item.lat ?? '',
+      item.lon ?? '',
       item.displayNumber,
       item.placeName || '',
       item.status || '',
