@@ -3,6 +3,7 @@ const fs = require('fs');
 
 const sharedMenu = fs.readFileSync('public/shared-menu.js', 'utf8');
 const sharedMobileMenu = fs.readFileSync('public/shared-mobile-menu.js', 'utf8');
+const style = fs.readFileSync('public/style.css', 'utf8');
 
 assert.ok(sharedMenu.includes('window.apiClient.json(url, options)'));
 assert.ok(sharedMenu.includes("apiJson('/api/me')"));
@@ -18,6 +19,11 @@ assert.ok(sharedMenu.includes('is-shared-desktop-menu'));
 assert.ok(sharedMenu.includes('shared-desktop-nav-group'));
 assert.ok(sharedMenu.includes('data-compact="${compact ?'));
 assert.ok(sharedMenu.includes('data-nav-to'));
+assert.ok(sharedMenu.includes('shared-desktop-bottom-nav'));
+assert.ok(style.includes('width: 72px;'));
+assert.ok(style.includes('width: 286px;'));
+assert.ok(style.includes('margin-left: 72px;'));
+assert.ok(style.includes('shared-desktop-bottom-nav'));
 
 const pages = [
   'public/tasks.html',

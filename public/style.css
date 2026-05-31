@@ -2211,3 +2211,109 @@ textarea:focus,
 .desktop-sidebar.is-shared-desktop-menu .shared-user-box {
     min-width: 260px;
 }
+
+/* Density pass for collapsible desktop rail at 100% browser zoom */
+.desktop-sidebar.is-shared-desktop-menu {
+    width: 72px;
+    padding: 14px 9px;
+}
+
+.desktop-sidebar.is-shared-desktop-menu + .desktop-main {
+    margin-left: 72px;
+}
+
+.desktop-sidebar.is-shared-desktop-menu:hover,
+.desktop-sidebar.is-shared-desktop-menu:focus-within {
+    width: 286px;
+}
+
+.desktop-sidebar.is-shared-desktop-menu .logo-img {
+    width: 42px;
+    height: 42px;
+    flex-basis: 42px;
+}
+
+.desktop-rail-brand {
+    min-height: 48px;
+    padding: 0 6px 10px;
+    gap: 10px;
+    justify-content: center;
+}
+
+.desktop-sidebar.is-shared-desktop-menu:hover .desktop-rail-brand,
+.desktop-sidebar.is-shared-desktop-menu:focus-within .desktop-rail-brand {
+    justify-content: flex-start;
+}
+
+.desktop-brand-text {
+    font-size: 18px;
+}
+
+.shared-desktop-nav {
+    gap: 6px;
+}
+
+.shared-desktop-nav-group {
+    gap: 4px;
+}
+
+.shared-desktop-nav-title {
+    font-size: 10px;
+    padding: 4px 8px 1px;
+}
+
+.shared-desktop-nav-item {
+    width: 42px;
+    min-height: 40px;
+    border-radius: 13px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.desktop-sidebar.is-shared-desktop-menu:hover .shared-desktop-nav-item,
+.desktop-sidebar.is-shared-desktop-menu:focus-within .shared-desktop-nav-item {
+    min-height: 38px;
+    padding: 0 12px;
+}
+
+.shared-desktop-nav-icon {
+    width: 22px;
+    height: 22px;
+    flex-basis: 22px;
+}
+
+.shared-desktop-nav-icon svg {
+    width: 22px;
+    height: 22px;
+}
+
+.shared-desktop-nav-label {
+    font-size: 13px;
+}
+
+.shared-desktop-bottom-nav {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    margin-top: auto;
+    padding-top: 10px;
+}
+
+.desktop-sidebar.is-shared-desktop-menu:hover .shared-desktop-bottom-nav,
+.desktop-sidebar.is-shared-desktop-menu:focus-within .shared-desktop-bottom-nav {
+    align-items: stretch;
+}
+
+.desktop-sidebar.is-shared-desktop-menu .shared-user-box {
+    display: none;
+    margin-top: 10px;
+    min-width: 0;
+}
+
+.desktop-sidebar.is-shared-desktop-menu:hover .shared-user-box,
+.desktop-sidebar.is-shared-desktop-menu:focus-within .shared-user-box {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    font-size: 12px;
+}

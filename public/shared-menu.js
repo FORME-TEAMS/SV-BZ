@@ -66,8 +66,7 @@
         ['navPolygonStatsDesktop', 'polygon-stats', 'Статистика полигонов', '/polygon-stats', 'stats', false]
       ]},
       { title: 'Администрирование', items: [
-        ['navFormAdminDesktop', 'form-admin', 'Формы', '/report-form-admin', 'forms', false],
-        ['navSettingsDesktop', 'settings', 'Настройки', '/settings', 'settings', true]
+        ['navFormAdminDesktop', 'form-admin', 'Формы', '/report-form-admin', 'forms', false]
       ]}
     ];
     const navItem = ([id, key, label, path, iconName, compact]) => `
@@ -81,6 +80,7 @@
         ${groups.map((group) => `<section class="shared-desktop-nav-group"><div class="shared-desktop-nav-title">${group.title}</div>${group.items.map(navItem).join('')}</section>`).join('')}
       </nav>
       <div class="shared-desktop-spacer"></div>
+      <div class="shared-desktop-bottom-nav">${navItem(['navSettingsDesktop', 'settings', 'Настройки', '/settings', 'settings', true])}</div>
       <div class="nav-section shared-user-box shared-user-footer"><div id="sharedUserLogin">...</div><button type="button" id="sharedLogoutBtn" class="shared-logout-btn-small">Выйти</button></div>`;
     host.querySelectorAll('[data-nav-to]').forEach((item)=>item.addEventListener('click',()=>go(item.dataset.navTo)));
     getCurrentUser().then(({user})=>{
