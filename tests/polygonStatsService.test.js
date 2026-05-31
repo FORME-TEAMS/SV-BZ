@@ -12,19 +12,21 @@ fs.writeFileSync(path.join(polygonsDir, 'center.geojson'), JSON.stringify({
   features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[37.60, 55.70], [37.60, 55.80], [37.70, 55.80], [37.70, 55.70], [37.60, 55.70]]] } }]
 }));
 fs.writeFileSync(path.join(dir, 'vendings.csv'), [
-  'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent',
-  '1001;Точка пустая;10;5;ok;55.75;37.61;0',
-  '1002;Точка полная;10;5;ok;55.76;37.62;100',
-  '1003;Точка частичная;10;5;not_responding;55.77;37.63',
-  'ldx-77;Тех аппарат;10;5;ok;55.75;37.61',
-  'nas_rus_88;NAS аппарат;10;5;ok;55.75;37.61',
-  '1004;@склад;10;5;ok;55.75;37.61',
-  '1005;Вне полигона;10;5;ok;56.10;38.10'
+  'DisplayNumber;PlaceName;Address;Name;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent',
+  '1001;Точка пустая;Москва, адрес 1;Название 1;10;5;ok;55.75;37.61;0',
+  '1002;Точка полная;Москва, адрес 2;Название 2;10;5;ok;55.76;37.62;100',
+  '1003;Точка частичная;Москва, адрес 3;Название 3;10;5;not_responding;55.77;37.63',
+  'ldx-77;Тех аппарат;Москва, адрес 4;Название 4;10;5;ok;55.75;37.61',
+  'nas_rus_88;NAS аппарат;Москва, адрес 5;Название 5;10;5;ok;55.75;37.61',
+  '1004;@склад;Москва, адрес 6;Название 6;10;5;ok;55.75;37.61',
+  '1005;Вне полигона;Москва, адрес 7;Название 7;10;5;ok;56.10;38.10'
 ].join('\n'));
 
 const rows = parseVendingsForPolygonStats(path.join(dir, 'vendings.csv'));
 assert.strictEqual(rows.length, 7);
 assert.strictEqual(rows[0].displayNumber, '1001');
+assert.strictEqual(rows[0].address, 'Москва, адрес 1');
+assert.strictEqual(rows[0].name, 'Название 1');
 assert.strictEqual(rows[0].dustPercent, 0);
 assert.strictEqual(rows[0].isEmpty, true);
 assert.strictEqual(rows[1].dustPercent, 100);
@@ -52,9 +54,9 @@ fs.writeFileSync(path.join(largePolygonsDir, 'all.geojson'), JSON.stringify({
   type: 'FeatureCollection',
   features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[37.60, 55.70], [37.60, 55.80], [37.70, 55.80], [37.70, 55.70], [37.60, 55.70]]] } }]
 }));
-const largeRows = ['DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent'];
+const largeRows = ['DisplayNumber;PlaceName;Address;Name;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent'];
 for (let i = 0; i < 505; i += 1) {
-  largeRows.push(`${90000 + i};Точка ${i};10;5;ok;55.75;37.61;50`);
+  largeRows.push(`${90000 + i};Точка ${i};Адрес ${i};Название ${i};10;5;ok;55.75;37.61;50`);
 }
 fs.writeFileSync(path.join(largeDir, 'vendings.csv'), largeRows.join('\n'));
 const allPolygonsData = buildPolygonStats({ dataDir: largeDir, polygonsDir: largePolygonsDir, polygon: 'all.geojson' });

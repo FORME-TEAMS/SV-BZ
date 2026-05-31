@@ -64,6 +64,8 @@ function parseVendingsForPolygonStats(filePath) {
   const rows = parsed.rows || [];
   const displayIdx = findHeaderIndex(headers, [/displaynumber/, /display_number/, /номер.*аппарат/, /^id.*вендинг/, /^machine/], 2);
   const placeIdx = findHeaderIndex(headers, [/^placename$/, /place_name/, /location.*name/, /локац/, /назван/], 1);
+  const addressIdx = findHeaderIndex(headers, [/^address$/, /адрес/, /location.*address/], -1);
+  const nameIdx = findHeaderIndex(headers, [/^name$/, /^title$/, /display.*name/, /machine.*name/, /название/], -1);
   const statusIdx = findHeaderIndex(headers, [/^status$/, /статус/], 8);
   const latIdx = findHeaderIndex(headers, [/locationlatitude/, /latitude/, /широт/], 20);
   const lonIdx = findHeaderIndex(headers, [/locationlongitude/, /longitude/, /долгот/], 21);
@@ -79,6 +81,8 @@ function parseVendingsForPolygonStats(filePath) {
     return {
       displayNumber: normalizeText(cells[displayIdx]),
       placeName: normalizeText(cells[placeIdx]),
+      address: addressIdx >= 0 ? normalizeText(cells[addressIdx]) : '',
+      name: nameIdx >= 0 && nameIdx !== placeIdx ? normalizeText(cells[nameIdx]) : '',
       status: normalizeText(cells[statusIdx]).toLowerCase(),
       lat: normalizeNumber(cells[latIdx]),
       lon: normalizeNumber(cells[lonIdx]),
@@ -142,6 +146,8 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
     machines: responseMachines.map((row) => ({
       displayNumber: row.displayNumber,
       placeName: row.placeName,
+      address: row.address,
+      name: row.name,
       status: row.status,
       totalCells: Number.isFinite(row.totalCells) ? row.totalCells : null,
       freeCells: Number.isFinite(row.freeCells) ? row.freeCells : null,
