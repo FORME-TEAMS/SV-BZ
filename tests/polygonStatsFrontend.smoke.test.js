@@ -39,6 +39,8 @@ assert.ok(js.includes("fullPercent: { direction: 'max'"));
 assert.ok(js.includes('metricTone'));
 assert.ok(js.includes('applyMachineFilters'));
 assert.ok(js.includes('exportVisibleCsv'));
+assert.ok(js.includes('isExcludedVendingType'));
+assert.ok(js.includes('VendingType'));
 assert.ok(js.includes('csvCell'));
 assert.ok(js.includes('visibleMachines'));
 assert.ok(js.includes('listLimit?.applied'));

@@ -7,6 +7,7 @@ const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
 const EXCLUDED_MACHINE_PREFIXES = ['ldx', 'nas_rus'];
 const EXCLUDED_MACHINE_PREFIX_LABEL = 'ldx/LDX/nas_rus';
+const EXCLUDED_VENDING_TYPES = ['ldx', 'nas_rus'];
 
 function normalizeText(value) {
   return String(value || '').trim();
@@ -62,6 +63,15 @@ function hasExcludedMachinePrefix(value) {
   return normalized.startsWith('ldx') || normalized.startsWith('nas_rus') || normalized.startsWith('nasrus');
 }
 
+function normalizeVendingType(value) {
+  return normalizeMachinePrefix(value);
+}
+
+function isExcludedVendingType(value) {
+  const normalized = normalizeVendingType(value);
+  return normalized === 'ldx' || normalized === 'nas_rus' || normalized === 'nasrus';
+}
+
 function isExcludedMachine(machine) {
   if (machine && typeof machine === 'object') {
     return [machine.displayNumber, machine.placeName, machine.address, machine.name].some(hasExcludedMachinePrefix);
@@ -82,6 +92,7 @@ function parseVendingsForPolygonStats(filePath) {
   const placeIdx = findHeaderIndex(headers, [/^placename$/, /place_name/, /location.*name/, /локац/, /назван/], 1);
   const addressIdx = findHeaderIndex(headers, [/^address$/, /адрес/, /location.*address/], -1);
   const nameIdx = findHeaderIndex(headers, [/^name$/, /^title$/, /display.*name/, /machine.*name/, /название/], -1);
+  const vendingTypeIdx = findHeaderIndex(headers, [/^vendingtype$/, /vending_type/, /тип.*вендинг/, /тип.*аппарат/], -1);
   const statusIdx = findHeaderIndex(headers, [/^status$/, /статус/], 8);
   const latIdx = findHeaderIndex(headers, [/locationlatitude/, /latitude/, /широт/], 20);
   const lonIdx = findHeaderIndex(headers, [/locationlongitude/, /longitude/, /долгот/], 21);
@@ -99,6 +110,7 @@ function parseVendingsForPolygonStats(filePath) {
       placeName: normalizeText(cells[placeIdx]),
       address: addressIdx >= 0 ? normalizeText(cells[addressIdx]) : '',
       name: nameIdx >= 0 && nameIdx !== placeIdx ? normalizeText(cells[nameIdx]) : '',
+      vendingType: vendingTypeIdx >= 0 ? normalizeText(cells[vendingTypeIdx]) : '',
       status: normalizeText(cells[statusIdx]).toLowerCase(),
       lat: normalizeNumber(cells[latIdx]),
       lon: normalizeNumber(cells[lonIdx]),
@@ -117,11 +129,12 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   const selectedPolygon = readPolygon(polygon, polygonsDir);
   if (polygon && !selectedPolygon) throw new Error('Полигон не найден');
   const rows = parseVendingsForPolygonStats(vendings.fullPath);
-  const excluded = { machinePrefix: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
+  const excluded = { vendingType: 0, machinePrefix: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
   const machines = [];
 
   rows.forEach((row) => {
     if (!row.displayNumber) return;
+    if (isExcludedVendingType(row.vendingType)) { excluded.vendingType += 1; return; }
     if (isExcludedMachine(row)) { excluded.machinePrefix += 1; return; }
     if (isHiddenLocation(row.placeName)) { excluded.hiddenLocation += 1; return; }
     if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) { excluded.invalidCoordinates += 1; return; }
@@ -164,6 +177,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
       placeName: row.placeName,
       address: row.address,
       name: row.name,
+      vendingType: row.vendingType,
       status: row.status,
       totalCells: Number.isFinite(row.totalCells) ? row.totalCells : null,
       freeCells: Number.isFinite(row.freeCells) ? row.freeCells : null,
@@ -179,6 +193,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
 module.exports = {
   EXCLUDED_MACHINE_PREFIXES,
   EXCLUDED_MACHINE_PREFIX_LABEL,
+  EXCLUDED_VENDING_TYPES,
   buildPolygonStats,
   parseVendingsForPolygonStats,
   listPolygonFiles: (polygonsDir = DEFAULT_POLYGONS_DIR) => listPolygonFiles(polygonsDir)
