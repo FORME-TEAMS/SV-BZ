@@ -7,7 +7,7 @@ const { normalizeCityName } = require('./cityDirectory');
 
 const DATA_FILE = path.join(__dirname, '../data/nrp.json');
 const BASE_FILE = path.join(__dirname, '../data/nrp_base.json');
-const NRP_PROCESSING_STATUSES = ['new', 'pending_tracker', 'tracker', 'observed', 'important', 'repair', 'done', 'archived'];
+const NRP_PROCESSING_STATUSES = ['new', 'pending_tracker', 'tracker', 'observed', 'important', 'repair', 'done', 'warehouse', 'archived'];
 
 const MASTER_FILE = process.env.MASTER_APPARATUS_FILE || process.env.MASTER_APPARATUS_JSON || path.join(__dirname, '../data/apparatus_master.cvs');
 

@@ -1,5 +1,6 @@
 const assert = require('assert');
 const path = require('path');
+const fs = require('fs');
 const express = require('express');
 
 const dbModulePath = path.resolve(__dirname, '../services/db.js');
@@ -17,6 +18,9 @@ console.log = (...args) => {
   if (message.includes('📤 GET /api/nrp:')) return;
   originalConsoleLog(...args);
 };
+
+const vendingsCsvPath = path.resolve(__dirname, '../data/vendings.csv');
+const originalVendingsCsv = fs.existsSync(vendingsCsvPath) ? fs.readFileSync(vendingsCsvPath) : null;
 
 const records = new Map();
 const auditLogs = [];
@@ -166,6 +170,7 @@ app.use('/api/nrp', nrpRouter);
 records.set('200', { ...rowFromValues(['200', 'Точка 200', 'Адрес 200', 'Москва', '', '', '', '', '', '', 'Причина', '', '', 'pending_tracker', '', 0, 0, 1, 0, 'admin', null, null]), updated_at: '2026-05-15T00:01:00.000Z' });
 records.set('201', { ...rowFromValues(['201', 'Важная точка', 'Особый адрес', 'Москва', '', '', '', '', '', '', 'Важно', '', '', 'important', '', 0, 1, 0, 0, 'manager', null, null]), updated_at: '2026-05-15T00:01:01.000Z' });
 records.set('202', { ...rowFromValues(['202', 'Архив', 'Адрес 202', 'Москва', '', '', '', '', '', '', '', '', '', 'archived', '', 0, 0, 0, 0, 'manager', null, null]), updated_at: '2026-05-15T00:01:02.000Z' });
+records.set('203', { ...rowFromValues(['203', 'Складская точка', 'Адрес склада', 'Москва', '', '', '', '', '', '', '', '', '', 'warehouse', '', 0, 0, 0, 0, 'admin', null, null]), updated_at: '2026-05-15T00:01:03.000Z' });
 
 function listen(app) {
   return new Promise((resolve) => {
@@ -187,6 +192,8 @@ async function request(baseUrl, route, options = {}) {
   const server = await listen(app);
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   try {
+    fs.mkdirSync(path.dirname(vendingsCsvPath), { recursive: true });
+    fs.writeFileSync(vendingsCsvPath, 'A,B,DisplayNumber,D,E,F,G,H,Status\n1,2,123,4,5,6,7,8,ok\n1,2,124,4,5,6,7,8,not_responding\n');
     let res = await request(baseUrl, '/api/nrp', { method: 'POST', body: { displayNumber: '123', placeName: 'Точка', address: 'Адрес' } });
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.record.displayNumber, '123');
@@ -268,7 +275,36 @@ async function request(baseUrl, route, options = {}) {
     assert.strictEqual(res.status, 200);
     assert.ok(res.data.items.some((item) => item.displayNumber === '201'));
     assert.strictEqual(res.data.filters.query, 'Особый');
+
+    res = await request(baseUrl, '/api/nrp?tab=warehouse&page=1&size=5');
+    assert.strictEqual(res.status, 200);
+    assert.ok(res.data.items.some((item) => item.displayNumber === '203'));
+    assert.strictEqual(res.data.filters.tab, 'warehouse');
+    assert.ok(res.data.counts.warehouse >= 1);
+
+    res = await request(baseUrl, '/api/nrp/bulk/status', { method: 'POST', body: { displayNumbers: ['200', '201', '201'], processingStatus: 'warehouse' } });
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.updated, 2);
+    assert.strictEqual(records.get('200').processing_status, 'warehouse');
+    assert.strictEqual(records.get('201').processing_status, 'warehouse');
+    assert.ok(auditLogs.some((log) => log.action === 'bulk_status_warehouse'));
+
+    res = await request(baseUrl, '/api/nrp/bulk/status', { method: 'POST', body: { displayNumbers: ['200'], processingStatus: 'new' } });
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(records.get('200').processing_status, 'new');
+
+    res = await request(baseUrl, '/api/nrp/bulk/status', { method: 'POST', body: { displayNumbers: ['200'], processingStatus: 'forbidden' } });
+    assert.strictEqual(res.status, 400);
+
+    res = await request(baseUrl, '/api/nrp?tab=online&page=1&size=20');
+    assert.strictEqual(res.status, 200);
+    assert.ok(res.data.items.some((item) => item.displayNumber === '123' && item.onlineStatus === 'ok'));
+    assert.ok(!res.data.items.some((item) => item.displayNumber === '124'));
+    assert.strictEqual(res.data.counts.online, 1);
+    assert.strictEqual(res.data.filters.tab, 'online');
   } finally {
+    if (originalVendingsCsv) fs.writeFileSync(vendingsCsvPath, originalVendingsCsv);
+    else if (fs.existsSync(vendingsCsvPath)) fs.unlinkSync(vendingsCsvPath);
     server.close();
   }
 })().then(() => {

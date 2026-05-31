@@ -60,7 +60,7 @@
 <template id="consumablesTemplate">
   <div class="task-card app-mobile-card"><div class="task-header"><div class="task-title-wrap"><h2>Расходники</h2><button class="task-plus" data-open-modal type="button">+</button></div><button class="task-btn app-mobile-action" data-export type="button">CSV выгрузка</button></div></div>
   <div class="task-card app-mobile-card"><div class="legend"><span class="legend-item"><span class="status-dot-round status-issued"></span>Выдано</span><span class="legend-item"><span class="status-dot-round status-not-returned"></span>Не вернул</span></div></div>
-  <div class="task-card app-mobile-card"><h3>Фильтры и поиск</h3><div class="task-filter app-mobile-filter-grid"><input data-q placeholder="Поиск по ФИО или расходнику"><select data-status-filter></select><select data-sort><option value="new">Сначала новые</option><option value="old">Сначала старые</option><option value="fio">По ФИО</option></select></div><div class="task-toolbar app-toolbar-spaced app-mobile-actions"><button class="task-btn app-mobile-action" data-reset type="button">Сбросить фильтры</button><button class="task-btn app-mobile-action" data-retry type="button">Повторить загрузку</button></div></div>
+  <div class="task-card app-mobile-card"><h3>Фильтры и поиск</h3><div class="task-filter app-mobile-filter-grid"><input data-q placeholder="Поиск по ФИО, расходнику или статусу" class="app-mobile-input"><select data-status-filter class="app-mobile-select"></select><select data-sort class="app-mobile-select"><option value="new">Сначала новые</option><option value="old">Сначала старые</option><option value="fio">По ФИО</option></select></div><div class="task-toolbar app-toolbar-spaced app-mobile-actions"><button class="task-btn app-mobile-action" data-reset type="button">Сбросить фильтры</button><button class="task-btn app-mobile-action" data-retry type="button">Повторить загрузку</button></div></div>
   <div class="task-card app-mobile-card"><div class="task-info" data-table-status role="status" aria-live="polite"></div><table class="task-table finance-mobile-table" data-table></table></div>
   <div class="task-modal-overlay" data-modal-overlay>
     <div class="task-modal">
@@ -80,6 +80,7 @@
 <script src="/apiClient.js"></script>
 <script src="/shared-menu.js"></script>
 <script src="/ui-utils.js"></script>
+<script src="/shared-search.js"></script>
 <script src="/url-state.js"></script>
 <script>
 const STATUSES = [
@@ -200,9 +201,9 @@ function exportConsumablesCsv(ctx){
 }
 
 function filteredRows(ctx){
-  const q = ctx.els.q.value.toLowerCase().trim();
+  const q = window.SharedSearch?.normalizeSearchText(ctx.els.q.value) || ctx.els.q.value.toLowerCase().trim();
   let rows = ctx.rows.filter(row => {
-    if(q && !`${row.fio} ${row.itemName}`.toLowerCase().includes(q)) return false;
+    if(q && !(window.SharedSearch?.matchesAnyField(q, [row.fio, row.itemName, row.status]) || `${row.fio} ${row.itemName} ${row.status}`.toLowerCase().includes(q))) return false;
     if(ctx.els.statusFilter.value && row.status !== ctx.els.statusFilter.value) return false;
     return true;
   });

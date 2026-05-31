@@ -29,8 +29,22 @@ const submissions = [{
   description: 'Другой город',
   photos: ['/uploads/report-form/b.png'],
   formListsSnapshot: { fioOptions: ['Петр Петров'], categoryOptions: ['NRP'] },
+}, {
+  id: 3,
+  createdAt: '2026-05-15T12:00:00.000Z',
+  status: 'new',
+  city: '',
+  fio: 'Legacy Blank City',
+  machineNumber: 'C-003',
+  category: 'NRP',
+  online: 'Нет',
+  description: 'Старая заявка без города',
+  photos: ['/uploads/report-form/c.png'],
+  formListsSnapshot: { fioOptions: ['Legacy Blank City'], categoryOptions: ['NRP'] },
 }];
 const config = { fioOptions: ['Иван Иванов'], categoryOptions: ['NRP', 'Другое'] };
+const defaultCity = 'Москва';
+const reportCity = (city) => city || defaultCity;
 
 require.cache[reportFormDbPath] = {
   id: reportFormDbPath,
@@ -42,8 +56,9 @@ require.cache[reportFormDbPath] = {
     saveConfig: async () => true,
     insertSubmission: async (payload) => { submissions.push({ id: submissions.length + 1, status: 'new', ...payload }); return submissions.length; },
     listSubmissions: async (filters = {}) => submissions.filter((item) => {
-      if (Array.isArray(filters.cityScope) && filters.cityScope.length && !filters.cityScope.includes(item.city)) return false;
-      if (filters.city && item.city !== filters.city) return false;
+      const city = reportCity(item.city);
+      if (Array.isArray(filters.cityScope) && filters.cityScope.length && !filters.cityScope.includes(city)) return false;
+      if (filters.city && city !== reportCity(filters.city)) return false;
       if (filters.status && item.status !== filters.status) return false;
       return true;
     }),
@@ -65,7 +80,7 @@ const { getObservabilitySnapshot } = require('../services/observability');
 const reportFormRouter = require('../routes/reportForm');
 const app = express();
 app.use(express.json());
-app.use((req, _res, next) => { req.authUser = { login: 'limited-admin', role: 'admin', cityScope: ['Москва'] }; next(); });
+app.use((req, _res, next) => { req.authUser = { login: 'forms-manager', role: 'manager', cityScope: ['Москва'] }; next(); });
 app.use('/api', reportFormRouter);
 
 function listen(app) {
@@ -102,8 +117,15 @@ async function requestText(baseUrl, route, options = {}) {
     assert.strictEqual(csv.status, 200);
     assert.match(csv.text, /date;status;city;fio;machine_number;category/);
     assert.match(csv.text, /Иван Иванов/);
+    assert.match(csv.text, /Legacy Blank City/);
+    assert.match(csv.text, /Москва;Legacy Blank City/);
     assert.doesNotMatch(csv.text, /Петр Петров/);
     assert.ok(auditLogs.some((log) => log.entityType === 'report_form_submission' && log.action === 'export_csv'));
+
+    res = await request(baseUrl, '/api/report-form/submissions');
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(res.data.items.map((item) => item.fio).sort(), ['Иван Иванов', 'Legacy Blank City'].sort());
+    assert.ok(res.data.items.every((item) => item.city === 'Москва'));
 
     res = await request(baseUrl, '/api/report-form/statuses');
     assert.strictEqual(res.status, 200);

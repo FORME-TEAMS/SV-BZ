@@ -177,6 +177,18 @@ button.app-mobile-action {
     font-size: 15px;
 }
 
+.app-field {
+    display: grid;
+    gap: 6px;
+}
+
+.app-field label {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+}
+
 .app-mobile-sticky {
     position: sticky;
     top: var(--mobile-sticky-top);
@@ -192,6 +204,7 @@ button.app-mobile-action {
 @media (max-width: 768px) {
     .app-mobile-card {
         border-radius: var(--mobile-card-radius);
+        padding: var(--mobile-space-md);
     }
 
     .app-mobile-actions {
@@ -203,6 +216,18 @@ button.app-mobile-action {
     button.app-mobile-action {
         width: 100%;
     }
+
+    .app-mobile-filter-grid {
+        grid-template-columns: 1fr;
+        gap: var(--mobile-space-sm);
+    }
+
+    .app-mobile-filter-grid input,
+    .app-mobile-filter-grid select,
+    .app-mobile-input,
+    .app-mobile-select {
+        font-size: 16px;
+    }
 }
 
 /* ==================== MOBILE VERSION ==================== */
@@ -212,11 +237,11 @@ button.app-mobile-action {
     width: 100%;
     min-height: 100vh;
     background: var(--bg-app);
-    padding-bottom: 20px;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
 }
 
 .mobile-header {
-    padding: 16px;
+    padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
     background: var(--bg-app);
     display: flex;
     align-items: center;
@@ -1409,9 +1434,14 @@ button.mobile-nav-item {
     .desktop-main > .red-wrap,
     .desktop-main > .comp-container,
     .desktop-main > .salary-container,
-    .desktop-main > .nrp-container {
+    .desktop-main > .nrp-container,
+    .desktop-main > .polygon-stats-wrap {
         max-width: 1480px;
         width: 100%;
+    }
+
+    .desktop-main > .polygon-stats-wrap {
+        max-width: none;
     }
 }
 
@@ -1788,6 +1818,7 @@ textarea:focus,
     .desktop-main > .comp-container,
     .desktop-main > .salary-container,
     .desktop-main > .nrp-container,
+    .desktop-main > .polygon-stats-wrap,
     .desktop-main .settings-wrap,
     .desktop-table-wrapper,
     .stats-grid,
@@ -1902,6 +1933,7 @@ textarea:focus,
 .shared-nav-section-end{margin-bottom:0;}
 
 .shared-user-topbar{position:fixed;top:10px;right:18px;z-index:9000;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e5e5ea;border-radius:999px;padding:8px 10px;box-shadow:0 4px 12px rgba(0,0,0,.08);font-size:13px;}
+@media (max-width:768px){.shared-user-topbar{display:none !important;}}
 
 .nrp-table-status{font-size:12px;color:var(--text-secondary);margin:6px 0 10px;}
 
@@ -1999,3 +2031,34 @@ textarea:focus,
 .availability-legend span{align-items:center}
 @media(max-width:768px){#availabilityMap{height:65vh}.availability-map-wrap .availability-file-control{min-width:100%;flex:1 1 100%}}
 .availability-criteria{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.availability-criteria span{border:1px solid var(--border-color);border-radius:999px;padding:4px 8px;background:#fff;font-size:12px;font-weight:800;color:var(--text-secondary)}
+
+.polygon-stats-wrap{width:100%;min-height:calc(100vh - 82px);box-sizing:border-box;padding:24px 32px;display:flex;flex-direction:column;gap:16px;align-self:stretch;}
+.polygon-stats-card{width:100%;box-sizing:border-box;background:#fff;border:1px solid rgba(15,23,42,.08);border-radius:18px;box-shadow:0 12px 32px rgba(15,23,42,.08);padding:18px;}
+.polygon-stats-hero{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;}
+.polygon-stats-hero h1{margin:4px 0 8px;font-size:30px;line-height:1.1;}
+.polygon-stats-hero p{margin:0;color:#475569;max-width:780px;}
+.polygon-stats-kicker{margin:0;color:#2563eb;font-weight:800;text-transform:uppercase;letter-spacing:.08em;font-size:12px;}
+.polygon-stats-toolbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+.polygon-stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;}
+.polygon-stat-card{background:linear-gradient(135deg,#eff6ff,#fff);border:1px solid rgba(37,99,235,.14);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:6px;}
+.polygon-stat-card.is-good{background:linear-gradient(135deg,#ecfdf5,#fff);border-color:rgba(22,163,74,.28);box-shadow:inset 4px 0 0 #22c55e;}
+.polygon-stat-card.is-warning{background:linear-gradient(135deg,#fffbeb,#fff);border-color:rgba(245,158,11,.32);box-shadow:inset 4px 0 0 #f59e0b;}
+.polygon-stat-card.is-danger{background:linear-gradient(135deg,#fef2f2,#fff);border-color:rgba(220,38,38,.34);box-shadow:inset 4px 0 0 #dc2626;}
+.polygon-stat-card span{font-size:13px;color:#64748b;font-weight:700;}
+.polygon-stat-card strong{font-size:28px;color:#0f172a;}
+.polygon-stat-card small{color:#64748b;}
+.polygon-stat-card.is-danger strong,.polygon-stats-norm-grid .is-danger{color:#b91c1c;}
+.polygon-stat-card.is-warning strong,.polygon-stats-norm-grid .is-warning{color:#b45309;}
+.polygon-stat-card.is-good strong,.polygon-stats-norm-grid .is-good{color:#15803d;}
+.polygon-stats-norms h2{margin:0 0 12px;}
+.polygon-stats-norms p{margin:12px 0 0;color:#64748b;}
+.polygon-stats-norm-grid{display:grid;grid-template-columns:minmax(130px,1fr) repeat(3,minmax(90px,.65fr));gap:8px;align-items:center;}
+.polygon-stats-norm-grid span,.polygon-stats-norm-grid b{border:1px solid rgba(15,23,42,.08);border-radius:12px;background:#f8fafc;padding:10px 12px;}
+.polygon-stats-table-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;}
+.polygon-stats-table-head h2{margin:0;}
+.polygon-stats-counter{border:1px solid rgba(37,99,235,.14);border-radius:999px;background:#eff6ff;color:#1d4ed8;font-weight:800;padding:6px 12px;}
+.polygon-stats-filters{display:grid;grid-template-columns:minmax(220px,1.2fr) repeat(2,minmax(180px,.8fr)) auto;gap:12px;align-items:end;margin-bottom:14px;}
+.polygon-stats-table-wrap{width:100%;overflow:auto;max-height:calc(100vh - 420px);min-height:360px;}
+#polygonStatsTable tr.is-online td:first-child{box-shadow:inset 4px 0 0 #22c55e;}
+#polygonStatsTable tr.is-offline td:first-child{box-shadow:inset 4px 0 0 #ef4444;}
+@media(max-width:768px){.polygon-stats-wrap{min-height:auto;padding:12px 10px 96px;}.polygon-stats-hero{display:block;}.polygon-stats-hero h1{font-size:24px;}.polygon-stats-toolbar{display:block;}.polygon-stats-grid{grid-template-columns:1fr 1fr;}.polygon-stats-norm-grid,.polygon-stats-filters{grid-template-columns:1fr;}.polygon-stat-card{padding:12px;}.polygon-stat-card strong{font-size:22px;}}

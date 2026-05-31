@@ -1,4 +1,5 @@
 const { getPool } = require('./db');
+const { DEFAULT_CITY_SCOPE, normalizeCityName, cityKey } = require('./cityDirectory');
 
 function safeJsonParse(value, fallback) {
   if (value === null || value === undefined) return fallback;
@@ -18,6 +19,16 @@ async function isReady() {
 }
 
 const SUBMISSION_STATUSES = ['new', 'in_progress', 'done', 'rejected'];
+
+function normalizeReportFormCity(city) {
+  return normalizeCityName(city) || DEFAULT_CITY_SCOPE[0];
+}
+
+function shouldIncludeLegacyBlankCity(scope = [], city = '') {
+  const defaultKey = cityKey(DEFAULT_CITY_SCOPE[0]);
+  if (city) return cityKey(city) === defaultKey;
+  return scope.some((item) => cityKey(item) === defaultKey);
+}
 
 function normalizeSubmissionStatus(value) {
   return SUBMISSION_STATUSES.includes(String(value || '')) ? String(value) : 'new';
@@ -45,7 +56,7 @@ async function insertSubmission(payload) {
       (city, fio, machine_number, category, description, online, photos_json, form_lists_snapshot_json, status, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
-      city,
+      normalizeReportFormCity(city),
       fio,
       machineNumber,
       category,
@@ -68,13 +79,24 @@ async function listSubmissions(filters = {}) {
   const where = [];
   const params = [];
 
-  if (Array.isArray(filters.cityScope) && filters.cityScope.length) {
-    where.push(`city IN (${filters.cityScope.map(() => '?').join(', ')})`);
-    params.push(...filters.cityScope);
+  const normalizedCityScope = Array.isArray(filters.cityScope) ? filters.cityScope.map(normalizeReportFormCity).filter(Boolean) : [];
+  if (normalizedCityScope.length) {
+    const placeholders = normalizedCityScope.map(() => '?').join(', ');
+    if (shouldIncludeLegacyBlankCity(normalizedCityScope)) {
+      where.push(`(city IN (${placeholders}) OR city IS NULL OR city = '')`);
+    } else {
+      where.push(`city IN (${placeholders})`);
+    }
+    params.push(...normalizedCityScope);
   }
   if (filters.city) {
-    where.push('city = ?');
-    params.push(filters.city);
+    const normalizedCity = normalizeReportFormCity(filters.city);
+    if (shouldIncludeLegacyBlankCity([], normalizedCity)) {
+      where.push("(city = ? OR city IS NULL OR city = '')");
+    } else {
+      where.push('city = ?');
+    }
+    params.push(normalizedCity);
   }
   if (filters.category) {
     where.push('category = ?');
@@ -126,7 +148,7 @@ async function listSubmissions(filters = {}) {
   const [rows] = await pool.query(sql, params);
   return rows.map((row) => ({
     id: row.id,
-    city: row.city,
+    city: normalizeReportFormCity(row.city),
     fio: row.fio,
     machineNumber: row.machine_number,
     category: row.category,
@@ -195,7 +217,7 @@ async function getSubmissionById(id) {
   if (!rows.length) return null;
   return {
     id: rows[0].id,
-    city: rows[0].city,
+    city: normalizeReportFormCity(rows[0].city),
     fio: rows[0].fio,
     machineNumber: rows[0].machine_number,
     category: rows[0].category,
@@ -235,4 +257,5 @@ module.exports = {
   getSubmissionById,
   updateSubmissionStatus,
   SUBMISSION_STATUSES,
+  normalizeReportFormCity,
 };

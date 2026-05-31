@@ -21,18 +21,22 @@
     .settings-table th{background:var(--bg-app);padding:12px;text-align:left;color:var(--text-secondary);font-size:12px;text-transform:uppercase}
     .settings-table td{padding:12px;border-bottom:1px solid var(--border-color);vertical-align:middle}
     .settings-table input,.settings-table select{border:1px solid var(--border-color);border-radius:10px;padding:9px;font:inherit;min-width:120px}
-    .permissions-grid{display:grid;grid-template-columns:repeat(2,minmax(160px,1fr));gap:6px;font-size:12px}
-    .permissions-grid label{display:flex;gap:6px;align-items:center}
-    .permissions-grid input{min-width:auto;width:auto}
+    .permissions-grid{display:grid;grid-template-columns:repeat(2,minmax(160px,1fr));gap:8px;font-size:12px}
+    .permissions-group{display:grid;gap:6px}
+    .permissions-group-title{font-size:11px;font-weight:900;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.03em}
+    .permissions-grid label{display:flex;gap:8px;align-items:center;border:1px solid var(--border-color);background:#fafafa;border-radius:10px;padding:7px 9px;line-height:1.2}
+    .permissions-grid input{min-width:auto;width:18px;height:18px;accent-color:#e7c900;flex:0 0 auto}
+    .permissions-bulk-actions{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+    .permissions-bulk-actions .settings-btn{padding:7px 10px;font-size:12px;border-radius:10px}
     .audit-details{font-size:12px;color:var(--text-secondary);max-width:360px;white-space:normal}
     .role-pill{display:inline-flex;border-radius:999px;padding:5px 10px;background:#f1f1f4;font-weight:700;font-size:12px}
     .settings-card-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:12px}.settings-card-head h2{margin:0}.zone-role-pill{display:inline-flex;border-radius:999px;padding:5px 9px;background:#fff8bf;font-weight:800;font-size:12px}.settings-danger-btn{border:0;border-radius:10px;background:#ffe8e8;color:#c62828;font-weight:800;padding:9px 11px;cursor:pointer}
     .settings-message{min-height:22px;color:var(--text-secondary);font-size:14px;margin-top:10px}
     .settings-message.error{color:#c62828}.settings-message.ok{color:#2e7d32}
     @media(max-width:768px){
-      .desktop-container{display:block}.desktop-wrapper{display:block}.desktop-sidebar{display:none}.desktop-main{margin-left:0}.settings-wrap{padding:16px}.settings-grid{grid-template-columns:1fr}.settings-title{font-size:26px}
+      .desktop-container{display:block!important}.desktop-wrapper{display:block}.desktop-sidebar{display:none}.desktop-main{margin-left:0}.settings-wrap{padding:16px}.settings-grid{grid-template-columns:1fr}.settings-title{font-size:26px}
       .settings-head{margin-top:8px}.settings-card{padding:14px;border-radius:16px}.settings-card h2{font-size:18px;margin-top:0}
-      .settings-table-wrap{overflow:visible}.settings-table,.settings-table thead,.settings-table tbody,.settings-table tr,.settings-table td{display:block;width:100%}.settings-table thead{display:none}.settings-table tr{background:#fff;border:1px solid var(--border-color);border-radius:14px;margin-bottom:10px;padding:10px}.settings-table td{border-bottom:0;padding:8px 0}.settings-table td::before{display:block;margin-bottom:4px;color:var(--text-secondary);font-size:11px;font-weight:800;text-transform:uppercase}.settings-table input,.settings-table select{width:100%;min-width:0}.permissions-grid{grid-template-columns:1fr}
+      .settings-table-wrap{overflow:visible}.settings-table,.settings-table thead,.settings-table tbody,.settings-table tr,.settings-table td{display:block;width:100%}.settings-table thead{display:none}.settings-table tr{background:#fff;border:1px solid var(--border-color);border-radius:14px;margin-bottom:10px;padding:10px}.settings-table td{border-bottom:0;padding:8px 0}.settings-table td::before{display:block;margin-bottom:4px;color:var(--text-secondary);font-size:11px;font-weight:800;text-transform:uppercase}.settings-table input,.settings-table select{width:100%;min-width:0}.permissions-grid{grid-template-columns:1fr;gap:6px}.permissions-grid label{padding:9px 10px;border-radius:12px}.permissions-grid input{width:20px;height:20px}.permissions-bulk-actions{display:grid;grid-template-columns:1fr 1fr}.permissions-bulk-actions .settings-btn{width:100%}.permissions-group-title{font-size:10px}
       .users-settings-table td:nth-child(1)::before{content:'Логин'}.users-settings-table td:nth-child(2)::before{content:'Роль'}.users-settings-table td:nth-child(3)::before{content:'Права'}.users-settings-table td:nth-child(4)::before{content:'Статус'}.users-settings-table td:nth-child(5)::before{content:'Новый пароль'}.users-settings-table td:nth-child(6)::before{content:'Действия'}
       .audit-settings-table td:nth-child(1)::before{content:'Дата'}.audit-settings-table td:nth-child(2)::before{content:'Пользователь'}.audit-settings-table td:nth-child(3)::before{content:'Сущность'}.audit-settings-table td:nth-child(4)::before{content:'Действие'}.audit-settings-table td:nth-child(5)::before{content:'ID'}.audit-settings-table td:nth-child(6)::before{content:'Изменения'}
       .zones-settings-table td:nth-child(1)::before{content:'Зона'}.zones-settings-table td:nth-child(2)::before{content:'Тип'}.zones-settings-table td:nth-child(3)::before{content:'Действия'}
@@ -49,6 +53,7 @@
           <div>
             <h1 class="settings-title">Настройки</h1>
             <div class="settings-subtitle">Пользователи, роли и доступ к функциям приложения</div>
+            <div class="settings-message" id="settingsAccessMessage" role="status" aria-live="polite"></div>
           </div>
         </div>
 
@@ -61,7 +66,7 @@
           </form>
         </section>
 
-        <section class="settings-card app-mobile-card">
+        <section class="settings-card app-mobile-card" data-admin-only>
           <h2>Добавить пользователя</h2>
           <form class="settings-grid app-mobile-filter-grid" id="createUserForm">
             <div class="settings-field"><label>Логин</label><input id="newLogin" required autocomplete="off"></div>
@@ -73,7 +78,7 @@
           <div class="settings-message" id="settingsMessage" role="status" aria-live="polite"></div>
         </section>
 
-        <section class="settings-card app-mobile-card">
+        <section class="settings-card app-mobile-card" data-admin-only>
           <h2>Пользователи</h2>
           <div class="settings-table-wrap">
             <table class="settings-table users-settings-table">
@@ -83,7 +88,7 @@
           </div>
         </section>
 
-        <section class="settings-card app-mobile-card">
+        <section class="settings-card app-mobile-card" data-admin-only>
           <h2>Настройки зарплаты</h2>
           <form class="settings-grid app-mobile-filter-grid" id="salarySettingsForm">
             <div class="settings-field"><label>Курьер ₽</label><input id="courierRate" type="number" min="0" step="1"></div>
@@ -97,7 +102,7 @@
           </form>
         </section>
 
-        <section class="settings-card app-mobile-card">
+        <section class="settings-card app-mobile-card" data-admin-only>
           <div class="settings-card-head">
             <div>
               <h2>Зоны расписания</h2>
@@ -121,7 +126,7 @@
           </div>
         </section>
 
-        <section class="settings-card app-mobile-card">
+        <section class="settings-card app-mobile-card" data-admin-only>
           <h2>Аудит действий</h2>
           <div class="settings-table-wrap">
             <table class="settings-table audit-settings-table">
@@ -137,6 +142,8 @@
 <script src="/apiClient.js"></script>
 <script src="/ui-utils.js"></script>
 <script src="/lib_uiFeedback.js"></script>
+<script src="/settings-permissions.js"></script>
+<script src="/settings-users-renderer.js"></script>
 <script src="/settings.js"></script>
 <script src="/shared-menu.js"></script>
 <script src="/shared-mobile-menu.js"></script>

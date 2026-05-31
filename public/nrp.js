@@ -24,6 +24,8 @@ let nrpRecordsCache = [];
 const nrpSelectedForBulkDelete = new Set();
 let nrpDataSourceLabel = 'актуальные данные';
 const NRP_FILTER_EMPTY_HINT = 'Попробуйте сбросить фильтры или изменить вкладку';
+const NRP_BULK_DELETE_TABS = new Set(['unprocessed', 'online', 'warehouse']);
+const NRP_BULK_STATUS_LABELS = { new: 'Новые', warehouse: 'На складе' };
 
 async function apiJson(url, options = {}) {
   if (window.AppRuntime?.apiJson) return window.AppRuntime.apiJson(url, options);
@@ -77,20 +79,9 @@ document.querySelectorAll('.nrp-tab-btn').forEach((btn) => {
 });
 
 document.getElementById('nrpRetryBtn')?.addEventListener('click', () => renderTables());
-document.getElementById('nrpBulkDeleteNewBtn')?.addEventListener('click', async (event) => {
-    if (activeTab !== 'unprocessed') return;
-    const selected = [...nrpSelectedForBulkDelete];
-    if (!selected.length) return;
-    if (!(await AppUI.confirmDanger(`Удалить выбранные записи из раздела «Новые»: ${selected.length} шт.?`))) return;
-    await withNrpAction(async () => {
-        for (const display of selected) {
-            await apiJson(`/api/nrp/${encodeURIComponent(display)}`, { method: 'DELETE' });
-        }
-        nrpSelectedForBulkDelete.clear();
-        await renderTables();
-        AppUI.notifyByType(`✅ Удалено записей: ${selected.length}`, 'success');
-    }, event.currentTarget);
-});
+['nrpBulkDeleteNewBtn', 'nrpBulkDeleteBtnMobile'].forEach((id) => document.getElementById(id)?.addEventListener('click', handleBulkDelete));
+['nrpBulkWarehouseBtn', 'nrpBulkWarehouseBtnMobile'].forEach((id) => document.getElementById(id)?.addEventListener('click', (event) => handleBulkStatus(event, 'warehouse')));
+['nrpBulkNewBtn', 'nrpBulkNewBtnMobile'].forEach((id) => document.getElementById(id)?.addEventListener('click', (event) => handleBulkStatus(event, 'new')));
 
 function escapeHtml(value) {
     return String(value || '').replace(/[&<>"']/g, (m) => ({
@@ -115,7 +106,7 @@ function canEditNrpRecord(record) {
 
 function currentStatusLabel(record) {
     const map = {
-        new: 'Новый', pending_tracker: 'Ждет трекер', tracker: 'С трекером', observed: 'Наблюдение', important: 'Важное', archived: 'Архив', repair: 'Ремонт', done: 'Готово'
+        new: 'Новый', pending_tracker: 'Ждет трекер', tracker: 'С трекером', observed: 'Наблюдение', important: 'Важное', archived: 'Архив', warehouse: 'На складе', repair: 'Ремонт', done: 'Готово'
     };
     return map[statusOf(record)] || statusOf(record);
 }
@@ -130,6 +121,7 @@ function buildActionsMenu(record) {
                         <button class="menu-btn create-tracker-btn" data-display="${display}" data-create-tracker="${current === 'pending_tracker' ? '1' : '0'}">${current === 'pending_tracker' ? '↩️ В новые' : '🧾 Создать трекер'}</button>
                         <button class="menu-btn tracker-task-btn" data-display="${display}" data-tracker-task="${current === 'tracker' ? '1' : '0'}">${current === 'tracker' ? '↩️ В новые' : '✅ С трекером'}</button>
                         <button class="menu-btn observe-row-btn" data-display="${display}" data-observed="${current === 'observed' ? '1' : '0'}">${current === 'observed' ? '👁️ Снять наблюдение' : '👁️ Наблюдать'}</button>
+                        <button class="menu-btn warehouse-row-btn" data-display="${display}" data-warehouse="${current === 'warehouse' ? '1' : '0'}">${current === 'warehouse' ? '↩️ В новые' : '🏬 На складе'}</button>
                         <button class="menu-btn archive-row-btn" data-display="${display}" data-archived="${current === 'archived' ? '1' : '0'}">${current === 'archived' ? '📤 Достать из архива' : '📥 В архив'}</button>${historyButton}
                         <button class="menu-btn delete-row-btn" data-display="${display}">🗑️ Удалить строку</button>`;
 }
@@ -230,26 +222,85 @@ function updateNrpPaginationInfo() {
     document.getElementById('nrpNextPage')?.toggleAttribute('disabled', nextDisabled);
     document.getElementById('nrpNextPageDesktop')?.toggleAttribute('disabled', nextDisabled);
 }
+function bulkSelectionCount() {
+    return nrpSelectedForBulkDelete.size;
+}
+
 function updateBulkDeleteButtonVisibility() {
-    const btn = document.getElementById('nrpBulkDeleteNewBtn');
-    if (!btn) return;
-    const isNewTab = activeTab === 'unprocessed';
-    btn.hidden = !isNewTab;
-    btn.disabled = !isNewTab || nrpSelectedForBulkDelete.size === 0;
-    btn.textContent = `Удалить выбранные (Новые)${nrpSelectedForBulkDelete.size ? `: ${nrpSelectedForBulkDelete.size}` : ''}`;
+    const selectedCount = bulkSelectionCount();
+    const canDelete = NRP_BULK_DELETE_TABS.has(activeTab);
+    const deleteLabel = activeTab === 'online' ? 'Онлайн' : activeTab === 'warehouse' ? 'На складе' : 'Новые';
+    const toolbarMobile = document.getElementById('nrpBulkToolbarMobile');
+    if (toolbarMobile) toolbarMobile.hidden = selectedCount === 0;
+    ['nrpBulkWarehouseBtn', 'nrpBulkWarehouseBtnMobile'].forEach((id) => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        btn.hidden = selectedCount === 0 || activeTab === 'warehouse';
+        btn.disabled = selectedCount === 0;
+        btn.textContent = `На склад${selectedCount ? `: ${selectedCount}` : ''}`;
+    });
+    ['nrpBulkNewBtn', 'nrpBulkNewBtnMobile'].forEach((id) => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        btn.hidden = selectedCount === 0 || activeTab === 'unprocessed';
+        btn.disabled = selectedCount === 0;
+        btn.textContent = `В новые${selectedCount ? `: ${selectedCount}` : ''}`;
+    });
+    ['nrpBulkDeleteNewBtn', 'nrpBulkDeleteBtnMobile'].forEach((id) => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        btn.hidden = !canDelete || selectedCount === 0;
+        btn.disabled = !canDelete || selectedCount === 0;
+        btn.textContent = `Удалить выбранные (${deleteLabel})${selectedCount ? `: ${selectedCount}` : ''}`;
+    });
+}
+
+async function handleBulkStatus(event, processingStatus) {
+    const selected = [...nrpSelectedForBulkDelete];
+    if (!selected.length) return;
+    const label = NRP_BULK_STATUS_LABELS[processingStatus] || processingStatus;
+    if (!(await AppUI.confirmDanger(`Перевести выбранные NRP в статус «${label}»: ${selected.length} шт.?`))) return;
+    await withNrpAction(async () => {
+        const result = await apiJson('/api/nrp/bulk/status', {
+            method: 'POST',
+            body: JSON.stringify({ displayNumbers: selected, processingStatus }),
+            headers: { 'Content-Type': 'application/json' }
+        });
+        nrpSelectedForBulkDelete.clear();
+        await renderTables();
+        AppUI.notifyByType(`✅ Обновлено NRP: ${result.updated || 0}`, 'success');
+    }, event.currentTarget);
+}
+
+async function handleBulkDelete(event) {
+    if (!NRP_BULK_DELETE_TABS.has(activeTab)) return;
+    const selected = [...nrpSelectedForBulkDelete];
+    if (!selected.length) return;
+    const sectionName = activeTab === 'online' ? 'Онлайн' : activeTab === 'warehouse' ? 'На складе' : 'Новые';
+    if (!(await AppUI.confirmDanger(`Удалить выбранные записи из раздела «${sectionName}»: ${selected.length} шт.?`))) return;
+    await withNrpAction(async () => {
+        for (const display of selected) {
+            await apiJson(`/api/nrp/${encodeURIComponent(display)}`, { method: 'DELETE' });
+        }
+        nrpSelectedForBulkDelete.clear();
+        await renderTables();
+        AppUI.notifyByType(`✅ Удалено записей: ${selected.length}`, 'success');
+    }, event.currentTarget);
 }
 
 function getNrpStatus(record) {
+    if (record.onlineStatus === 'ok') return { className: 'nrp-dot-has-tracker', label: 'Онлайн по vendings.csv' };
     if (statusOf(record) === 'observed') return { className: 'nrp-dot-observed', label: 'Наблюдение' };
     if (statusOf(record) === 'pending_tracker') return { className: 'nrp-dot-tracker-task', label: 'Ждет создания трекера' };
     if (statusOf(record) === 'tracker') return { className: 'nrp-dot-has-tracker', label: 'Есть трекер' };
+    if (statusOf(record) === 'warehouse') return { className: 'nrp-dot-warehouse', label: 'На складе' };
     if (statusOf(record) === 'important' || statusOf(record) === 'new') return { className: 'nrp-dot-needs-action', label: 'Нужно действие' };
     return { className: 'nrp-dot-default', label: 'Обычная запись' };
 }
 
 function matchesNrpSearch(record, query) {
     if (!query) return true;
-    const haystack = [
+    const fields = [
         record.displayNumber,
         record.placeName,
         record.address,
@@ -258,8 +309,12 @@ function matchesNrpSearch(record, query) {
         record.status,
         record.franchiseeName,
         record.b2b,
-        record.createdBy
-    ].map((value) => String(value || '').toLowerCase()).join(' ');
+        record.createdBy,
+        record.city,
+        record.dataSource
+    ];
+    if (window.SharedSearch?.matchesAnyField(query, fields)) return true;
+    const haystack = fields.map((value) => String(value || '').toLowerCase()).join(' ');
     return haystack.includes(query.toLowerCase());
 }
 
@@ -300,7 +355,7 @@ async function renderTables() {
   setTableStatus('Загрузка данных...');
   setNrpLoadingState(true);
   try {
-    const query = (document.getElementById('searchDisplayDesktop')?.value || document.getElementById('searchDisplayMobile')?.value || '').trim();
+    const query = window.SharedSearch?.normalizeSearchText(document.getElementById('searchDisplayDesktop')?.value || document.getElementById('searchDisplayMobile')?.value || '') || (document.getElementById('searchDisplayDesktop')?.value || document.getElementById('searchDisplayMobile')?.value || '').trim();
     writeNrpStateToUrl(query);
     const city = currentNrpCityFilter();
     const params = new URLSearchParams({ page: String(nrpPage), size: String(nrpPageSize), tab: activeTab, q: query });
@@ -334,19 +389,21 @@ async function renderTables() {
     const observedCount = counts.observed || 0;
     const importantCount = counts.important || 0;
     const archivedCount = counts.archived || 0;
+    const warehouseCount = counts.warehouse || 0;
     const newCount = counts.unprocessed || 0;
+    const onlineCount = counts.online || 0;
     const stats = document.getElementById('apStats');
-    if (stats) stats.innerHTML = `<span>С трекером <b>${withTracker}</b></span><span>Ждут трекер <b>${pendingTracker}</b></span><span>Наблюдать <b>${observedCount}</b></span><span>Важные <b>${importantCount}</b></span><span>Архив <b>${archivedCount}</b></span><span>Новые <b>${newCount}</b></span>`;
+    if (stats) stats.innerHTML = `<span>С трекером <b>${withTracker}</b></span><span>Ждут трекер <b>${pendingTracker}</b></span><span>Наблюдать <b>${observedCount}</b></span><span>Важные <b>${importantCount}</b></span><span>Архив <b>${archivedCount}</b></span><span>На складе <b>${warehouseCount}</b></span><span>Новые <b>${newCount}</b></span><span>Онлайн <b>${onlineCount}</b></span>`;
     const mobileStats = document.getElementById('nrpMobileStats');
-    if (mobileStats) mobileStats.innerHTML = `<div><span>С трекером</span><b>${withTracker}</b></div><div><span>Ждут</span><b>${pendingTracker}</b></div><div><span>Важные</span><b>${importantCount}</b></div>`;
+    if (mobileStats) mobileStats.innerHTML = `<div><span>С трекером</span><b>${withTracker}</b></div><div><span>Ждут</span><b>${pendingTracker}</b></div><div><span>Склад</span><b>${warehouseCount}</b></div>`;
 
-    const isNewTab = activeTab === 'unprocessed';
+    const canBulkSelectTab = true;
     const rows = filtered.map(r => {
         const status = getNrpStatus(r);
         const trackerDisplay = getTrackerDisplay(r);
         const actionsHtml = buildActionsMenu(r);
-        const canBulkDelete = isNewTab && canEditNrpRecord(r);
-        const checkCell = canBulkDelete ? `<input type="checkbox" class="nrp-bulk-checkbox" data-display="${escapeHtml(r.displayNumber)}" ${nrpSelectedForBulkDelete.has(r.displayNumber) ? 'checked' : ''}>` : '';
+        const canBulkSelect = canEditNrpRecord(r);
+        const checkCell = canBulkSelect ? `<input type="checkbox" class="nrp-bulk-checkbox" data-display="${escapeHtml(r.displayNumber)}" ${nrpSelectedForBulkDelete.has(r.displayNumber) ? 'checked' : ''}>` : '';
 
         return `<tr>
             <td>${checkCell}</td>
@@ -385,7 +442,7 @@ async function renderTables() {
 
     const html = `<thead>
         <tr>
-            <th>${isNewTab ? '<input type="checkbox" id="nrpBulkSelectAll">' : ''}</th>
+            <th>${canBulkSelectTab ? '<input type="checkbox" id="nrpBulkSelectAll">' : ''}</th>
             <th></th>
             <th>Номер аппарата</th>
             <th>PlaceName</th>
@@ -402,6 +459,7 @@ async function renderTables() {
         const status = getNrpStatus(r);
         const detailId = `nrp-mobile-detail-${index}`;
         const trackerDisplay = getTrackerDisplay(r) || '—';
+        const mobileBulkSelect = canEditNrpRecord(r) ? `<label class="menu-hint"><input type="checkbox" class="nrp-bulk-checkbox" data-display="${escapeHtml(r.displayNumber)}" ${nrpSelectedForBulkDelete.has(r.displayNumber) ? 'checked' : ''}> Выбрать</label>` : '';
         return `
         <tr class="mobile-main-row" data-detail-id="${detailId}">
             <td class="nrp-status-cell"><span class="nrp-status-dot ${status.className}" title="${escapeHtml(status.label)}"></span></td>
@@ -418,6 +476,7 @@ async function renderTables() {
                 <p><b>Причина:</b> ${escapeHtml(r.reason) || '—'}</p>
                 <p><b>Трекер:</b> ${trackerDisplay}</p>
                 <p><b>Добавил:</b> ${getUserBadge(r)}</p>
+                ${mobileBulkSelect}
                 <div class="mobile-actions">
                     ${buildActionsMenu(r)}
                 </div>
@@ -443,7 +502,7 @@ async function renderTables() {
     // Привязываем обработчики кнопок
     attachActionHandlers();
     attachMobileRowToggleHandlers();
-    attachBulkDeleteHandlers(filtered, isNewTab);
+    attachBulkDeleteHandlers(filtered, canBulkSelectTab);
   } catch (e) {
     console.error('Error loading data:', e);
     const errorHtml = '<tbody><tr><td colspan="6">Ошибка загрузки данных</td></tr></tbody>';
@@ -468,18 +527,18 @@ function attachMobileRowToggleHandlers() {
         });
     });
 }
-function attachBulkDeleteHandlers(filtered, isNewTab) {
+function attachBulkDeleteHandlers(filtered, canBulkSelectTab) {
     document.querySelectorAll('.nrp-bulk-checkbox').forEach((el) => {
         el.addEventListener('change', () => {
             const display = el.getAttribute('data-display') || '';
             if (!display) return;
             if (el.checked) nrpSelectedForBulkDelete.add(display);
             else nrpSelectedForBulkDelete.delete(display);
-            updateBulkDeleteButtonVisibility();
+            renderTables();
         });
     });
     const selectAll = document.getElementById('nrpBulkSelectAll');
-    if (!selectAll || !isNewTab) return;
+    if (!selectAll || !canBulkSelectTab) return;
     const editable = filtered.filter((item) => canEditNrpRecord(item)).map((item) => item.displayNumber);
     selectAll.checked = editable.length > 0 && editable.every((display) => nrpSelectedForBulkDelete.has(display));
     selectAll.addEventListener('change', () => {
@@ -497,6 +556,7 @@ function attachActionHandlers() {
         ['.create-tracker-btn', handleCreateTracker],
         ['.tracker-task-btn', handleTrackerTask],
         ['.observe-row-btn', handleObserve],
+        ['.warehouse-row-btn', handleWarehouse],
         ['.archive-row-btn', handleArchive],
         ['.history-row-btn', handleHistory],
         ['.delete-row-btn', handleDelete]
@@ -551,6 +611,12 @@ function handleObserve(e) {
     const display = eventDisplay(e);
     const observed = eventFlag(e, 'data-observed');
     withNrpAction(() => toggleObserve(display, !observed), e.currentTarget);
+}
+
+async function handleWarehouse(e) {
+    const display = eventDisplay(e);
+    const warehouse = eventFlag(e, 'data-warehouse');
+    await withNrpAction(() => toggleWarehouse(display, !warehouse), e.currentTarget);
 }
 
 async function handleArchive(e) {
@@ -633,14 +699,13 @@ async function uploadNrpWithInput(inputId) {
 function uploadNrpMobile() { uploadNrpWithInput('nrpFile'); }
 function uploadNrpDesktop() { uploadNrpWithInput('nrpFileDesktop'); }
 
-async function syncFromMaster() {
-    try {
-        const json = await apiJson('/api/nrp/sync-master', { method: 'POST' });
-        AppUI.notify(`Синхронизация завершена. Обновлено: ${json.updated}, пропущено: ${json.skipped}`, 'success');
-        await renderTables();
-    } catch (error) {
-        AppUI.notify(error.message, 'error');
-    }
+function showOnlineTab() {
+    activeTab = 'online';
+    nrpSelectedForBulkDelete.clear();
+    nrpPage = 1;
+    document.querySelectorAll('.nrp-tab-btn').forEach((item) => item.classList.remove('active'));
+    document.querySelectorAll('.nrp-tab-btn[data-tab="online"]').forEach((item) => item.classList.add('active'));
+    renderTables();
 }
 
 function bindReasonSelect(selectId, otherId) {
@@ -855,6 +920,11 @@ async function toggleObserve(displayNumber, value) {
     await renderTables();
 }
 
+async function toggleWarehouse(displayNumber, value) {
+    await updateNrpRecord(displayNumber, { processingStatus: value ? 'warehouse' : 'new' });
+    await renderTables();
+}
+
 async function toggleArchive(displayNumber, value) {
     await updateNrpRecord(displayNumber, { processingStatus: value ? 'archived' : 'new' });
     await renderTables();
@@ -885,7 +955,8 @@ document.getElementById('nrpNextPage')?.addEventListener('click', async () => { 
 document.getElementById('nrpPrevPageDesktop')?.addEventListener('click', async () => { if (nrpPage > 1) { nrpPage -= 1; await renderTables(); } });
 document.getElementById('nrpNextPageDesktop')?.addEventListener('click', async () => { if (nrpPage < nrpTotalPages) { nrpPage += 1; await renderTables(); } });
 refreshStorageSourceHint();
-document.getElementById('syncMasterBtnDesktop')?.addEventListener('click', () => syncFromMaster());
+document.getElementById('checkOnlineBtnDesktop')?.addEventListener('click', showOnlineTab);
+document.getElementById('checkOnlineBtnMobile')?.addEventListener('click', showOnlineTab);
 document.getElementById('addBtnDesktop')?.addEventListener('click', (event) => withNrpAction(() => addManual(true), event.currentTarget));
 document.getElementById('saveEditBtn')?.addEventListener('click', (event) => withNrpAction(saveEditForm, event.currentTarget));
 document.getElementById('cancelEditBtn')?.addEventListener('click', cancelEditForm);

@@ -7,6 +7,7 @@ const { timeAsyncOperation, recordCityScopeDenied } = require('../services/obser
 const { logAudit } = require('../services/auditService');
 const reportFormDb = require('../services/reportFormDb');
 const { canAccessCity, cityScopeForQuery, filterRowsByUserCity } = require('../services/authService');
+const { DEFAULT_CITY_SCOPE, normalizeCityName } = require('../services/cityDirectory');
 
 const router = express.Router();
 const dataDir = path.join(process.cwd(), 'data');
@@ -22,6 +23,9 @@ const SUBMISSION_STATUSES = reportFormDb.SUBMISSION_STATUSES || ['new', 'in_prog
 
 const legacyConfigPath = path.join(dataDir, 'report_form_config.json');
 
+function normalizeReportFormCity(city) {
+  return normalizeCityName(city) || DEFAULT_CITY_SCOPE[0];
+}
 
 function normalizeSubmissionStatus(value) {
   return SUBMISSION_STATUSES.includes(String(value || '')) ? String(value) : 'new';
@@ -137,6 +141,7 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   });
 }, async (req,res)=>timeAsyncOperation('report_form.upload_submit', async () => {
   const { city = '', fio, machineNumber, category, description, online } = req.body || {};
+  const normalizedCity = normalizeReportFormCity(city);
   const photos = (req.files || []).map(f => `/uploads/report-form/${path.basename(f.path)}`);
   if (!fio || !machineNumber || !category || !online) {
     cleanupUploadedFiles(req.files || []);
@@ -151,10 +156,10 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   const createdAt = new Date().toISOString();
 
   if (await reportFormDb.isReady()) {
-    await reportFormDb.insertSubmission({ city, fio, machineNumber, category, description, online, photos, formListsSnapshot, createdAt, status: 'new' });
+    await reportFormDb.insertSubmission({ city: normalizedCity, fio, machineNumber, category, description, online, photos, formListsSnapshot, createdAt, status: 'new' });
   } else {
     const rows = getSubmissions();
-    rows.unshift({ id: Date.now(), city, fio, machineNumber, category, description, online, photos, formListsSnapshot, status: 'new', createdAt });
+    rows.unshift({ id: Date.now(), city: normalizedCity, fio, machineNumber, category, description, online, photos, formListsSnapshot, status: 'new', createdAt });
     writeJson(submissionsPath, rows);
   }
 
@@ -180,21 +185,21 @@ router.get('/report-form/submissions', async (req,res)=>{
   if (statusFilter.error) return res.status(400).json({ error: statusFilter.error });
   const { status } = statusFilter;
 
-  if (city && !canAccessCity(req.authUser, city)) return res.status(403).json({ error: 'Нет доступа к городу заявки' });
+  if (city && !canAccessCity(req.authUser, normalizeReportFormCity(city))) return res.status(403).json({ error: 'Нет доступа к городу заявки' });
   const cityScope = cityScopeForQuery(req.authUser);
   let rows;
   if (await reportFormDb.isReady()) {
     rows = await reportFormDb.listSubmissions({ q, category, city, from, to, limit, offset, sortBy, sortOrder, includeDeleted, status, cityScope });
   } else {
-    rows = filterRowsByUserCity(req.authUser, getSubmissions());
-    if (city) rows = rows.filter(r => r.city === city);
+    rows = filterRowsByUserCity(req.authUser, getSubmissions(), (row) => normalizeReportFormCity(row.city));
+    if (city) rows = rows.filter(r => normalizeReportFormCity(r.city) === normalizeReportFormCity(city));
     if (category) rows = rows.filter(r => r.category === category);
     if (from) rows = rows.filter(r => String(r.createdAt).slice(0,10) >= from);
     if (to) rows = rows.filter(r => String(r.createdAt).slice(0,10) <= to);
     if (status) rows = rows.filter(r => normalizeSubmissionStatus(r.status) === status);
     if (includeDeleted === 'deleted') rows = rows.filter(r => Boolean(r.deletedAt));
     if (includeDeleted !== 'all' && includeDeleted !== 'deleted') rows = rows.filter(r => !r.deletedAt);
-    if (q) rows = rows.filter(r => `${r.city} ${r.fio} ${r.machineNumber} ${r.category} ${r.description} ${r.online}`.toLowerCase().includes(q));
+    if (q) rows = rows.filter(r => `${normalizeReportFormCity(r.city)} ${r.fio} ${r.machineNumber} ${r.category} ${r.description} ${r.online}`.toLowerCase().includes(q));
     const fallbackSortBy = sortBy === 'category' ? 'category' : (sortBy === 'fio' ? 'fio' : 'createdAt');
     const fallbackSortOrder = sortOrder.toLowerCase() === 'asc' ? 1 : -1;
     rows.sort((a,b)=>{
@@ -209,7 +214,8 @@ router.get('/report-form/submissions', async (req,res)=>{
     }
   }
 
-  res.json({ items: rows.map((row) => ({ ...row, status: normalizeSubmissionStatus(row.status) })), total: rows.length });
+  const items = rows.map((row) => ({ ...row, city: normalizeReportFormCity(row.city), status: normalizeSubmissionStatus(row.status) }));
+  res.json({ items, total: rows.length });
 });
 
 
@@ -222,7 +228,7 @@ router.patch('/report-form/submissions/:id/status', async (req,res)=>{
   if (await reportFormDb.isReady()) {
     const before = await reportFormDb.getSubmissionById(submissionId);
     if (!before) return res.status(404).json({ error: 'Заявка не найдена' });
-    if (!canAccessCity(req.authUser, before.city)) return denyReportCity(req, res, before.city, submissionId);
+    if (!canAccessCity(req.authUser, normalizeReportFormCity(before.city))) return denyReportCity(req, res, normalizeReportFormCity(before.city), submissionId);
     const after = await reportFormDb.updateSubmissionStatus(submissionId, nextStatus);
     if (!after) return res.status(404).json({ error: 'Заявка не найдена' });
     await logAudit({ entityType: 'report_form_submission', entityId: submissionId, action: 'status_change', createdBy: auditUser(req), before, after });
@@ -232,7 +238,7 @@ router.patch('/report-form/submissions/:id/status', async (req,res)=>{
   const rows = getSubmissions();
   const index = rows.findIndex((r) => Number(r.id) === submissionId && !r.deletedAt);
   if (index < 0) return res.status(404).json({ error: 'Заявка не найдена' });
-  if (!canAccessCity(req.authUser, rows[index].city)) return denyReportCity(req, res, rows[index].city, submissionId);
+  if (!canAccessCity(req.authUser, normalizeReportFormCity(rows[index].city))) return denyReportCity(req, res, normalizeReportFormCity(rows[index].city), submissionId);
   const before = { ...rows[index], status: normalizeSubmissionStatus(rows[index].status) };
   rows[index] = { ...rows[index], status: nextStatus, updatedAt: new Date().toISOString() };
   writeJson(submissionsPath, rows);
@@ -247,7 +253,7 @@ router.delete('/report-form/submissions/:id', async (req,res)=>{
   if (await reportFormDb.isReady()) {
     const before = await reportFormDb.getSubmissionById(submissionId);
     if (!before) return res.status(404).json({ error: 'Заявка не найдена' });
-    if (!canAccessCity(req.authUser, before.city)) return denyReportCity(req, res, before.city, submissionId);
+    if (!canAccessCity(req.authUser, normalizeReportFormCity(before.city))) return denyReportCity(req, res, normalizeReportFormCity(before.city), submissionId);
     const deleted = await reportFormDb.deleteSubmission(submissionId);
     if (!deleted) return res.status(404).json({ error: 'Заявка не найдена' });
     return res.json({ success: true });
@@ -256,7 +262,7 @@ router.delete('/report-form/submissions/:id', async (req,res)=>{
   const rows = getSubmissions();
   const target = rows.find((r) => Number(r.id) === submissionId);
   if (!target) return res.status(404).json({ error: 'Заявка не найдена' });
-  if (!canAccessCity(req.authUser, target.city)) return denyReportCity(req, res, target.city, submissionId);
+  if (!canAccessCity(req.authUser, normalizeReportFormCity(target.city))) return denyReportCity(req, res, normalizeReportFormCity(target.city), submissionId);
   const nextRows = rows.filter((r) => Number(r.id) !== submissionId);
   writeJson(submissionsPath, nextRows);
   return res.json({ success: true });
@@ -294,9 +300,9 @@ router.get('/report-form/export.csv', async (req,res)=>{
   const { status } = statusFilter;
   const cityScope = cityScopeForQuery(req.authUser);
   const city = String(req.query.city || '').trim();
-  if (city && !canAccessCity(req.authUser, city)) return res.status(403).json({ error: 'Нет доступа к городу заявки' });
-  let rows = (await reportFormDb.isReady()) ? await reportFormDb.listSubmissions({ includeDeleted, status, city, cityScope }) : filterRowsByUserCity(req.authUser, getSubmissions());
-  if (city) rows = rows.filter((row) => row.city === city);
+  if (city && !canAccessCity(req.authUser, normalizeReportFormCity(city))) return res.status(403).json({ error: 'Нет доступа к городу заявки' });
+  let rows = (await reportFormDb.isReady()) ? await reportFormDb.listSubmissions({ includeDeleted, status, city, cityScope }) : filterRowsByUserCity(req.authUser, getSubmissions(), (row) => normalizeReportFormCity(row.city));
+  if (city) rows = rows.filter((row) => normalizeReportFormCity(row.city) === normalizeReportFormCity(city));
   if (status) rows = rows.filter((row) => normalizeSubmissionStatus(row.status) === status);
   await logAudit({ entityType: 'report_form_submission', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { includeDeleted, status, count: rows.length } });
   const csv = buildCsv(
@@ -304,7 +310,7 @@ router.get('/report-form/export.csv', async (req,res)=>{
     rows.map(r=>[
       r.createdAt,
       statusLabel(r.status),
-      r.city,
+      normalizeReportFormCity(r.city),
       r.fio,
       r.machineNumber,
       r.category,

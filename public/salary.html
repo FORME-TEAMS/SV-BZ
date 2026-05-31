@@ -88,18 +88,6 @@
                 <span class="nav-label">Задачи</span>
             </div>
         </div>
-        <div class="mobile-sidebar-footer">
-            <div class="user-avatar">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/>
-                    <circle cx="12" cy="7" r="4"/>
-                </svg>
-            </div>
-            <div class="user-info">
-                <div class="user-name">Максим К.</div>
-                <div class="user-role">Москва</div>
-            </div>
-        </div>
     </div>
     <div class="mobile-sidebar-overlay" id="mobileSidebarOverlaySalary"></div>
 
@@ -115,14 +103,18 @@
                 <input type="file" id="fileInputMobile" class="salary-file-input" accept=".csv">
             </div>
             <div class="settings-bar app-mobile-actions app-mobile-filter-grid">
+                <div class="app-field">
                 <label>Тип файла:</label>
-                <select id="fileTypeMobile" class="file-type-select">
+                <select id="fileTypeMobile" class="file-type-select app-mobile-select">
                     <option value="courier">Курьеры (Загрузка/Выгрузка)</option>
                     <option value="mover">Муверы/Инженеры (полевые)</option>
                     <option value="general">Общий (все типы)</option>
                 </select>
+                </div>
+                <div class="app-field">
                 <label>Интервал (мин):</label>
-                <input type="number" id="intervalMobile" value="30" min="1" max="120">
+                <input type="number" id="intervalMobile" value="30" min="1" max="120" class="app-mobile-input">
+                </div>
                 <button class="btn-calculate app-mobile-action" id="calculateBtnMobile" disabled>Рассчитать</button>
             </div>
             <div class="rate-info app-mobile-chip-rail">
@@ -161,14 +153,18 @@
                         <input type="file" id="fileInputDesktop" class="salary-file-input" accept=".csv">
                     </div>
                     <div class="settings-bar app-mobile-actions app-mobile-filter-grid">
+                        <div class="app-field">
                         <label>Тип файла:</label>
-                        <select id="fileTypeDesktop" class="file-type-select">
+                        <select id="fileTypeDesktop" class="file-type-select app-mobile-select">
                             <option value="courier">Курьеры (Загрузка/Выгрузка)</option>
                             <option value="mover">Муверы/Инженеры (полевые)</option>
                             <option value="general">Общий (все типы)</option>
                         </select>
+                        </div>
+                        <div class="app-field">
                         <label>Интервал (мин):</label>
-                        <input type="number" id="intervalDesktop" value="30" min="1" max="120">
+                        <input type="number" id="intervalDesktop" value="30" min="1" max="120" class="app-mobile-input">
+                        </div>
                         <button class="btn-calculate app-mobile-action" id="calculateBtnDesktop" disabled>Рассчитать</button>
                     </div>
                     <div class="rate-info app-mobile-chip-rail">

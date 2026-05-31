@@ -40,7 +40,7 @@ function renderShell(){
       </div>
     </section>
     <section class="schedule-controls schedule-mobile-actions app-mobile-actions app-mobile-filter-grid app-mobile-sticky" aria-label="Фильтры и действия расписания">
-      <div class="schedule-field"><label for="scheduleSearch">Поиск ФИО</label><input id="scheduleSearch" placeholder="Введите имя исполнителя"></div>
+      <div class="schedule-field"><label for="scheduleSearch">Поиск ФИО или полигона</label><input id="scheduleSearch" placeholder="Введите ФИО или название полигона"></div>
       <div class="schedule-field"><label for="scheduleRole">Тип слотов</label><select id="scheduleRole"><option value="engineer" ${initialState.role === 'engineer' ? 'selected' : ''}>Муверы/инженеры</option><option value="courier" ${initialState.role === 'courier' ? 'selected' : ''}>Курьеры</option></select></div>
       <div class="schedule-field"><label for="scheduleCity">Город</label><select id="scheduleCity" data-initial-city="${escapeHtml(initialState.city)}"><option value="">Все доступные города</option></select></div>
       <div class="schedule-field"><label for="scheduleStart">Начало периода</label><input id="scheduleStart" type="date" value="${initialState.start}"></div>
@@ -214,8 +214,19 @@ function collectOverlapZones(data, performers){
 function renderData(){
   const data = state.data;
   if(!data) return;
-  const query = document.getElementById('scheduleSearch').value.trim().toLowerCase();
-  const performers = data.performers.filter((person)=>person.fullname.toLowerCase().includes(query));
+  const query = window.SharedSearch?.normalizeSearchText(document.getElementById('scheduleSearch').value) || document.getElementById('scheduleSearch').value.trim().toLowerCase();
+  const performers = data.performers.filter((person)=>{
+    if (!query) return true;
+    if (window.SharedSearch?.matchesAnyField(query, [person.fullname])) return true;
+    if ((person.fullname || '').toLowerCase().includes(query)) return true;
+    for (const date of data.dates) {
+      const daySlots = person.days?.[date] || [];
+      if (daySlots.some((slot)=>window.SharedSearch?.matchesAnyField(query, [slot?.zone, slot?.timeRange, slot?.status]) || String(slot?.zone || '').toLowerCase().includes(query))) return true;
+      const dayStatusZone = String(person.dayStatuses?.[date]?.zoneName || '').toLowerCase();
+      if ((window.SharedSearch?.matchesAnyField(query, [dayStatusZone, person.dayStatuses?.[date]?.timeRange, person.dayStatuses?.[date]?.status])) || dayStatusZone.includes(query)) return true;
+    }
+    return false;
+  });
   document.querySelector('[data-stat="performers"]').textContent = data.stats.performers;
   document.querySelector('[data-stat="slots"]').textContent = data.stats.totalSlots;
   document.querySelector('[data-stat="working"]').textContent = data.stats.workingToday;
@@ -307,7 +318,7 @@ function renderMobileCards(data, performers, overlaps){
   week.innerHTML = renderMobileWeek(data);
   setScheduleSkeletonVisible(false);
   if (!performers.length) {
-    list.innerHTML = '<div class="schedule-empty schedule-mobile-empty">По фильтру никого не найдено. Очистите поиск или смените тип слотов.</div>';
+    list.innerHTML = '<div class="schedule-empty schedule-mobile-empty">По фильтру никого не найдено. Ищите по ФИО, полигону, времени слота или смените тип слотов.</div>';
     attachMobileHandlers();
     return;
   }

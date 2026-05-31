@@ -16,8 +16,8 @@ for (const [name, source] of Object.entries({ tasksHtml, settingsHtml, settingsJ
   assert.ok(!source.includes('.onclick'), `${name} should not assign .onclick`);
 }
 
-assert.ok(settingsJs.includes("document.getElementById('usersBody').addEventListener('click'"));
-assert.ok(settingsJs.includes("document.getElementById('zonesBody').addEventListener('click'"));
+assert.ok(settingsJs.includes("byId('usersBody')?.addEventListener('click'"));
+assert.ok(settingsJs.includes("byId('zonesBody')?.addEventListener('click'"));
 assert.ok(tasksHtml.includes("el.table.addEventListener('click'"));
 assert.ok(consumablesHtml.includes("ctx.els.table.addEventListener('click'"));
 assert.ok(redListHtml.includes("ctx.els.table.addEventListener('click'"));

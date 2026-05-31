@@ -93,11 +93,15 @@ router.post('/categories', async (req, res) => {
 router.get('/', async (req, res) => {
   try {
     const pool = await ensureTasksTables();
-    const [rows] = await pool.query(`SELECT t.id, t.display_number, t.place_name, t.address, t.status, t.category_id, c.name AS category_name,
+    const q = String(req.query?.q || '').trim();
+    const wildcard = `%${q}%`;
+    const baseSql = `SELECT t.id, t.display_number, t.place_name, t.address, t.status, t.category_id, c.name AS category_name,
       t.created_at, t.updated_at
       FROM tasks t
-      INNER JOIN task_categories c ON c.id = t.category_id
-      ORDER BY t.created_at DESC`);
+      INNER JOIN task_categories c ON c.id = t.category_id`;
+    const [rows] = q
+      ? await pool.query(`${baseSql} WHERE t.display_number LIKE ? OR t.place_name LIKE ? OR t.address LIKE ? OR t.status LIKE ? OR c.name LIKE ? ORDER BY t.created_at DESC`, [wildcard, wildcard, wildcard, wildcard, wildcard])
+      : await pool.query(`${baseSql} ORDER BY t.created_at DESC`);
     res.json(rows);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -140,6 +144,26 @@ router.put('/:id', async (req, res) => {
     );
     await logAudit({ entityType: 'task', entityId: taskId, action: 'update', createdBy: auditUser(req), after: { id: taskId, displayNumber, placeName, address, status, categoryId } });
     res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+
+router.delete('/bulk', async (req, res) => {
+  try {
+    const ids = Array.isArray(req.body?.ids)
+      ? [...new Set(req.body.ids.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0))]
+      : [];
+    if (!ids.length) return res.status(400).json({ error: 'ids обязателен', code: 'TASK_BULK_DELETE_VALIDATION_ERROR' });
+    if (ids.length > 500) return res.status(400).json({ error: 'Нельзя удалить больше 500 задач за раз', code: 'TASK_BULK_DELETE_LIMIT' });
+
+    const pool = await ensureTasksTables();
+    const placeholders = ids.map(() => '?').join(',');
+    const [result] = await pool.query(`DELETE FROM tasks WHERE id IN (${placeholders})`, ids);
+    const deleted = Number(result?.affectedRows || 0);
+    await logAudit({ entityType: 'task', entityId: 'bulk', action: 'bulk_delete', createdBy: auditUser(req), after: { ids, requested: ids.length, deleted } });
+    res.json({ success: true, requested: ids.length, deleted });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -197,11 +221,7 @@ router.post('/sync/by-category', async (req, res) => {
     );
 
     const csvPath = path.join(process.cwd(), 'data', 'vendings.csv');
-    if (!fs.existsSync(csvPath)) {
-      return res.status(404).json({ error: 'Файл data/vendings.csv не найден' });
-    }
-
-    const vendingStatuses = buildVendingStatusMap(csvPath);
+    const vendingStatuses = fs.existsSync(csvPath) ? buildVendingStatusMap(csvPath) : new Map();
     const idsToComplete = [];
 
     for (const task of taskRows) {

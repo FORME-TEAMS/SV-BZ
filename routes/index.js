@@ -18,6 +18,7 @@ const consumablesRouter = require('./consumables');
 const settingsRouter = require('./settings');
 const heatmapRouter = require('./heatmap');
 const availabilityMapRouter = require('./availabilityMap');
+const polygonStatsRouter = require('./polygonStats');
 const reportFormRouter = require('./reportForm');
 const { canAccessModule } = require('../services/authService');
 
@@ -31,6 +32,7 @@ router.use('/api/consumables', requireModule('consumables'), consumablesRouter);
 router.use('/api/settings', settingsRouter);
 router.use('/api/heatmap', requireModule('heatmap'), heatmapRouter);
 router.use('/api/availability-map', requireModule('heatmap'), availabilityMapRouter);
+router.use('/api/polygon-stats', requireModule('heatmap'), polygonStatsRouter);
 router.use('/api', reportFormRouter);
 
 module.exports = router;

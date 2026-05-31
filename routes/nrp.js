@@ -1,4 +1,6 @@
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
 const multer = require('multer');
 const { getPool } = require('../services/db');
 const { logAudit, listAuditLogsForEntity } = require('../services/auditService');
@@ -14,10 +16,10 @@ const {
     buildNrpTemplate,
     readBaseRecords, 
     saveBaseRecords, 
-    syncNrpFromMasterJson,
     analyzeImportBuffer 
 } = require('../services/nrpService');
 const { timeAsyncOperation, recordCityScopeDenied } = require('../services/observability');
+const { parseCsvFile } = require('../services/csvService');
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -103,6 +105,14 @@ function nrpStatusAuditAction(beforeStatus, afterStatus) {
     return `status_change_${beforeStatus || 'unknown'}_to_${afterStatus || 'unknown'}`;
 }
 
+const NRP_BULK_STATUS_TARGETS = new Set(['new', 'warehouse']);
+const NRP_BULK_LIMIT = 500;
+
+function normalizeBulkDisplayNumbers(value) {
+    const source = Array.isArray(value) ? value : [];
+    return [...new Set(source.map((item) => String(item || '').trim()).filter(Boolean))].slice(0, NRP_BULK_LIMIT);
+}
+
 function applyTrackerStatusFromEdit(current, body = {}) {
     if (!hasOwn(body, 'tracker') || bodyHasStatusOverride(body)) return body;
 
@@ -151,15 +161,60 @@ function scopedCityFilter(req) {
     return null;
 }
 
+
+function readOnlineVendingStatuses() {
+    const csvPath = path.join(process.cwd(), 'data', 'vendings.csv');
+    if (!fs.existsSync(csvPath)) return { statuses: new Map(), source: 'missing', fileName: 'data/vendings.csv' };
+    const parsed = parseCsvFile(csvPath, { headers: false });
+    const rows = parsed.rows || [];
+    const firstValues = rows[0]?.values || [];
+    const normalizedHeader = firstValues.map((value) => String(value || '').trim().toLowerCase());
+    const hasHeader = normalizedHeader.includes('displaynumber') || normalizedHeader.includes('status');
+    const displayIndex = normalizedHeader.indexOf('displaynumber') >= 0 ? normalizedHeader.indexOf('displaynumber') : 2;
+    const statusIndex = normalizedHeader.indexOf('status') >= 0 ? normalizedHeader.indexOf('status') : 8;
+    const statuses = new Map();
+    rows.slice(hasHeader ? 1 : 0).forEach((row) => {
+        const values = row.values || [];
+        const displayNumber = String(values[displayIndex] || '').trim();
+        const status = String(values[statusIndex] || '').trim().toLowerCase();
+        if (displayNumber) statuses.set(displayNumber, status);
+    });
+    return { statuses, source: 'data/vendings.csv', fileName: path.basename(csvPath) };
+}
+
+function withOnlineStatus(records, onlineStatuses) {
+    return (records || []).map((record) => ({ ...record, onlineStatus: onlineStatuses.get(String(record.displayNumber || '').trim()) || '' }));
+}
+
+function onlineOnly(records, onlineStatuses) {
+    return withOnlineStatus(records, onlineStatuses).filter((record) => record.onlineStatus === 'ok');
+}
+
+function paginateRecords(records, page = 1, size = 200) {
+    const safePage = Math.max(1, Number(page) || 1);
+    const safeSize = Math.max(1, Math.min(nrpRepository.MAX_NRP_PAGE_SIZE || 500, Number(size) || 200));
+    const total = records.length;
+    const pages = Math.max(1, Math.ceil(total / safeSize));
+    const currentPage = Math.min(safePage, pages);
+    const offset = (currentPage - 1) * safeSize;
+    return { items: records.slice(offset, offset + safeSize), page: currentPage, size: safeSize, total, pages };
+}
+
+async function onlineCountForScope(cityScope, onlineStatuses) {
+    const scopedRecords = await nrpRepository.listForExport({ tab: 'all', cityScope });
+    return onlineOnly(scopedRecords, onlineStatuses).length;
+}
+
 function filterNrpRecords(records, { tab = 'tracker', query = '' } = {}) {
     const requestTab = String(getFirstQueryValue(tab) || 'tracker');
-    const normalizedTab = ['tracker', 'pending_tracker', 'observed', 'important', 'archived', 'unprocessed'].includes(requestTab) ? requestTab : 'tracker';
+    const normalizedTab = ['tracker', 'pending_tracker', 'observed', 'important', 'archived', 'warehouse', 'unprocessed'].includes(requestTab) ? requestTab : 'tracker';
     const normalizedQuery = String(getFirstQueryValue(query) || '').trim();
     const source = normalizedQuery ? records : records.filter((record) => {
         if (normalizedTab === 'pending_tracker') return statusOf(record) === 'pending_tracker';
         if (normalizedTab === 'observed') return statusOf(record) === 'observed';
         if (normalizedTab === 'important') return statusOf(record) === 'important';
         if (normalizedTab === 'archived') return statusOf(record) === 'archived';
+        if (normalizedTab === 'warehouse') return statusOf(record) === 'warehouse';
         if (normalizedTab === 'unprocessed') return isUnprocessed(record);
         return isTrackerGroup(record);
     });
@@ -171,10 +226,23 @@ router.get('/', async (req, res) => {
         const storage = await nrpRepository.getStorageStatus();
         const cityScope = scopedCityFilter(req);
         if (cityScope === null) return res.status(403).json({ error: 'Нет доступа к городу NRP' });
-        const page = await nrpRepository.listPage({ page: req.query.page, size: req.query.size, tab: req.query.tab, query: req.query.q || req.query.search, cityScope, createdBy: req.query.createdBy, category: req.query.category });
+        const requestTab = String(req.query.tab || 'tracker').trim();
+        if (requestTab === 'online') {
+            const online = readOnlineVendingStatuses();
+            const scopedRecords = await nrpRepository.listForExport({ tab: 'all', query: req.query.q || req.query.search, cityScope, createdBy: req.query.createdBy, category: req.query.category });
+            const records = onlineOnly(scopedRecords, online.statuses);
+            const page = paginateRecords(records, req.query.page, req.query.size);
+            const base = await nrpRepository.listPage({ page: 1, size: 1, tab: 'all', cityScope });
+            const onlineCount = await onlineCountForScope(cityScope, online.statuses);
+            res.setHeader('X-NRP-Data-Source', storage.source);
+            return res.json({ ...page, filters: { tab: 'online', query: req.query.q || req.query.search || '' }, counts: { ...(base.counts || {}), online: onlineCount }, source: storage.source, onlineSource: online.source });
+        }
+        const page = await nrpRepository.listPage({ page: req.query.page, size: req.query.size, tab: requestTab, query: req.query.q || req.query.search, cityScope, createdBy: req.query.createdBy, category: req.query.category });
+        const online = readOnlineVendingStatuses();
+        const onlineCount = await onlineCountForScope(cityScope, online.statuses);
         res.setHeader('X-NRP-Data-Source', storage.source);
         console.log(`📤 GET /api/nrp: returning ${page.items.length}/${page.total} records from ${storage.source}`);
-        res.json({ ...page, source: storage.source });
+        res.json({ ...page, counts: { ...(page.counts || {}), online: onlineCount }, source: storage.source, onlineSource: online.source });
     } catch (error) {
         console.error('❌ Error in GET /:', error.message);
         sendNrpError(res, error, req.file?.originalname);
@@ -188,6 +256,40 @@ router.get('/source', async (req, res) => {
         res.json(await nrpRepository.getStorageStatus());
     } catch (error) {
         sendNrpError(res, error);
+    }
+});
+
+router.post('/bulk/status', async (req, res) => {
+    try {
+        const displayNumbers = normalizeBulkDisplayNumbers(req.body?.displayNumbers || req.body?.ids);
+        const processingStatus = String(req.body?.processingStatus || '').trim();
+        if (!displayNumbers.length) return res.status(400).json({ error: 'Выберите аппараты NRP для массового действия' });
+        if (!NRP_BULK_STATUS_TARGETS.has(processingStatus)) return res.status(400).json({ error: 'Недопустимый массовый статус NRP' });
+        const updated = [];
+        const skipped = [];
+        const candidates = [];
+        for (const displayNumber of displayNumbers) {
+            const before = await nrpRepository.findActiveByDisplayNumber(displayNumber);
+            if (!before) {
+                skipped.push({ displayNumber, reason: 'not_found' });
+                continue;
+            }
+            assertCanEditNrpRecord(req, before);
+            if (!canAccessCity(req.authUser, before.city)) return denyNrpCity(req, res, before.city, displayNumber);
+            candidates.push({ displayNumber, before });
+        }
+        for (const { displayNumber, before } of candidates) {
+            const after = await nrpRepository.updateRecord(displayNumber, { processingStatus });
+            if (after) {
+                updated.push(after);
+                await logAudit({ entityType: 'nrp', entityId: displayNumber, action: nrpStatusAuditAction(before.processingStatus, after.processingStatus), createdBy: currentLogin(req), before, after });
+            }
+        }
+        await logAudit({ entityType: 'nrp', entityId: 'bulk_status', action: `bulk_status_${processingStatus}`, createdBy: currentLogin(req), after: { requested: displayNumbers.length, updated: updated.length, skipped: skipped.length, processingStatus } });
+        res.json({ success: true, requested: displayNumbers.length, updated: updated.length, skipped, processingStatus });
+    } catch (error) {
+        console.error('❌ Error in POST /bulk/status:', error.message);
+        sendNrpError(res, error, req.file?.originalname);
     }
 });
 
@@ -374,26 +476,17 @@ router.get('/download', async (req, res) => {
         const requestTab = String(req.query.tab || 'all').trim();
         const cityScope = scopedCityFilter(req);
         if (cityScope === null) return res.status(403).json({ error: 'Нет доступа к городу NRP' });
-        const filtered = await nrpRepository.listForExport({ tab: requestTab, query: req.query.q || req.query.search, cityScope, createdBy: req.query.createdBy, category: req.query.category });
+        let filtered = await nrpRepository.listForExport({ tab: requestTab === 'online' ? 'all' : requestTab, query: req.query.q || req.query.search, cityScope, createdBy: req.query.createdBy, category: req.query.category });
+        if (requestTab === 'online') filtered = onlineOnly(filtered, readOnlineVendingStatuses().statuses);
         await logAudit({ entityType: 'nrp', entityId: 'download', action: 'export_csv', createdBy: currentLogin(req), after: { tab: requestTab, query: req.query.q || req.query.search || '', count: filtered.length } });
         const csv = toCsv(filtered);
         const suffix = new Date().toISOString().slice(0, 10);
-        const tabName = ({ all: 'all', tracker: 'tracker', pending_tracker: 'pending_tracker', observed: 'observed', important: 'important', archived: 'archived', unprocessed: 'new' }[requestTab] || 'tracker');
+        const tabName = ({ all: 'all', tracker: 'tracker', pending_tracker: 'pending_tracker', observed: 'observed', important: 'important', archived: 'archived', warehouse: 'warehouse', unprocessed: 'new', online: 'online' }[requestTab] || 'tracker');
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
         res.setHeader('Content-Disposition', `attachment; filename="nrp_${tabName}_${suffix}.csv"`);
         res.send(csv);
     } catch (error) {
         console.error('❌ Error in GET /download:', error.message);
-        sendNrpError(res, error, req.file?.originalname);
-    }
-});
-
-router.post('/sync-master', async (req, res) => {
-    try {
-        const result = await syncNrpFromMasterJson();
-        res.json({ success: true, ...result });
-    } catch (error) {
-        console.error('❌ Error in POST /sync-master:', error.message);
         sendNrpError(res, error, req.file?.originalname);
     }
 });

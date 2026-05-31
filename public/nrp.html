@@ -26,6 +26,7 @@
         .nrp-dot-has-tracker { background:#16a34a; }
         .nrp-dot-tracker-task { background:#f8dd00; }
         .nrp-dot-observed { background:#8b5cf6; }
+        .nrp-dot-warehouse { background:#0f766e; }
         .nrp-dot-default { background:#9e9e9e; }
         .action-btn {
             width: 32px; height: 32px; border-radius: 50%;
@@ -326,7 +327,7 @@
             <div class="nrp-actions app-mobile-actions">
                 <input type="file" id="nrpFile" accept=".csv,.txt">
                 <button class="nrp-btn app-mobile-action" id="uploadBtnMobile">Загрузить файл</button>
-                <button class="nrp-btn app-mobile-action" id="downloadBtnMobile">Скачать CSV</button><span id="nrpSourceBadgeMobile" class="nrp-template-link" class="nrp-source-badge">Источник: ...</span>
+                <button class="nrp-btn app-mobile-action" id="downloadBtnMobile">Скачать CSV</button><button class="nrp-btn app-mobile-action" id="checkOnlineBtnMobile" type="button">Проверить онлайн</button><span id="nrpSourceBadgeMobile" class="nrp-template-link" class="nrp-source-badge">Источник: ...</span>
                 <span id="uploadInfo"></span>
             </div>
         </div>
@@ -344,6 +345,7 @@
                     <option value="observed">Наблюдать</option>
                     <option value="important">Важное</option>
                     <option value="done">Готово</option>
+                    <option value="warehouse">На складе</option>
                     <option value="archived">Архив</option>
                 </select>
                 <select id="reason" class="nrp-input-compact">
@@ -367,25 +369,33 @@
         <div class="nrp-card app-mobile-card nrp-table-wrap nrp-list-card">
             <div id="nrpTableStatus" class="nrp-table-status" aria-live="polite"></div>
             <div class="nrp-list-head"><div><span>Активный список</span><h3>Список NRP</h3></div></div>
+            <div class="nrp-bulk-toolbar app-mobile-actions" id="nrpBulkToolbarMobile" hidden>
+                <button class="nrp-btn app-mobile-action" id="nrpBulkWarehouseBtnMobile" type="button">На склад</button>
+                <button class="nrp-btn app-mobile-action" id="nrpBulkNewBtnMobile" type="button">В новые</button>
+                <button class="nrp-btn app-mobile-action" id="nrpBulkDeleteBtnMobile" type="button">Удалить</button>
+            </div>
             <div class="nrp-tabs app-mobile-chip-rail">
                 <button class="nrp-tab-btn app-mobile-chip active" type="button" data-tab="tracker">С трекером<span class="tab-count" data-count="tracker">0</span></button>
                 <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="pending_tracker">Ждут трекер<span class="tab-count" data-count="pending_tracker">0</span></button>
                 <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="observed">Наблюдать<span class="tab-count" data-count="observed">0</span></button>
                 <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="important">Важные<span class="tab-count" data-count="important">0</span></button>
                 <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="archived">Архив<span class="tab-count" data-count="archived">0</span></button>
+                <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="warehouse">На складе<span class="tab-count" data-count="warehouse">0</span></button>
                 <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="unprocessed">Новые<span class="tab-count" data-count="unprocessed">0</span></button>
+                <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="online">Онлайн<span class="tab-count" data-count="online">0</span></button>
             </div>
             <div class="nrp-legend">
                 <span class="nrp-legend-item"><span class="nrp-legend-dot nrp-dot-needs-action"></span>Нужно действие</span>
                 <span class="nrp-legend-item"><span class="nrp-legend-dot nrp-dot-has-tracker"></span>Есть трекер</span>
                 <span class="nrp-legend-item"><span class="nrp-legend-dot nrp-dot-tracker-task"></span>Трекер-задача</span>
                 <span class="nrp-legend-item"><span class="nrp-legend-dot nrp-dot-observed"></span>Наблюдение</span>
+                <span class="nrp-legend-item"><span class="nrp-legend-dot nrp-dot-warehouse"></span>На складе</span>
             </div>
             <table class="nrp-table" id="nrpTable"></table><div id="nrpPagination" class="nrp-pagination nrp-pagination-mobile"><button class="nrp-btn app-mobile-action" id="nrpPrevPage">←</button><span id="nrpPageInfo">1/1</span><button class="nrp-btn app-mobile-action" id="nrpNextPage">→</button></div>
         </div>
         <div class="nrp-card app-mobile-card nrp-search-card">
             <label>Поиск по всем спискам:</label>
-            <input id="searchDisplayMobile" placeholder="Поиск по номеру, адресу, трекеру, причине" class="nrp-search-mobile"><select id="nrpCityFilterMobile" class="nrp-search-mobile"><option value="">Все доступные города</option></select>
+            <input id="searchDisplayMobile" placeholder="Поиск по номеру, названию, адресу, трекеру, причине" class="nrp-search-mobile app-mobile-input"><select id="nrpCityFilterMobile" class="nrp-search-mobile app-mobile-select"><option value="">Все доступные города</option></select>
         </div>
     </div>
 </div>
@@ -398,13 +408,13 @@
                 <div class="ap-header">
                     <h2 class="ap-title">Аппараты NRP</h2>
                     <button class="ap-plus" type="button" id="openUploadModalBtn">+</button>
-                    <input class="ap-search" id="searchDisplayDesktop" placeholder="Поиск по номеру, адресу, трекеру, причине"><select class="ap-search" id="nrpCityFilterDesktop"><option value="">Все доступные города</option></select><select class="ap-search" id="nrpUserFilterDesktop"><option value="">Все пользователи</option></select><select class="ap-search" id="nrpCategoryFilterDesktop"><option value="">Все категории</option><option value="tracker">С трекером</option><option value="pending_tracker">Ждут трекер</option><option value="observed">Наблюдать</option><option value="important">Важные</option><option value="archived">Архив</option><option value="new">Новые</option></select><button class="chip-btn" id="nrpRetryBtn" type="button">Повторить</button><button class="chip-btn" id="nrpBulkDeleteNewBtn" type="button" hidden>Удалить выбранные (Новые)</button>
+                    <input class="ap-search app-mobile-input" id="searchDisplayDesktop" placeholder="Поиск по номеру, названию, адресу, трекеру, причине"><select class="ap-search app-mobile-select" id="nrpCityFilterDesktop"><option value="">Все доступные города</option></select><select class="ap-search app-mobile-select" id="nrpUserFilterDesktop"><option value="">Все пользователи</option></select><select class="ap-search app-mobile-select" id="nrpCategoryFilterDesktop"><option value="">Все категории</option><option value="tracker">С трекером</option><option value="pending_tracker">Ждут трекер</option><option value="observed">Наблюдать</option><option value="important">Важные</option><option value="archived">Архив</option><option value="warehouse">На складе</option><option value="new">Новые</option></select><button class="chip-btn" id="nrpRetryBtn" type="button">Повторить</button><button class="chip-btn" id="nrpBulkWarehouseBtn" type="button" hidden>На склад</button><button class="chip-btn" id="nrpBulkNewBtn" type="button" hidden>В новые</button><button class="chip-btn" id="nrpBulkDeleteNewBtn" type="button" hidden>Удалить выбранные</button>
                 </div>
                 <div class="ap-stats" id="apStats"><span>Всего <b>0</b></span><span>С трекером <b>0</b></span><span>Без трекера <b>0</b></span></div>
                 <div class="nrp-card app-mobile-card nrp-card-head">
                     <h3 class="nrp-h3-reset">Файлы NRP</h3>
                     <div class="nrp-head-actions">
-                        <button class="nrp-btn app-mobile-action" id="syncMasterBtnDesktop">Синхронизировать JSON</button>
+                        <button class="nrp-btn app-mobile-action" id="checkOnlineBtnDesktop" type="button">Проверить онлайн по vendings.csv</button>
                         <button class="nrp-btn app-mobile-action" id="downloadBtnDesktop">Скачать CSV</button><span id="nrpSourceBadgeDesktop" class="nrp-template-link" class="nrp-source-badge">Источник: ...</span>
                     </div>
                 </div>
@@ -417,13 +427,16 @@
                         <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="observed">Наблюдать<span class="tab-count" data-count="observed">0</span></button>
                         <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="important">Важные<span class="tab-count" data-count="important">0</span></button>
                         <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="archived">Архив<span class="tab-count" data-count="archived">0</span></button>
+                        <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="warehouse">На складе<span class="tab-count" data-count="warehouse">0</span></button>
                         <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="unprocessed">Новые<span class="tab-count" data-count="unprocessed">0</span></button>
+                        <button class="nrp-tab-btn app-mobile-chip" type="button" data-tab="online">Онлайн<span class="tab-count" data-count="online">0</span></button>
                     </div>
                     <div class="nrp-legend">
                         <span class="nrp-legend-item"><span class="nrp-legend-dot nrp-dot-needs-action"></span>Нужно действие</span>
                         <span class="nrp-legend-item"><span class="nrp-legend-dot nrp-dot-has-tracker"></span>Есть трекер</span>
                         <span class="nrp-legend-item"><span class="nrp-legend-dot nrp-dot-tracker-task"></span>Трекер-задача</span>
                         <span class="nrp-legend-item"><span class="nrp-legend-dot nrp-dot-observed"></span>Наблюдение</span>
+                        <span class="nrp-legend-item"><span class="nrp-legend-dot nrp-dot-warehouse"></span>На складе</span>
                     </div>
                     <table class="nrp-table" id="nrpTableDesktop"></table><div id="nrpPaginationDesktop" class="nrp-pagination"><button class="nrp-btn app-mobile-action" id="nrpPrevPageDesktop">←</button><span id="nrpPageInfoDesktop">1/1</span><button class="nrp-btn app-mobile-action" id="nrpNextPageDesktop">→</button></div>
                 </div>
@@ -467,6 +480,7 @@
             <option value="observed">Наблюдать</option>
             <option value="important">Важное</option>
             <option value="done">Готово</option>
+            <option value="warehouse">На складе</option>
             <option value="archived">Архив</option>
         </select>
         <select id="reasonDesktop">
@@ -532,6 +546,7 @@
 <script src="/url-state.js"></script>
 <script src="/lib_uiFeedback.js"></script>
 <script src="/apiClient.js"></script>
+<script src="/shared-search.js"></script>
 <script src="/nrp-shell.js"></script>
 <script src="/nrp.js"></script>
 <script src="/shared-menu.js"></script>

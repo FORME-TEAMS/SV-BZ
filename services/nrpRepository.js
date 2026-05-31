@@ -16,6 +16,7 @@ const TAB_STATUSES = {
   observed: 'observed',
   important: 'important',
   archived: 'archived',
+  warehouse: 'warehouse',
   unprocessed: 'new',
   all: ''
 };
@@ -85,7 +86,7 @@ function buildWhere({ tab, query, includeDeleted = false, cityScope = [], create
 }
 
 function emptyCounts() {
-  return { tracker: 0, pending_tracker: 0, observed: 0, important: 0, archived: 0, unprocessed: 0 };
+  return { tracker: 0, pending_tracker: 0, observed: 0, important: 0, archived: 0, warehouse: 0, unprocessed: 0 };
 }
 
 function countsFromRecords(records) {

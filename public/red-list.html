@@ -23,7 +23,7 @@
 
 <template id="redTemplate">
   <div class="red-card app-mobile-card"><div class="red-header"><div class="red-title-wrap"><h2>Красный список исполнителей</h2><button class="red-plus" data-open-modal type="button">+</button></div><span class="red-muted">Категория меняется прямо в таблице</span></div></div>
-  <div class="red-card app-mobile-card"><h3>Фильтры и поиск</h3><div class="red-filter app-mobile-filter-grid"><input data-q placeholder="Поиск по ФИО или причине"><select data-filter-spec></select><select data-filter-indicator></select></div><div class="task-toolbar app-toolbar-spaced app-mobile-actions"><button class="red-btn app-mobile-action" data-export type="button">CSV по фильтрам</button><button class="red-btn app-mobile-action" data-reset type="button">Сбросить фильтры</button></div></div>
+  <div class="red-card app-mobile-card"><h3>Фильтры и поиск</h3><div class="red-filter app-mobile-filter-grid"><input data-q placeholder="Поиск по ФИО, причине или специализации" class="app-mobile-input"><select data-filter-spec class="app-mobile-select"></select><select data-filter-indicator class="app-mobile-select"></select></div><div class="task-toolbar app-toolbar-spaced app-mobile-actions"><button class="red-btn app-mobile-action" data-export type="button">CSV по фильтрам</button><button class="red-btn app-mobile-action" data-reset type="button">Сбросить фильтры</button></div></div>
   <div class="red-card app-mobile-card"><div class="red-status" data-table-status role="status" aria-live="polite"></div><button class="red-btn red-retry is-hidden" data-retry type="button">Повторить загрузку</button><table class="red-table finance-mobile-table" data-table></table></div>
   <div class="red-modal-overlay" data-modal-overlay>
     <div class="red-modal" role="dialog" aria-modal="true" aria-label="Форма красного списка">
@@ -44,6 +44,7 @@
 <script src="/shared-menu.js"></script>
 <script src="/url-state.js"></script>
 <script src="/ui-utils.js"></script>
+<script src="/shared-search.js"></script>
 <script>
 const SPECIALIZATIONS = ['Мувер МСК', 'Инженер МСК', 'Курьер'];
 const INDICATORS = [
@@ -171,9 +172,9 @@ function resetRedListFilters(ctx){
 }
 
 function filteredRecords(ctx){
-  const q = ctx.els.q.value.toLowerCase().trim();
+  const q = window.SharedSearch?.normalizeSearchText(ctx.els.q.value) || ctx.els.q.value.toLowerCase().trim();
   return ctx.records.filter(item => {
-    if(q && !`${item.fio} ${item.reason}`.toLowerCase().includes(q)) return false;
+    if(q && !(window.SharedSearch?.matchesAnyField(q, [item.fio, item.reason, item.specialization, item.indicator]) || `${item.fio} ${item.reason} ${item.specialization} ${item.indicator}`.toLowerCase().includes(q))) return false;
     if(ctx.els.filterSpec.value && item.specialization !== ctx.els.filterSpec.value) return false;
     if(ctx.els.filterIndicator.value && item.indicator !== ctx.els.filterIndicator.value) return false;
     return true;

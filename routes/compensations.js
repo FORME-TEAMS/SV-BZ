@@ -68,17 +68,15 @@ async function ensureCompensationsTable() {
         INDEX idx_compensations_date_fio_reason (compensation_date, fio, reason)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`);
 
-      const [indexes] = await pool.query(
+      const [indexesRaw] = await pool.query(
         'SHOW INDEX FROM compensations WHERE Key_name = ?',
         ['idx_compensations_date_fio_reason']
       );
+      const indexes = Array.isArray(indexesRaw) ? indexesRaw : [];
       if (!indexes.length) {
         await pool.query('CREATE INDEX idx_compensations_date_fio_reason ON compensations (compensation_date, fio, reason)');
       }
-      const [columns] = await pool.query('SHOW COLUMNS FROM compensations');
-      if (!columns.some((column) => String(column.Field || '').toLowerCase() === 'created_by')) {
-        await pool.query("ALTER TABLE compensations ADD COLUMN created_by VARCHAR(128) NOT NULL DEFAULT '' AFTER amount");
-      }
+      // created_by is expected to exist in modern schema; skip runtime migration check
     })().catch((error) => {
       compensationsTablePromise = null;
       throw error;
@@ -91,16 +89,9 @@ async function ensureCompensationsTable() {
 
 async function getCompensationById(pool, id) {
   const [rows] = await pool.query(
-    `SELECT c.id, c.compensation_date, c.fio, c.reason, c.specialization, c.amount,
-            COALESCE(NULLIF(c.created_by, ''), (
-              SELECT al.created_by
-              FROM audit_logs al
-              WHERE al.entity_type = 'compensation' AND al.entity_id = CAST(c.id AS CHAR) AND al.action = 'create'
-              ORDER BY al.created_at DESC, al.id DESC LIMIT 1
-            ), '') AS created_by,
-            c.created_at, c.updated_at
-     FROM compensations c
-     WHERE c.id = ?`,
+    `SELECT id, compensation_date, fio, reason, specialization, amount, created_at, updated_at
+     FROM compensations
+     WHERE id = ?`,
     [id]
   );
   return rows[0] ? mapRecord(rows[0]) : null;
@@ -285,15 +276,8 @@ router.get('/download', async (req, res) => {
 
     const pool = await ensureCompensationsTable();
     const [rows] = await pool.query(
-      `SELECT c.id, c.compensation_date, c.fio, c.reason, c.specialization, c.amount,
-              c.created_at, c.updated_at,
-              COALESCE(NULLIF(c.created_by, ''), (
-                SELECT al.created_by
-                FROM audit_logs al
-                WHERE al.entity_type = 'compensation' AND al.entity_id = CAST(c.id AS CHAR) AND al.action = 'create'
-                ORDER BY al.created_at DESC, al.id DESC LIMIT 1
-              ), '') AS created_by
-       FROM compensations c
+      `SELECT id, compensation_date, fio, reason, specialization, amount, created_at, updated_at
+       FROM compensations
        WHERE compensation_date BETWEEN ? AND ?
        ORDER BY fio ASC, specialization ASC, reason ASC`,
       [from, to]
@@ -335,7 +319,7 @@ router.post('/', async (req, res) => {
     );
 
     const [rows] = await pool.query(
-      'SELECT id, compensation_date, fio, reason, specialization, amount, created_by, created_at, updated_at FROM compensations WHERE id = ?',
+      'SELECT id, compensation_date, fio, reason, specialization, amount, created_at, updated_at FROM compensations WHERE id = ?',
       [result.insertId]
     );
     const record = mapRecord(rows[0]);

@@ -1,0 +1,153 @@
+const fs = require('fs');
+const path = require('path');
+const { decodeCsvBuffer, parseCsvText } = require('./csvService');
+const { listVendingsFiles, listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
+
+const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
+const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
+const EXCLUDED_MACHINE_PREFIXES = ['ldx', 'nas_rus'];
+
+function normalizeText(value) {
+  return String(value || '').trim();
+}
+
+function normalizeNumber(value) {
+  const parsed = Number(String(value || '').trim().replace(',', '.'));
+  return Number.isFinite(parsed) ? parsed : Number.NaN;
+}
+
+function percent(part, total) {
+  if (!total) return 0;
+  return Number(((Number(part || 0) / total) * 100).toFixed(2));
+}
+
+function normalizePercent(value) {
+  const raw = String(value ?? '').trim().replace('%', '').replace(',', '.');
+  if (!raw) return Number.NaN;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) return Number.NaN;
+  return Math.max(0, Math.min(100, Number(parsed.toFixed(2))));
+}
+
+function calculateDustPercent(totalCells, freeCells, explicitValue = '') {
+  const explicit = normalizePercent(explicitValue);
+  if (Number.isFinite(explicit)) return explicit;
+  if (!Number.isFinite(totalCells) || !Number.isFinite(freeCells) || totalCells <= 0) return Number.NaN;
+  return percent(Math.max(0, totalCells - freeCells), totalCells);
+}
+
+function pickVendingsFile(dataDir = DEFAULT_DATA_DIR) {
+  const files = listVendingsFiles(dataDir);
+  if (!files.length) return null;
+  return { name: files[0], fullPath: path.join(dataDir, files[0]) };
+}
+
+function findHeaderIndex(headers, patterns, fallback = -1) {
+  const normalized = (headers || []).map((value) => normalizeText(value).toLowerCase());
+  const idx = normalized.findIndex((value) => patterns.some((pattern) => pattern.test(value)));
+  return idx >= 0 ? idx : fallback;
+}
+
+function isExcludedMachine(displayNumber) {
+  const value = normalizeText(displayNumber).toLowerCase();
+  return EXCLUDED_MACHINE_PREFIXES.some((prefix) => value.startsWith(prefix));
+}
+
+function isHiddenLocation(placeName) {
+  return normalizeText(placeName).startsWith('@');
+}
+
+function parseVendingsForPolygonStats(filePath) {
+  const text = decodeCsvBuffer(fs.readFileSync(filePath));
+  const parsed = parseCsvText(text, { headers: true });
+  const headers = parsed.headers || [];
+  const rows = parsed.rows || [];
+  const displayIdx = findHeaderIndex(headers, [/displaynumber/, /display_number/, /номер.*аппарат/, /^id.*вендинг/, /^machine/], 2);
+  const placeIdx = findHeaderIndex(headers, [/^placename$/, /place_name/, /location.*name/, /локац/, /назван/], 1);
+  const statusIdx = findHeaderIndex(headers, [/^status$/, /статус/], 8);
+  const latIdx = findHeaderIndex(headers, [/locationlatitude/, /latitude/, /широт/], 20);
+  const lonIdx = findHeaderIndex(headers, [/locationlongitude/, /longitude/, /долгот/], 21);
+  const totalIdx = findHeaderIndex(headers, [/cellstotal/, /cells total/, /всего.*ячеек/, /total.*cell/], 4);
+  const freeIdx = findHeaderIndex(headers, [/freecellscount/, /free cells count/, /пуст.*ячеек/, /свободн.*ячеек/, /free.*cell/], 5);
+  const dustIdx = findHeaderIndex(headers, [/запыл/, /dust/, /fill.*percent/, /filled.*percent/, /occupancy.*percent/, /процент.*заполн/], -1);
+
+  return rows.map((row) => {
+    const cells = row.values || [];
+    const totalCells = normalizeNumber(cells[totalIdx]);
+    const freeCells = normalizeNumber(cells[freeIdx]);
+    const dustPercent = calculateDustPercent(totalCells, freeCells, dustIdx >= 0 ? cells[dustIdx] : '');
+    return {
+      displayNumber: normalizeText(cells[displayIdx]),
+      placeName: normalizeText(cells[placeIdx]),
+      status: normalizeText(cells[statusIdx]).toLowerCase(),
+      lat: normalizeNumber(cells[latIdx]),
+      lon: normalizeNumber(cells[lonIdx]),
+      totalCells,
+      freeCells,
+      dustPercent: Number.isFinite(dustPercent) ? dustPercent : null,
+      isEmpty: Number.isFinite(dustPercent) && dustPercent === 0,
+      isFull: Number.isFinite(dustPercent) && dustPercent === 100
+    };
+  });
+}
+
+function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR } = {}) {
+  const vendings = pickVendingsFile(dataDir);
+  if (!vendings || !fs.existsSync(vendings.fullPath)) throw new Error('Файл vendings*.csv не найден в /data');
+  const selectedPolygon = readPolygon(polygon, polygonsDir);
+  if (polygon && !selectedPolygon) throw new Error('Полигон не найден');
+  const rows = parseVendingsForPolygonStats(vendings.fullPath);
+  const excluded = { machinePrefix: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
+  const machines = [];
+
+  rows.forEach((row) => {
+    if (!row.displayNumber) return;
+    if (isExcludedMachine(row.displayNumber)) { excluded.machinePrefix += 1; return; }
+    if (isHiddenLocation(row.placeName)) { excluded.hiddenLocation += 1; return; }
+    if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) { excluded.invalidCoordinates += 1; return; }
+    if (selectedPolygon && !pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry)) { excluded.outsidePolygon += 1; return; }
+    machines.push(row);
+  });
+
+  const total = machines.length;
+  const online = machines.filter((row) => row.status === 'ok').length;
+  const notResponding = machines.filter((row) => row.status === 'not_responding').length;
+  const empty = machines.filter((row) => row.isEmpty).length;
+  const full = machines.filter((row) => row.isFull).length;
+  return {
+    vendingsFile: vendings.name,
+    selectedPolygon: selectedPolygon?.name || '',
+    polygons: listPolygonFiles(polygonsDir),
+    generatedAt: new Date().toISOString(),
+    stats: {
+      total,
+      online,
+      notResponding,
+      availabilityPercent: percent(online, total),
+      empty,
+      emptyPercent: percent(empty, total),
+      full,
+      fullPercent: percent(full, total),
+      excluded
+    },
+    machines: machines.slice(0, 500).map((row) => ({
+      displayNumber: row.displayNumber,
+      placeName: row.placeName,
+      status: row.status,
+      totalCells: Number.isFinite(row.totalCells) ? row.totalCells : null,
+      freeCells: Number.isFinite(row.freeCells) ? row.freeCells : null,
+      dustPercent: Number.isFinite(row.dustPercent) ? row.dustPercent : null,
+      isEmpty: row.isEmpty,
+      isFull: row.isFull,
+      lat: row.lat,
+      lon: row.lon
+    }))
+  };
+}
+
+module.exports = {
+  EXCLUDED_MACHINE_PREFIXES,
+  buildPolygonStats,
+  parseVendingsForPolygonStats,
+  listPolygonFiles: (polygonsDir = DEFAULT_POLYGONS_DIR) => listPolygonFiles(polygonsDir)
+};

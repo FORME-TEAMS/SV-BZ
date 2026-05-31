@@ -14,6 +14,7 @@ const fakePool = {
     if (/INSERT INTO audit_logs/i.test(sql)) { auditLogs.push({ entity_type: params[0], entity_id: params[1], action: params[2] }); return [{ affectedRows: 1, insertId: auditLogs.length }]; }
     if (/SELECT id, name FROM task_categories/i.test(sql)) return [[{ id: 7, name: 'Ремонт' }]];
     if (/SELECT id, display_number, status FROM tasks WHERE category_id = \?/i.test(sql)) return [[{ id: 11, display_number: 'A-001', status: 'Новая' }]];
+    if (/DELETE FROM tasks WHERE id IN/i.test(sql)) return [{ affectedRows: params.length }];
     if (/FROM tasks t/i.test(sql)) {
       return [[{
         id: 11,
@@ -100,6 +101,16 @@ async function request(baseUrl, path, options = {}) {
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.checked, 1);
     assert.ok(auditLogs.some((log) => log.action === 'sync_by_category'));
+
+    res = await request(baseUrl, '/api/tasks/bulk', { method: 'DELETE', body: { ids: [] } });
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(res.data.code, 'TASK_BULK_DELETE_VALIDATION_ERROR');
+
+    res = await request(baseUrl, '/api/tasks/bulk', { method: 'DELETE', body: { ids: [11, '12', 11, 'bad'] } });
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(res.data, { success: true, requested: 2, deleted: 2 });
+    assert.ok(queries.some((q) => /DELETE FROM tasks WHERE id IN/i.test(q.sql) && q.params.includes(11) && q.params.includes(12)));
+    assert.ok(auditLogs.some((log) => log.action === 'bulk_delete'));
 
     res = await request(baseUrl, '/api/tasks/not-number', { method: 'DELETE' });
     assert.strictEqual(res.status, 400);

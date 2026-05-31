@@ -8,6 +8,10 @@
     return cities.length ? cities.join(', ') : 'Все города';
   }
   function renderUserTopBar(user){
+    if (window.matchMedia && window.matchMedia('(max-width: 768px)').matches) {
+      document.getElementById('sharedUserTopBar')?.remove();
+      return;
+    }
     let bar=document.getElementById('sharedUserTopBar');
     if(!bar){
       bar=document.createElement('div');
@@ -39,6 +43,7 @@
         <div class="eltgej vGEKNl THUkpl BcWlAh xoOMJe REsbCk"><button type="button" id="navRedListDesktop" class="IOtiej xBcMNl BcWlAh xoOMJe REsbCk AOYnjj VMcoRf ibeiqd lYRHWg ruXjNl Guzchn DQAXLd IfNAIm PptQdl knoQFk shlKBl uikJoc${isActive('red-list')}" aria-label="Красный список"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 3l9 16H3L12 3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="16" r="1" fill="currentColor"/></svg></button></div>
         <div class="eltgej vGEKNl THUkpl BcWlAh xoOMJe REsbCk"><button type="button" id="navNrpDesktop" class="IOtiej xBcMNl BcWlAh xoOMJe REsbCk AOYnjj VMcoRf ibeiqd lYRHWg ruXjNl Guzchn DQAXLd IfNAIm PptQdl knoQFk shlKBl uikJoc${isActive('nrp')}" aria-label="NRP"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M9 16h6m-5-5L8.5 9.5m0 0L7 8m1.5 1.5L7 11m1.5-1.5L10 8m7 3l-1.5-1.5m0 0L14 8m1.5 1.5L14 11m1.5-1.5L17 8"/></g></svg></button></div>
         <div class="eltgej vGEKNl THUkpl BcWlAh xoOMJe REsbCk"><button type="button" id="navHeatmapDesktop" class="IOtiej xBcMNl BcWlAh xoOMJe REsbCk AOYnjj VMcoRf ibeiqd lYRHWg ruXjNl Guzchn DQAXLd IfNAIm PptQdl knoQFk shlKBl uikJoc${isActive('heatmap')}" aria-label="Тепловая карта"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg></button></div>
+        <div class="eltgej vGEKNl THUkpl BcWlAh xoOMJe REsbCk"><button type="button" id="navPolygonStatsDesktop" class="IOtiej xBcMNl BcWlAh xoOMJe REsbCk AOYnjj VMcoRf ibeiqd lYRHWg ruXjNl Guzchn DQAXLd IfNAIm PptQdl knoQFk shlKBl uikJoc${isActive('polygon-stats')}" aria-label="Статистика полигонов"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M4 18V6M9 18v-5M14 18V9M19 18V4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3 18h18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>
         <div class="eltgej vGEKNl THUkpl BcWlAh xoOMJe REsbCk"><button type="button" id="navAvailabilityMapDesktop" class="IOtiej xBcMNl BcWlAh xoOMJe REsbCk AOYnjj VMcoRf ibeiqd lYRHWg ruXjNl Guzchn DQAXLd IfNAIm PptQdl knoQFk shlKBl uikJoc${isActive('availability-map')}" aria-label="Карта SLA"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M4 18c3-6 5-6 8-3s5 3 8-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="7" cy="14" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="8" r="2" fill="currentColor"/></svg></button></div>
       </div>
       <div class="nav-section shared-user-box shared-user-footer"><div id="sharedUserLogin">...</div><button type="button" id="sharedLogoutBtn" class="shared-logout-btn-small">Выйти</button></div>
@@ -52,6 +57,7 @@
     document.getElementById('navTasksDesktop')?.addEventListener('click',()=>go('/tasks'));
     document.getElementById('navHeatmapDesktop')?.addEventListener('click',()=>go('/heatmap'));
     document.getElementById('navAvailabilityMapDesktop')?.addEventListener('click',()=>go('/availability-map'));
+    document.getElementById('navPolygonStatsDesktop')?.addEventListener('click',()=>go('/polygon-stats'));
     document.getElementById('navCompensationsDesktop')?.addEventListener('click',()=>go('/compensations'));
     document.getElementById('navRedListDesktop')?.addEventListener('click',()=>go('/red-list'));
     document.getElementById('navConsumablesDesktop')?.addEventListener('click',()=>go('/consumables'));

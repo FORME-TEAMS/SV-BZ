@@ -172,7 +172,8 @@ async function loadRows(){
   const includeDeleted = document.getElementById('deletedMode')?.value || 'active';
   const statusFilter = document.getElementById('status')?.value || '';
   const cityFilter = document.getElementById('cityFilter')?.value || '';
-  const p=new URLSearchParams({q:q.value,category:cat.value,city:cityFilter,status:statusFilter,from:from.value,to:to.value,limit:String(pageSize),offset:String(offset),sortBy,sortOrder,includeDeleted});
+  const searchQuery = window.SharedSearch?.normalizeSearchText(q.value) || q.value;
+  const p=new URLSearchParams({q:searchQuery,category:cat.value,city:cityFilter,status:statusFilter,from:from.value,to:to.value,limit:String(pageSize),offset:String(offset),sortBy,sortOrder,includeDeleted});
   const { ok, status, data: d } = await ReportFormApi.requestJson('/api/report-form/submissions?'+p);
   if (!ok) { setRowsLoadingState(false); throw new Error(d.error || `Ошибка загрузки заявок (${status})`); }
   const items = d.items || [];

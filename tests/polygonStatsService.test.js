@@ -1,0 +1,48 @@
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const { buildPolygonStats, parseVendingsForPolygonStats } = require('../services/polygonStatsService');
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-stats-'));
+const polygonsDir = path.join(dir, 'polygons');
+fs.mkdirSync(polygonsDir, { recursive: true });
+fs.writeFileSync(path.join(polygonsDir, 'center.geojson'), JSON.stringify({
+  type: 'FeatureCollection',
+  features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[37.60, 55.70], [37.60, 55.80], [37.70, 55.80], [37.70, 55.70], [37.60, 55.70]]] } }]
+}));
+fs.writeFileSync(path.join(dir, 'vendings.csv'), [
+  'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent',
+  '1001;Точка пустая;10;5;ok;55.75;37.61;0',
+  '1002;Точка полная;10;5;ok;55.76;37.62;100',
+  '1003;Точка частичная;10;5;not_responding;55.77;37.63',
+  'ldx-77;Тех аппарат;10;5;ok;55.75;37.61',
+  'nas_rus_88;NAS аппарат;10;5;ok;55.75;37.61',
+  '1004;@склад;10;5;ok;55.75;37.61',
+  '1005;Вне полигона;10;5;ok;56.10;38.10'
+].join('\n'));
+
+const rows = parseVendingsForPolygonStats(path.join(dir, 'vendings.csv'));
+assert.strictEqual(rows.length, 7);
+assert.strictEqual(rows[0].displayNumber, '1001');
+assert.strictEqual(rows[0].dustPercent, 0);
+assert.strictEqual(rows[0].isEmpty, true);
+assert.strictEqual(rows[1].dustPercent, 100);
+assert.strictEqual(rows[1].isFull, true);
+
+const data = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center.geojson' });
+assert.strictEqual(data.vendingsFile, 'vendings.csv');
+assert.strictEqual(data.selectedPolygon, 'center.geojson');
+assert.strictEqual(data.stats.total, 3);
+assert.strictEqual(data.stats.online, 2);
+assert.strictEqual(data.stats.notResponding, 1);
+assert.strictEqual(data.stats.availabilityPercent, 66.67);
+assert.strictEqual(data.stats.empty, 1);
+assert.strictEqual(data.stats.emptyPercent, 33.33);
+assert.strictEqual(data.stats.full, 1);
+assert.strictEqual(data.stats.fullPercent, 33.33);
+assert.deepStrictEqual(data.stats.excluded, { machinePrefix: 2, hiddenLocation: 1, invalidCoordinates: 0, outsidePolygon: 1 });
+assert.ok(data.machines.every((item) => !String(item.displayNumber).toLowerCase().startsWith('ldx')));
+assert.ok(data.machines.every((item) => !String(item.placeName).startsWith('@')));
+
+console.log('polygonStatsService.test.js passed');

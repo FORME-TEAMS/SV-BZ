@@ -142,7 +142,7 @@ async function hasSessionAuth(req) {
 function moduleForPath(pathname) {
     if (pathname.startsWith('/uploads/report-form')) return 'reportForms';
     if (pathname.startsWith('/api/nrp') || pathname === '/nrp' || pathname === '/nrp.html') return 'nrp';
-    if (pathname.startsWith('/api/heatmap') || pathname === '/heatmap' || pathname === '/heatmap.html' || pathname.startsWith('/api/availability-map') || pathname === '/availability-map' || pathname === '/availability-map.html') return 'heatmap';
+    if (pathname.startsWith('/api/heatmap') || pathname === '/heatmap' || pathname === '/heatmap.html' || pathname.startsWith('/api/availability-map') || pathname === '/availability-map' || pathname === '/availability-map.html' || pathname.startsWith('/api/polygon-stats') || pathname === '/polygon-stats' || pathname === '/polygon-stats.html') return 'heatmap';
     if (pathname.startsWith('/api/bookings') || pathname === '/' || pathname === '/index.html' || pathname === '/schedule' || pathname === '/schedule.html') return 'slots';
     if (pathname.startsWith('/api/salary') || pathname === '/salary' || pathname === '/salary.html') return 'salary';
     if (pathname.startsWith('/api/compensations') || pathname === '/compensations' || pathname === '/compensations.html') return 'compensations';
@@ -203,9 +203,6 @@ async function requirePageAuth(req, res, next) {
         const user = await getSessionUser(req);
         if (setRequestUser(req, user)) {
             if (req.path.startsWith('/uploads/')) return next();
-            if (req.path === '/settings.html' && !canManageUsers(user)) {
-                return sendAccessDenied(req, res, 'Недостаточно прав: нужны права администратора');
-            }
             const moduleName = moduleForPath(req.path);
             if (moduleName && !canAccessModule(user, moduleName)) {
                 return sendAccessDenied(req, res, 'Нет доступа к разделу');
@@ -399,7 +396,7 @@ app.get('/consumables', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'consumables.html'));
 });
 
-app.get('/settings', requireAdminPage, (req, res) => {
+app.get('/settings', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'settings.html'));
 });
 
@@ -409,6 +406,10 @@ app.get('/heatmap', (req, res) => {
 
 app.get('/availability-map', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'availability-map.html'));
+});
+
+app.get('/polygon-stats', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'polygon-stats.html'));
 });
 
 app.get('/report-form', (req, res) => {
