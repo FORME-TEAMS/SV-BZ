@@ -2062,3 +2062,152 @@ textarea:focus,
 #polygonStatsTable tr.is-online td:first-child{box-shadow:inset 4px 0 0 #22c55e;}
 #polygonStatsTable tr.is-offline td:first-child{box-shadow:inset 4px 0 0 #ef4444;}
 @media(max-width:768px){.polygon-stats-wrap{min-height:auto;padding:12px 10px 96px;}.polygon-stats-hero{display:block;}.polygon-stats-hero h1{font-size:24px;}.polygon-stats-toolbar{display:block;}.polygon-stats-grid{grid-template-columns:1fr 1fr;}.polygon-stats-norm-grid,.polygon-stats-filters{grid-template-columns:1fr;}.polygon-stat-card{padding:12px;}.polygon-stat-card strong{font-size:22px;}}
+
+/* Collapsible desktop sidebar: compact icon rail expands into grouped menu on hover/focus */
+.desktop-sidebar.is-shared-desktop-menu {
+    width: 92px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    z-index: 30;
+    transition: width .22s ease, box-shadow .22s ease, border-radius .22s ease;
+    border-right: 1px solid rgba(15, 23, 42, .08);
+}
+
+.desktop-sidebar.is-shared-desktop-menu:hover,
+.desktop-sidebar.is-shared-desktop-menu:focus-within {
+    width: 328px;
+    box-shadow: 18px 0 42px rgba(15, 23, 42, .18);
+    border-radius: 0 28px 28px 0;
+}
+
+.desktop-rail-brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 58px;
+    padding: 0 3px 14px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.desktop-sidebar.is-shared-desktop-menu .logo-img {
+    width: 50px;
+    height: 50px;
+    flex: 0 0 50px;
+}
+
+.desktop-brand-text,
+.shared-desktop-nav-title,
+.shared-desktop-nav-label,
+.desktop-sidebar.is-shared-desktop-menu .shared-user-box {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .16s ease .04s;
+}
+
+.desktop-sidebar.is-shared-desktop-menu:hover .desktop-brand-text,
+.desktop-sidebar.is-shared-desktop-menu:focus-within .desktop-brand-text,
+.desktop-sidebar.is-shared-desktop-menu:hover .shared-desktop-nav-title,
+.desktop-sidebar.is-shared-desktop-menu:focus-within .shared-desktop-nav-title,
+.desktop-sidebar.is-shared-desktop-menu:hover .shared-desktop-nav-label,
+.desktop-sidebar.is-shared-desktop-menu:focus-within .shared-desktop-nav-label,
+.desktop-sidebar.is-shared-desktop-menu:hover .shared-user-box,
+.desktop-sidebar.is-shared-desktop-menu:focus-within .shared-user-box {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.desktop-brand-text {
+    font-size: 22px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.shared-desktop-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.shared-desktop-nav-group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+
+.shared-desktop-nav-title {
+    align-self: stretch;
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    padding: 6px 10px 2px;
+    white-space: nowrap;
+}
+
+.shared-desktop-nav-item {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    width: 46px;
+    min-height: 46px;
+    padding: 0;
+    border: 0;
+    border-radius: 15px;
+    background: transparent;
+    color: #2b2b2d;
+    cursor: pointer;
+    transition: width .18s ease, justify-content .18s ease, padding .18s ease, background .14s ease, box-shadow .14s ease, transform .14s ease;
+}
+
+.shared-desktop-nav-item[data-compact="false"] {
+    display: none;
+}
+
+.desktop-sidebar.is-shared-desktop-menu:hover .shared-desktop-nav-group,
+.desktop-sidebar.is-shared-desktop-menu:focus-within .shared-desktop-nav-group {
+    align-items: stretch;
+}
+
+.desktop-sidebar.is-shared-desktop-menu:hover .shared-desktop-nav-item,
+.desktop-sidebar.is-shared-desktop-menu:focus-within .shared-desktop-nav-item {
+    display: flex;
+    width: 100%;
+    justify-content: flex-start;
+    padding: 0 14px;
+}
+
+.shared-desktop-nav-item:hover {
+    transform: translateY(-1px);
+    background: #f4f4f6;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, .08);
+}
+
+.shared-desktop-nav-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+}
+
+.shared-desktop-nav-label {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.shared-desktop-spacer {
+    flex: 1 1 auto;
+    min-height: 16px;
+}
+
+.desktop-sidebar.is-shared-desktop-menu .shared-user-box {
+    min-width: 260px;
+}

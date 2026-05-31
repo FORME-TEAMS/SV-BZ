@@ -68,7 +68,7 @@ assert.ok(css.includes('.polygon-stats-counter'));
 assert.ok(css.includes('#polygonStatsTable tr.is-online'));
 assert.ok(css.includes('#polygonStatsTable tr.is-offline'));
 assert.ok(menu.includes('navPolygonStatsDesktop'));
-assert.ok(menu.includes("go('/polygon-stats')"));
+assert.ok(menu.includes("'/polygon-stats'"));
 assert.ok(server.includes("pathname.startsWith('/api/polygon-stats')"));
 assert.ok(routes.includes("router.use('/api/polygon-stats'"));
 

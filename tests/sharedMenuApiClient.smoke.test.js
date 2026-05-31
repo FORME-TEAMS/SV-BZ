@@ -14,6 +14,10 @@ assert.ok(sharedMenu.includes('cityScopeLabel(user)'));
 assert.ok(sharedMobileMenu.includes('cityScopeLabel(user)'));
 assert.ok(!sharedMenu.includes('fetch('));
 assert.ok(!sharedMobileMenu.includes('fetch('));
+assert.ok(sharedMenu.includes('is-shared-desktop-menu'));
+assert.ok(sharedMenu.includes('shared-desktop-nav-group'));
+assert.ok(sharedMenu.includes('data-compact="${compact ?'));
+assert.ok(sharedMenu.includes('data-nav-to'));
 
 const pages = [
   'public/tasks.html',

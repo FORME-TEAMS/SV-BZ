@@ -20,6 +20,6 @@ assert.ok(settingsJs.includes("if (!isAdmin)"));
 assert.ok(settingsJs.includes('Доступны только личные настройки'));
 
 assert.ok(mobileMenu.includes("{ page: 'settings', label: 'Настройки', path: '/settings'"));
-assert.ok(desktopMenu.includes("id=\"navSettingsDesktop\""));
+assert.ok(desktopMenu.includes('navSettingsDesktop'));
 
 console.log('settingsAccessPolicy.test.js passed');
