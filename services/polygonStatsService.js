@@ -72,6 +72,10 @@ function isExcludedVendingType(value) {
   return normalized === 'ldx' || normalized === 'nas_rus' || normalized === 'nasrus';
 }
 
+function isExcludedStatus(value) {
+  return normalizeText(value).toLowerCase() === 'not_responding';
+}
+
 function isExcludedMachine(machine) {
   if (machine && typeof machine === 'object') {
     return [machine.displayNumber, machine.placeName, machine.address, machine.name].some(hasExcludedMachinePrefix);
@@ -129,12 +133,13 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   const selectedPolygon = readPolygon(polygon, polygonsDir);
   if (polygon && !selectedPolygon) throw new Error('Полигон не найден');
   const rows = parseVendingsForPolygonStats(vendings.fullPath);
-  const excluded = { vendingType: 0, machinePrefix: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
+  const excluded = { vendingType: 0, machinePrefix: 0, notResponding: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
   const machines = [];
 
   rows.forEach((row) => {
     if (!row.displayNumber) return;
     if (isExcludedVendingType(row.vendingType)) { excluded.vendingType += 1; return; }
+    if (isExcludedStatus(row.status)) { excluded.notResponding += 1; return; }
     if (isExcludedMachine(row)) { excluded.machinePrefix += 1; return; }
     if (isHiddenLocation(row.placeName)) { excluded.hiddenLocation += 1; return; }
     if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) { excluded.invalidCoordinates += 1; return; }

@@ -40,6 +40,8 @@ assert.ok(js.includes('metricTone'));
 assert.ok(js.includes('applyMachineFilters'));
 assert.ok(js.includes('exportVisibleCsv'));
 assert.ok(js.includes('isExcludedVendingType'));
+assert.ok(js.includes('isExcludedStatus'));
+assert.ok(js.includes('not_responding'));
 assert.ok(js.includes('VendingType'));
 assert.ok(js.includes('csvCell'));
 assert.ok(js.includes('visibleMachines'));

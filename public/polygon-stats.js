@@ -53,6 +53,10 @@
     return type === 'ldx' || type === 'nas_rus' || type === 'nasrus';
   }
 
+  function isExcludedStatus(item) {
+    return normalize(item?.status) === 'not_responding';
+  }
+
   function renderSummary(data) {
     const stats = data.stats || {};
     const excluded = stats.excluded || {};
@@ -63,11 +67,11 @@
         statCard('Доступность', pct(stats.availabilityPercent), metricHint('availabilityPercent', `${fmt(stats.online)} ok / ${fmt(stats.total)} всего`), metricTone('availabilityPercent', stats.availabilityPercent)),
         statCard('Пустые', pct(stats.emptyPercent), metricHint('emptyPercent', `${fmt(stats.empty)} с запыленностью 0%`), metricTone('emptyPercent', stats.emptyPercent)),
         statCard('Полные', pct(stats.fullPercent), metricHint('fullPercent', `${fmt(stats.full)} с запыленностью 100%`), metricTone('fullPercent', stats.fullPercent)),
-        statCard('Исключено', fmt((excluded.vendingType || 0) + (excluded.machinePrefix || 0) + (excluded.hiddenLocation || 0)), `VendingType: ${fmt(excluded.vendingType)}, ldx/LDX/nas_rus: ${fmt(excluded.machinePrefix)}, @: ${fmt(excluded.hiddenLocation)}`),
+        statCard('Исключено', fmt((excluded.vendingType || 0) + (excluded.notResponding || 0) + (excluded.machinePrefix || 0) + (excluded.hiddenLocation || 0)), `VendingType: ${fmt(excluded.vendingType)}, not_responding: ${fmt(excluded.notResponding)}, ldx/LDX/nas_rus: ${fmt(excluded.machinePrefix)}, @: ${fmt(excluded.hiddenLocation)}`),
         statCard('Вне полигона', fmt(excluded.outsidePolygon || 0), `Файл: ${data.vendingsFile || '—'}`)
       ].join('');
     }
-    currentMachines = Array.isArray(data.machines) ? data.machines.filter((item) => !isExcludedVendingType(item)) : [];
+    currentMachines = Array.isArray(data.machines) ? data.machines.filter((item) => !isExcludedVendingType(item) && !isExcludedStatus(item)) : [];
     applyMachineFilters();
     const limitNote = data.listLimit?.applied ? ` · показаны первые ${fmt(data.listLimit.returned)} из ${fmt(data.listLimit.total)} без выбранного полигона` : '';
     setStatus(`Готово: ${fmt(stats.total)} аппаратов, файл ${data.vendingsFile || '—'}${limitNote}`, 'success');
