@@ -1,0 +1,32 @@
+const assert = require('assert');
+const fs = require('fs');
+const html = fs.readFileSync('public/report-form-admin.html', 'utf8');
+const js = fs.readFileSync('public/report-form-admin.js', 'utf8');
+const urlState = fs.readFileSync('public/admin-url-state.js', 'utf8');
+
+assert.ok(html.includes('id="cfgError"'));
+assert.ok(html.includes('id="retryCfg"'));
+assert.ok(html.includes('id="status"'));
+assert.ok(html.includes('value="in_progress"'));
+assert.ok(html.includes('/admin-url-state.js'));
+assert.ok(html.includes('body data-page="form-admin"'));
+assert.ok(html.includes('body[data-page="form-admin"] .desktop-container{display:block!important}'));
+assert.ok(html.includes('body[data-page="form-admin"] .desktop-sidebar{display:none}'));
+assert.ok(html.includes('/apiClient.js'));
+assert.ok(html.indexOf('/apiClient.js') < html.indexOf('/report-form-api.js'));
+assert.ok(urlState.includes("'status'"));
+assert.ok(js.includes('SUBMISSION_STATUSES'));
+assert.ok(js.includes('data-status-id'));
+assert.ok(js.includes('updateSubmissionStatus'));
+assert.ok(js.includes("/api/report-form/submissions/${id}/status"));
+assert.ok(js.includes('status:statusFilter'));
+assert.ok(js.includes('&status=${encodeURIComponent(statusFilter)}'));
+const api = fs.readFileSync('public/report-form-api.js', 'utf8');
+const apiClient = fs.readFileSync('public/apiClient.js', 'utf8');
+assert.ok(api.includes('global.apiClient.json'));
+assert.ok(api.includes('normalizeApiError'));
+assert.ok(!api.includes('fetch('));
+assert.ok(apiClient.includes('body instanceof FormData'));
+assert.ok(apiClient.includes('...fetchOptions'));
+
+console.log('reportFormAdmin.smoke.test.js passed');

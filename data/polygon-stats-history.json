@@ -1,0 +1,181 @@
+{
+  "version": 1,
+  "updatedAt": "2026-06-01T12:00:05.827Z",
+  "snapshots": [
+    {
+      "snapshotDate": "2026-06-01",
+      "capturedAt": "2026-06-01T12:00:00.019Z",
+      "vendingsFile": "vendings.csv",
+      "polygons": [
+        {
+          "polygon": "",
+          "label": "Все полигоны",
+          "stats": {
+            "total": 11337,
+            "online": 11336,
+            "notResponding": 652,
+            "availabilityTotal": 11989,
+            "availabilityPercent": 94.55,
+            "empty": 83,
+            "emptyPercent": 0.73,
+            "full": 691,
+            "fullPercent": 6.1,
+            "excluded": {
+              "vendingType": 369,
+              "machinePrefix": 0,
+              "taxi": 64,
+              "notResponding": 652,
+              "hiddenLocation": 30,
+              "invalidCoordinates": 0,
+              "outsidePolygon": 0
+            }
+          }
+        },
+        {
+          "polygon": "Иващук.geojson",
+          "label": "Иващук.geojson",
+          "stats": {
+            "total": 1587,
+            "online": 1587,
+            "notResponding": 104,
+            "availabilityTotal": 1691,
+            "availabilityPercent": 93.85,
+            "empty": 19,
+            "emptyPercent": 1.2,
+            "full": 112,
+            "fullPercent": 7.06,
+            "excluded": {
+              "vendingType": 369,
+              "machinePrefix": 0,
+              "taxi": 64,
+              "notResponding": 104,
+              "hiddenLocation": 30,
+              "invalidCoordinates": 0,
+              "outsidePolygon": 10298
+            }
+          }
+        },
+        {
+          "polygon": "Корецкий.geojson",
+          "label": "Корецкий.geojson",
+          "stats": {
+            "total": 2106,
+            "online": 2106,
+            "notResponding": 117,
+            "availabilityTotal": 2223,
+            "availabilityPercent": 94.74,
+            "empty": 11,
+            "emptyPercent": 0.52,
+            "full": 118,
+            "fullPercent": 5.6,
+            "excluded": {
+              "vendingType": 369,
+              "machinePrefix": 0,
+              "taxi": 64,
+              "notResponding": 117,
+              "hiddenLocation": 30,
+              "invalidCoordinates": 0,
+              "outsidePolygon": 9766
+            }
+          }
+        },
+        {
+          "polygon": "Мухачев.geojson",
+          "label": "Мухачев.geojson",
+          "stats": {
+            "total": 2391,
+            "online": 2391,
+            "notResponding": 124,
+            "availabilityTotal": 2515,
+            "availabilityPercent": 95.07,
+            "empty": 13,
+            "emptyPercent": 0.54,
+            "full": 84,
+            "fullPercent": 3.51,
+            "excluded": {
+              "vendingType": 369,
+              "machinePrefix": 0,
+              "taxi": 64,
+              "notResponding": 124,
+              "hiddenLocation": 30,
+              "invalidCoordinates": 0,
+              "outsidePolygon": 9474
+            }
+          }
+        },
+        {
+          "polygon": "Самокиш.geojson",
+          "label": "Самокиш.geojson",
+          "stats": {
+            "total": 2101,
+            "online": 2101,
+            "notResponding": 111,
+            "availabilityTotal": 2212,
+            "availabilityPercent": 94.98,
+            "empty": 15,
+            "emptyPercent": 0.71,
+            "full": 109,
+            "fullPercent": 5.19,
+            "excluded": {
+              "vendingType": 369,
+              "machinePrefix": 0,
+              "taxi": 64,
+              "notResponding": 111,
+              "hiddenLocation": 30,
+              "invalidCoordinates": 0,
+              "outsidePolygon": 9777
+            }
+          }
+        },
+        {
+          "polygon": "Сокуренко.geojson",
+          "label": "Сокуренко.geojson",
+          "stats": {
+            "total": 1646,
+            "online": 1646,
+            "notResponding": 91,
+            "availabilityTotal": 1737,
+            "availabilityPercent": 94.76,
+            "empty": 9,
+            "emptyPercent": 0.55,
+            "full": 112,
+            "fullPercent": 6.8,
+            "excluded": {
+              "vendingType": 369,
+              "machinePrefix": 0,
+              "taxi": 64,
+              "notResponding": 91,
+              "hiddenLocation": 30,
+              "invalidCoordinates": 0,
+              "outsidePolygon": 10252
+            }
+          }
+        },
+        {
+          "polygon": "Якубов.geojson",
+          "label": "Якубов.geojson",
+          "stats": {
+            "total": 1443,
+            "online": 1443,
+            "notResponding": 94,
+            "availabilityTotal": 1537,
+            "availabilityPercent": 93.88,
+            "empty": 14,
+            "emptyPercent": 0.97,
+            "full": 125,
+            "fullPercent": 8.66,
+            "excluded": {
+              "vendingType": 369,
+              "machinePrefix": 0,
+              "taxi": 64,
+              "notResponding": 94,
+              "hiddenLocation": 30,
+              "invalidCoordinates": 0,
+              "outsidePolygon": 10452
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
