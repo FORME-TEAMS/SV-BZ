@@ -34,6 +34,7 @@ assert.ok(js.includes('Долгота'));
 assert.ok(js.includes('dustPercent'));
 assert.ok(js.includes('METRIC_LIMITS'));
 assert.ok(js.includes("availabilityPercent: { direction: 'min'"));
+assert.ok(js.includes('availabilityTotal ?? stats.total'));
 assert.ok(js.includes("emptyPercent: { direction: 'max'"));
 assert.ok(js.includes("fullPercent: { direction: 'max'"));
 assert.ok(js.includes('metricTone'));

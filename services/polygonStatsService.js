@@ -134,22 +134,25 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   if (polygon && !selectedPolygon) throw new Error('Полигон не найден');
   const rows = parseVendingsForPolygonStats(vendings.fullPath);
   const excluded = { vendingType: 0, machinePrefix: 0, notResponding: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
+  const availabilityMachines = [];
   const machines = [];
 
   rows.forEach((row) => {
     if (!row.displayNumber) return;
     if (isExcludedVendingType(row.vendingType)) { excluded.vendingType += 1; return; }
-    if (isExcludedStatus(row.status)) { excluded.notResponding += 1; return; }
     if (isExcludedMachine(row)) { excluded.machinePrefix += 1; return; }
     if (isHiddenLocation(row.placeName)) { excluded.hiddenLocation += 1; return; }
     if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) { excluded.invalidCoordinates += 1; return; }
     if (selectedPolygon && !pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry)) { excluded.outsidePolygon += 1; return; }
+    availabilityMachines.push(row);
+    if (isExcludedStatus(row.status)) { excluded.notResponding += 1; return; }
     machines.push(row);
   });
 
   const total = machines.length;
-  const online = machines.filter((row) => row.status === 'ok').length;
-  const notResponding = machines.filter((row) => row.status === 'not_responding').length;
+  const availabilityTotal = availabilityMachines.length;
+  const online = availabilityMachines.filter((row) => row.status === 'ok').length;
+  const notResponding = availabilityMachines.filter((row) => row.status === 'not_responding').length;
   const empty = machines.filter((row) => row.isEmpty).length;
   const full = machines.filter((row) => row.isFull).length;
   const hasSelectedPolygon = Boolean(selectedPolygon);
@@ -170,7 +173,8 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
       total,
       online,
       notResponding,
-      availabilityPercent: percent(online, total),
+      availabilityTotal,
+      availabilityPercent: percent(online, availabilityTotal),
       empty,
       emptyPercent: percent(empty, total),
       full,
