@@ -20,6 +20,7 @@ const heatmapRouter = require('./heatmap');
 const availabilityMapRouter = require('./availabilityMap');
 const polygonStatsRouter = require('./polygonStats');
 const dailyCheckRouter = require('./dailyCheck');
+const polygonMachineFilterRouter = require('./polygonMachineFilter');
 const reportFormRouter = require('./reportForm');
 const { canAccessModule } = require('../services/authService');
 
@@ -35,6 +36,7 @@ router.use('/api/heatmap', requireModule('heatmap'), heatmapRouter);
 router.use('/api/availability-map', requireModule('heatmap'), availabilityMapRouter);
 router.use('/api/polygon-stats', requireModule('heatmap'), polygonStatsRouter);
 router.use('/api/daily-check', requireModule('heatmap'), dailyCheckRouter);
+router.use('/api/polygon-machine-filter', requireModule('heatmap'), polygonMachineFilterRouter);
 router.use('/api', reportFormRouter);
 
 module.exports = router;

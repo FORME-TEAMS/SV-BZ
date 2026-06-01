@@ -21,6 +21,7 @@
   let currentMachines = [];
   let visibleMachines = [];
   const normalize = (value) => String(value || '').trim().toLowerCase();
+  const polygonLabel = (value) => String(value || '').replace(/\.geojson$/i, '');
 
   function setStatus(text, type = '') {
     const el = byId('polygonStatsStatus');
@@ -72,7 +73,7 @@
     const cards = byId('polygonStatsCards');
     if (!cards) return;
     cards.innerHTML = [
-      statCard('total', 'Всего аппаратов', fmt(stats.total), data.selectedPolygon || 'Все полигоны'),
+      statCard('total', 'Всего аппаратов', fmt(stats.total), data.selectedPolygon ? polygonLabel(data.selectedPolygon) : 'Все полигоны'),
       statCard('availabilityPercent', 'Доступность', pct(stats.availabilityPercent), metricHint('availabilityPercent', `${fmt(stats.online)} ok / ${fmt(stats.availabilityTotal ?? stats.total)} всего`), metricTone('availabilityPercent', stats.availabilityPercent)),
       statCard('emptyPercent', 'Пустые', pct(stats.emptyPercent), metricHint('emptyPercent', `${fmt(stats.empty)} с запыленностью 0%`), metricTone('emptyPercent', stats.emptyPercent)),
       statCard('fullPercent', 'Полные', pct(stats.fullPercent), metricHint('fullPercent', `${fmt(stats.full)} с запыленностью 100%`), metricTone('fullPercent', stats.fullPercent)),
@@ -338,7 +339,7 @@
     if (!select) return;
     const data = await apiJson('/api/polygon-stats/polygons');
     const current = select.value;
-    select.innerHTML = '<option value="">Все полигоны</option>' + (data.polygons || []).map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+    select.innerHTML = '<option value="">Все полигоны</option>' + (data.polygons || []).map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(polygonLabel(name))}</option>`).join('');
     if (current) select.value = current;
   }
 

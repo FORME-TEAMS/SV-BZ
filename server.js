@@ -164,7 +164,7 @@ async function hasSessionAuth(req) {
 function moduleForPath(pathname) {
     if (pathname.startsWith('/uploads/report-form')) return 'reportForms';
     if (pathname.startsWith('/api/nrp') || pathname === '/nrp' || pathname === '/nrp.html') return 'nrp';
-    if (pathname.startsWith('/api/heatmap') || pathname === '/heatmap' || pathname === '/heatmap.html' || pathname.startsWith('/api/availability-map') || pathname === '/availability-map' || pathname === '/availability-map.html' || pathname.startsWith('/api/polygon-stats') || pathname === '/polygon-stats' || pathname === '/polygon-stats.html' || pathname.startsWith('/api/daily-check') || pathname === '/daily-check' || pathname === '/daily-check.html') return 'heatmap';
+    if (pathname.startsWith('/api/heatmap') || pathname === '/heatmap' || pathname === '/heatmap.html' || pathname.startsWith('/api/availability-map') || pathname === '/availability-map' || pathname === '/availability-map.html' || pathname.startsWith('/api/polygon-stats') || pathname === '/polygon-stats' || pathname === '/polygon-stats.html' || pathname.startsWith('/api/daily-check') || pathname === '/daily-check' || pathname === '/daily-check.html' || pathname.startsWith('/api/polygon-machine-filter') || pathname === '/polygon-machine-filter' || pathname === '/polygon-machine-filter.html') return 'heatmap';
     if (pathname.startsWith('/api/bookings') || pathname === '/' || pathname === '/index.html' || pathname === '/schedule' || pathname === '/schedule.html') return 'slots';
     if (pathname.startsWith('/api/salary') || pathname === '/salary' || pathname === '/salary.html') return 'salary';
     if (pathname.startsWith('/api/compensations') || pathname === '/compensations' || pathname === '/compensations.html') return 'compensations';
@@ -325,6 +325,8 @@ app.locals.dailyCheckDataDir = process.env.DAILY_CHECK_DATA_DIR || path.join(__d
 app.locals.dailyCheckPolygonsDir = process.env.DAILY_CHECK_POLYGONS_DIR || path.join(app.locals.dailyCheckDataDir, 'polygons');
 app.locals.dailyCheckStatePath = process.env.DAILY_CHECK_STATE_PATH || path.join(app.locals.dailyCheckDataDir, 'daily-check-state.json');
 app.locals.dailyCheckConfigPath = process.env.DAILY_CHECK_CONFIG_PATH || path.join(app.locals.dailyCheckDataDir, 'daily-check-config.json');
+app.locals.polygonMachineFilterDataDir = process.env.POLYGON_MACHINE_FILTER_DATA_DIR || path.join(__dirname, 'data');
+app.locals.polygonMachineFilterPolygonsDir = process.env.POLYGON_MACHINE_FILTER_POLYGONS_DIR || path.join(app.locals.polygonMachineFilterDataDir, 'polygons');
 
 
 function millisecondsUntilNextDailyRun(timeValue = process.env.POLYGON_STATS_DAILY_TIME || '15:00', now = new Date()) {
@@ -557,6 +559,10 @@ app.get('/polygon-stats', (req, res) => {
 
 app.get('/daily-check', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'daily-check.html'));
+});
+
+app.get('/polygon-machine-filter', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'polygon-machine-filter.html'));
 });
 
 app.get('/report-form', (req, res) => {

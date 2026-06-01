@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Фильтр аппаратов по полигонам</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body data-page="polygon-machine-filter">
+<div class="mobile-container"></div>
+<div class="desktop-container"><div class="desktop-wrapper"><aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside><main class="desktop-main">
+  <section class="polygon-machine-filter-wrap">
+    <div class="polygon-machine-filter-card polygon-machine-filter-hero">
+      <div>
+        <p class="polygon-machine-filter-kicker">Скрытый модуль · без пункта меню</p>
+        <h1>Фильтр аппаратов по выбранным полигонам</h1>
+        <p>Откройте страницу напрямую: <b>/polygon-machine-filter</b>. Выберите полигоны, приложите CSV/TXT с номерами аппаратов в первой колонке A — модуль найдёт эти номера в <b>vendings.csv</b> и оставит только аппараты, координаты которых попадают в выбранные полигоны.</p>
+      </div>
+      <span id="polygonMachineFilterStatus" class="nrp-table-status" role="status" aria-live="polite">Загружаем...</span>
+    </div>
+
+    <div class="polygon-machine-filter-card polygon-machine-filter-controls">
+      <label class="app-field">Полигоны<select id="polygonMachineFilterPolygons" class="app-mobile-select" multiple size="8"></select></label>
+      <label class="app-field">Файл с номерами<input id="polygonMachineFilterFile" class="app-mobile-input" type="file" accept=".csv,.txt,text/csv,text/plain"></label>
+      <button id="polygonMachineFilterRunBtn" class="nrp-btn" type="button">Отобрать по координатам</button>
+      <button id="polygonMachineFilterExportBtn" class="nrp-btn secondary" type="button" disabled>Выгрузить CSV</button>
+    </div>
+
+    <div class="polygon-machine-filter-grid" id="polygonMachineFilterCards"></div>
+    <div class="polygon-machine-filter-polygons" id="polygonMachineFilterBreakdown"></div>
+
+    <div class="polygon-machine-filter-card">
+      <div class="daily-check-section-head">
+        <div><h2>Аппараты внутри выбранных полигонов</h2><p>Показываются только номера из загруженного файла, найденные в vendings и попавшие в выбранные GeoJSON-полигоны по координатам.</p></div>
+        <span id="polygonMachineFilterCount" class="daily-check-counter">0 аппаратов</span>
+      </div>
+      <div class="daily-check-table-wrap">
+        <table class="daily-check-table">
+          <thead><tr><th>Аппарат</th><th>Полигон</th><th>Локация</th><th>Адрес</th><th>Координаты</th><th>Статус</th></tr></thead>
+          <tbody id="polygonMachineFilterTableBody"><tr><td colspan="6">Выберите полигоны и приложите файл</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main></div></div>
+<script src="/apiClient.js"></script>
+<script src="/shared-menu.js"></script>
+<script src="/polygon-machine-filter.js"></script>
+</body>
+</html>
