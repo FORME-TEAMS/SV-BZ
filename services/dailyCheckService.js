@@ -28,6 +28,15 @@ function normalizeNumber(value) {
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 function normalizeMachine(value) { return normalizeText(value).toLowerCase(); }
+const REFILL_RULES = new Map([[48, 10], [24, 4], [18, 4], [16, 4], [12, 4], [8, 2], [6, 2]]);
+function needsRefill(cellsTotal, freeCellsCount) {
+  const total = Number(cellsTotal);
+  const free = Number(freeCellsCount);
+  if (!Number.isFinite(total) || !Number.isFinite(free)) return false;
+  const threshold = REFILL_RULES.get(total);
+  if (!Number.isFinite(threshold)) return false;
+  return free >= threshold;
+}
 function findHeaderIndex(headers, patterns, fallback = -1) {
   const normalized = (headers || []).map((value) => normalizeText(value).toLowerCase());
   const idx = normalized.findIndex((value) => patterns.some((pattern) => pattern.test(value)));
@@ -47,6 +56,8 @@ function newestCsvByPrefix(dataDir, prefix) {
   return files[0] || null;
 }
 function pickVendingsMapFile(dataDir = DEFAULT_DATA_DIR) {
+  const exactPath = path.join(dataDir, 'vendings_map_export_ru.csv');
+  if (fs.existsSync(exactPath)) return { name: 'vendings_map_export_ru.csv', fullPath: exactPath, mtimeMs: fs.statSync(exactPath).mtimeMs };
   return newestCsvByPrefix(dataDir, 'vendings_map_export_ru');
 }
 function pickOperationsFile(dataDir = DEFAULT_DATA_DIR) {
@@ -82,6 +93,8 @@ function parseVendingsMap(filePath) {
   const statusIdx = findHeaderIndex(headers, [/^status$/, /статус/], 8);
   const latIdx = findHeaderIndex(headers, [/locationlatitude/, /latitude/, /широт/], 20);
   const lonIdx = findHeaderIndex(headers, [/locationlongitude/, /longitude/, /долгот/], 21);
+  const totalIdx = findHeaderIndex(headers, [/cellstotal/, /cells total/, /всего.*ячеек/, /total.*cell/], 4);
+  const freeIdx = findHeaderIndex(headers, [/freecellscount/, /free cells count/, /пуст.*ячеек/, /свободн.*ячеек/, /free.*cell/], 5);
   return rows.map((row) => {
     const cells = row.values || [];
     return {
@@ -91,9 +104,15 @@ function parseVendingsMap(filePath) {
       name: nameIdx >= 0 && nameIdx !== placeIdx ? normalizeText(cells[nameIdx]) : '',
       status: normalizeText(cells[statusIdx]).toLowerCase(),
       lat: normalizeNumber(cells[latIdx]),
-      lon: normalizeNumber(cells[lonIdx])
+      lon: normalizeNumber(cells[lonIdx]),
+      totalCells: normalizeNumber(cells[totalIdx]),
+      freeCells: normalizeNumber(cells[freeIdx])
     };
-  }).filter((row) => row.displayNumber && Number.isFinite(row.lat) && Number.isFinite(row.lon));
+  }).filter((row) => row.displayNumber
+    && Number.isFinite(row.lat)
+    && Number.isFinite(row.lon)
+    && row.status !== 'not_responding'
+    && needsRefill(row.totalCells, row.freeCells));
 }
 function parseTouchedMachines(filePath) {
   if (!filePath || !fs.existsSync(filePath)) return new Set();
@@ -176,13 +195,14 @@ async function collectDailyCheck(options = {}) {
   if (!config.active) return { ...readDailyCheckState(statePath, date), skipped: true, reason: 'disabled' };
   if (!selectedPolygons.length) return { ...readDailyCheckState(statePath, date), skipped: true, reason: 'empty_polygons' };
   const vendings = pickVendingsMapFile(dataDir);
-  if (!vendings) throw new Error('Файл с началом названия vendings_map_export_ru не найден в /data');
+  if (!vendings) throw new Error('Файл vendings_map_export_ru.csv не найден в /data');
   const operations = pickOperationsFile(dataDir);
   const touchedSet = parseTouchedMachines(operations?.fullPath);
   const rows = parseVendingsMap(vendings.fullPath);
   const polygons = selectedPolygons.map((name) => readPolygon(name, polygonsDir)).filter(Boolean);
   const state = readDailyCheckState(statePath, date);
   const existing = new Map(state.items.map((item) => [`${item.polygon}|${item.displayNumber}`, item]));
+  const currentItems = new Map();
   let added = 0;
   let touched = 0;
   const iso = now.toISOString();
@@ -204,22 +224,21 @@ async function collectDailyCheck(options = {}) {
         if (polygonStats) polygonStats.withOperations += 1;
         if (existing.has(key)) {
           const item = existing.get(key);
-          existing.delete(key);
           state.touched.push({ ...item, touchedAt: iso, operationsFile: operations?.name || '' });
           touched += 1;
           if (polygonStats) polygonStats.removedByOperations += 1;
         }
         return;
       }
-      if (!existing.has(key)) {
+      const previous = existing.get(key);
+      if (!previous) {
         added += 1;
         if (polygonStats) polygonStats.added += 1;
-        existing.set(key, { ...row, polygon: polygon.name, firstSeen: iso });
       }
-      existing.get(key).lastSeen = iso;
+      currentItems.set(key, { ...(previous || { ...row, polygon: polygon.name, firstSeen: iso }), ...row, polygon: polygon.name, firstSeen: previous?.firstSeen || iso, lastSeen: iso });
     });
   });
-  state.items = Array.from(existing.values()).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru') || normalizeMachine(a.displayNumber).localeCompare(normalizeMachine(b.displayNumber), 'ru', { numeric: true }));
+  state.items = Array.from(currentItems.values()).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru') || normalizeMachine(a.displayNumber).localeCompare(normalizeMachine(b.displayNumber), 'ru', { numeric: true }));
   byPolygon.forEach((item) => { item.pending = 0; });
   state.items.forEach((item) => {
     const polygonStats = byPolygon.get(item.polygon);
@@ -260,5 +279,6 @@ module.exports = {
   parseVendingsMap,
   parseTouchedMachines,
   pickVendingsMapFile,
-  pickOperationsFile
+  pickOperationsFile,
+  needsRefill
 };
