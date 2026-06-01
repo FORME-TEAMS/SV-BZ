@@ -36,6 +36,9 @@ const {
     { polygon: 'zone.geojson', total: 1, pending: 1, withOperations: 0, added: 1, removedByOperations: 0 }
   ]);
   assert.strictEqual(result.items.length, 2);
+  assert.strictEqual(result.polygons.length, 2);
+  assert.strictEqual(result.polygons[0].items[0].displayNumber, '5001');
+  assert.strictEqual(result.polygons[1].items[0].displayNumber, '3001');
   assert.ok(result.items.every((item) => item.status !== 'not_responding'));
   assert.ok(result.items.every((item) => item.freeCells >= 4));
   assert.strictEqual(result.items[0].polygon, 'zone-2.geojson');
@@ -55,11 +58,15 @@ const {
     { polygon: 'zone.geojson', total: 1, pending: 0, withOperations: 1, added: 0, removedByOperations: 1 }
   ]);
   assert.strictEqual(result.items[0].displayNumber, '5001');
+  assert.strictEqual(result.polygons[0].items.length, 1);
+  assert.strictEqual(result.polygons[1].items.length, 0);
+  assert.strictEqual(result.polygons[1].touched.length, 1);
   assert.strictEqual(result.touched.length, 1);
 
   const report = getDailyCheckReport({ statePath, now: new Date('2026-06-01T21:00:00Z') });
   assert.strictEqual(report.stats.pending, 1);
   assert.strictEqual(report.items[0].displayNumber, '5001');
+  assert.strictEqual(report.polygons[0].items[0].displayNumber, '5001');
   console.log('dailyCheckService.test.js passed');
 })().catch((error) => {
   console.error(error);

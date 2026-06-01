@@ -103,6 +103,35 @@
     wrap.innerHTML = items.map((item) => `<article class="daily-check-polygon-chip${current === item.polygon ? ' is-active' : ''}" data-polygon="${escapeHtml(item.polygon)}"><b>${escapeHtml(polygonLabel(item.polygon))}</b><span>${fmt(item.pending)} без операций из ${fmt(item.total)}</span><small>${fmt(item.withOperations)} с операциями · +${fmt(item.added)} новых · −${fmt(item.removedByOperations)} удалено</small></article>`).join('');
   }
 
+  function polygonReportItems(report) {
+    const fromReport = Array.isArray(report?.polygons) ? report.polygons : [];
+    if (fromReport.length) return fromReport;
+    return (report?.stats?.byPolygon || []).map((item) => ({
+      ...item,
+      items: (report.items || []).filter((machine) => machine.polygon === item.polygon),
+      touched: (report.touched || []).filter((machine) => machine.polygon === item.polygon)
+    }));
+  }
+
+  function renderPolygonDetails(report) {
+    const wrap = byId('dailyCheckPolygonDetails');
+    if (!wrap) return;
+    const current = selectedViewPolygon();
+    const query = normalize(byId('dailyCheckSearch')?.value);
+    const polygons = polygonReportItems(report).filter((item) => !current || item.polygon === current);
+    if (!polygons.length) {
+      wrap.innerHTML = '<p class="daily-check-polygon-empty">Нет данных по полигонам</p>';
+      return;
+    }
+    wrap.innerHTML = polygons.map((polygon) => {
+      const rows = (polygon.items || []).filter((item) => !query || [item.displayNumber, polygonLabel(item.polygon), item.placeName, item.address, item.name, item.status].some((value) => normalize(value).includes(query)));
+      const body = rows.length
+        ? rows.map((item) => `<tr><td><b>${escapeHtml(item.displayNumber)}</b><small>${escapeHtml(item.status || '')}</small></td><td>${escapeHtml(item.placeName || item.name || '—')}</td><td>${escapeHtml(item.address || '—')}</td><td>${fmt(item.freeCells)} / ${fmt(item.totalCells)}</td></tr>`).join('')
+        : '<tr><td colspan="4">Нет аппаратов на пополнение без операций</td></tr>';
+      return `<details class="daily-check-polygon-detail" ${current === polygon.polygon || rows.length ? 'open' : ''}><summary><b>${escapeHtml(polygonLabel(polygon.polygon))}</b><span>${fmt(polygon.pending)} без операций · ${fmt(polygon.withOperations)} с операциями · ${fmt(polygon.total)} всего на пополнение</span></summary><div class="daily-check-polygon-table-wrap"><table class="daily-check-polygon-table"><thead><tr><th>Аппарат</th><th>Локация</th><th>Адрес</th><th>Свободно/всего</th></tr></thead><tbody>${body}</tbody></table></div></details>`;
+    }).join('');
+  }
+
   function renderTable() {
     const body = byId('dailyCheckTableBody');
     const counter = byId('dailyCheckVisibleCount');
@@ -122,6 +151,7 @@
     currentReport = report || { items: [], touched: [], stats: {} };
     renderCards(currentReport);
     renderPolygonSummary(currentReport);
+    renderPolygonDetails(currentReport);
     renderTable();
   }
 
@@ -178,8 +208,8 @@
   byId('dailyCheckRefreshBtn')?.addEventListener('click', init);
   byId('dailyCheckSaveBtn')?.addEventListener('click', () => saveConfig().catch((error) => setStatus(error.message, 'error')));
   byId('dailyCheckCollectBtn')?.addEventListener('click', () => collectNow().catch((error) => setStatus(error.message, 'error')));
-  byId('dailyCheckSearch')?.addEventListener('input', () => { renderCards(currentReport); renderPolygonSummary(currentReport); renderTable(); });
-  byId('dailyCheckViewPolygon')?.addEventListener('change', () => { renderCards(currentReport); renderPolygonSummary(currentReport); renderTable(); });
+  byId('dailyCheckSearch')?.addEventListener('input', () => { renderCards(currentReport); renderPolygonSummary(currentReport); renderPolygonDetails(currentReport); renderTable(); });
+  byId('dailyCheckViewPolygon')?.addEventListener('change', () => { renderCards(currentReport); renderPolygonSummary(currentReport); renderPolygonDetails(currentReport); renderTable(); });
   byId('dailyCheckPolygonSummary')?.addEventListener('click', (event) => {
     const chip = event.target.closest?.('.daily-check-polygon-chip');
     const select = byId('dailyCheckViewPolygon');
@@ -187,6 +217,7 @@
     select.value = select.value === chip.dataset.polygon ? '' : chip.dataset.polygon;
     renderCards(currentReport);
     renderPolygonSummary(currentReport);
+    renderPolygonDetails(currentReport);
     renderTable();
   });
   byId('dailyCheckExportBtn')?.addEventListener('click', exportCsv);

@@ -52,9 +52,12 @@ async function request(baseUrl, route, options = {}) {
       { polygon: 'zone-2.geojson', total: 1, pending: 1, withOperations: 0, added: 1, removedByOperations: 0 },
       { polygon: 'zone.geojson', total: 1, pending: 1, withOperations: 0, added: 1, removedByOperations: 0 }
     ]);
+    assert.strictEqual(res.data.result.polygons.length, 2);
+    assert.strictEqual(res.data.result.polygons[0].items[0].displayNumber, '5001');
     res = await request(baseUrl, '/api/daily-check/report');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.items.length, 2);
+    assert.strictEqual(res.data.polygons.length, 2);
   } finally {
     server.close();
   }

@@ -136,9 +136,17 @@ function readDailyCheckState(statePath = DEFAULT_STATE_PATH, date = todayKey()) 
   if (state.date !== date) return emptyState(date);
   state.items = Array.isArray(state.items) ? state.items : [];
   state.touched = Array.isArray(state.touched) ? state.touched : [];
+  state.polygons = Array.isArray(state.polygons) ? state.polygons : [];
   return state;
 }
 function writeDailyCheckState(state, statePath = DEFAULT_STATE_PATH) { return writeJson(statePath, state); }
+function buildPolygonReports(polygonBreakdown, items = [], touched = []) {
+  return (polygonBreakdown || []).map((stats) => ({
+    ...stats,
+    items: items.filter((item) => item.polygon === stats.polygon),
+    touched: touched.filter((item) => item.polygon === stats.polygon)
+  }));
+}
 
 async function ensureDailyCheckTable(pool) {
   await pool.query(`CREATE TABLE IF NOT EXISTS daily_check_machines (
@@ -248,6 +256,7 @@ async function collectDailyCheck(options = {}) {
   state.vendingsFile = vendings.name;
   state.operationsFile = operations?.name || '';
   const polygonBreakdown = Array.from(byPolygon.values()).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru'));
+  state.polygons = buildPolygonReports(polygonBreakdown, state.items, state.touched);
   state.stats = {
     selectedPolygons: polygons.length,
     totalInPolygons: polygonBreakdown.reduce((sum, item) => sum + item.total, 0),
@@ -265,7 +274,9 @@ async function collectDailyCheck(options = {}) {
 }
 function getDailyCheckReport(options = {}) {
   const state = readDailyCheckState(options.statePath || DEFAULT_STATE_PATH, todayKey(options.now || new Date()));
-  return { ...state, stats: { ...(state.stats || {}), pending: state.items.length, touched: state.touched.length } };
+  const byPolygon = Array.isArray(state.stats?.byPolygon) ? state.stats.byPolygon : [];
+  const polygons = state.polygons.length ? state.polygons : buildPolygonReports(byPolygon, state.items, state.touched);
+  return { ...state, polygons, stats: { ...(state.stats || {}), pending: state.items.length, touched: state.touched.length } };
 }
 
 module.exports = {
@@ -278,6 +289,7 @@ module.exports = {
   resolveCollectionPolygonNames,
   parseVendingsMap,
   parseTouchedMachines,
+  buildPolygonReports,
   pickVendingsMapFile,
   pickOperationsFile,
   needsRefill
