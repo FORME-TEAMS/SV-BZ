@@ -48,12 +48,15 @@ async function request(baseUrl, route, options = {}) {
     assert.strictEqual(res.data.result.stats.selectedPolygons, 2);
     assert.strictEqual(res.data.result.stats.totalInPolygons, 2);
     assert.strictEqual(res.data.result.stats.pending, 2);
+    assert.strictEqual(res.data.result.stats.outsidePolygons, 0);
     assert.deepStrictEqual(res.data.result.stats.byPolygon, [
       { polygon: 'zone-2.geojson', total: 1, pending: 1, withOperations: 0, added: 1, removedByOperations: 0 },
       { polygon: 'zone.geojson', total: 1, pending: 1, withOperations: 0, added: 1, removedByOperations: 0 }
     ]);
     assert.strictEqual(res.data.result.polygons.length, 2);
     assert.strictEqual(res.data.result.polygons[0].items[0].displayNumber, '5001');
+    assert.strictEqual(res.data.result.polygons[0].items[0].lat, 56.5);
+    assert.strictEqual(res.data.result.polygons[0].items[0].polygonSource, 'vendings_coordinates');
     res = await request(baseUrl, '/api/daily-check/report');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.items.length, 2);

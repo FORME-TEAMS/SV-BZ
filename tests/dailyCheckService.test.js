@@ -31,6 +31,7 @@ const {
   assert.strictEqual(result.stats.totalInPolygons, 2);
   assert.strictEqual(result.stats.pending, 2);
   assert.strictEqual(result.stats.withOperations, 0);
+  assert.strictEqual(result.stats.outsidePolygons, 1);
   assert.deepStrictEqual(result.stats.byPolygon, [
     { polygon: 'zone-2.geojson', total: 1, pending: 1, withOperations: 0, added: 1, removedByOperations: 0 },
     { polygon: 'zone.geojson', total: 1, pending: 1, withOperations: 0, added: 1, removedByOperations: 0 }
@@ -39,6 +40,9 @@ const {
   assert.strictEqual(result.polygons.length, 2);
   assert.strictEqual(result.polygons[0].items[0].displayNumber, '5001');
   assert.strictEqual(result.polygons[1].items[0].displayNumber, '3001');
+  assert.strictEqual(result.polygons[1].items[0].lat, 55.5);
+  assert.strictEqual(result.polygons[1].items[0].lon, 37.5);
+  assert.strictEqual(result.polygons[1].items[0].polygonSource, 'vendings_coordinates');
   assert.ok(result.items.every((item) => item.status !== 'not_responding'));
   assert.ok(result.items.every((item) => item.freeCells >= 4));
   assert.strictEqual(result.items[0].polygon, 'zone-2.geojson');
@@ -53,6 +57,7 @@ const {
   assert.strictEqual(result.stats.totalInPolygons, 2);
   assert.strictEqual(result.stats.pending, 1);
   assert.strictEqual(result.stats.withOperations, 1);
+  assert.strictEqual(result.stats.outsidePolygons, 1);
   assert.deepStrictEqual(result.stats.byPolygon, [
     { polygon: 'zone-2.geojson', total: 1, pending: 1, withOperations: 0, added: 0, removedByOperations: 0 },
     { polygon: 'zone.geojson', total: 1, pending: 0, withOperations: 1, added: 0, removedByOperations: 1 }

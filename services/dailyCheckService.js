@@ -222,10 +222,13 @@ async function collectDailyCheck(options = {}) {
     added: 0,
     removedByOperations: 0
   }]));
+  const matchedCoordinateKeys = new Set();
+  const coordinateKey = (row) => `${row.displayNumber}|${row.lat}|${row.lon}`;
   polygons.forEach((polygon) => {
     rows.forEach((row) => {
       if (!pointInPolygonGeometry(row.lon, row.lat, polygon.geometry)) return;
       const polygonStats = byPolygon.get(polygon.name);
+      matchedCoordinateKeys.add(coordinateKey(row));
       if (polygonStats) polygonStats.total += 1;
       const key = `${polygon.name}|${row.displayNumber}`;
       if (touchedSet.has(normalizeMachine(row.displayNumber))) {
@@ -243,7 +246,7 @@ async function collectDailyCheck(options = {}) {
         added += 1;
         if (polygonStats) polygonStats.added += 1;
       }
-      currentItems.set(key, { ...(previous || { ...row, polygon: polygon.name, firstSeen: iso }), ...row, polygon: polygon.name, firstSeen: previous?.firstSeen || iso, lastSeen: iso });
+      currentItems.set(key, { ...(previous || { ...row, polygon: polygon.name, firstSeen: iso }), ...row, polygon: polygon.name, polygonSource: 'vendings_coordinates', firstSeen: previous?.firstSeen || iso, lastSeen: iso });
     });
   });
   state.items = Array.from(currentItems.values()).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru') || normalizeMachine(a.displayNumber).localeCompare(normalizeMachine(b.displayNumber), 'ru', { numeric: true }));
@@ -256,12 +259,14 @@ async function collectDailyCheck(options = {}) {
   state.vendingsFile = vendings.name;
   state.operationsFile = operations?.name || '';
   const polygonBreakdown = Array.from(byPolygon.values()).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru'));
+  const outsidePolygons = rows.filter((row) => !matchedCoordinateKeys.has(coordinateKey(row))).length;
   state.polygons = buildPolygonReports(polygonBreakdown, state.items, state.touched);
   state.stats = {
     selectedPolygons: polygons.length,
     totalInPolygons: polygonBreakdown.reduce((sum, item) => sum + item.total, 0),
     pending: state.items.length,
     withOperations: polygonBreakdown.reduce((sum, item) => sum + item.withOperations, 0),
+    outsidePolygons,
     touched: state.touched.length,
     added,
     removedByOperations: touched,

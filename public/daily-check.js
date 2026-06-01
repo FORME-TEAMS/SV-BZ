@@ -20,6 +20,13 @@
     return Number.isNaN(date.getTime()) ? value : date.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   }
 
+  function formatCoords(item) {
+    const lat = Number(item?.lat);
+    const lon = Number(item?.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return '—';
+    return `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+  }
+
   function selectedPolygons() {
     return Array.from(byId('dailyCheckPolygons')?.selectedOptions || []).map((option) => option.value).filter(Boolean);
   }
@@ -87,6 +94,7 @@
       card('Не трогали', fmt(stats.pending ?? (report.items || []).length), 'останутся в отчёте на 21:00', 'warning'),
       card('С операциями', fmt(stats.withOperations ?? stats.touched ?? (report.touched || []).length), 'есть в свежем operations_export', 'good'),
       card('Полигонов', fmt(selectedCount), selectedViewPolygon() ? 'просмотр одного полигона' : 'собираются все полигоны'),
+      card('Вне полигонов', fmt(stats.outsidePolygons || 0), 'по координатам из vendings'),
       card('Файлы', report.operationsFile || report.vendingsFile || '—', `аппараты: ${report.vendingsFile || '—'}`)
     ].join('');
   }
@@ -124,11 +132,11 @@
       return;
     }
     wrap.innerHTML = polygons.map((polygon) => {
-      const rows = (polygon.items || []).filter((item) => !query || [item.displayNumber, polygonLabel(item.polygon), item.placeName, item.address, item.name, item.status].some((value) => normalize(value).includes(query)));
+      const rows = (polygon.items || []).filter((item) => !query || [item.displayNumber, polygonLabel(item.polygon), item.placeName, item.address, item.name, item.status, formatCoords(item)].some((value) => normalize(value).includes(query)));
       const body = rows.length
-        ? rows.map((item) => `<tr><td><b>${escapeHtml(item.displayNumber)}</b><small>${escapeHtml(item.status || '')}</small></td><td>${escapeHtml(item.placeName || item.name || '—')}</td><td>${escapeHtml(item.address || '—')}</td><td>${fmt(item.freeCells)} / ${fmt(item.totalCells)}</td></tr>`).join('')
-        : '<tr><td colspan="4">Нет аппаратов на пополнение без операций</td></tr>';
-      return `<details class="daily-check-polygon-detail" ${current === polygon.polygon || rows.length ? 'open' : ''}><summary><b>${escapeHtml(polygonLabel(polygon.polygon))}</b><span>${fmt(polygon.pending)} без операций · ${fmt(polygon.withOperations)} с операциями · ${fmt(polygon.total)} всего на пополнение</span></summary><div class="daily-check-polygon-table-wrap"><table class="daily-check-polygon-table"><thead><tr><th>Аппарат</th><th>Локация</th><th>Адрес</th><th>Свободно/всего</th></tr></thead><tbody>${body}</tbody></table></div></details>`;
+        ? rows.map((item) => `<tr><td><b>${escapeHtml(item.displayNumber)}</b><small>${escapeHtml(item.status || '')}</small></td><td>${escapeHtml(item.placeName || item.name || '—')}</td><td>${escapeHtml(item.address || '—')}</td><td>${escapeHtml(formatCoords(item))}</td><td>${fmt(item.freeCells)} / ${fmt(item.totalCells)}</td></tr>`).join('')
+        : '<tr><td colspan="5">Нет аппаратов на пополнение без операций</td></tr>';
+      return `<details class="daily-check-polygon-detail" ${current === polygon.polygon || rows.length ? 'open' : ''}><summary><b>${escapeHtml(polygonLabel(polygon.polygon))}</b><span>${fmt(polygon.pending)} без операций · ${fmt(polygon.withOperations)} с операциями · ${fmt(polygon.total)} всего на пополнение</span></summary><div class="daily-check-polygon-table-wrap"><table class="daily-check-polygon-table"><thead><tr><th>Аппарат</th><th>Локация</th><th>Адрес</th><th>Координаты</th><th>Свободно/всего</th></tr></thead><tbody>${body}</tbody></table></div></details>`;
     }).join('');
   }
 
@@ -137,14 +145,14 @@
     const counter = byId('dailyCheckVisibleCount');
     const query = normalize(byId('dailyCheckSearch')?.value);
     const viewPolygon = selectedViewPolygon();
-    visibleItems = (currentReport.items || []).filter((item) => (!viewPolygon || item.polygon === viewPolygon) && (!query || [item.displayNumber, item.polygon, polygonLabel(item.polygon), item.placeName, item.address, item.name, item.status].some((value) => normalize(value).includes(query))));
+    visibleItems = (currentReport.items || []).filter((item) => (!viewPolygon || item.polygon === viewPolygon) && (!query || [item.displayNumber, item.polygon, polygonLabel(item.polygon), item.placeName, item.address, item.name, item.status, formatCoords(item)].some((value) => normalize(value).includes(query))));
     if (counter) counter.textContent = `${fmt(visibleItems.length)} аппаратов`;
     if (!body) return;
     if (!visibleItems.length) {
-      body.innerHTML = '<tr><td colspan="6">Нет аппаратов без взаимодействий</td></tr>';
+      body.innerHTML = '<tr><td colspan="7">Нет аппаратов без взаимодействий</td></tr>';
       return;
     }
-    body.innerHTML = visibleItems.map((item) => `<tr><td><b>${escapeHtml(item.displayNumber)}</b><small>${escapeHtml(item.status || '')}</small></td><td>${escapeHtml(polygonLabel(item.polygon))}</td><td>${escapeHtml(item.placeName || item.name || '—')}</td><td>${escapeHtml(item.address || '—')}</td><td>${escapeHtml(formatDate(item.firstSeen))}</td><td>${escapeHtml(formatDate(item.lastSeen))}</td></tr>`).join('');
+    body.innerHTML = visibleItems.map((item) => `<tr><td><b>${escapeHtml(item.displayNumber)}</b><small>${escapeHtml(item.status || '')}</small></td><td>${escapeHtml(polygonLabel(item.polygon))}</td><td>${escapeHtml(item.placeName || item.name || '—')}</td><td>${escapeHtml(item.address || '—')}</td><td>${escapeHtml(formatCoords(item))}</td><td>${escapeHtml(formatDate(item.firstSeen))}</td><td>${escapeHtml(formatDate(item.lastSeen))}</td></tr>`).join('');
   }
 
   function renderReport(report) {
@@ -183,8 +191,8 @@
   }
 
   function exportCsv() {
-    const headers = ['Аппарат', 'Полигон', 'Локация', 'Адрес', 'Статус', 'Первое попадание', 'Последняя сверка'];
-    const rows = visibleItems.map((item) => [item.displayNumber, item.polygon, item.placeName || item.name || '', item.address || '', item.status || '', item.firstSeen || '', item.lastSeen || '']);
+    const headers = ['Аппарат', 'Полигон', 'Локация', 'Адрес', 'Координаты', 'Широта', 'Долгота', 'Статус', 'Первое попадание', 'Последняя сверка'];
+    const rows = visibleItems.map((item) => [item.displayNumber, item.polygon, item.placeName || item.name || '', item.address || '', formatCoords(item), item.lat ?? '', item.lon ?? '', item.status || '', item.firstSeen || '', item.lastSeen || '']);
     const csv = [headers, ...rows].map((row) => row.map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');
     const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
