@@ -44,7 +44,9 @@ async function request(baseUrl, route, options = {}) {
     assert.deepStrictEqual(res.data.config.selectedPolygons, ['zone.geojson']);
     res = await request(baseUrl, '/api/daily-check/collect', { method: 'POST' });
     assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.result.stats.totalInPolygons, 1);
     assert.strictEqual(res.data.result.stats.pending, 1);
+    assert.deepStrictEqual(res.data.result.stats.byPolygon, [{ polygon: 'zone.geojson', total: 1, pending: 1, withOperations: 0, added: 1, removedByOperations: 0 }]);
     res = await request(baseUrl, '/api/daily-check/report');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.items.length, 1);

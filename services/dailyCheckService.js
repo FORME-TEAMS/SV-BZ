@@ -173,28 +173,59 @@ async function collectDailyCheck(options = {}) {
   let added = 0;
   let touched = 0;
   const iso = now.toISOString();
+  const byPolygon = new Map(polygons.map((polygon) => [polygon.name, {
+    polygon: polygon.name,
+    total: 0,
+    pending: 0,
+    withOperations: 0,
+    added: 0,
+    removedByOperations: 0
+  }]));
   polygons.forEach((polygon) => {
     rows.forEach((row) => {
       if (!pointInPolygonGeometry(row.lon, row.lat, polygon.geometry)) return;
+      const polygonStats = byPolygon.get(polygon.name);
+      if (polygonStats) polygonStats.total += 1;
       const key = `${polygon.name}|${row.displayNumber}`;
       if (touchedSet.has(normalizeMachine(row.displayNumber))) {
+        if (polygonStats) polygonStats.withOperations += 1;
         if (existing.has(key)) {
           const item = existing.get(key);
           existing.delete(key);
           state.touched.push({ ...item, touchedAt: iso, operationsFile: operations?.name || '' });
           touched += 1;
+          if (polygonStats) polygonStats.removedByOperations += 1;
         }
         return;
       }
-      if (!existing.has(key)) { added += 1; existing.set(key, { ...row, polygon: polygon.name, firstSeen: iso }); }
+      if (!existing.has(key)) {
+        added += 1;
+        if (polygonStats) polygonStats.added += 1;
+        existing.set(key, { ...row, polygon: polygon.name, firstSeen: iso });
+      }
       existing.get(key).lastSeen = iso;
     });
   });
   state.items = Array.from(existing.values()).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru') || normalizeMachine(a.displayNumber).localeCompare(normalizeMachine(b.displayNumber), 'ru', { numeric: true }));
+  byPolygon.forEach((item) => { item.pending = 0; });
+  state.items.forEach((item) => {
+    const polygonStats = byPolygon.get(item.polygon);
+    if (polygonStats) polygonStats.pending += 1;
+  });
   state.updatedAt = iso;
   state.vendingsFile = vendings.name;
   state.operationsFile = operations?.name || '';
-  state.stats = { selectedPolygons: polygons.length, pending: state.items.length, touched: state.touched.length, added, removedByOperations: touched };
+  const polygonBreakdown = Array.from(byPolygon.values()).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru'));
+  state.stats = {
+    selectedPolygons: polygons.length,
+    totalInPolygons: polygonBreakdown.reduce((sum, item) => sum + item.total, 0),
+    pending: state.items.length,
+    withOperations: polygonBreakdown.reduce((sum, item) => sum + item.withOperations, 0),
+    touched: state.touched.length,
+    added,
+    removedByOperations: touched,
+    byPolygon: polygonBreakdown
+  };
   writeDailyCheckState(state, statePath);
   let storage = 'json';
   try { if (await syncStateToDb(state)) storage = 'db+json'; } catch (error) { storage = 'json'; }

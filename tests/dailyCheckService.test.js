@@ -26,7 +26,10 @@ const {
   assert.deepStrictEqual(getDailyCheckConfig(configPath).selectedPolygons, ['zone.geojson']);
 
   let result = await collectDailyCheck({ dataDir: dir, polygonsDir, statePath, configPath, now: new Date('2026-06-01T09:00:00Z') });
+  assert.strictEqual(result.stats.totalInPolygons, 2);
   assert.strictEqual(result.stats.pending, 2);
+  assert.strictEqual(result.stats.withOperations, 0);
+  assert.deepStrictEqual(result.stats.byPolygon, [{ polygon: 'zone.geojson', total: 2, pending: 2, withOperations: 0, added: 2, removedByOperations: 0 }]);
   assert.strictEqual(result.items.length, 2);
   assert.strictEqual(result.items[0].polygon, 'zone.geojson');
 
@@ -37,7 +40,10 @@ const {
   const touched = parseTouchedMachines(path.join(dir, 'operations_export_2026_06_01T15_53_34.csv'));
   assert.ok(touched.has('3001'));
   result = await collectDailyCheck({ dataDir: dir, polygonsDir, statePath, configPath, now: new Date('2026-06-01T16:00:00Z') });
+  assert.strictEqual(result.stats.totalInPolygons, 2);
   assert.strictEqual(result.stats.pending, 1);
+  assert.strictEqual(result.stats.withOperations, 1);
+  assert.deepStrictEqual(result.stats.byPolygon, [{ polygon: 'zone.geojson', total: 2, pending: 1, withOperations: 1, added: 0, removedByOperations: 1 }]);
   assert.strictEqual(result.items[0].displayNumber, '3002');
   assert.strictEqual(result.touched.length, 1);
 
