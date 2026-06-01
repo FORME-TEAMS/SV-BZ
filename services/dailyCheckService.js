@@ -143,12 +143,22 @@ async function syncStateToDb(state) {
   if (!pool) return false;
   await ensureDailyCheckTable(pool);
   await pool.query('DELETE FROM daily_check_machines WHERE check_date = ?', [state.date]);
-  for (const item of state.items) {
+  const chunkSize = 500;
+  for (let start = 0; start < state.items.length; start += chunkSize) {
+    const chunk = state.items.slice(start, start + chunkSize);
+    const placeholders = chunk.map(() => "(?, ?, ?, 'pending', ?, ?, ?)").join(', ');
+    const params = chunk.flatMap((item) => [state.date, item.polygon, item.displayNumber, JSON.stringify(item), item.firstSeen, item.lastSeen]);
     await pool.query(`INSERT INTO daily_check_machines (check_date, polygon, display_number, status, payload_json, first_seen, last_seen)
-      VALUES (?, ?, ?, 'pending', ?, ?, ?)
-      ON DUPLICATE KEY UPDATE status = 'pending', payload_json = VALUES(payload_json), last_seen = VALUES(last_seen)`, [state.date, item.polygon, item.displayNumber, JSON.stringify(item), item.firstSeen, item.lastSeen]);
+      VALUES ${placeholders}
+      ON DUPLICATE KEY UPDATE status = VALUES(status), payload_json = VALUES(payload_json), last_seen = VALUES(last_seen)`, params);
   }
   return true;
+}
+
+function resolveCollectionPolygonNames({ selectedPolygons = null, polygonsDir = DEFAULT_POLYGONS_DIR } = {}) {
+  const explicit = Array.isArray(selectedPolygons) ? selectedPolygons.map(String).filter(Boolean) : [];
+  if (explicit.length) return Array.from(new Set(explicit)).sort((a, b) => a.localeCompare(b, 'ru'));
+  return listPolygonFiles(polygonsDir);
 }
 
 async function collectDailyCheck(options = {}) {
@@ -159,7 +169,10 @@ async function collectDailyCheck(options = {}) {
   const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
   const date = todayKey(now);
   const config = options.selectedPolygons ? { selectedPolygons: options.selectedPolygons, active: true } : getDailyCheckConfig(configPath);
-  const selectedPolygons = (config.selectedPolygons || []).filter(Boolean);
+  const selectedPolygons = resolveCollectionPolygonNames({
+    selectedPolygons: options.selectedPolygons || null,
+    polygonsDir
+  });
   if (!config.active) return { ...readDailyCheckState(statePath, date), skipped: true, reason: 'disabled' };
   if (!selectedPolygons.length) return { ...readDailyCheckState(statePath, date), skipped: true, reason: 'empty_polygons' };
   const vendings = pickVendingsMapFile(dataDir);
@@ -243,6 +256,7 @@ module.exports = {
   getDailyCheckReport,
   listPolygonFiles: (polygonsDir = DEFAULT_POLYGONS_DIR, dataDir = DEFAULT_DATA_DIR) => listPolygonFiles(resolvePolygonsDir(polygonsDir, dataDir)),
   resolvePolygonsDir,
+  resolveCollectionPolygonNames,
   parseVendingsMap,
   parseTouchedMachines,
   pickVendingsMapFile,

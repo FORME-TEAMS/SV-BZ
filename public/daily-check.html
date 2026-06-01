@@ -21,11 +21,11 @@
 
     <div class="daily-check-card daily-check-config">
       <div class="daily-check-section-head">
-        <div><h2>Полигоны для контроля</h2><p>Список сохраняется и используется планировщиком. Если выключить сбор, расписание будет пропускать обновление.</p></div>
+        <div><h2>Полигоны для контроля</h2><p>Сбор всегда проходит сразу по всем найденным полигонам. Настройка ниже оставлена как быстрый ориентир, а просмотр одного полигона доступен в фильтре отчёта.</p></div>
         <span id="dailyCheckStatus" class="nrp-table-status" role="status" aria-live="polite">Загружаем...</span>
       </div>
       <div class="daily-check-controls">
-        <label class="app-field daily-check-polygons-field">Выбранные полигоны<select id="dailyCheckPolygons" class="app-mobile-select" multiple size="8"></select></label>
+        <label class="app-field daily-check-polygons-field">Полигоны в сборе<select id="dailyCheckPolygons" class="app-mobile-select" multiple size="8" disabled></select></label>
         <label class="daily-check-toggle"><input id="dailyCheckActive" type="checkbox" checked> Собирать автоматически</label>
         <button id="dailyCheckSaveBtn" class="nrp-btn" type="button">Сохранить</button>
         <button id="dailyCheckCollectBtn" class="nrp-btn secondary" type="button">Собрать сейчас</button>
@@ -38,10 +38,11 @@
 
     <div class="daily-check-card daily-check-report-card">
       <div class="daily-check-section-head">
-        <div><h2>Аппараты без взаимодействий</h2><p>Итоговый список на 21:00: аппараты из выбранных полигонов, которые не встретились в файле операций.</p></div>
+        <div><h2>Аппараты без взаимодействий</h2><p>Итоговый список на 21:00: аппараты из всех полигонов, которые не встретились в файле операций. Для просмотра одного полигона используйте фильтр.</p></div>
         <span id="dailyCheckVisibleCount" class="daily-check-counter">0 аппаратов</span>
       </div>
       <div class="daily-check-filters">
+        <label class="app-field">Полигон<select id="dailyCheckViewPolygon" class="app-mobile-select"><option value="">Все полигоны</option></select></label>
         <label class="app-field">Поиск<input id="dailyCheckSearch" class="app-mobile-input" type="search" placeholder="Аппарат, локация, адрес или полигон"></label>
         <button id="dailyCheckExportBtn" class="nrp-btn secondary" type="button">Выгрузить CSV</button>
       </div>
