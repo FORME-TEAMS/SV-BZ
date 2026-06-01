@@ -7,6 +7,8 @@ const crypto = require('crypto');
 const routes = require('./routes');
 const { initDb, hasConfig } = require('./services/db');
 const { logAudit } = require('./services/auditService');
+const { recordPolygonStatsMonthlyAverageAsync, recordPolygonStatsSnapshotAsync } = require('./services/polygonStatsService');
+const { collectDailyCheck } = require('./services/dailyCheckService');
 const { requestIdMiddleware, recordLoginFailure: recordFailedLoginMetric, recordLoginRateLimited } = require('./services/observability');
 const { sendHealth, sendReady } = require('./services/healthService');
 const { findActiveUser, verifyCredentials, seedAuthUsersFromConfig, changeOwnPassword, canManageUsers, canMutateData, canAccessModule, canExportCsv, canDeleteRecords } = require('./services/authService');
@@ -142,7 +144,7 @@ async function hasSessionAuth(req) {
 function moduleForPath(pathname) {
     if (pathname.startsWith('/uploads/report-form')) return 'reportForms';
     if (pathname.startsWith('/api/nrp') || pathname === '/nrp' || pathname === '/nrp.html') return 'nrp';
-    if (pathname.startsWith('/api/heatmap') || pathname === '/heatmap' || pathname === '/heatmap.html' || pathname.startsWith('/api/availability-map') || pathname === '/availability-map' || pathname === '/availability-map.html' || pathname.startsWith('/api/polygon-stats') || pathname === '/polygon-stats' || pathname === '/polygon-stats.html') return 'heatmap';
+    if (pathname.startsWith('/api/heatmap') || pathname === '/heatmap' || pathname === '/heatmap.html' || pathname.startsWith('/api/availability-map') || pathname === '/availability-map' || pathname === '/availability-map.html' || pathname.startsWith('/api/polygon-stats') || pathname === '/polygon-stats' || pathname === '/polygon-stats.html' || pathname.startsWith('/api/daily-check') || pathname === '/daily-check' || pathname === '/daily-check.html') return 'heatmap';
     if (pathname.startsWith('/api/bookings') || pathname === '/' || pathname === '/index.html' || pathname === '/schedule' || pathname === '/schedule.html') return 'slots';
     if (pathname.startsWith('/api/salary') || pathname === '/salary' || pathname === '/salary.html') return 'salary';
     if (pathname.startsWith('/api/compensations') || pathname === '/compensations' || pathname === '/compensations.html') return 'compensations';
@@ -295,6 +297,142 @@ async function requireAdminPage(req, res, next) {
 // Настройка путей
 app.locals.csvPath = path.join(__dirname, 'data', 'bookings.csv');
 app.locals.workshiftsDir = process.env.WORKSHIFTS_DIR || 'C:\\Users\\Администратор\\Downloads';
+app.locals.polygonStatsDataDir = process.env.POLYGON_STATS_DATA_DIR || path.join(__dirname, 'data');
+app.locals.polygonStatsPolygonsDir = process.env.POLYGON_STATS_POLYGONS_DIR || path.join(app.locals.polygonStatsDataDir, 'polygons');
+app.locals.polygonStatsHistoryPath = process.env.POLYGON_STATS_HISTORY_PATH || path.join(app.locals.polygonStatsDataDir, 'polygon-stats-history.json');
+app.locals.polygonStatsMonthlyAveragesPath = process.env.POLYGON_STATS_MONTHLY_AVERAGES_PATH || path.join(app.locals.polygonStatsDataDir, 'polygon-stats-monthly-averages.json');
+app.locals.dailyCheckDataDir = process.env.DAILY_CHECK_DATA_DIR || path.join(__dirname, 'data');
+app.locals.dailyCheckPolygonsDir = process.env.DAILY_CHECK_POLYGONS_DIR || path.join(app.locals.dailyCheckDataDir, 'polygons');
+app.locals.dailyCheckStatePath = process.env.DAILY_CHECK_STATE_PATH || path.join(app.locals.dailyCheckDataDir, 'daily-check-state.json');
+app.locals.dailyCheckConfigPath = process.env.DAILY_CHECK_CONFIG_PATH || path.join(app.locals.dailyCheckDataDir, 'daily-check-config.json');
+
+
+function millisecondsUntilNextDailyRun(timeValue = process.env.POLYGON_STATS_DAILY_TIME || '15:00', now = new Date()) {
+    const [hourRaw, minuteRaw] = String(timeValue || '15:00').split(':');
+    const parsedHour = Number(hourRaw);
+    const parsedMinute = Number(minuteRaw);
+    const hour = Math.min(23, Math.max(0, Number.isFinite(parsedHour) ? parsedHour : 15));
+    const minute = Math.min(59, Math.max(0, Number.isFinite(parsedMinute) ? parsedMinute : 0));
+    const next = new Date(now.getTime());
+    next.setHours(hour, minute, 0, 0);
+    if (next <= now) next.setDate(next.getDate() + 1);
+    return next.getTime() - now.getTime();
+}
+
+
+function millisecondsUntilNextMonthlyRun(timeValue = process.env.POLYGON_STATS_MONTHLY_TIME || '15:30', now = new Date()) {
+    const [hourRaw, minuteRaw] = String(timeValue || '15:30').split(':');
+    const parsedHour = Number(hourRaw);
+    const parsedMinute = Number(minuteRaw);
+    const hour = Math.min(23, Math.max(0, Number.isFinite(parsedHour) ? parsedHour : 15));
+    const minute = Math.min(59, Math.max(0, Number.isFinite(parsedMinute) ? parsedMinute : 30));
+    const next = new Date(now.getTime());
+    next.setDate(1);
+    next.setHours(hour, minute, 0, 0);
+    if (next <= now) next.setMonth(next.getMonth() + 1, 1);
+    return next.getTime() - now.getTime();
+}
+
+function millisecondsUntilNextDailyCheckRun(now = new Date()) {
+    const next = new Date(now.getTime());
+    const hour = next.getHours();
+    if (hour < 9) {
+        next.setHours(9, 0, 0, 0);
+    } else if (hour >= 21) {
+        next.setDate(next.getDate() + 1);
+        next.setHours(9, 0, 0, 0);
+    } else {
+        next.setHours(hour + 1, 0, 0, 0);
+    }
+    if (next <= now) next.setTime(next.getTime() + 60 * 60 * 1000);
+    return next.getTime() - now.getTime();
+}
+
+async function captureDailyCheckForApp(targetApp = app) {
+    return await collectDailyCheck({
+        dataDir: targetApp.locals.dailyCheckDataDir,
+        polygonsDir: targetApp.locals.dailyCheckPolygonsDir,
+        statePath: targetApp.locals.dailyCheckStatePath,
+        configPath: targetApp.locals.dailyCheckConfigPath
+    });
+}
+
+function scheduleDailyCheckCollection(targetApp = app) {
+    const run = async () => {
+        try {
+            const result = await captureDailyCheckForApp(targetApp);
+            const stats = result.stats || {};
+            console.log(`🕘 Чекинг дня обновлён: ${result.date}, ожидают проверки: ${stats.pending || 0}, удалены по операциям: ${stats.removedByOperations || 0}, storage: ${result.storage || 'json'}`);
+            if (new Date().getHours() >= 21) {
+                console.log(`📋 Итог чекинга дня на 21:00: не трогали ${stats.pending || 0} аппаратов`);
+            }
+        } catch (error) {
+            console.error('⚠️ Ошибка чекинга дня:', error.message);
+        } finally {
+            const timeout = setTimeout(run, millisecondsUntilNextDailyCheckRun());
+            if (typeof timeout.unref === 'function') timeout.unref();
+            targetApp.locals.dailyCheckTimer = timeout;
+        }
+    };
+    const timeout = setTimeout(run, millisecondsUntilNextDailyCheckRun());
+    if (typeof timeout.unref === 'function') timeout.unref();
+    targetApp.locals.dailyCheckTimer = timeout;
+    return timeout;
+}
+
+async function capturePolygonStatsForApp(targetApp = app) {
+    return await recordPolygonStatsSnapshotAsync({
+        dataDir: targetApp.locals.polygonStatsDataDir,
+        polygonsDir: targetApp.locals.polygonStatsPolygonsDir,
+        historyPath: targetApp.locals.polygonStatsHistoryPath
+    });
+}
+
+function scheduleDailyPolygonStatsCapture(targetApp = app) {
+    const run = async () => {
+        try {
+            const result = await capturePolygonStatsForApp(targetApp);
+            console.log(`📈 Статистика полигонов записана: ${result.snapshot.snapshotDate}, полигонов: ${result.snapshot.polygons.length}, storage: ${result.storage}`);
+        } catch (error) {
+            console.error('⚠️ Ошибка записи статистики полигонов:', error.message);
+        } finally {
+            const timeout = setTimeout(run, millisecondsUntilNextDailyRun());
+            if (typeof timeout.unref === 'function') timeout.unref();
+            targetApp.locals.polygonStatsDailyTimer = timeout;
+        }
+    };
+    const timeout = setTimeout(run, millisecondsUntilNextDailyRun());
+    if (typeof timeout.unref === 'function') timeout.unref();
+    targetApp.locals.polygonStatsDailyTimer = timeout;
+    return timeout;
+}
+
+
+async function capturePolygonStatsMonthlyAverageForApp(targetApp = app) {
+    return await recordPolygonStatsMonthlyAverageAsync({
+        historyPath: targetApp.locals.polygonStatsHistoryPath,
+        monthlyPath: targetApp.locals.polygonStatsMonthlyAveragesPath
+    });
+}
+
+function scheduleMonthlyPolygonStatsAverage(targetApp = app) {
+    const run = async () => {
+        try {
+            const result = await capturePolygonStatsMonthlyAverageForApp(targetApp);
+            console.log(`📊 Средняя статистика полигонов за месяц записана: ${result.average.month}, полигонов: ${result.average.polygons.length}, storage: ${result.storage}`);
+        } catch (error) {
+            console.error('⚠️ Ошибка записи средней статистики полигонов за месяц:', error.message);
+        } finally {
+            const timeout = setTimeout(run, millisecondsUntilNextMonthlyRun());
+            if (typeof timeout.unref === 'function') timeout.unref();
+            targetApp.locals.polygonStatsMonthlyTimer = timeout;
+        }
+    };
+    const timeout = setTimeout(run, millisecondsUntilNextMonthlyRun());
+    if (typeof timeout.unref === 'function') timeout.unref();
+    targetApp.locals.polygonStatsMonthlyTimer = timeout;
+    return timeout;
+}
 
 // Middleware
 app.disable('x-powered-by');
@@ -412,6 +550,10 @@ app.get('/polygon-stats', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'polygon-stats.html'));
 });
 
+app.get('/daily-check', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'daily-check.html'));
+});
+
 app.get('/report-form', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'report-form.html'));
 });
@@ -434,6 +576,10 @@ async function startServer() {
             console.error('⚠️ Ошибка инициализации MySQL:', error.message);
         }
     }
+
+    scheduleDailyPolygonStatsCapture(app);
+    scheduleMonthlyPolygonStatsAverage(app);
+    scheduleDailyCheckCollection(app);
 
     const sslKeyPath = path.join(__dirname, 'ssl.key');
     const sslCertPath = path.join(__dirname, 'ssl.crt');
@@ -478,4 +624,4 @@ if (require.main === module) {
     startServer();
 }
 
-module.exports = { app, startServer, signAuth, verifyAuthToken, moduleForPath, isTrustedRequestOrigin };
+module.exports = { app, startServer, signAuth, verifyAuthToken, moduleForPath, isTrustedRequestOrigin, millisecondsUntilNextDailyRun, millisecondsUntilNextMonthlyRun, millisecondsUntilNextDailyCheckRun, scheduleDailyPolygonStatsCapture, scheduleMonthlyPolygonStatsAverage, scheduleDailyCheckCollection, capturePolygonStatsForApp, capturePolygonStatsMonthlyAverageForApp, captureDailyCheckForApp };

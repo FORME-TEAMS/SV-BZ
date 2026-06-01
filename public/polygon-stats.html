@@ -12,26 +12,59 @@
   <section class="polygon-stats-wrap">
     <div class="polygon-stats-card polygon-stats-hero">
       <div>
-        <p class="polygon-stats-kicker">Vendings · Polygons</p>
-        <h1>Статистика по полигону</h1>
-        <p>Выберите полигон: модуль берет аппараты из <b>data/vendings*.csv</b>, исключает <b>ldx</b>, <b>nas_rus</b> и локации с <b>@</b>, затем считает доступность, пустые (запыленность 0%) и полные (запыленность 100%) аппараты.</p>
+        <p class="polygon-stats-kicker">vendings.csv · Polygons · Daily 15:00</p>
+        <h1>Статистика по полигонам</h1>
+        <p>Каждый день в <b>15:00</b> сохраняем срез по всем имеющимся полигонам. Источник статистики — строго файл <b>vendings.csv</b> без файлов формата <b>vendings_*.csv</b>. Вверху — агрегированная статистика: карточки, графики и динамика роста/падения; внизу — фильтр аппаратов и выгрузка CSV.</p>
       </div>
       <button id="polygonStatsRefreshBtn" class="nrp-btn app-mobile-action" type="button">Обновить</button>
     </div>
     <div class="polygon-stats-card polygon-stats-toolbar">
       <label class="app-field">Полигон<select id="polygonStatsSelect" class="app-mobile-select"><option value="">Все полигоны</option></select></label>
+      <label class="app-field">Период<select id="polygonStatsLimit" class="app-mobile-select"><option value="14">14 дней</option><option value="30" selected>30 дней</option><option value="60">60 дней</option><option value="90">90 дней</option></select></label>
       <div id="polygonStatsStatus" class="nrp-table-status" role="status" aria-live="polite">Загружаем список полигонов...</div>
     </div>
     <div class="polygon-stats-grid" id="polygonStatsCards"></div>
-    <div class="polygon-stats-card polygon-stats-norms" aria-label="Нормы подсветки статистики">
-      <h2>Нормы подсветки</h2>
-      <div class="polygon-stats-norm-grid">
-        <span>Показатель</span><b class="is-danger">Красный</b><b class="is-warning">Жёлтый</b><b class="is-good">Зелёный</b>
-        <span>Полные</span><b class="is-danger">10%</b><b class="is-warning">7%</b><b class="is-good">5%</b>
-        <span>Пустые</span><b class="is-danger">1,20%</b><b class="is-warning">1%</b><b class="is-good">0,60%</b>
-        <span>Доступность</span><b class="is-danger">93%</b><b class="is-warning">94%</b><b class="is-good">95%</b>
+    <div class="polygon-stats-card polygon-stats-chart-card">
+      <div class="polygon-stats-section-head">
+        <div><h2>Динамика процентов</h2><p>Доступность, пустые и полные по ежедневным срезам.</p></div>
+        <span id="polygonStatsHistoryCount" class="polygon-stats-counter">0 срезов</span>
       </div>
-      <p>Доступность ниже 93% подсвечивается красным; полные выше 10% и пустые выше 1,20% тоже считаются красной зоной.</p>
+      <div id="polygonStatsLineChart" class="polygon-stats-line-chart" role="img" aria-label="График динамики статистики"></div>
+      <div class="polygon-stats-legend"><span><i class="is-availability"></i>Доступность</span><span><i class="is-empty"></i>Пустые</span><span><i class="is-full"></i>Полные</span></div>
+    </div>
+    <div class="polygon-stats-card polygon-stats-weekly-card">
+      <div class="polygon-stats-section-head">
+        <div><h2>Среднее за 7 дней</h2><p>Средняя статистика по последним семи ежедневным срезам с разбивкой по дням недели.</p></div>
+        <span id="polygonStatsWeeklyRange" class="polygon-stats-counter">ПН—ВТ</span>
+      </div>
+      <div id="polygonStatsWeeklyAverage" class="polygon-stats-weekly-average"></div>
+    </div>
+    <div class="polygon-stats-card polygon-stats-monthly-card">
+      <div class="polygon-stats-section-head">
+        <div><h2>Среднее за месяц</h2><p>Формируется автоматически 1 числа по срезам прошлого месяца.</p></div>
+        <span id="polygonStatsMonthlyRange" class="polygon-stats-counter">1 число</span>
+      </div>
+      <div id="polygonStatsMonthlyAverage" class="polygon-stats-monthly-average"></div>
+    </div>
+    <div class="polygon-stats-panels">
+      <div class="polygon-stats-card">
+        <h2>Структура последнего среза</h2>
+        <div id="polygonStatsDonut" class="polygon-stats-donut-wrap"></div>
+      </div>
+      <div class="polygon-stats-card polygon-stats-norms" aria-label="Нормы подсветки статистики">
+        <h2>Нормы подсветки</h2>
+        <div class="polygon-stats-norm-grid">
+          <span>Показатель</span><b class="is-danger">Красный</b><b class="is-warning">Жёлтый</b><b class="is-good">Зелёный</b>
+          <span>Полные</span><b class="is-danger">10%</b><b class="is-warning">7%</b><b class="is-good">5%</b>
+          <span>Пустые</span><b class="is-danger">1,20%</b><b class="is-warning">1%</b><b class="is-good">0,60%</b>
+          <span>Доступность</span><b class="is-danger">93%</b><b class="is-warning">94%</b><b class="is-good">95%</b>
+        </div>
+        <p>Доступность ниже 93% подсвечивается красным; полные выше 10% и пустые выше 1,20% тоже считаются красной зоной.</p>
+      </div>
+    </div>
+    <div class="polygon-stats-card polygon-stats-bars-card">
+      <h2>Последние ежедневные срезы</h2>
+      <div id="polygonStatsBars" class="polygon-stats-bars"></div>
     </div>
     <div class="polygon-stats-card">
       <div class="polygon-stats-table-head">
