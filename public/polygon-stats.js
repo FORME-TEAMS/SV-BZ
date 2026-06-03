@@ -99,14 +99,15 @@
       el.innerHTML = '<div class="polygon-stats-empty">История появится после ежедневной записи статистики в 15:00.</div>';
       return;
     }
-    const h = 230;
-    const labels = currentHistory.map((item, index) => index % Math.ceil(currentHistory.length / 6 || 1) === 0 ? `<text x="${chartPoint(index, currentHistory.length, 0, h).split(',')[0]}" y="224" text-anchor="middle">${escapeHtml(String(item.snapshotDate || '').slice(5))}</text>` : '').join('');
+    const h = 170;
+    const labelY = h - 8;
+    const labels = currentHistory.map((item, index) => index % Math.ceil(currentHistory.length / 6 || 1) === 0 ? `<text x="${chartPoint(index, currentHistory.length, 0, h).split(',')[0]}" y="${labelY}" text-anchor="middle">${escapeHtml(String(item.snapshotDate || '').slice(5))}</text>` : '').join('');
     const paths = CHART_METRICS.map((metric) => {
       const points = currentHistory.map((item, index) => chartPoint(index, currentHistory.length, item.stats?.[metric.key], h)).join(' ');
       return `<polyline class="${metric.className}" points="${points}" fill="none" stroke="${metric.color}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`;
     }).join('');
     const dots = CHART_METRICS.map((metric) => currentHistory.map((item, index) => `<circle class="${metric.className}" cx="${chartPoint(index, currentHistory.length, item.stats?.[metric.key], h).split(',')[0]}" cy="${chartPoint(index, currentHistory.length, item.stats?.[metric.key], h).split(',')[1]}" r="3.5" fill="${metric.color}"><title>${metric.label}: ${pct(item.stats?.[metric.key])} · ${item.snapshotDate}</title></circle>`).join('')).join('');
-    el.innerHTML = `<svg viewBox="0 0 640 ${h}" preserveAspectRatio="none" aria-hidden="true"><g class="grid"><line x1="20" x2="620" y1="24" y2="24"/><line x1="20" x2="620" y1="112" y2="112"/><line x1="20" x2="620" y1="202" y2="202"/></g>${paths}${dots}<g class="labels">${labels}</g></svg>`;
+    el.innerHTML = `<svg viewBox="0 0 640 ${h}" preserveAspectRatio="none" aria-hidden="true"><g class="grid"><line x1="20" x2="620" y1="20" y2="20"/><line x1="20" x2="620" y1="82" y2="82"/><line x1="20" x2="620" y1="142" y2="142"/></g>${paths}${dots}<g class="labels">${labels}</g></svg>`;
   }
 
 

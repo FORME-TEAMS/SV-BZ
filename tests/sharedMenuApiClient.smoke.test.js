@@ -24,6 +24,10 @@ assert.ok(style.includes('width: 72px;'));
 assert.ok(style.includes('width: 286px;'));
 assert.ok(style.includes('margin-left: 72px;'));
 assert.ok(style.includes('shared-desktop-bottom-nav'));
+assert.ok(style.includes('Visual density and rail-centering pass'));
+assert.ok(style.includes('body{font-size:14px;line-height:1.45;}'));
+assert.ok(style.includes('.desktop-sidebar.is-shared-desktop-menu{align-items:center;padding-left:8px;padding-right:8px;}'));
+assert.ok(style.includes(':not(:hover):not(:focus-within) .shared-desktop-nav-item'));
 
 const pages = [
   'public/tasks.html',
