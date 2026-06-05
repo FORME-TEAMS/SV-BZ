@@ -23,6 +23,23 @@
       <label class="app-field">Период<select id="polygonStatsLimit" class="app-mobile-select"><option value="14">14 дней</option><option value="30" selected>30 дней</option><option value="60">60 дней</option><option value="90">90 дней</option></select></label>
       <div id="polygonStatsStatus" class="nrp-table-status" role="status" aria-live="polite">Загружаем список полигонов...</div>
     </div>
+    <div class="polygon-stats-operator-grid" id="polygonStatsOperatorKpis"></div>
+    <div class="polygon-stats-dashboard-row">
+      <div class="polygon-stats-card polygon-stats-worsening-card">
+        <div class="polygon-stats-section-head">
+          <div><h2>Что ухудшилось с прошлого дня</h2><p>Автоматически подсвечиваем метрики, которые требуют внимания оператора.</p></div>
+          <span class="polygon-stats-counter">операторский фокус</span>
+        </div>
+        <div id="polygonStatsWorseningList" class="polygon-stats-worsening-list"></div>
+      </div>
+      <div class="polygon-stats-card polygon-stats-mini-polygons-card">
+        <div class="polygon-stats-section-head">
+          <div><h2>Полигоны в зоне внимания</h2><p>Мини-карточки по каждому полигону — нажмите, чтобы открыть его срез.</p></div>
+          <span class="polygon-stats-counter">по полигонам</span>
+        </div>
+        <div id="polygonStatsPolygonCards" class="polygon-stats-mini-polygons"></div>
+      </div>
+    </div>
     <div class="polygon-stats-grid" id="polygonStatsCards"></div>
     <div class="polygon-stats-card polygon-stats-chart-card">
       <div class="polygon-stats-section-head">
@@ -73,9 +90,9 @@
       </div>
       <div class="polygon-stats-filters" aria-label="Фильтры аппаратов в выборке">
         <label class="app-field">Поиск<input id="polygonStatsSearch" class="app-mobile-input" type="search" placeholder="Аппарат, локация или статус"></label>
-        <label class="app-field">Состояние<select id="polygonStatsStateFilter" class="app-mobile-select"><option value="all">Все</option><option value="online">Онлайн</option><option value="offline">Не отвечает</option><option value="empty">Пустые</option><option value="full">Полные</option><option value="partial">Частично заполнены</option></select></label>
+        <label class="app-field">Состояние<select id="polygonStatsStateFilter" class="app-mobile-select"><option value="all">Все</option><option value="online">Онлайн</option><option value="offline">Не отвечает</option><option value="empty">Пустые</option><option value="full">Полные</option><option value="problem">Проблемные</option><option value="partial">Частично заполнены</option></select></label>
         <label class="app-field">Сортировка<select id="polygonStatsSort" class="app-mobile-select"><option value="displayNumber">По номеру аппарата</option><option value="dustDesc">Запыленность ↓</option><option value="dustAsc">Запыленность ↑</option><option value="status">По статусу</option></select></label>
-        <button id="polygonStatsExportBtn" class="nrp-btn app-mobile-action" type="button">Экспорт CSV</button>
+        <button id="polygonStatsProblemBtn" class="nrp-btn secondary app-mobile-action" type="button">Показать проблемные</button><button id="polygonStatsExportBtn" class="nrp-btn app-mobile-action" type="button">Экспорт CSV</button>
       </div>
       <div class="polygon-stats-table-wrap"><table class="nrp-table" id="polygonStatsTable"></table></div>
     </div>
