@@ -173,10 +173,20 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   if (!vendings || !fs.existsSync(vendings.fullPath)) throw new Error('Файл vendings.csv не найден в /data');
   const selectedPolygon = readPolygon(polygon, polygonsDir);
   if (polygon && !selectedPolygon) throw new Error('Полигон не найден');
+  const polygonNames = listPolygonFiles(polygonsDir);
+  const allPolygons = polygonNames.map((name) => readPolygon(name, polygonsDir)).filter(Boolean);
   const rows = parseVendingsForPolygonStats(vendings.fullPath);
   const excluded = { vendingType: 0, machinePrefix: 0, taxi: 0, webArena: 0, notResponding: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
   const availabilityMachines = [];
   const machines = [];
+  const polygonBuckets = new Map(allPolygons.map((item) => [item.name, { polygon: item.name, availabilityMachines: [], machines: [] }]));
+  const addToPolygonBucket = (row) => {
+    const matched = allPolygons.find((item) => pointInPolygonGeometry(row.lon, row.lat, item.geometry));
+    if (!matched) return;
+    const bucket = polygonBuckets.get(matched.name);
+    if (!isAvailabilityExcludedLocation(row)) bucket.availabilityMachines.push(row);
+    if (!isExcludedStatus(row.status)) bucket.machines.push(row);
+  };
 
   rows.forEach((row) => {
     if (!row.displayNumber) return;
@@ -185,6 +195,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
     if (isTaxiMachine(row)) { excluded.taxi += 1; return; }
     if (isHiddenLocation(row.placeName)) { excluded.hiddenLocation += 1; return; }
     if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) { excluded.invalidCoordinates += 1; return; }
+    addToPolygonBucket(row);
     if (selectedPolygon && !pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry)) { excluded.outsidePolygon += 1; return; }
     if (isAvailabilityExcludedLocation(row)) excluded.webArena += 1; else availabilityMachines.push(row);
     if (isExcludedStatus(row.status)) { excluded.notResponding += 1; return; }
@@ -200,10 +211,36 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   const hasSelectedPolygon = Boolean(selectedPolygon);
   const machineListLimit = hasSelectedPolygon ? machines.length : 500;
   const responseMachines = hasSelectedPolygon ? machines : machines.slice(0, machineListLimit);
+  const polygonBreakdown = Array.from(polygonBuckets.values()).map((bucket) => {
+    const bucketTotal = bucket.machines.length;
+    const bucketAvailabilityTotal = bucket.availabilityMachines.length;
+    const bucketOnline = bucket.availabilityMachines.filter((row) => row.status === 'ok').length;
+    const bucketNotResponding = bucket.availabilityMachines.filter((row) => row.status === 'not_responding').length;
+    const bucketEmpty = bucket.machines.filter((row) => row.isEmpty).length;
+    const bucketFull = bucket.machines.filter((row) => row.isFull).length;
+    return {
+      polygon: bucket.polygon,
+      label: bucket.polygon,
+      stats: {
+        total: bucketTotal,
+        online: bucketOnline,
+        notResponding: bucketNotResponding,
+        availabilityTotal: bucketAvailabilityTotal,
+        availabilityPercent: percent(bucketOnline, bucketAvailabilityTotal),
+        empty: bucketEmpty,
+        emptyPercent: percent(bucketEmpty, bucketTotal),
+        full: bucketFull,
+        fullPercent: percent(bucketFull, bucketTotal),
+        critical: bucketEmpty + bucketFull + bucketNotResponding
+      }
+    };
+  }).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru'));
+
   const result = {
     vendingsFile: vendings.name,
     selectedPolygon: selectedPolygon?.name || '',
-    polygons: listPolygonFiles(polygonsDir),
+    polygons: polygonNames,
+    polygonBreakdown,
     generatedAt: new Date().toISOString(),
     listLimit: {
       applied: !hasSelectedPolygon && machines.length > machineListLimit,

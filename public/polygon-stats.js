@@ -20,7 +20,9 @@
   let currentMonthlyAverage = null;
   let currentMachines = [];
   let visibleMachines = [];
+  let problemOnly = false;
   const normalize = (value) => String(value || '').trim().toLowerCase();
+  const polygonLabel = (value) => String(value || '').replace(/\.geojson$/i, '');
 
   function setStatus(text, type = '') {
     const el = byId('polygonStatsStatus');
@@ -66,13 +68,90 @@
     return `<article class="polygon-stat-card${toneClass}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(hint || '')}</small><em class="polygon-trend ${trend.className}">${trend.icon} ${escapeHtml(trend.text)}</em></article>`;
   }
 
+  function metricDelta(metric) {
+    if (currentHistory.length < 2) return { delta: 0, hasPrevious: false };
+    const last = currentHistory[currentHistory.length - 1]?.stats || {};
+    const prev = currentHistory[currentHistory.length - 2]?.stats || {};
+    return { delta: Number(last[metric] || 0) - Number(prev[metric] || 0), hasPrevious: true };
+  }
+
+  function criticalCount(stats = {}) {
+    return Number(stats.empty || 0) + Number(stats.full || 0) + Number(stats.notResponding || 0);
+  }
+
+  function isMetricWorse(metric, delta) {
+    if (Math.abs(delta) < 0.01) return false;
+    return METRIC_LIMITS[metric]?.direction === 'min' ? delta < 0 : delta > 0;
+  }
+
+  function operatorKpiCard(label, value, hint, tone = 'flat') {
+    return `<article class="polygon-stats-operator-card is-${tone}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(hint)}</small></article>`;
+  }
+
+  function renderOperatorDashboard(data) {
+    const el = byId('polygonStatsOperatorKpis');
+    if (!el) return;
+    const stats = data?.stats || {};
+    const availability = metricDelta('availabilityPercent');
+    const full = metricDelta('fullPercent');
+    const empty = metricDelta('emptyPercent');
+    el.innerHTML = [
+      operatorKpiCard('Критичные аппараты', fmt(criticalCount(stats)), `пустые ${fmt(stats.empty)} · полные ${fmt(stats.full)} · не отвечают ${fmt(stats.notResponding)}`, criticalCount(stats) ? 'danger' : 'good'),
+      operatorKpiCard('Падение доступности', availability.hasPrevious && availability.delta < -0.01 ? pct(Math.abs(availability.delta)) : 'нет', availability.hasPrevious ? `${availability.delta < 0 ? 'минус' : 'плюс'} ${pct(Math.abs(availability.delta))} к прошлому срезу` : 'нужен прошлый срез', isMetricWorse('availabilityPercent', availability.delta) ? 'danger' : 'good'),
+      operatorKpiCard('Рост полных', full.hasPrevious && full.delta > 0.01 ? pct(full.delta) : 'нет', full.hasPrevious ? `${full.delta > 0 ? 'плюс' : 'минус'} ${pct(Math.abs(full.delta))} к прошлому срезу` : 'нужен прошлый срез', isMetricWorse('fullPercent', full.delta) ? 'danger' : 'good'),
+      operatorKpiCard('Рост пустых', empty.hasPrevious && empty.delta > 0.01 ? pct(empty.delta) : 'нет', empty.hasPrevious ? `${empty.delta > 0 ? 'плюс' : 'минус'} ${pct(Math.abs(empty.delta))} к прошлому срезу` : 'нужен прошлый срез', isMetricWorse('emptyPercent', empty.delta) ? 'danger' : 'good')
+    ].join('');
+  }
+
+  function renderWorseningBlock() {
+    const el = byId('polygonStatsWorseningList');
+    if (!el) return;
+    if (currentHistory.length < 2) {
+      el.innerHTML = '<p class="polygon-stats-empty-note">Пока нет прошлого среза — ухудшения появятся после следующей ежедневной записи.</p>';
+      return;
+    }
+    const rows = CHART_METRICS.map((metric) => {
+      const { delta } = metricDelta(metric.key);
+      const worse = isMetricWorse(metric.key, delta);
+      return { ...metric, delta, worse };
+    }).filter((item) => item.worse);
+    if (!rows.length) {
+      el.innerHTML = '<p class="polygon-stats-empty-note is-good">Ухудшений относительно прошлого дня нет — можно смотреть таблицу только при необходимости.</p>';
+      return;
+    }
+    el.innerHTML = rows.map((item) => `<article class="is-danger"><b>${escapeHtml(item.label)}</b><span>${item.delta > 0 ? '+' : '−'}${pct(Math.abs(item.delta))}</span><small>${item.key === 'availabilityPercent' ? 'доступность снизилась' : `${escapeHtml(item.label.toLowerCase())} выросли`}</small></article>`).join('');
+  }
+
+  function renderPolygonMiniCards(data) {
+    const el = byId('polygonStatsPolygonCards');
+    if (!el) return;
+    const rows = Array.isArray(data?.polygonBreakdown) ? data.polygonBreakdown : [];
+    if (!rows.length) {
+      el.innerHTML = '<p class="polygon-stats-empty-note">Нет сохранённых полигонов для мини-сводки.</p>';
+      return;
+    }
+    el.innerHTML = rows.map((row) => {
+      const stats = row.stats || {};
+      const critical = criticalCount(stats);
+      const tone = critical ? 'danger' : metricTone('availabilityPercent', stats.availabilityPercent);
+      const active = String(row.polygon || '') === String(data.selectedPolygon || '');
+      return `<button type="button" class="polygon-stats-mini-polygon is-${tone}${active ? ' is-active' : ''}" data-polygon="${escapeHtml(row.polygon || '')}"><b>${escapeHtml(polygonLabel(row.label || row.polygon))}</b><span>${fmt(critical)} критичных</span><small>${pct(stats.availabilityPercent)} доступность · ${fmt(stats.total)} аппаратов</small><em>Пустые ${fmt(stats.empty)} · полные ${fmt(stats.full)}</em></button>`;
+    }).join('');
+    el.querySelectorAll('[data-polygon]').forEach((button) => button.addEventListener('click', () => {
+      const select = byId('polygonStatsSelect');
+      if (!select) return;
+      select.value = button.dataset.polygon || '';
+      loadSummary();
+    }));
+  }
+
   function renderCards(data) {
     const stats = data.stats || {};
     const excluded = stats.excluded || {};
     const cards = byId('polygonStatsCards');
     if (!cards) return;
     cards.innerHTML = [
-      statCard('total', 'Всего аппаратов', fmt(stats.total), data.selectedPolygon || 'Все полигоны'),
+      statCard('total', 'Всего аппаратов', fmt(stats.total), data.selectedPolygon ? polygonLabel(data.selectedPolygon) : 'Все полигоны'),
       statCard('availabilityPercent', 'Доступность', pct(stats.availabilityPercent), metricHint('availabilityPercent', `${fmt(stats.online)} ok / ${fmt(stats.availabilityTotal ?? stats.total)} всего`), metricTone('availabilityPercent', stats.availabilityPercent)),
       statCard('emptyPercent', 'Пустые', pct(stats.emptyPercent), metricHint('emptyPercent', `${fmt(stats.empty)} с запыленностью 0%`), metricTone('emptyPercent', stats.emptyPercent)),
       statCard('fullPercent', 'Полные', pct(stats.fullPercent), metricHint('fullPercent', `${fmt(stats.full)} с запыленностью 100%`), metricTone('fullPercent', stats.fullPercent)),
@@ -81,31 +160,55 @@
     ].join('');
   }
 
-  function chartPoint(index, total, value, height, topPad = 12, bottomPad = 18) {
-    const width = 640;
-    const usableHeight = height - topPad - bottomPad;
-    const x = total <= 1 ? 20 : 20 + (index * (width - 40)) / (total - 1);
-    const y = topPad + (100 - Number(value || 0)) * usableHeight / 100;
+  function chartPoint(index, total, value, width, height, left = 32, right = 24, top = 18, bottom = 34) {
+    const usableWidth = width - left - right;
+    const usableHeight = height - top - bottom;
+    const x = total <= 1 ? left + usableWidth / 2 : left + (index * usableWidth) / (total - 1);
+    const y = top + (100 - Number(value || 0)) * usableHeight / 100;
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }
 
   function renderLineChart() {
     const el = byId('polygonStatsLineChart');
     const counter = byId('polygonStatsHistoryCount');
-    if (counter) counter.textContent = `${fmt(currentHistory.length)} срезов`;
+    const rows = currentHistory.slice(-30);
+    if (counter) counter.textContent = `${fmt(rows.length)} из 30 дней`;
     if (!el) return;
-    if (!currentHistory.length) {
+    if (!rows.length) {
       el.innerHTML = '<div class="polygon-stats-empty">История появится после ежедневной записи статистики в 15:00.</div>';
       return;
     }
-    const h = 230;
-    const labels = currentHistory.map((item, index) => index % Math.ceil(currentHistory.length / 6 || 1) === 0 ? `<text x="${chartPoint(index, currentHistory.length, 0, h).split(',')[0]}" y="224" text-anchor="middle">${escapeHtml(String(item.snapshotDate || '').slice(5))}</text>` : '').join('');
-    const paths = CHART_METRICS.map((metric) => {
-      const points = currentHistory.map((item, index) => chartPoint(index, currentHistory.length, item.stats?.[metric.key], h)).join(' ');
-      return `<polyline class="${metric.className}" points="${points}" fill="none" stroke="${metric.color}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`;
+    const w = 960;
+    const h = 220;
+    const left = 32;
+    const right = 24;
+    const top = 18;
+    const bottom = 34;
+    const chartBottom = h - bottom;
+    const usableWidth = w - left - right;
+    const step = rows.length <= 1 ? usableWidth : usableWidth / rows.length;
+    const barWidth = Math.max(8, Math.min(18, step * 0.34));
+    const yFor = (value) => Number(chartPoint(0, 1, value, w, h, left, right, top, bottom).split(',')[1]);
+    const xFor = (index) => rows.length <= 1 ? left + usableWidth / 2 : left + step * index + step / 2;
+    const bars = rows.map((item, index) => {
+      const stats = item.stats || {};
+      const x = xFor(index);
+      const emptyTop = yFor(stats.emptyPercent);
+      const fullTop = yFor(stats.fullPercent);
+      const emptyHeight = Math.max(2, chartBottom - emptyTop);
+      const fullHeight = Math.max(2, chartBottom - fullTop);
+      return `<g class="month-bars"><rect class="month-bar is-empty" x="${(x - barWidth - 1).toFixed(1)}" y="${(chartBottom - emptyHeight).toFixed(1)}" width="${barWidth.toFixed(1)}" height="${emptyHeight.toFixed(1)}"><title>Пустые: ${pct(stats.emptyPercent)} · ${item.snapshotDate}</title></rect><rect class="month-bar is-full" x="${(x + 1).toFixed(1)}" y="${(chartBottom - fullHeight).toFixed(1)}" width="${barWidth.toFixed(1)}" height="${fullHeight.toFixed(1)}"><title>Полные: ${pct(stats.fullPercent)} · ${item.snapshotDate}</title></rect></g>`;
     }).join('');
-    const dots = CHART_METRICS.map((metric) => currentHistory.map((item, index) => `<circle class="${metric.className}" cx="${chartPoint(index, currentHistory.length, item.stats?.[metric.key], h).split(',')[0]}" cy="${chartPoint(index, currentHistory.length, item.stats?.[metric.key], h).split(',')[1]}" r="3.5" fill="${metric.color}"><title>${metric.label}: ${pct(item.stats?.[metric.key])} · ${item.snapshotDate}</title></circle>`).join('')).join('');
-    el.innerHTML = `<svg viewBox="0 0 640 ${h}" preserveAspectRatio="none" aria-hidden="true"><g class="grid"><line x1="20" x2="620" y1="24" y2="24"/><line x1="20" x2="620" y1="112" y2="112"/><line x1="20" x2="620" y1="202" y2="202"/></g>${paths}${dots}<g class="labels">${labels}</g></svg>`;
+    const labels = rows.map((item, index) => index % Math.ceil(rows.length / 8 || 1) === 0 ? `<text x="${xFor(index).toFixed(1)}" y="${h - 10}" text-anchor="middle">${escapeHtml(String(item.snapshotDate || '').slice(5))}</text>` : '').join('');
+    const lines = CHART_METRICS.map((metric) => {
+      const points = rows.map((item, index) => chartPoint(index, rows.length, item.stats?.[metric.key], w, h, left, right, top, bottom)).join(' ');
+      const dots = rows.map((item, index) => {
+        const [cx, cy] = chartPoint(index, rows.length, item.stats?.[metric.key], w, h, left, right, top, bottom).split(',');
+        return `<circle class="month-dot ${metric.className}" cx="${cx}" cy="${cy}" r="2.6" fill="${metric.color}"><title>${metric.label}: ${pct(item.stats?.[metric.key])} · ${item.snapshotDate}</title></circle>`;
+      }).join('');
+      return `<g class="month-line"><polyline class="${metric.className}" points="${points}" fill="none" stroke="${metric.color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${dots}</g>`;
+    }).join('');
+    el.innerHTML = `<svg class="polygon-stats-month-chart" viewBox="0 0 ${w} ${h}" aria-hidden="true"><g class="grid"><line x1="${left}" x2="${w - right}" y1="${top}" y2="${top}"/><line x1="${left}" x2="${w - right}" y1="${(top + (chartBottom - top) / 2).toFixed(1)}" y2="${(top + (chartBottom - top) / 2).toFixed(1)}"/><line x1="${left}" x2="${w - right}" y1="${chartBottom}" y2="${chartBottom}"/></g>${bars}${lines}<g class="labels">${labels}</g></svg>`;
   }
 
 
@@ -237,11 +340,16 @@
     return 'Частично заполнен';
   }
 
+  function isProblemMachine(item) {
+    return Boolean(item.isEmpty || item.isFull || item.status === 'not_responding');
+  }
+
   function machineMatchesFilter(item, filter) {
     if (filter === 'online') return item.status === 'ok';
     if (filter === 'offline') return item.status === 'not_responding';
     if (filter === 'empty') return item.isEmpty;
     if (filter === 'full') return item.isFull;
+    if (filter === 'problem') return isProblemMachine(item);
     if (filter === 'partial') return !item.isEmpty && !item.isFull;
     return true;
   }
@@ -268,11 +376,21 @@
       table.innerHTML = '<tbody><tr><td>По выбранному полигону аппараты не найдены</td></tr></tbody>';
       return;
     }
-    table.innerHTML = `<thead><tr><th>Широта</th><th>Долгота</th><th>Локация</th><th>Аппарат</th><th>Название</th><th>Статус</th><th>Свободные ячейки</th><th>Всего ячеек</th><th>Запыленность</th><th>Состояние</th></tr></thead><tbody>${machines.map((item) => {
+    table.innerHTML = `<thead><tr><th>Аппарат</th><th>Локация</th><th>Статус</th><th>Ячейки</th><th>Запыленность</th><th>Координаты</th></tr></thead><tbody>${machines.map((item) => {
       const state = machineState(item);
-      const rowClass = item.status === 'ok' ? 'is-online' : item.status === 'not_responding' ? 'is-offline' : '';
-      return `<tr class="${rowClass}"><td>${Number.isFinite(Number(item.lat)) ? item.lat : '—'}</td><td>${Number.isFinite(Number(item.lon)) ? item.lon : '—'}</td><td>${escapeHtml(locationText(item) || '—')}</td><td>${escapeHtml(item.displayNumber)}</td><td>${escapeHtml(item.name || '')}</td><td>${escapeHtml(item.status || '—')}</td><td>${fmt(item.freeCells)}</td><td>${fmt(item.totalCells)}</td><td>${item.dustPercent === null ? '—' : pct(item.dustPercent)}</td><td>${state}</td></tr>`;
+      const rowClass = [item.status === 'ok' ? 'is-online' : item.status === 'not_responding' ? 'is-offline' : '', item.isEmpty ? 'is-empty' : item.isFull ? 'is-full' : 'is-partial'].filter(Boolean).join(' ');
+      const stateClass = item.isEmpty ? 'is-empty' : item.isFull ? 'is-full' : 'is-partial';
+      const coords = Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lon)) ? `${item.lat}, ${item.lon}` : '—';
+      return `<tr class="${rowClass}"><td><b>${escapeHtml(item.displayNumber)}</b><small>${escapeHtml(item.name || '')}</small></td><td>${escapeHtml(locationText(item) || '—')}</td><td><span class="polygon-machine-status ${stateClass}">${escapeHtml(state)}</span><small>${escapeHtml(item.status || '—')}</small></td><td>${fmt(item.freeCells)} / ${fmt(item.totalCells)}</td><td>${item.dustPercent === null ? '—' : pct(item.dustPercent)}</td><td>${escapeHtml(coords)}</td></tr>`;
     }).join('')}</tbody>`;
+  }
+
+  function syncProblemButton() {
+    const button = byId('polygonStatsProblemBtn');
+    if (!button) return;
+    button.classList.toggle('is-active', problemOnly);
+    button.setAttribute('aria-pressed', problemOnly ? 'true' : 'false');
+    button.textContent = problemOnly ? 'Показаны проблемные' : 'Показать проблемные';
   }
 
   function applyMachineFilters() {
@@ -280,11 +398,13 @@
     const stateFilter = byId('polygonStatsStateFilter')?.value || 'all';
     const sortMode = byId('polygonStatsSort')?.value || 'displayNumber';
     const filtered = currentMachines.filter((item) => {
+      if (problemOnly && !isProblemMachine(item)) return false;
       if (!machineMatchesFilter(item, stateFilter)) return false;
       if (!query) return true;
       return [item.lat, item.lon, locationText(item), item.displayNumber, item.name, item.status, machineState(item)].some((field) => normalize(field).includes(query));
     });
     visibleMachines = sortMachines(filtered, sortMode);
+    syncProblemButton();
     renderTable(visibleMachines);
   }
 
@@ -322,6 +442,9 @@
 
   function renderSummary() {
     if (!currentSummary) return;
+    renderOperatorDashboard(currentSummary);
+    renderWorseningBlock();
+    renderPolygonMiniCards(currentSummary);
     renderCards(currentSummary);
     renderLineChart();
     renderDonut(currentSummary);
@@ -338,7 +461,7 @@
     if (!select) return;
     const data = await apiJson('/api/polygon-stats/polygons');
     const current = select.value;
-    select.innerHTML = '<option value="">Все полигоны</option>' + (data.polygons || []).map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+    select.innerHTML = '<option value="">Все полигоны</option>' + (data.polygons || []).map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(polygonLabel(name))}</option>`).join('');
     if (current) select.value = current;
   }
 
@@ -373,6 +496,9 @@
       renderMonthlyAverage();
       currentMachines = [];
       visibleMachines = [];
+      renderOperatorDashboard({ stats: {} });
+      renderWorseningBlock();
+      renderPolygonMiniCards({ polygonBreakdown: [] });
       renderTable([]);
     }
   }
@@ -390,6 +516,7 @@
     byId('polygonStatsSearch')?.addEventListener('input', applyMachineFilters);
     byId('polygonStatsStateFilter')?.addEventListener('change', applyMachineFilters);
     byId('polygonStatsSort')?.addEventListener('change', applyMachineFilters);
+    byId('polygonStatsProblemBtn')?.addEventListener('click', () => { problemOnly = !problemOnly; applyMachineFilters(); });
     byId('polygonStatsExportBtn')?.addEventListener('click', exportVisibleCsv);
   }
 

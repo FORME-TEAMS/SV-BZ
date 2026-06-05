@@ -11,22 +11,40 @@
 <div class="desktop-container"><div class="desktop-wrapper"><aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside><main class="desktop-main">
   <section class="polygon-stats-wrap">
     <div class="polygon-stats-card polygon-stats-hero">
-      <div>
+      <div class="polygon-stats-hero-copy">
         <p class="polygon-stats-kicker">vendings.csv · Polygons · Daily 15:00</p>
         <h1>Статистика по полигонам</h1>
         <p>Каждый день в <b>15:00</b> сохраняем срез по всем имеющимся полигонам. Источник статистики — строго файл <b>vendings.csv</b> без файлов формата <b>vendings_*.csv</b>. Вверху — агрегированная статистика: карточки, графики и динамика роста/падения; внизу — фильтр аппаратов и выгрузка CSV.</p>
+        <div class="polygon-stats-hero-badges" aria-label="Ключевые возможности страницы"><span>Срезы в 15:00</span><span>Операторские KPI</span><span>CSV экспорт</span></div>
       </div>
-      <button id="polygonStatsRefreshBtn" class="nrp-btn app-mobile-action" type="button">Обновить</button>
+      <div class="polygon-stats-hero-actions"><span class="polygon-stats-live-badge">Dashboard</span><button id="polygonStatsRefreshBtn" class="nrp-btn app-mobile-action" type="button">Обновить</button></div>
     </div>
     <div class="polygon-stats-card polygon-stats-toolbar">
       <label class="app-field">Полигон<select id="polygonStatsSelect" class="app-mobile-select"><option value="">Все полигоны</option></select></label>
       <label class="app-field">Период<select id="polygonStatsLimit" class="app-mobile-select"><option value="14">14 дней</option><option value="30" selected>30 дней</option><option value="60">60 дней</option><option value="90">90 дней</option></select></label>
       <div id="polygonStatsStatus" class="nrp-table-status" role="status" aria-live="polite">Загружаем список полигонов...</div>
     </div>
+    <div class="polygon-stats-operator-grid" id="polygonStatsOperatorKpis"></div>
+    <div class="polygon-stats-dashboard-row">
+      <div class="polygon-stats-card polygon-stats-worsening-card">
+        <div class="polygon-stats-section-head">
+          <div><h2>Что ухудшилось с прошлого дня</h2><p>Автоматически подсвечиваем метрики, которые требуют внимания оператора.</p></div>
+          <span class="polygon-stats-counter">операторский фокус</span>
+        </div>
+        <div id="polygonStatsWorseningList" class="polygon-stats-worsening-list"></div>
+      </div>
+      <div class="polygon-stats-card polygon-stats-mini-polygons-card">
+        <div class="polygon-stats-section-head">
+          <div><h2>Полигоны в зоне внимания</h2><p>Мини-карточки по каждому полигону — нажмите, чтобы открыть его срез.</p></div>
+          <span class="polygon-stats-counter">по полигонам</span>
+        </div>
+        <div id="polygonStatsPolygonCards" class="polygon-stats-mini-polygons"></div>
+      </div>
+    </div>
     <div class="polygon-stats-grid" id="polygonStatsCards"></div>
     <div class="polygon-stats-card polygon-stats-chart-card">
       <div class="polygon-stats-section-head">
-        <div><h2>Динамика процентов</h2><p>Доступность, пустые и полные по ежедневным срезам.</p></div>
+        <div><h2>Динамика процентов за месяц</h2><p>30 последних ежедневных срезов: столбцы показывают пустые/полные, линии — тренды процентов.</p></div>
         <span id="polygonStatsHistoryCount" class="polygon-stats-counter">0 срезов</span>
       </div>
       <div id="polygonStatsLineChart" class="polygon-stats-line-chart" role="img" aria-label="График динамики статистики"></div>
@@ -47,7 +65,7 @@
       <div id="polygonStatsMonthlyAverage" class="polygon-stats-monthly-average"></div>
     </div>
     <div class="polygon-stats-panels">
-      <div class="polygon-stats-card">
+      <div class="polygon-stats-card polygon-stats-structure-card">
         <h2>Структура последнего среза</h2>
         <div id="polygonStatsDonut" class="polygon-stats-donut-wrap"></div>
       </div>
@@ -66,16 +84,16 @@
       <h2>Последние ежедневные срезы</h2>
       <div id="polygonStatsBars" class="polygon-stats-bars"></div>
     </div>
-    <div class="polygon-stats-card">
+    <div class="polygon-stats-card polygon-stats-machines-card">
       <div class="polygon-stats-table-head">
         <h2>Аппараты в выборке</h2>
         <span id="polygonStatsVisibleCount" class="polygon-stats-counter">0 аппаратов</span>
       </div>
       <div class="polygon-stats-filters" aria-label="Фильтры аппаратов в выборке">
         <label class="app-field">Поиск<input id="polygonStatsSearch" class="app-mobile-input" type="search" placeholder="Аппарат, локация или статус"></label>
-        <label class="app-field">Состояние<select id="polygonStatsStateFilter" class="app-mobile-select"><option value="all">Все</option><option value="online">Онлайн</option><option value="offline">Не отвечает</option><option value="empty">Пустые</option><option value="full">Полные</option><option value="partial">Частично заполнены</option></select></label>
+        <label class="app-field">Состояние<select id="polygonStatsStateFilter" class="app-mobile-select"><option value="all">Все</option><option value="online">Онлайн</option><option value="offline">Не отвечает</option><option value="empty">Пустые</option><option value="full">Полные</option><option value="problem">Проблемные</option><option value="partial">Частично заполнены</option></select></label>
         <label class="app-field">Сортировка<select id="polygonStatsSort" class="app-mobile-select"><option value="displayNumber">По номеру аппарата</option><option value="dustDesc">Запыленность ↓</option><option value="dustAsc">Запыленность ↑</option><option value="status">По статусу</option></select></label>
-        <button id="polygonStatsExportBtn" class="nrp-btn app-mobile-action" type="button">Экспорт CSV</button>
+        <button id="polygonStatsProblemBtn" class="nrp-btn secondary app-mobile-action" type="button">Показать проблемные</button><button id="polygonStatsExportBtn" class="nrp-btn app-mobile-action" type="button">Экспорт CSV</button>
       </div>
       <div class="polygon-stats-table-wrap"><table class="nrp-table" id="polygonStatsTable"></table></div>
     </div>

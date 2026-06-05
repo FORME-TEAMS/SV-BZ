@@ -1,0 +1,26 @@
+process.env.DB_ENABLED = 'false';
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const { buildPolygonMachineFilter, parseMachineNumberUpload } = require('../services/polygonMachineFilterService');
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-machine-filter-service-'));
+const polygonsDir = path.join(dir, 'polygons');
+fs.mkdirSync(polygonsDir, { recursive: true });
+fs.writeFileSync(path.join(polygonsDir, 'north.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37,55],[37,56],[38,56],[38,55],[37,55]]] }, properties: {} }));
+fs.writeFileSync(path.join(polygonsDir, 'east.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[38,56],[38,57],[39,57],[39,56],[38,56]]] }, properties: {} }));
+fs.writeFileSync(path.join(dir, 'vendings.csv'), 'DisplayNumber,PlaceName,Address,Status,LocationLatitude,LocationLongitude,CellsTotal,FreeCellsCount\n1001,Точка 1,Адрес 1,ok,55.5,37.5,48,10\n1002,Точка 2,Адрес 2,ok,56.5,38.5,24,4\n1003,Далеко,Адрес 3,ok,58,40,48,10\n');
+const upload = Buffer.from('Аппарат\n1001\n1002\n1003\n9999\n1001\n');
+assert.deepStrictEqual(parseMachineNumberUpload(upload), ['1001', '1002', '1003', '9999']);
+const result = buildPolygonMachineFilter({ selectedPolygons: ['north.geojson', 'east.geojson'], uploadBuffer: upload, dataDir: dir, polygonsDir });
+assert.strictEqual(result.vendingsFile, 'vendings.csv');
+assert.strictEqual(result.uploadedCount, 4);
+assert.strictEqual(result.matchedCount, 2);
+assert.strictEqual(result.outsidePolygonCount, 1);
+assert.strictEqual(result.missingInVendingsCount, 1);
+assert.deepStrictEqual(result.polygons.map((item) => [item.polygon, item.total]), [['east.geojson', 1], ['north.geojson', 1]]);
+assert.strictEqual(result.machines[0].displayNumber, '1002');
+assert.strictEqual(result.machines[0].lat, 56.5);
+assert.strictEqual(result.machines[1].polygon, 'north.geojson');
+console.log('polygonMachineFilterService.test.js passed');
