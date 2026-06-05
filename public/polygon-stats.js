@@ -160,32 +160,55 @@
     ].join('');
   }
 
-  function chartPoint(index, total, value, height, topPad = 12, bottomPad = 18) {
-    const width = 640;
-    const usableHeight = height - topPad - bottomPad;
-    const x = total <= 1 ? 20 : 20 + (index * (width - 40)) / (total - 1);
-    const y = topPad + (100 - Number(value || 0)) * usableHeight / 100;
+  function chartPoint(index, total, value, width, height, left = 32, right = 24, top = 18, bottom = 34) {
+    const usableWidth = width - left - right;
+    const usableHeight = height - top - bottom;
+    const x = total <= 1 ? left + usableWidth / 2 : left + (index * usableWidth) / (total - 1);
+    const y = top + (100 - Number(value || 0)) * usableHeight / 100;
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }
 
   function renderLineChart() {
     const el = byId('polygonStatsLineChart');
     const counter = byId('polygonStatsHistoryCount');
-    if (counter) counter.textContent = `${fmt(currentHistory.length)} срезов`;
+    const rows = currentHistory.slice(-30);
+    if (counter) counter.textContent = `${fmt(rows.length)} из 30 дней`;
     if (!el) return;
-    if (!currentHistory.length) {
+    if (!rows.length) {
       el.innerHTML = '<div class="polygon-stats-empty">История появится после ежедневной записи статистики в 15:00.</div>';
       return;
     }
-    const h = 170;
-    const labelY = h - 8;
-    const labels = currentHistory.map((item, index) => index % Math.ceil(currentHistory.length / 6 || 1) === 0 ? `<text x="${chartPoint(index, currentHistory.length, 0, h).split(',')[0]}" y="${labelY}" text-anchor="middle">${escapeHtml(String(item.snapshotDate || '').slice(5))}</text>` : '').join('');
-    const paths = CHART_METRICS.map((metric) => {
-      const points = currentHistory.map((item, index) => chartPoint(index, currentHistory.length, item.stats?.[metric.key], h)).join(' ');
-      return `<polyline class="${metric.className}" points="${points}" fill="none" stroke="${metric.color}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`;
+    const w = 960;
+    const h = 220;
+    const left = 32;
+    const right = 24;
+    const top = 18;
+    const bottom = 34;
+    const chartBottom = h - bottom;
+    const usableWidth = w - left - right;
+    const step = rows.length <= 1 ? usableWidth : usableWidth / rows.length;
+    const barWidth = Math.max(8, Math.min(18, step * 0.34));
+    const yFor = (value) => Number(chartPoint(0, 1, value, w, h, left, right, top, bottom).split(',')[1]);
+    const xFor = (index) => rows.length <= 1 ? left + usableWidth / 2 : left + step * index + step / 2;
+    const bars = rows.map((item, index) => {
+      const stats = item.stats || {};
+      const x = xFor(index);
+      const emptyTop = yFor(stats.emptyPercent);
+      const fullTop = yFor(stats.fullPercent);
+      const emptyHeight = Math.max(2, chartBottom - emptyTop);
+      const fullHeight = Math.max(2, chartBottom - fullTop);
+      return `<g class="month-bars"><rect class="month-bar is-empty" x="${(x - barWidth - 1).toFixed(1)}" y="${(chartBottom - emptyHeight).toFixed(1)}" width="${barWidth.toFixed(1)}" height="${emptyHeight.toFixed(1)}"><title>Пустые: ${pct(stats.emptyPercent)} · ${item.snapshotDate}</title></rect><rect class="month-bar is-full" x="${(x + 1).toFixed(1)}" y="${(chartBottom - fullHeight).toFixed(1)}" width="${barWidth.toFixed(1)}" height="${fullHeight.toFixed(1)}"><title>Полные: ${pct(stats.fullPercent)} · ${item.snapshotDate}</title></rect></g>`;
     }).join('');
-    const dots = CHART_METRICS.map((metric) => currentHistory.map((item, index) => `<circle class="${metric.className}" cx="${chartPoint(index, currentHistory.length, item.stats?.[metric.key], h).split(',')[0]}" cy="${chartPoint(index, currentHistory.length, item.stats?.[metric.key], h).split(',')[1]}" r="3.5" fill="${metric.color}"><title>${metric.label}: ${pct(item.stats?.[metric.key])} · ${item.snapshotDate}</title></circle>`).join('')).join('');
-    el.innerHTML = `<svg viewBox="0 0 640 ${h}" preserveAspectRatio="none" aria-hidden="true"><g class="grid"><line x1="20" x2="620" y1="20" y2="20"/><line x1="20" x2="620" y1="82" y2="82"/><line x1="20" x2="620" y1="142" y2="142"/></g>${paths}${dots}<g class="labels">${labels}</g></svg>`;
+    const labels = rows.map((item, index) => index % Math.ceil(rows.length / 8 || 1) === 0 ? `<text x="${xFor(index).toFixed(1)}" y="${h - 10}" text-anchor="middle">${escapeHtml(String(item.snapshotDate || '').slice(5))}</text>` : '').join('');
+    const lines = CHART_METRICS.map((metric) => {
+      const points = rows.map((item, index) => chartPoint(index, rows.length, item.stats?.[metric.key], w, h, left, right, top, bottom)).join(' ');
+      const dots = rows.map((item, index) => {
+        const [cx, cy] = chartPoint(index, rows.length, item.stats?.[metric.key], w, h, left, right, top, bottom).split(',');
+        return `<circle class="month-dot ${metric.className}" cx="${cx}" cy="${cy}" r="2.6" fill="${metric.color}"><title>${metric.label}: ${pct(item.stats?.[metric.key])} · ${item.snapshotDate}</title></circle>`;
+      }).join('');
+      return `<g class="month-line"><polyline class="${metric.className}" points="${points}" fill="none" stroke="${metric.color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${dots}</g>`;
+    }).join('');
+    el.innerHTML = `<svg class="polygon-stats-month-chart" viewBox="0 0 ${w} ${h}" aria-hidden="true"><g class="grid"><line x1="${left}" x2="${w - right}" y1="${top}" y2="${top}"/><line x1="${left}" x2="${w - right}" y1="${(top + (chartBottom - top) / 2).toFixed(1)}" y2="${(top + (chartBottom - top) / 2).toFixed(1)}"/><line x1="${left}" x2="${w - right}" y1="${chartBottom}" y2="${chartBottom}"/></g>${bars}${lines}<g class="labels">${labels}</g></svg>`;
   }
 
 
