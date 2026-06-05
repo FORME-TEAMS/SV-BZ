@@ -14,18 +14,18 @@
       <div>
         <p class="daily-check-kicker">Vendings map · Operations · 09:00—21:00</p>
         <h1>Чекинг дня по полигонам</h1>
-        <p>Выберите полигоны: каждый час с 09:00 до 21:00 модуль берёт самый свежий файл по началу названия <b>vendings_map_export_ru*.csv</b>, сверяет его с самым свежим файлом по началу названия <b>operations_export_*.csv</b> и оставляет в отчёте только те, по которым за день не было взаимодействий.</p>
+        <p>Каждый час с 09:00 до 21:00 модуль берёт файл <b>vendings_map_export_ru.csv</b>, оставляет только аппараты, которые требуют пополнения и отвечают, сверяет их с самым свежим <b>operations_export_*.csv</b> и показывает те, по которым за день не было взаимодействий.</p>
       </div>
       <button id="dailyCheckRefreshBtn" class="nrp-btn app-mobile-action" type="button">Обновить</button>
     </div>
 
     <div class="daily-check-card daily-check-config">
       <div class="daily-check-section-head">
-        <div><h2>Полигоны для контроля</h2><p>Список сохраняется и используется планировщиком. Если выключить сбор, расписание будет пропускать обновление.</p></div>
+        <div><h2>Полигоны для контроля</h2><p>Сбор всегда проходит сразу по всем найденным полигонам. Настройка ниже оставлена как быстрый ориентир, а просмотр одного полигона доступен в фильтре отчёта.</p></div>
         <span id="dailyCheckStatus" class="nrp-table-status" role="status" aria-live="polite">Загружаем...</span>
       </div>
       <div class="daily-check-controls">
-        <label class="app-field daily-check-polygons-field">Выбранные полигоны<select id="dailyCheckPolygons" class="app-mobile-select" multiple size="8"></select></label>
+        <label class="app-field daily-check-polygons-field">Полигоны в сборе<select id="dailyCheckPolygons" class="app-mobile-select" multiple size="8" disabled></select></label>
         <label class="daily-check-toggle"><input id="dailyCheckActive" type="checkbox" checked> Собирать автоматически</label>
         <button id="dailyCheckSaveBtn" class="nrp-btn" type="button">Сохранить</button>
         <button id="dailyCheckCollectBtn" class="nrp-btn secondary" type="button">Собрать сейчас</button>
@@ -34,18 +34,23 @@
 
     <div class="daily-check-grid" id="dailyCheckCards"></div>
 
+    <div class="daily-check-polygon-summary" id="dailyCheckPolygonSummary"></div>
+
+    <div class="daily-check-polygon-details" id="dailyCheckPolygonDetails"></div>
+
     <div class="daily-check-card daily-check-report-card">
       <div class="daily-check-section-head">
-        <div><h2>Аппараты без взаимодействий</h2><p>Итоговый список на 21:00: аппараты из выбранных полигонов, которые не встретились в файле операций.</p></div>
+        <div><h2>Аппараты на пополнение без взаимодействий</h2><p>Итоговый список на 21:00: отвечающие аппараты из vendings_map_export_ru.csv, которым нужно пополнение и которые не встретились в файле операций. Для просмотра одного полигона используйте фильтр.</p></div>
         <span id="dailyCheckVisibleCount" class="daily-check-counter">0 аппаратов</span>
       </div>
       <div class="daily-check-filters">
+        <label class="app-field">Полигон<select id="dailyCheckViewPolygon" class="app-mobile-select"><option value="">Все полигоны</option></select></label>
         <label class="app-field">Поиск<input id="dailyCheckSearch" class="app-mobile-input" type="search" placeholder="Аппарат, локация, адрес или полигон"></label>
         <button id="dailyCheckExportBtn" class="nrp-btn secondary" type="button">Выгрузить CSV</button>
       </div>
       <div class="daily-check-table-wrap">
         <table class="daily-check-table">
-          <thead><tr><th>Аппарат</th><th>Полигон</th><th>Локация</th><th>Адрес</th><th>Первое попадание</th><th>Последняя сверка</th></tr></thead>
+          <thead><tr><th>Аппарат</th><th>Полигон</th><th>Локация</th><th>Адрес</th><th>Координаты</th><th>Первое попадание</th><th>Последняя сверка</th></tr></thead>
           <tbody id="dailyCheckTableBody"><tr><td colspan="6">Нет данных</td></tr></tbody>
         </table>
       </div>

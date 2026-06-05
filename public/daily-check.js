@@ -20,51 +20,146 @@
     return Number.isNaN(date.getTime()) ? value : date.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   }
 
+  function formatCoords(item) {
+    const lat = Number(item?.lat);
+    const lon = Number(item?.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return '—';
+    return `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+  }
+
   function selectedPolygons() {
     return Array.from(byId('dailyCheckPolygons')?.selectedOptions || []).map((option) => option.value).filter(Boolean);
   }
 
+  function selectedViewPolygon() {
+    return byId('dailyCheckViewPolygon')?.value || '';
+  }
+
+  function polygonName(polygon) {
+    return typeof polygon === 'string' ? polygon : (polygon?.name || '');
+  }
+
+  function polygonLabel(polygon) {
+    return String(polygonName(polygon)).replace(/\.geojson$/i, '');
+  }
+
   function renderPolygons(polygons, selected) {
-    const select = byId('dailyCheckPolygons');
-    if (!select) return;
-    const selectedSet = new Set(selected || []);
-    select.innerHTML = (polygons || []).map((polygon) => `<option value="${escapeHtml(polygon.name)}" ${selectedSet.has(polygon.name) ? 'selected' : ''}>${escapeHtml(polygon.name)}</option>`).join('');
+    const controlSelect = byId('dailyCheckPolygons');
+    const viewSelect = byId('dailyCheckViewPolygon');
+    const names = (polygons || []).map(polygonName).filter(Boolean);
+    const selectedSet = new Set((selected || []).length ? selected : names);
+    const options = (polygons || []).map((polygon) => {
+      const name = polygonName(polygon);
+      if (!name) return '';
+      return `<option value="${escapeHtml(name)}" ${selectedSet.has(name) ? 'selected' : ''}>${escapeHtml(polygonLabel(polygon))}</option>`;
+    }).join('');
+    if (controlSelect) controlSelect.innerHTML = options;
+    if (viewSelect) {
+      const current = viewSelect.value;
+      viewSelect.innerHTML = '<option value="">Все полигоны</option>' + options.replace(/ selected/g, '');
+      viewSelect.value = current;
+    }
   }
 
   function card(label, value, hint, tone = '') {
     return `<article class="daily-check-stat${tone ? ` is-${tone}` : ''}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(hint || '')}</small></article>`;
   }
 
-  function renderCards(report) {
+  function currentStats(report) {
     const stats = report.stats || {};
+    const polygon = selectedViewPolygon();
+    if (!polygon) return { stats, title: 'все полигоны', selectedCount: stats.selectedPolygons || selectedPolygons().length };
+    const item = (stats.byPolygon || []).find((entry) => entry.polygon === polygon);
+    if (!item) return { stats, title: polygonLabel(polygon), selectedCount: 1 };
+    return {
+      title: polygonLabel(polygon),
+      selectedCount: 1,
+      stats: {
+        ...stats,
+        totalInPolygons: item.total,
+        pending: item.pending,
+        withOperations: item.withOperations,
+        added: item.added,
+        removedByOperations: item.removedByOperations
+      }
+    };
+  }
+
+  function renderCards(report) {
+    const { stats, title, selectedCount } = currentStats(report);
     const cards = byId('dailyCheckCards');
     if (!cards) return;
     cards.innerHTML = [
+      card('Всего в полигонах', fmt(stats.totalInPolygons ?? (report.items || []).length), `выборка: ${title}`),
       card('Не трогали', fmt(stats.pending ?? (report.items || []).length), 'останутся в отчёте на 21:00', 'warning'),
-      card('Удалено по операциям', fmt(stats.touched ?? (report.touched || []).length), 'по аппаратам была активность', 'good'),
-      card('Полигонов', fmt(stats.selectedPolygons || selectedPolygons().length), 'активная выборка'),
-      card('Файл аппаратов', report.vendingsFile || '—', 'самый свежий vendings_map_export_ru*.csv'),
-      card('Файл операций', report.operationsFile || '—', 'самый свежий operations_export_*.csv')
+      card('С операциями', fmt(stats.withOperations ?? stats.touched ?? (report.touched || []).length), 'есть в свежем operations_export', 'good'),
+      card('Полигонов', fmt(selectedCount), selectedViewPolygon() ? 'просмотр одного полигона' : 'собираются все полигоны'),
+      card('Вне полигонов', fmt(stats.outsidePolygons || 0), 'по координатам из vendings'),
+      card('Файлы', report.operationsFile || report.vendingsFile || '—', `аппараты: ${report.vendingsFile || '—'}`)
     ].join('');
+  }
+
+  function renderPolygonSummary(report) {
+    const wrap = byId('dailyCheckPolygonSummary');
+    if (!wrap) return;
+    const items = Array.isArray(report?.stats?.byPolygon) ? report.stats.byPolygon : [];
+    if (!items.length) {
+      wrap.innerHTML = '<p>Выберите полигоны и запустите сбор, чтобы увидеть разбивку.</p>';
+      return;
+    }
+    const current = selectedViewPolygon();
+    wrap.innerHTML = items.map((item) => `<article class="daily-check-polygon-chip${current === item.polygon ? ' is-active' : ''}" data-polygon="${escapeHtml(item.polygon)}"><b>${escapeHtml(polygonLabel(item.polygon))}</b><span>${fmt(item.pending)} без операций из ${fmt(item.total)}</span><small>${fmt(item.withOperations)} с операциями · +${fmt(item.added)} новых · −${fmt(item.removedByOperations)} удалено</small></article>`).join('');
+  }
+
+  function polygonReportItems(report) {
+    const fromReport = Array.isArray(report?.polygons) ? report.polygons : [];
+    if (fromReport.length) return fromReport;
+    return (report?.stats?.byPolygon || []).map((item) => ({
+      ...item,
+      items: (report.items || []).filter((machine) => machine.polygon === item.polygon),
+      touched: (report.touched || []).filter((machine) => machine.polygon === item.polygon)
+    }));
+  }
+
+  function renderPolygonDetails(report) {
+    const wrap = byId('dailyCheckPolygonDetails');
+    if (!wrap) return;
+    const current = selectedViewPolygon();
+    const query = normalize(byId('dailyCheckSearch')?.value);
+    const polygons = polygonReportItems(report).filter((item) => !current || item.polygon === current);
+    if (!polygons.length) {
+      wrap.innerHTML = '<p class="daily-check-polygon-empty">Нет данных по полигонам</p>';
+      return;
+    }
+    wrap.innerHTML = polygons.map((polygon) => {
+      const rows = (polygon.items || []).filter((item) => !query || [item.displayNumber, polygonLabel(item.polygon), item.placeName, item.address, item.name, item.status, formatCoords(item)].some((value) => normalize(value).includes(query)));
+      const body = rows.length
+        ? rows.map((item) => `<tr><td><b>${escapeHtml(item.displayNumber)}</b><small>${escapeHtml(item.status || '')}</small></td><td>${escapeHtml(item.placeName || item.name || '—')}</td><td>${escapeHtml(item.address || '—')}</td><td>${escapeHtml(formatCoords(item))}</td><td>${fmt(item.freeCells)} / ${fmt(item.totalCells)}</td></tr>`).join('')
+        : '<tr><td colspan="5">Нет аппаратов на пополнение без операций</td></tr>';
+      return `<details class="daily-check-polygon-detail" ${current === polygon.polygon || rows.length ? 'open' : ''}><summary><b>${escapeHtml(polygonLabel(polygon.polygon))}</b><span>${fmt(polygon.pending)} без операций · ${fmt(polygon.withOperations)} с операциями · ${fmt(polygon.total)} всего на пополнение</span></summary><div class="daily-check-polygon-table-wrap"><table class="daily-check-polygon-table"><thead><tr><th>Аппарат</th><th>Локация</th><th>Адрес</th><th>Координаты</th><th>Свободно/всего</th></tr></thead><tbody>${body}</tbody></table></div></details>`;
+    }).join('');
   }
 
   function renderTable() {
     const body = byId('dailyCheckTableBody');
     const counter = byId('dailyCheckVisibleCount');
     const query = normalize(byId('dailyCheckSearch')?.value);
-    visibleItems = (currentReport.items || []).filter((item) => !query || [item.displayNumber, item.polygon, item.placeName, item.address, item.name, item.status].some((value) => normalize(value).includes(query)));
+    const viewPolygon = selectedViewPolygon();
+    visibleItems = (currentReport.items || []).filter((item) => (!viewPolygon || item.polygon === viewPolygon) && (!query || [item.displayNumber, item.polygon, polygonLabel(item.polygon), item.placeName, item.address, item.name, item.status, formatCoords(item)].some((value) => normalize(value).includes(query))));
     if (counter) counter.textContent = `${fmt(visibleItems.length)} аппаратов`;
     if (!body) return;
     if (!visibleItems.length) {
-      body.innerHTML = '<tr><td colspan="6">Нет аппаратов без взаимодействий</td></tr>';
+      body.innerHTML = '<tr><td colspan="7">Нет аппаратов без взаимодействий</td></tr>';
       return;
     }
-    body.innerHTML = visibleItems.map((item) => `<tr><td><b>${escapeHtml(item.displayNumber)}</b><small>${escapeHtml(item.status || '')}</small></td><td>${escapeHtml(item.polygon)}</td><td>${escapeHtml(item.placeName || item.name || '—')}</td><td>${escapeHtml(item.address || '—')}</td><td>${escapeHtml(formatDate(item.firstSeen))}</td><td>${escapeHtml(formatDate(item.lastSeen))}</td></tr>`).join('');
+    body.innerHTML = visibleItems.map((item) => `<tr><td><b>${escapeHtml(item.displayNumber)}</b><small>${escapeHtml(item.status || '')}</small></td><td>${escapeHtml(polygonLabel(item.polygon))}</td><td>${escapeHtml(item.placeName || item.name || '—')}</td><td>${escapeHtml(item.address || '—')}</td><td>${escapeHtml(formatCoords(item))}</td><td>${escapeHtml(formatDate(item.firstSeen))}</td><td>${escapeHtml(formatDate(item.lastSeen))}</td></tr>`).join('');
   }
 
   function renderReport(report) {
     currentReport = report || { items: [], touched: [], stats: {} };
     renderCards(currentReport);
+    renderPolygonSummary(currentReport);
+    renderPolygonDetails(currentReport);
     renderTable();
   }
 
@@ -96,8 +191,8 @@
   }
 
   function exportCsv() {
-    const headers = ['Аппарат', 'Полигон', 'Локация', 'Адрес', 'Статус', 'Первое попадание', 'Последняя сверка'];
-    const rows = visibleItems.map((item) => [item.displayNumber, item.polygon, item.placeName || item.name || '', item.address || '', item.status || '', item.firstSeen || '', item.lastSeen || '']);
+    const headers = ['Аппарат', 'Полигон', 'Локация', 'Адрес', 'Координаты', 'Широта', 'Долгота', 'Статус', 'Первое попадание', 'Последняя сверка'];
+    const rows = visibleItems.map((item) => [item.displayNumber, item.polygon, item.placeName || item.name || '', item.address || '', formatCoords(item), item.lat ?? '', item.lon ?? '', item.status || '', item.firstSeen || '', item.lastSeen || '']);
     const csv = [headers, ...rows].map((row) => row.map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');
     const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -121,7 +216,18 @@
   byId('dailyCheckRefreshBtn')?.addEventListener('click', init);
   byId('dailyCheckSaveBtn')?.addEventListener('click', () => saveConfig().catch((error) => setStatus(error.message, 'error')));
   byId('dailyCheckCollectBtn')?.addEventListener('click', () => collectNow().catch((error) => setStatus(error.message, 'error')));
-  byId('dailyCheckSearch')?.addEventListener('input', renderTable);
+  byId('dailyCheckSearch')?.addEventListener('input', () => { renderCards(currentReport); renderPolygonSummary(currentReport); renderPolygonDetails(currentReport); renderTable(); });
+  byId('dailyCheckViewPolygon')?.addEventListener('change', () => { renderCards(currentReport); renderPolygonSummary(currentReport); renderPolygonDetails(currentReport); renderTable(); });
+  byId('dailyCheckPolygonSummary')?.addEventListener('click', (event) => {
+    const chip = event.target.closest?.('.daily-check-polygon-chip');
+    const select = byId('dailyCheckViewPolygon');
+    if (!chip || !select) return;
+    select.value = select.value === chip.dataset.polygon ? '' : chip.dataset.polygon;
+    renderCards(currentReport);
+    renderPolygonSummary(currentReport);
+    renderPolygonDetails(currentReport);
+    renderTable();
+  });
   byId('dailyCheckExportBtn')?.addEventListener('click', exportCsv);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

@@ -14,7 +14,10 @@ const checklist = fs.readFileSync('docs/mobile-ux-checklist.md', 'utf8');
   '--mobile-action-height',
   '--mobile-sticky-top',
   '--mobile-bottom-gap',
-  '--focus-ring'
+  '--focus-ring',
+  '--brand-primary',
+  '--surface-glass',
+  '--shadow-hover'
 ].forEach((token)=>assert.ok(style.includes(token), `${token} token should exist`));
 
 [
@@ -34,6 +37,11 @@ assert.ok(style.includes('env(safe-area-inset-top'));
 assert.ok(style.includes('env(safe-area-inset-bottom'));
 assert.ok(style.includes('scroll-snap-type: x proximity'));
 assert.ok(style.includes('scrollbar-width: none'));
+assert.ok(style.includes('Global visual polish pass'));
+assert.ok(style.includes('scrollbar-color:rgba(37,99,235,.42)'));
+assert.ok(style.includes('::selection'));
+assert.ok(style.includes('.desktop-table-container:hover'));
+assert.ok(style.includes('.shared-desktop-nav-item:hover,.mobile-nav-item:hover'));
 
 assert.ok(scheduleJs.includes('app-mobile-actions app-mobile-filter-grid app-mobile-sticky'));
 assert.ok(scheduleJs.includes('app-mobile-rail app-mobile-chip-rail'));
