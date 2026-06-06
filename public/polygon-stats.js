@@ -23,6 +23,7 @@
   let problemOnly = false;
   let activeQuickView = '';
   let urlHydrated = false;
+  let yandexPolygonStatsMap = null;
   const normalize = (value) => String(value || '').trim().toLowerCase();
   const polygonLabel = (value) => String(value || '').replace(/\.geojson$/i, '');
 
@@ -430,6 +431,32 @@
     return { project, width, height };
   }
 
+  function yandexCoordsFromGeometry(geometry) {
+    return coordinatesOfGeometry(geometry).map((point) => [Number(point[1]), Number(point[0])]);
+  }
+
+  function buildYandexPolygonObjects(geometry) {
+    if (!geometry || !geometry.coordinates || typeof ymaps === 'undefined') return [];
+    const toLatLon = (ring) => ring.map((coord) => [Number(coord[1]), Number(coord[0])]);
+    const options = { fillColor: 'rgba(37,99,235,0.13)', strokeColor: '#2563eb', strokeWidth: 3, strokeOpacity: 0.9 };
+    if (geometry.type === 'Polygon') return [new ymaps.Polygon((geometry.coordinates || []).map(toLatLon), {}, options)];
+    if (geometry.type === 'MultiPolygon') return (geometry.coordinates || []).map((poly) => new ymaps.Polygon((poly || []).map(toLatLon), {}, options));
+    return [];
+  }
+
+  function yandexMarkerColor(item) {
+    const tone = mapTone(item);
+    if (tone === 'empty') return '#facc15';
+    if (tone === 'full') return '#ef4444';
+    if (tone === 'offline') return '#1f2937';
+    return '#22c55e';
+  }
+
+  function machineBalloonContent(item) {
+    const coords = Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lon)) ? `${item.lat}, ${item.lon}` : '—';
+    return `<div class="polygon-stats-map-balloon"><b>${escapeHtml(item.displayNumber || 'Аппарат')}</b><span>${escapeHtml(locationText(item) || 'Адрес не указан')}</span><dl><dt>Состояние</dt><dd>${escapeHtml(machineState(item))}</dd><dt>Координаты</dt><dd>${escapeHtml(coords)}</dd><dt>Ячейки</dt><dd>${fmt(item.freeCells)} / ${fmt(item.totalCells)}</dd><dt>Статус</dt><dd>${escapeHtml(item.status || '—')}</dd></dl></div>`;
+  }
+
   function renderMapDetails(item) {
     const el = byId('polygonStatsMapDetails');
     if (!el) return;
@@ -449,53 +476,55 @@
     const machines = mapMachinesForView();
     if (counter) counter.textContent = `${fmt(machines.length)} на карте`;
     renderMapDetails(null);
-    if (!polygons.length && !machines.length) {
-      el.innerHTML = '<div class="polygon-stats-map-empty">Нет координат для карты</div>';
+    if (typeof ymaps === 'undefined') {
+      el.innerHTML = '<div class="polygon-stats-map-empty">Яндекс.Карты не загрузились. Проверьте подключение api-maps.yandex.ru.</div>';
       return;
     }
-    const projection = buildMapProjection(polygons, machines);
-    const polygonPaths = polygons.flatMap((polygon) => ringsOfGeometry(polygon.geometry).map((ring) => {
-      const d = (ring || []).map((point, index) => {
-        const [x, y] = projection.project(point[0], point[1]);
-        return `${index ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
-      }).join(' ');
-      return `<path class="polygon-stats-map-polygon" d="${d} Z"><title>${escapeHtml(polygonLabel(polygon.name))}</title></path>`;
-    })).join('');
-    const useClusters = byId('polygonStatsClusterToggle')?.checked !== false;
-    const markerItems = machines.map((item, index) => {
-      const [x, y] = projection.project(item.lon, item.lat);
-      return { item, index, x, y, tone: mapTone(item) };
-    });
-    let markerSvg = '';
-    if (useClusters) {
-      const clusters = new Map();
-      markerItems.forEach((marker) => {
-        const key = `${Math.round(marker.x / 44)}:${Math.round(marker.y / 44)}`;
-        const bucket = clusters.get(key) || { x: 0, y: 0, markers: [] };
-        bucket.x += marker.x;
-        bucket.y += marker.y;
-        bucket.markers.push(marker);
-        clusters.set(key, bucket);
+    ymaps.ready(() => {
+      if (!yandexPolygonStatsMap) {
+        yandexPolygonStatsMap = new ymaps.Map('polygonStatsMap', {
+          center: [55.751244, 37.618423],
+          zoom: 10,
+          controls: ['zoomControl', 'fullscreenControl', 'typeSelector']
+        }, { suppressMapOpenBlock: true, yandexMapDisablePoiInteractivity: true });
+      }
+      yandexPolygonStatsMap.geoObjects.removeAll();
+      const boundsPoints = [];
+      polygons.forEach((polygon) => {
+        buildYandexPolygonObjects(polygon.geometry).forEach((polygonObject) => yandexPolygonStatsMap.geoObjects.add(polygonObject));
+        yandexCoordsFromGeometry(polygon.geometry).forEach((point) => boundsPoints.push(point));
       });
-      markerSvg = Array.from(clusters.values()).map((bucket) => {
-        const x = bucket.x / bucket.markers.length;
-        const y = bucket.y / bucket.markers.length;
-        if (bucket.markers.length === 1) {
-          const marker = bucket.markers[0];
-          return `<button class="polygon-stats-map-marker is-${marker.tone}" style="left:${(marker.x / projection.width * 100).toFixed(2)}%;top:${(marker.y / projection.height * 100).toFixed(2)}%" data-machine-index="${marker.index}" type="button" title="${escapeHtml(marker.item.displayNumber || '')}"></button>`;
-        }
-        const danger = bucket.markers.some((marker) => marker.tone === 'full' || marker.tone === 'offline') ? ' is-danger' : '';
-        return `<button class="polygon-stats-map-cluster${danger}" style="left:${(x / projection.width * 100).toFixed(2)}%;top:${(y / projection.height * 100).toFixed(2)}%" data-cluster="${bucket.markers.map((marker) => marker.index).join(',')}" type="button">${fmt(bucket.markers.length)}</button>`;
-      }).join('');
-    } else {
-      markerSvg = markerItems.map((marker) => `<button class="polygon-stats-map-marker is-${marker.tone}" style="left:${(marker.x / projection.width * 100).toFixed(2)}%;top:${(marker.y / projection.height * 100).toFixed(2)}%" data-machine-index="${marker.index}" type="button" title="${escapeHtml(marker.item.displayNumber || '')}"></button>`).join('');
-    }
-    el.innerHTML = `<svg viewBox="0 0 ${projection.width} ${projection.height}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><rect class="polygon-stats-map-bg" x="0" y="0" width="${projection.width}" height="${projection.height}" rx="24"></rect>${polygonPaths}</svg>${markerSvg}`;
-    el.querySelectorAll('[data-machine-index]').forEach((button) => button.addEventListener('click', () => renderMapDetails(markerItems[Number(button.dataset.machineIndex)]?.item)));
-    el.querySelectorAll('[data-cluster]').forEach((button) => button.addEventListener('click', () => {
-      const first = String(button.dataset.cluster || '').split(',').map(Number).find((index) => markerItems[index]);
-      renderMapDetails(markerItems[first]?.item);
-    }));
+      const marks = machines.map((item) => {
+        boundsPoints.push([Number(item.lat), Number(item.lon)]);
+        const mark = new ymaps.Placemark([Number(item.lat), Number(item.lon)], {
+          hintContent: `Аппарат ${escapeHtml(item.displayNumber || '')}`,
+          balloonContent: machineBalloonContent(item)
+        }, {
+          preset: 'islands#circleDotIcon',
+          iconColor: yandexMarkerColor(item)
+        });
+        mark.events.add('click', () => renderMapDetails(item));
+        return mark;
+      });
+      const useClusters = byId('polygonStatsClusterToggle')?.checked !== false;
+      if (useClusters) {
+        const clusterer = new ymaps.Clusterer({
+          preset: 'islands#invertedBlueClusterIcons',
+          groupByCoordinates: false,
+          clusterDisableClickZoom: false,
+          clusterOpenBalloonOnClick: true
+        });
+        clusterer.add(marks);
+        yandexPolygonStatsMap.geoObjects.add(clusterer);
+      } else {
+        marks.forEach((mark) => yandexPolygonStatsMap.geoObjects.add(mark));
+      }
+      if (boundsPoints.length > 1) {
+        yandexPolygonStatsMap.setBounds(ymaps.util.bounds.fromPoints(boundsPoints), { checkZoomRange: true, zoomMargin: 42 });
+      } else if (boundsPoints.length === 1) {
+        yandexPolygonStatsMap.setCenter(boundsPoints[0], 14, { checkZoomRange: true });
+      }
+    });
   }
 
   function updateUrlState() {

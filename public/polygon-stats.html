@@ -49,7 +49,7 @@
       </div>
       <div class="polygon-stats-map-controls" aria-label="Фильтры карты аппаратов">
         <label class="app-field">Показать на карте<select id="polygonStatsMapView" class="app-mobile-select"><option value="all">Все аппараты</option><option value="problem" selected>Только проблемные</option><option value="empty">Только пустые</option><option value="full">Только полные</option><option value="partial">Частично заполнены</option><option value="offline">Не отвечают</option></select></label>
-        <label class="polygon-stats-map-cluster"><input id="polygonStatsClusterToggle" type="checkbox" checked> Кластеризация</label>
+        <label class="polygon-stats-map-cluster-toggle"><input id="polygonStatsClusterToggle" type="checkbox" checked> <span>Кластеризация</span></label>
       </div>
       <div class="polygon-stats-map-shell">
         <div id="polygonStatsMap" class="polygon-stats-map" role="img" aria-label="Карта аппаратов по выбранному полигону"></div>
@@ -121,6 +121,7 @@
     </div>
   </section>
 </main></div></div>
+<script src="https://api-maps.yandex.ru/2.1/?apikey=af322294-4703-4231-9453-02793a8f897c&lang=ru_RU" type="text/javascript"></script>
 <script src="/apiClient.js"></script>
 <script src="/shared-menu.js"></script>
 <script src="/polygon-stats.js"></script>
