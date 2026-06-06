@@ -87,8 +87,53 @@
     return METRIC_LIMITS[metric]?.direction === 'min' ? delta < 0 : delta > 0;
   }
 
-  function operatorKpiCard(label, value, hint, tone = 'flat') {
-    return `<article class="polygon-stats-operator-card is-${tone}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(hint)}</small></article>`;
+  function sparklinePath(values, width = 220, height = 54, pad = 6, invert = false) {
+    const nums = values.map((value) => Number(value || 0));
+    if (!nums.length) return '';
+    const min = Math.min(...nums);
+    const max = Math.max(...nums);
+    const range = max - min || 1;
+    return nums.map((value, index) => {
+      const x = nums.length <= 1 ? width / 2 : pad + (index * (width - pad * 2)) / (nums.length - 1);
+      const ratio = (value - min) / range;
+      const y = invert ? pad + ratio * (height - pad * 2) : height - pad - ratio * (height - pad * 2);
+      return `${index ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
+    }).join(' ');
+  }
+
+  function kpiSparkline(metric, className = 'is-blue') {
+    const rows = currentHistory.slice(-14);
+    if (rows.length < 2) return '<div class="polygon-kpi-spark is-empty">нет графика</div>';
+    const values = rows.map((row) => row.stats?.[metric] || 0);
+    const path = sparklinePath(values);
+    return `<svg class="polygon-kpi-spark ${className}" viewBox="0 0 220 54" aria-hidden="true"><path d="${path}"/></svg>`;
+  }
+
+  function dashboardMiniChart(title, value, hint, metric, className = 'is-blue', mode = 'line') {
+    const rows = currentHistory.slice(-30);
+    let body = '<div class="polygon-dashboard-empty-chart">История появится после срезов</div>';
+    if (rows.length) {
+      if (mode === 'bars') {
+        const max = Math.max(...rows.map((row) => Number(row.stats?.[metric] || 0)), 1);
+        body = `<div class="polygon-dashboard-bars">${rows.slice(-18).map((row) => {
+          const raw = Number(row.stats?.[metric] || 0);
+          const h = Math.max(8, (raw / max) * 100);
+          return `<i style="height:${h.toFixed(1)}%"><span>${escapeHtml(row.snapshotDate || '')}: ${fmt(raw)}</span></i>`;
+        }).join('')}</div>`;
+      } else if (mode === 'combo') {
+        const empty = sparklinePath(rows.map((row) => row.stats?.emptyPercent || 0), 320, 92, 10);
+        const full = sparklinePath(rows.map((row) => row.stats?.fullPercent || 0), 320, 92, 10);
+        body = `<svg class="polygon-dashboard-combo" viewBox="0 0 320 92" aria-hidden="true"><path class="is-empty" d="${empty}"/><path class="is-full" d="${full}"/></svg>`;
+      } else {
+        const path = sparklinePath(rows.map((row) => row.stats?.[metric] || 0), 320, 92, 10);
+        body = `<svg class="polygon-dashboard-line ${className}" viewBox="0 0 320 92" aria-hidden="true"><path d="${path}"/></svg>`;
+      }
+    }
+    return `<article class="polygon-dashboard-chart ${className}"><div><span>${escapeHtml(title)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(hint)}</small></div>${body}</article>`;
+  }
+
+  function operatorKpiCard(label, value, hint, tone = 'flat', chart = '') {
+    return `<article class="polygon-stats-operator-card is-${tone}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(hint)}</small>${chart}</article>`;
   }
 
   function renderOperatorDashboard(data) {
@@ -99,10 +144,21 @@
     const full = metricDelta('fullPercent');
     const empty = metricDelta('emptyPercent');
     el.innerHTML = [
-      operatorKpiCard('Критичные аппараты', fmt(criticalCount(stats)), `пустые ${fmt(stats.empty)} · полные ${fmt(stats.full)} · не отвечают ${fmt(stats.notResponding)}`, criticalCount(stats) ? 'danger' : 'good'),
-      operatorKpiCard('Падение доступности', availability.hasPrevious && availability.delta < -0.01 ? pct(Math.abs(availability.delta)) : 'нет', availability.hasPrevious ? `${availability.delta < 0 ? 'минус' : 'плюс'} ${pct(Math.abs(availability.delta))} к прошлому срезу` : 'нужен прошлый срез', isMetricWorse('availabilityPercent', availability.delta) ? 'danger' : 'good'),
-      operatorKpiCard('Рост полных', full.hasPrevious && full.delta > 0.01 ? pct(full.delta) : 'нет', full.hasPrevious ? `${full.delta > 0 ? 'плюс' : 'минус'} ${pct(Math.abs(full.delta))} к прошлому срезу` : 'нужен прошлый срез', isMetricWorse('fullPercent', full.delta) ? 'danger' : 'good'),
-      operatorKpiCard('Рост пустых', empty.hasPrevious && empty.delta > 0.01 ? pct(empty.delta) : 'нет', empty.hasPrevious ? `${empty.delta > 0 ? 'плюс' : 'минус'} ${pct(Math.abs(empty.delta))} к прошлому срезу` : 'нужен прошлый срез', isMetricWorse('emptyPercent', empty.delta) ? 'danger' : 'good')
+      operatorKpiCard('Критичные аппараты', fmt(criticalCount(stats)), `пустые ${fmt(stats.empty)} · полные ${fmt(stats.full)} · не отвечают ${fmt(stats.notResponding)}`, criticalCount(stats) ? 'danger' : 'good', kpiSparkline('total', 'is-danger')),
+      operatorKpiCard('Падение доступности', availability.hasPrevious && availability.delta < -0.01 ? pct(Math.abs(availability.delta)) : 'нет', availability.hasPrevious ? `${availability.delta < 0 ? 'минус' : 'плюс'} ${pct(Math.abs(availability.delta))} к прошлому срезу` : 'нужен прошлый срез', isMetricWorse('availabilityPercent', availability.delta) ? 'danger' : 'good', kpiSparkline('availabilityPercent', 'is-blue')),
+      operatorKpiCard('Рост полных', full.hasPrevious && full.delta > 0.01 ? pct(full.delta) : 'нет', full.hasPrevious ? `${full.delta > 0 ? 'плюс' : 'минус'} ${pct(Math.abs(full.delta))} к прошлому срезу` : 'нужен прошлый срез', isMetricWorse('fullPercent', full.delta) ? 'danger' : 'good', kpiSparkline('fullPercent', 'is-red')),
+      operatorKpiCard('Рост пустых', empty.hasPrevious && empty.delta > 0.01 ? pct(empty.delta) : 'нет', empty.hasPrevious ? `${empty.delta > 0 ? 'плюс' : 'минус'} ${pct(Math.abs(empty.delta))} к прошлому срезу` : 'нужен прошлый срез', isMetricWorse('emptyPercent', empty.delta) ? 'danger' : 'good', kpiSparkline('emptyPercent', 'is-amber'))
+    ].join('');
+  }
+
+  function renderDashboardCharts(data) {
+    const el = byId('polygonStatsDashboardCharts');
+    if (!el) return;
+    const stats = data?.stats || {};
+    el.innerHTML = [
+      dashboardMiniChart('Доступность за месяц', pct(stats.availabilityPercent), `${fmt(stats.online)} ok / ${fmt(stats.availabilityTotal ?? stats.total)} всего`, 'availabilityPercent', 'is-blue', 'line'),
+      dashboardMiniChart('Пустые и полные', `${pct(stats.emptyPercent)} / ${pct(stats.fullPercent)}`, `пустые ${fmt(stats.empty)} · полные ${fmt(stats.full)}`, 'emptyPercent', 'is-amber', 'combo'),
+      dashboardMiniChart('Масштаб выборки', fmt(criticalCount(stats)), 'критичные аппараты по последним срезам', 'total', criticalCount(stats) ? 'is-red' : 'is-green', 'bars')
     ].join('');
   }
 
@@ -685,6 +741,7 @@
   function renderSummary() {
     if (!currentSummary) return;
     renderOperatorDashboard(currentSummary);
+    renderDashboardCharts(currentSummary);
     renderWorseningBlock();
     renderPolygonMiniCards(currentSummary);
     renderCards(currentSummary);
@@ -740,6 +797,7 @@
       currentMachines = [];
       visibleMachines = [];
       renderOperatorDashboard({ stats: {} });
+      renderDashboardCharts({ stats: {} });
       renderWorseningBlock();
       renderPolygonMiniCards({ polygonBreakdown: [] });
       renderTable([]);
