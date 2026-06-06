@@ -1424,10 +1424,6 @@ button.mobile-nav-item {
     padding: 8px 6px;
 }
 
-#sharedUserTopBar {
-    max-width: min(420px, calc(100vw - 120px));
-    backdrop-filter: blur(10px);
-}
 
 @media (min-width: 769px) {
     .desktop-main > .task-wrap,
@@ -1927,13 +1923,10 @@ textarea:focus,
 .nrp-head-actions{display:flex;gap:8px;}
 .is-clickable{cursor:pointer;}
 
-.shared-logout-btn-pill{border:0;background:#eee;border-radius:999px;padding:6px 10px;cursor:pointer;}
 .shared-user-footer{margin-top:auto;margin-bottom:8px;font-size:11px;color:#666;text-align:center;}
 .shared-logout-btn-small{margin-top:6px;border:0;background:#eee;border-radius:8px;padding:5px 6px;cursor:pointer;font-size:11px;}
 .shared-nav-section-end{margin-bottom:0;}
 
-.shared-user-topbar{position:fixed;top:10px;right:18px;z-index:9000;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e5e5ea;border-radius:999px;padding:8px 10px;box-shadow:0 4px 12px rgba(0,0,0,.08);font-size:13px;}
-@media (max-width:768px){.shared-user-topbar{display:none !important;}}
 
 .nrp-table-status{font-size:12px;color:var(--text-secondary);margin:6px 0 10px;}
 
@@ -2442,3 +2435,18 @@ body[data-page="polygon-stats"] .polygon-stats-wrap{position:relative;isolation:
 
 /* Polygon stats Yandex map compact polish */
 .polygon-stats-map-card{gap:12px;padding:22px}.polygon-stats-map-card .polygon-stats-section-head{align-items:flex-start;border-bottom:1px solid rgba(15,23,42,.06);padding-bottom:12px}.polygon-stats-map-controls{display:grid;grid-template-columns:minmax(220px,340px) auto;justify-content:start;align-items:end;gap:12px;max-width:620px;background:rgba(255,255,255,.78);border-radius:20px;padding:12px;margin-top:0}.polygon-stats-map-controls .app-field{min-width:0;max-width:none;padding:0;background:transparent;border:0;box-shadow:none}.polygon-stats-map-controls .app-mobile-select{height:44px;border-radius:14px;box-shadow:0 10px 24px rgba(15,23,42,.06)}.polygon-stats-map-cluster-toggle{height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 14px;border-radius:14px;background:linear-gradient(135deg,#2563eb,#38bdf8);color:#fff;font-size:12px;font-weight:900;box-shadow:0 14px 28px rgba(37,99,235,.22);white-space:nowrap}.polygon-stats-map-cluster-toggle input{accent-color:#fff;width:16px;height:16px;margin:0}.polygon-stats-map-shell{grid-template-columns:minmax(0,1fr) minmax(260px,340px);align-items:stretch}.polygon-stats-map{min-height:500px;background:#eaf4ff}.polygon-stats-map > ymaps{border-radius:26px;overflow:hidden}.polygon-stats-map-details{min-height:230px}.polygon-stats-map-balloon{display:grid;gap:8px;min-width:220px;max-width:280px;font-family:Inter,Arial,sans-serif}.polygon-stats-map-balloon b{font-size:18px;color:#0f172a}.polygon-stats-map-balloon span{font-size:12px;color:#64748b}.polygon-stats-map-balloon dl{display:grid;grid-template-columns:auto 1fr;gap:5px 10px;margin:4px 0 0}.polygon-stats-map-balloon dt{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#94a3b8;font-weight:900}.polygon-stats-map-balloon dd{margin:0;text-align:right;font-size:12px;font-weight:800;color:#334155}.polygon-stats-map-legend{padding-top:2px}.polygon-stats-map-legend span{padding:8px 12px}.polygon-stats-quick-views{padding:10px;background:rgba(248,250,252,.78);border:1px solid rgba(37,99,235,.08);border-radius:18px}.polygon-stats-filters{align-items:end}.polygon-stats-filters .nrp-btn{height:42px;white-space:nowrap}@media(max-width:1100px){.polygon-stats-map-controls{grid-template-columns:1fr auto;max-width:none}.polygon-stats-map-shell{grid-template-columns:1fr}.polygon-stats-map{min-height:420px}}@media(max-width:768px){.polygon-stats-map-card{padding:16px}.polygon-stats-map-controls{grid-template-columns:1fr}.polygon-stats-map-cluster-toggle{width:100%}.polygon-stats-map{min-height:340px}.polygon-stats-map > ymaps{border-radius:20px}.polygon-stats-map-shell{gap:10px}.polygon-stats-quick-views{padding:8px}.polygon-stats-filters .nrp-btn{width:100%}}
+
+/* Global app surface polish without user top bar */
+:root{--app-surface:#ffffff;--app-surface-soft:#f8fbff;--app-line:rgba(15,23,42,.08);--app-shadow-soft:0 18px 45px rgba(15,23,42,.08);--app-shadow-hover:0 24px 60px rgba(15,23,42,.12);}
+.desktop-main{background:radial-gradient(circle at 12% -10%,rgba(37,99,235,.12),transparent 26vw),linear-gradient(180deg,#f8fbff 0%,#f2f6fb 46%,#f8fafc 100%);}
+.app-mobile-card,.nrp-card,.task-card,.settings-card,.adm-card,.upload-card,.polygon-stats-card,.daily-check-card,.polygon-machine-filter-card{border:1px solid var(--app-line);box-shadow:var(--app-shadow-soft);background:linear-gradient(180deg,rgba(255,255,255,.97),rgba(248,251,255,.94));}
+.app-mobile-card:hover,.nrp-card:hover,.task-card:hover,.settings-card:hover,.adm-card:hover,.upload-card:hover,.polygon-stats-card:hover,.daily-check-card:hover,.polygon-machine-filter-card:hover{border-color:rgba(37,99,235,.16);box-shadow:var(--app-shadow-hover);}
+.app-mobile-input,.app-mobile-select,input[type="text"],input[type="search"],input[type="number"],input[type="date"],input[type="password"],select,textarea{border-color:rgba(15,23,42,.11);background:linear-gradient(180deg,#fff,#fbfdff);transition:border-color .16s ease,box-shadow .16s ease,background .16s ease;}
+.app-mobile-input:focus,.app-mobile-select:focus,input[type="text"]:focus,input[type="search"]:focus,input[type="number"]:focus,input[type="date"]:focus,input[type="password"]:focus,select:focus,textarea:focus{outline:0;border-color:rgba(37,99,235,.45);box-shadow:0 0 0 4px rgba(37,99,235,.12);background:#fff;}
+.nrp-btn,.task-btn,.settings-btn,.adm-btn,.btn-calculate,.app-mobile-action{border-radius:14px;transition:transform .14s ease,box-shadow .14s ease,filter .14s ease;}
+.nrp-btn:hover,.task-btn:hover,.settings-btn:hover,.adm-btn:hover,.btn-calculate:hover,.app-mobile-action:hover{transform:translateY(-1px);filter:saturate(1.04);}
+.nrp-table,.task-table,.settings-table,.adm-table{border-collapse:separate;border-spacing:0;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 10px 24px rgba(15,23,42,.045);}
+.nrp-table th,.task-table th,.settings-table th,.adm-table th{background:#f1f5f9;color:#475569;font-size:11px;letter-spacing:.06em;text-transform:uppercase;}
+.nrp-table tbody tr,.task-table tbody tr,.settings-table tbody tr,.adm-table tbody tr{transition:background .14s ease;}
+.nrp-table tbody tr:hover,.task-table tbody tr:hover,.settings-table tbody tr:hover,.adm-table tbody tr:hover{background:#f8fbff;}
+@media(max-width:768px){.desktop-main{background:#f8fafc}.app-mobile-card,.nrp-card,.task-card,.settings-card,.adm-card,.upload-card{box-shadow:0 12px 28px rgba(15,23,42,.07)}}

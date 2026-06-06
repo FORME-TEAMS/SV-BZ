@@ -7,25 +7,6 @@
     const cities = Array.isArray(user?.cityScope) ? user.cityScope.filter(Boolean) : [];
     return cities.length ? cities.join(', ') : 'Все города';
   }
-  function renderUserTopBar(user){
-    if (window.matchMedia && window.matchMedia('(max-width: 768px)').matches) {
-      document.getElementById('sharedUserTopBar')?.remove();
-      return;
-    }
-    let bar=document.getElementById('sharedUserTopBar');
-    if(!bar){
-      bar=document.createElement('div');
-      bar.id='sharedUserTopBar';
-      bar.className='shared-user-topbar';
-      document.body.appendChild(bar);
-    }
-    bar.innerHTML=`<span><b>${user?.login||'—'}</b> · ${user?.role||'—'} · ${cityScopeLabel(user)}</span><button type="button" id="sharedTopLogoutBtn" class="shared-logout-btn-pill">Выйти</button>`;
-    document.getElementById('sharedTopLogoutBtn')?.addEventListener('click', async()=>{
-      await logout();
-      window.location.href='/login';
-    });
-  }
-
   function renderDesktopMenu(){
     const host = document.getElementById('sharedDesktopSidebar');
     if(!host) return;
@@ -87,7 +68,6 @@
     getCurrentUser().then(({user})=>{
       const el=document.getElementById('sharedUserLogin');
       if(el&&user) el.textContent=`${user.login} (${user.role || '—'} · ${cityScopeLabel(user)})`;
-      if(user) renderUserTopBar(user);
     }).catch(()=>{});
     document.getElementById('sharedLogoutBtn')?.addEventListener('click', async()=>{
       await logout();
