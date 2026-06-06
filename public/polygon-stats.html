@@ -42,6 +42,21 @@
       </div>
     </div>
     <div class="polygon-stats-grid" id="polygonStatsCards"></div>
+    <div class="polygon-stats-card polygon-stats-map-card">
+      <div class="polygon-stats-section-head">
+        <div><h2>Карта проблемных аппаратов</h2><p>Показываем выбранный полигон, кластеры аппаратов и быстрый ответ: куда ехать и что рядом.</p></div>
+        <span id="polygonStatsMapCount" class="polygon-stats-counter">0 на карте</span>
+      </div>
+      <div class="polygon-stats-map-controls" aria-label="Фильтры карты аппаратов">
+        <label class="app-field">Показать на карте<select id="polygonStatsMapView" class="app-mobile-select"><option value="all">Все аппараты</option><option value="problem" selected>Только проблемные</option><option value="empty">Только пустые</option><option value="full">Только полные</option><option value="partial">Частично заполнены</option><option value="offline">Не отвечают</option></select></label>
+        <label class="polygon-stats-map-cluster"><input id="polygonStatsClusterToggle" type="checkbox" checked> Кластеризация</label>
+      </div>
+      <div class="polygon-stats-map-shell">
+        <div id="polygonStatsMap" class="polygon-stats-map" role="img" aria-label="Карта аппаратов по выбранному полигону"></div>
+        <aside id="polygonStatsMapDetails" class="polygon-stats-map-details"><b>Выберите аппарат</b><span>Кликните по точке на карте, чтобы увидеть номер, адрес, координаты и ячейки.</span></aside>
+      </div>
+      <div class="polygon-stats-map-legend"><span><i class="is-empty"></i>Пустые</span><span><i class="is-full"></i>Полные</span><span><i class="is-partial"></i>Частично</span><span><i class="is-offline"></i>Не отвечают</span><span><i class="is-cluster"></i>Кластер</span></div>
+    </div>
     <div class="polygon-stats-card polygon-stats-chart-card">
       <div class="polygon-stats-section-head">
         <div><h2>Динамика процентов за месяц</h2><p>30 последних ежедневных срезов: столбцы показывают пустые/полные, линии — тренды процентов.</p></div>
@@ -89,11 +104,18 @@
         <h2>Аппараты в выборке</h2>
         <span id="polygonStatsVisibleCount" class="polygon-stats-counter">0 аппаратов</span>
       </div>
+      <div class="polygon-stats-quick-views" aria-label="Быстрые views таблицы">
+        <button class="polygon-stats-view-chip" type="button" data-view="red">Только красные</button>
+        <button class="polygon-stats-view-chip" type="button" data-view="empty">Пустые</button>
+        <button class="polygon-stats-view-chip" type="button" data-view="full">Полные</button>
+        <button class="polygon-stats-view-chip" type="button" data-view="availability-drop">Падение доступности</button>
+        <button class="polygon-stats-view-chip is-muted" type="button" data-view="reset">Сбросить view</button>
+      </div>
       <div class="polygon-stats-filters" aria-label="Фильтры аппаратов в выборке">
         <label class="app-field">Поиск<input id="polygonStatsSearch" class="app-mobile-input" type="search" placeholder="Аппарат, локация или статус"></label>
         <label class="app-field">Состояние<select id="polygonStatsStateFilter" class="app-mobile-select"><option value="all">Все</option><option value="online">Онлайн</option><option value="offline">Не отвечает</option><option value="empty">Пустые</option><option value="full">Полные</option><option value="problem">Проблемные</option><option value="partial">Частично заполнены</option></select></label>
         <label class="app-field">Сортировка<select id="polygonStatsSort" class="app-mobile-select"><option value="displayNumber">По номеру аппарата</option><option value="dustDesc">Запыленность ↓</option><option value="dustAsc">Запыленность ↑</option><option value="status">По статусу</option></select></label>
-        <button id="polygonStatsProblemBtn" class="nrp-btn secondary app-mobile-action" type="button">Показать проблемные</button><button id="polygonStatsExportBtn" class="nrp-btn app-mobile-action" type="button">Экспорт CSV</button>
+        <button id="polygonStatsProblemBtn" class="nrp-btn secondary app-mobile-action" type="button">Показать проблемные</button><button id="polygonStatsExportBtn" class="nrp-btn app-mobile-action" type="button">Экспорт CSV</button><button id="polygonStatsCopyBtn" class="nrp-btn secondary app-mobile-action" type="button">Скопировать номера</button>
       </div>
       <div class="polygon-stats-table-wrap"><table class="nrp-table" id="polygonStatsTable"></table></div>
     </div>

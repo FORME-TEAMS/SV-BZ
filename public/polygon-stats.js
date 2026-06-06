@@ -21,6 +21,8 @@
   let currentMachines = [];
   let visibleMachines = [];
   let problemOnly = false;
+  let activeQuickView = '';
+  let urlHydrated = false;
   const normalize = (value) => String(value || '').trim().toLowerCase();
   const polygonLabel = (value) => String(value || '').replace(/\.geojson$/i, '');
 
@@ -335,6 +337,7 @@
   }
 
   function machineState(item) {
+    if (item.status === 'not_responding') return 'Не отвечает';
     if (item.isEmpty) return 'Пустой';
     if (item.isFull) return 'Полный';
     return 'Частично заполнен';
@@ -350,7 +353,7 @@
     if (filter === 'empty') return item.isEmpty;
     if (filter === 'full') return item.isFull;
     if (filter === 'problem') return isProblemMachine(item);
-    if (filter === 'partial') return !item.isEmpty && !item.isFull;
+    if (filter === 'partial') return item.status !== 'not_responding' && !item.isEmpty && !item.isFull;
     return true;
   }
 
@@ -361,6 +364,197 @@
     if (sortMode === 'dustAsc') return copy.sort((a, b) => dust(a) - dust(b));
     if (sortMode === 'status') return copy.sort((a, b) => normalize(a.status).localeCompare(normalize(b.status), 'ru'));
     return copy.sort((a, b) => normalize(a.displayNumber).localeCompare(normalize(b.displayNumber), 'ru', { numeric: true }));
+  }
+
+  function coordinatesOfGeometry(geometry) {
+    const result = [];
+    const walk = (value) => {
+      if (!Array.isArray(value)) return;
+      if (value.length >= 2 && Number.isFinite(Number(value[0])) && Number.isFinite(Number(value[1]))) {
+        result.push([Number(value[0]), Number(value[1])]);
+        return;
+      }
+      value.forEach(walk);
+    };
+    walk(geometry?.coordinates || []);
+    return result;
+  }
+
+  function ringsOfGeometry(geometry) {
+    if (!geometry) return [];
+    if (geometry.type === 'Polygon') return geometry.coordinates || [];
+    if (geometry.type === 'MultiPolygon') return (geometry.coordinates || []).flat();
+    return [];
+  }
+
+  function mapTone(item) {
+    if (item.status === 'not_responding') return 'offline';
+    if (item.isFull) return 'full';
+    if (item.isEmpty) return 'empty';
+    return 'partial';
+  }
+
+  function mapMachinesForView() {
+    const view = byId('polygonStatsMapView')?.value || 'problem';
+    return currentMachines.filter((item) => {
+      if (!Number.isFinite(Number(item.lat)) || !Number.isFinite(Number(item.lon))) return false;
+      if (view === 'problem') return isProblemMachine(item);
+      if (view === 'empty') return item.isEmpty;
+      if (view === 'full') return item.isFull;
+      if (view === 'partial') return item.status !== 'not_responding' && !item.isEmpty && !item.isFull;
+      if (view === 'offline') return item.status === 'not_responding';
+      return true;
+    });
+  }
+
+  function buildMapProjection(polygons, machines) {
+    const points = [];
+    polygons.forEach((polygon) => coordinatesOfGeometry(polygon.geometry).forEach((point) => points.push(point)));
+    machines.forEach((item) => points.push([Number(item.lon), Number(item.lat)]));
+    const fallback = { project: () => [480, 240], width: 960, height: 480 };
+    if (!points.length) return fallback;
+    let minLon = Math.min(...points.map((point) => point[0]));
+    let maxLon = Math.max(...points.map((point) => point[0]));
+    let minLat = Math.min(...points.map((point) => point[1]));
+    let maxLat = Math.max(...points.map((point) => point[1]));
+    if (minLon === maxLon) { minLon -= 0.01; maxLon += 0.01; }
+    if (minLat === maxLat) { minLat -= 0.01; maxLat += 0.01; }
+    const width = 960;
+    const height = 480;
+    const pad = 34;
+    const project = (lon, lat) => {
+      const x = pad + ((Number(lon) - minLon) / (maxLon - minLon)) * (width - pad * 2);
+      const y = height - pad - ((Number(lat) - minLat) / (maxLat - minLat)) * (height - pad * 2);
+      return [x, y];
+    };
+    return { project, width, height };
+  }
+
+  function renderMapDetails(item) {
+    const el = byId('polygonStatsMapDetails');
+    if (!el) return;
+    if (!item) {
+      el.innerHTML = '<b>Выберите аппарат</b><span>Кликните по точке на карте, чтобы увидеть номер, адрес, координаты и ячейки.</span>';
+      return;
+    }
+    const coords = Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lon)) ? `${item.lat}, ${item.lon}` : '—';
+    el.innerHTML = `<b>${escapeHtml(item.displayNumber || 'Аппарат')}</b><span>${escapeHtml(locationText(item) || 'Адрес не указан')}</span><dl><dt>Состояние</dt><dd>${escapeHtml(machineState(item))}</dd><dt>Координаты</dt><dd>${escapeHtml(coords)}</dd><dt>Ячейки</dt><dd>${fmt(item.freeCells)} / ${fmt(item.totalCells)}</dd><dt>Статус</dt><dd>${escapeHtml(item.status || '—')}</dd></dl>`;
+  }
+
+  function renderMachineMap() {
+    const el = byId('polygonStatsMap');
+    if (!el) return;
+    const counter = byId('polygonStatsMapCount');
+    const polygons = Array.isArray(currentSummary?.mapPolygons) ? currentSummary.mapPolygons : [];
+    const machines = mapMachinesForView();
+    if (counter) counter.textContent = `${fmt(machines.length)} на карте`;
+    renderMapDetails(null);
+    if (!polygons.length && !machines.length) {
+      el.innerHTML = '<div class="polygon-stats-map-empty">Нет координат для карты</div>';
+      return;
+    }
+    const projection = buildMapProjection(polygons, machines);
+    const polygonPaths = polygons.flatMap((polygon) => ringsOfGeometry(polygon.geometry).map((ring) => {
+      const d = (ring || []).map((point, index) => {
+        const [x, y] = projection.project(point[0], point[1]);
+        return `${index ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
+      }).join(' ');
+      return `<path class="polygon-stats-map-polygon" d="${d} Z"><title>${escapeHtml(polygonLabel(polygon.name))}</title></path>`;
+    })).join('');
+    const useClusters = byId('polygonStatsClusterToggle')?.checked !== false;
+    const markerItems = machines.map((item, index) => {
+      const [x, y] = projection.project(item.lon, item.lat);
+      return { item, index, x, y, tone: mapTone(item) };
+    });
+    let markerSvg = '';
+    if (useClusters) {
+      const clusters = new Map();
+      markerItems.forEach((marker) => {
+        const key = `${Math.round(marker.x / 44)}:${Math.round(marker.y / 44)}`;
+        const bucket = clusters.get(key) || { x: 0, y: 0, markers: [] };
+        bucket.x += marker.x;
+        bucket.y += marker.y;
+        bucket.markers.push(marker);
+        clusters.set(key, bucket);
+      });
+      markerSvg = Array.from(clusters.values()).map((bucket) => {
+        const x = bucket.x / bucket.markers.length;
+        const y = bucket.y / bucket.markers.length;
+        if (bucket.markers.length === 1) {
+          const marker = bucket.markers[0];
+          return `<button class="polygon-stats-map-marker is-${marker.tone}" style="left:${(marker.x / projection.width * 100).toFixed(2)}%;top:${(marker.y / projection.height * 100).toFixed(2)}%" data-machine-index="${marker.index}" type="button" title="${escapeHtml(marker.item.displayNumber || '')}"></button>`;
+        }
+        const danger = bucket.markers.some((marker) => marker.tone === 'full' || marker.tone === 'offline') ? ' is-danger' : '';
+        return `<button class="polygon-stats-map-cluster${danger}" style="left:${(x / projection.width * 100).toFixed(2)}%;top:${(y / projection.height * 100).toFixed(2)}%" data-cluster="${bucket.markers.map((marker) => marker.index).join(',')}" type="button">${fmt(bucket.markers.length)}</button>`;
+      }).join('');
+    } else {
+      markerSvg = markerItems.map((marker) => `<button class="polygon-stats-map-marker is-${marker.tone}" style="left:${(marker.x / projection.width * 100).toFixed(2)}%;top:${(marker.y / projection.height * 100).toFixed(2)}%" data-machine-index="${marker.index}" type="button" title="${escapeHtml(marker.item.displayNumber || '')}"></button>`).join('');
+    }
+    el.innerHTML = `<svg viewBox="0 0 ${projection.width} ${projection.height}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><rect class="polygon-stats-map-bg" x="0" y="0" width="${projection.width}" height="${projection.height}" rx="24"></rect>${polygonPaths}</svg>${markerSvg}`;
+    el.querySelectorAll('[data-machine-index]').forEach((button) => button.addEventListener('click', () => renderMapDetails(markerItems[Number(button.dataset.machineIndex)]?.item)));
+    el.querySelectorAll('[data-cluster]').forEach((button) => button.addEventListener('click', () => {
+      const first = String(button.dataset.cluster || '').split(',').map(Number).find((index) => markerItems[index]);
+      renderMapDetails(markerItems[first]?.item);
+    }));
+  }
+
+  function updateUrlState() {
+    if (!urlHydrated) return;
+    const params = new URLSearchParams();
+    const polygon = byId('polygonStatsSelect')?.value || '';
+    const limit = byId('polygonStatsLimit')?.value || '30';
+    const query = byId('polygonStatsSearch')?.value || '';
+    const stateFilter = byId('polygonStatsStateFilter')?.value || 'all';
+    const sortMode = byId('polygonStatsSort')?.value || 'displayNumber';
+    const mapView = byId('polygonStatsMapView')?.value || 'problem';
+    const cluster = byId('polygonStatsClusterToggle')?.checked !== false;
+    if (polygon) params.set('polygon', polygon);
+    if (limit !== '30') params.set('limit', limit);
+    if (query) params.set('q', query);
+    if (stateFilter !== 'all') params.set('state', stateFilter);
+    if (sortMode !== 'displayNumber') params.set('sort', sortMode);
+    if (problemOnly) params.set('problem', '1');
+    if (activeQuickView) params.set('view', activeQuickView);
+    if (mapView !== 'problem') params.set('map', mapView);
+    if (!cluster) params.set('cluster', '0');
+    const next = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
+    window.history.replaceState({}, '', next);
+  }
+
+  function hydrateControlsFromUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const setValue = (id, value) => {
+      const el = byId(id);
+      if (el && value !== null && value !== undefined) el.value = value;
+    };
+    setValue('polygonStatsSelect', params.get('polygon') || '');
+    setValue('polygonStatsLimit', params.get('limit') || '30');
+    setValue('polygonStatsSearch', params.get('q') || '');
+    setValue('polygonStatsStateFilter', params.get('state') || 'all');
+    setValue('polygonStatsSort', params.get('sort') || 'displayNumber');
+    setValue('polygonStatsMapView', params.get('map') || 'problem');
+    const cluster = byId('polygonStatsClusterToggle');
+    if (cluster) cluster.checked = params.get('cluster') !== '0';
+    problemOnly = params.get('problem') === '1';
+    activeQuickView = params.get('view') || '';
+    urlHydrated = true;
+  }
+
+  function syncQuickViews() {
+    document.querySelectorAll('.polygon-stats-view-chip[data-view]').forEach((button) => {
+      button.classList.toggle('is-active', button.dataset.view === activeQuickView);
+    });
+  }
+
+  function applyQuickView(view) {
+    activeQuickView = view === 'reset' ? '' : view;
+    const state = byId('polygonStatsStateFilter');
+    const sort = byId('polygonStatsSort');
+    if (view === 'red' || view === 'full') { if (state) state.value = 'full'; if (sort) sort.value = 'dustDesc'; problemOnly = false; }
+    if (view === 'empty') { if (state) state.value = 'empty'; if (sort) sort.value = 'dustAsc'; problemOnly = false; }
+    if (view === 'availability-drop') { if (state) state.value = 'offline'; if (sort) sort.value = 'status'; problemOnly = true; }
+    if (view === 'reset') { if (state) state.value = 'all'; if (sort) sort.value = 'displayNumber'; problemOnly = false; const search = byId('polygonStatsSearch'); if (search) search.value = ''; }
+    applyMachineFilters();
   }
 
   function setVisibleCount(count) {
@@ -379,7 +573,7 @@
     table.innerHTML = `<thead><tr><th>Аппарат</th><th>Локация</th><th>Статус</th><th>Ячейки</th><th>Запыленность</th><th>Координаты</th></tr></thead><tbody>${machines.map((item) => {
       const state = machineState(item);
       const rowClass = [item.status === 'ok' ? 'is-online' : item.status === 'not_responding' ? 'is-offline' : '', item.isEmpty ? 'is-empty' : item.isFull ? 'is-full' : 'is-partial'].filter(Boolean).join(' ');
-      const stateClass = item.isEmpty ? 'is-empty' : item.isFull ? 'is-full' : 'is-partial';
+      const stateClass = item.status === 'not_responding' ? 'is-offline' : item.isEmpty ? 'is-empty' : item.isFull ? 'is-full' : 'is-partial';
       const coords = Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lon)) ? `${item.lat}, ${item.lon}` : '—';
       return `<tr class="${rowClass}"><td><b>${escapeHtml(item.displayNumber)}</b><small>${escapeHtml(item.name || '')}</small></td><td>${escapeHtml(locationText(item) || '—')}</td><td><span class="polygon-machine-status ${stateClass}">${escapeHtml(state)}</span><small>${escapeHtml(item.status || '—')}</small></td><td>${fmt(item.freeCells)} / ${fmt(item.totalCells)}</td><td>${item.dustPercent === null ? '—' : pct(item.dustPercent)}</td><td>${escapeHtml(coords)}</td></tr>`;
     }).join('')}</tbody>`;
@@ -405,13 +599,32 @@
     });
     visibleMachines = sortMachines(filtered, sortMode);
     syncProblemButton();
+    syncQuickViews();
     renderTable(visibleMachines);
+    renderMachineMap();
+    updateUrlState();
   }
 
   function csvCell(value) {
     const raw = String(value ?? '');
     const safe = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
     return `"${safe.replace(/"/g, '""')}"`;
+  }
+
+  async function copyVisibleNumbers() {
+    const numbers = visibleMachines.map((item) => item.displayNumber).filter(Boolean).join('\n');
+    if (!numbers) { setStatus('Нет аппаратов для копирования', 'error'); return; }
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(numbers);
+    } else {
+      const textarea = document.createElement('textarea');
+      textarea.value = numbers;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      textarea.remove();
+    }
+    setStatus(`Скопировано номеров: ${fmt(visibleMachines.length)}`, 'success');
   }
 
   function exportVisibleCsv() {
@@ -451,6 +664,7 @@
     renderBars();
     renderWeeklyAverage();
     renderMonthlyAverage();
+    renderMachineMap();
     applyMachineFilters();
     const stats = currentSummary.stats || {};
     setStatus(`Готово: ${fmt(stats.total)} аппаратов, файл ${currentSummary.vendingsFile || '—'}, сохранённых срезов: ${fmt(currentHistory.length)}`, 'success');
@@ -506,18 +720,23 @@
   async function initPolygonStats() {
     try {
       await loadPolygons();
+      hydrateControlsFromUrl();
       await loadSummary();
     } catch (error) {
       setStatus(error.message || 'Не удалось загрузить список полигонов', 'error');
     }
-    byId('polygonStatsSelect')?.addEventListener('change', loadSummary);
-    byId('polygonStatsLimit')?.addEventListener('change', loadSummary);
+    byId('polygonStatsSelect')?.addEventListener('change', () => { updateUrlState(); loadSummary(); });
+    byId('polygonStatsLimit')?.addEventListener('change', () => { updateUrlState(); loadSummary(); });
     byId('polygonStatsRefreshBtn')?.addEventListener('click', loadSummary);
     byId('polygonStatsSearch')?.addEventListener('input', applyMachineFilters);
     byId('polygonStatsStateFilter')?.addEventListener('change', applyMachineFilters);
     byId('polygonStatsSort')?.addEventListener('change', applyMachineFilters);
-    byId('polygonStatsProblemBtn')?.addEventListener('click', () => { problemOnly = !problemOnly; applyMachineFilters(); });
+    byId('polygonStatsProblemBtn')?.addEventListener('click', () => { problemOnly = !problemOnly; activeQuickView = problemOnly ? 'problem' : ''; applyMachineFilters(); });
     byId('polygonStatsExportBtn')?.addEventListener('click', exportVisibleCsv);
+    byId('polygonStatsCopyBtn')?.addEventListener('click', () => { copyVisibleNumbers().catch((error) => setStatus(error.message || 'Не удалось скопировать номера', 'error')); });
+    byId('polygonStatsMapView')?.addEventListener('change', () => { renderMachineMap(); updateUrlState(); });
+    byId('polygonStatsClusterToggle')?.addEventListener('change', () => { renderMachineMap(); updateUrlState(); });
+    document.querySelectorAll('.polygon-stats-view-chip[data-view]').forEach((button) => button.addEventListener('click', () => applyQuickView(button.dataset.view || '')));
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initPolygonStats); else initPolygonStats();

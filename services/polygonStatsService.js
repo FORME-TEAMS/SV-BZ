@@ -179,6 +179,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   const excluded = { vendingType: 0, machinePrefix: 0, taxi: 0, webArena: 0, notResponding: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
   const availabilityMachines = [];
   const machines = [];
+  const viewMachines = [];
   const polygonBuckets = new Map(allPolygons.map((item) => [item.name, { polygon: item.name, availabilityMachines: [], machines: [] }]));
   const addToPolygonBucket = (row) => {
     const matched = allPolygons.find((item) => pointInPolygonGeometry(row.lon, row.lat, item.geometry));
@@ -197,6 +198,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
     if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) { excluded.invalidCoordinates += 1; return; }
     addToPolygonBucket(row);
     if (selectedPolygon && !pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry)) { excluded.outsidePolygon += 1; return; }
+    viewMachines.push(row);
     if (isAvailabilityExcludedLocation(row)) excluded.webArena += 1; else availabilityMachines.push(row);
     if (isExcludedStatus(row.status)) { excluded.notResponding += 1; return; }
     machines.push(row);
@@ -209,8 +211,8 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   const empty = machines.filter((row) => row.isEmpty).length;
   const full = machines.filter((row) => row.isFull).length;
   const hasSelectedPolygon = Boolean(selectedPolygon);
-  const machineListLimit = hasSelectedPolygon ? machines.length : 500;
-  const responseMachines = hasSelectedPolygon ? machines : machines.slice(0, machineListLimit);
+  const machineListLimit = hasSelectedPolygon ? viewMachines.length : 1000;
+  const responseMachines = hasSelectedPolygon ? viewMachines : viewMachines.slice(0, machineListLimit);
   const polygonBreakdown = Array.from(polygonBuckets.values()).map((bucket) => {
     const bucketTotal = bucket.machines.length;
     const bucketAvailabilityTotal = bucket.availabilityMachines.length;
@@ -241,12 +243,13 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
     selectedPolygon: selectedPolygon?.name || '',
     polygons: polygonNames,
     polygonBreakdown,
+    mapPolygons: (selectedPolygon ? [selectedPolygon] : allPolygons).map((item) => ({ name: item.name, geometry: item.geometry })),
     generatedAt: new Date().toISOString(),
     listLimit: {
-      applied: !hasSelectedPolygon && machines.length > machineListLimit,
+      applied: !hasSelectedPolygon && viewMachines.length > machineListLimit,
       limit: machineListLimit,
       returned: responseMachines.length,
-      total
+      total: viewMachines.length
     },
     stats: {
       total,
