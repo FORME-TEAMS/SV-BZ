@@ -42,6 +42,7 @@ async function request(baseUrl, route, options = {}) {
     assert.ok(res.data.filteredCsv.includes('name,station_id'));
     assert.ok(res.data.filteredCsv.includes('One,2001'));
     assert.ok(!res.data.filteredCsv.includes('Two,2002'));
+    assert.strictEqual(res.data.originalFileName, 'machines.csv');
   } finally { server.close(); }
   console.log('polygonMachineFilterApi.contract.test.js passed');
 })().catch((error) => { console.error(error); process.exit(1); });

@@ -12,6 +12,7 @@ assert.ok(html.includes('id="polygonMachineFilterFile"'));
 assert.ok(html.includes('station_id'));
 assert.ok(html.includes('Скачать отфильтрованный CSV'));
 assert.ok(js.includes('filteredCsv'));
+assert.ok(js.includes('originalFileName'));
 assert.ok(html.includes('vendings.csv'));
 assert.ok(js.includes('/api/polygon-machine-filter/polygons'));
 assert.ok(js.includes('/api/polygon-machine-filter/filter'));
