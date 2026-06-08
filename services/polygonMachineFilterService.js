@@ -86,15 +86,24 @@ function parseMachineUpload(buffer) {
 function parseMachineNumberUpload(buffer) {
   return parseMachineUpload(buffer).numbers;
 }
+function matchedOriginalRows(upload, matchedKeys) {
+  const exported = new Set();
+  return (upload.rows || []).filter((row) => {
+    const key = normalizeMachine(row.stationId);
+    if (!matchedKeys.has(key) || exported.has(key)) return false;
+    exported.add(key);
+    return true;
+  });
+}
 function buildFilteredOriginalCsv(upload, matchedKeys) {
   const chunks = [];
   if (upload.hasBom) chunks.push('\uFEFF');
   chunks.push(upload.headerRaw || (upload.headers || []).join(upload.delimiter || ','));
-  const matchedRows = upload.rows.filter((row) => matchedKeys.has(normalizeMachine(row.stationId)));
+  const matchedRows = matchedOriginalRows(upload, matchedKeys);
   if (matchedRows.length) chunks.push(upload.headerSeparator || '\n');
-  matchedRows.forEach((row) => {
+  matchedRows.forEach((row, index) => {
     chunks.push(row.raw);
-    if (row.separator) chunks.push(row.separator);
+    if (index < matchedRows.length - 1) chunks.push(row.separator || '\n');
   });
   return chunks.join('');
 }
@@ -169,6 +178,7 @@ function buildPolygonMachineFilter({ selectedPolygons = [], uploadBuffer, upload
   });
 
   const polygonResults = Array.from(byPolygon.values()).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru'));
+  const filteredRows = matchedOriginalRows(upload, matchedKeys);
   return {
     success: true,
     vendingsFile: vendings.name,
@@ -176,7 +186,7 @@ function buildPolygonMachineFilter({ selectedPolygons = [], uploadBuffer, upload
     uploadedCount: uploadNumbers.length,
     uploadedRowsCount: upload.rows.filter((row) => row.stationId).length,
     matchedCount: matched.length,
-    filteredRowsCount: upload.rows.filter((row) => matchedKeys.has(normalizeMachine(row.stationId))).length,
+    filteredRowsCount: filteredRows.length,
     outsidePolygonCount: outsidePolygon.length,
     missingInVendingsCount: missingInVendings.length,
     invalidCoordinatesCount: invalidCoordinates.length,
@@ -197,6 +207,7 @@ module.exports = {
   listPolygonFiles,
   parseMachineNumberUpload,
   parseMachineUpload,
+  matchedOriginalRows,
   parseVendings,
   pickVendingsFile
 };

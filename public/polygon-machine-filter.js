@@ -34,7 +34,7 @@
     if (!wrap) return;
     wrap.innerHTML = [
       card('В файле', fmt(result.uploadedCount), `уникальных station_id, строк: ${fmt(result.uploadedRowsCount)}`),
-      card('В полигонах', fmt(result.matchedCount), `строк к выгрузке: ${fmt(result.filteredRowsCount)}`, 'good'),
+      card('В полигонах', fmt(result.matchedCount), `строк к выгрузке без дублей: ${fmt(result.filteredRowsCount)}`, 'good'),
       card('Вне полигонов', fmt(result.outsidePolygonCount), 'по координатам vendings'),
       card('Нет в vendings', fmt(result.missingInVendingsCount), 'номера из файла не найдены'),
       card('Без координат', fmt(result.invalidCoordinatesCount), 'нельзя определить полигон', 'warning')
