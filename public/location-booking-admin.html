@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Записи на локации</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body data-page="location-booking-admin">
+<div class="mobile-container"></div>
+<div class="desktop-container"><div class="desktop-wrapper"><aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside><main class="desktop-main">
+  <section class="location-booking-page">
+    <div class="location-booking-card location-booking-hero">
+      <div><p class="location-booking-kicker">Админка</p><h1>Записавшиеся на свободные локации</h1><p>Здесь отображаются публичные записи по датам и локациям.</p></div>
+      <span id="locationBookingAdminStatus" class="nrp-table-status" role="status">Загружаем...</span>
+    </div>
+    <div class="location-booking-card location-booking-form">
+      <label class="app-field">С даты<input id="locationBookingAdminFrom" class="app-mobile-input" type="date"></label>
+      <label class="app-field">Дней<input id="locationBookingAdminDays" class="app-mobile-input" type="number" min="1" max="45" value="30"></label>
+      <button id="locationBookingAdminRefresh" class="nrp-btn" type="button">Обновить</button>
+    </div>
+    <div class="location-booking-card">
+      <div class="daily-check-table-wrap"><table class="daily-check-table"><thead><tr><th>Дата</th><th>ФИО</th><th>Локация</th><th>Полное название</th><th>Создано</th></tr></thead><tbody id="locationBookingAdminBody"><tr><td colspan="5">Загружаем...</td></tr></tbody></table></div>
+    </div>
+  </section>
+</main></div></div>
+<script src="/apiClient.js"></script><script src="/shared-menu.js"></script><script src="/location-booking-admin.js"></script>
+</body>
+</html>

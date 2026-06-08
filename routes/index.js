@@ -22,9 +22,11 @@ const polygonStatsRouter = require('./polygonStats');
 const dailyCheckRouter = require('./dailyCheck');
 const polygonMachineFilterRouter = require('./polygonMachineFilter');
 const reportFormRouter = require('./reportForm');
+const locationBookingsRouter = require('./locationBookings');
 const { canAccessModule } = require('../services/authService');
 
 router.use('/api/bookings', requireModule('slots'), bookingsRouter);
+router.use('/api', locationBookingsRouter);
 router.use('/api/salary', requireModule('salary'), salaryRouter);
 router.use('/api/nrp', requireModule('nrp'), nrpRouter);
 router.use('/api/tasks', requireModule('slots'), tasksRouter);
