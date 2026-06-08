@@ -4,7 +4,7 @@
   const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
   const fmt = (value) => Number(value || 0).toLocaleString('ru-RU');
   const polygonLabel = (value) => String(value || '').replace(/\.geojson$/i, '');
-  let currentResult = { machines: [], polygons: [] };
+  let currentResult = { machines: [], polygons: [], filteredCsv: '' };
 
   function setStatus(text, type = '') {
     const el = byId('polygonMachineFilterStatus');
@@ -52,7 +52,7 @@
     const count = byId('polygonMachineFilterCount');
     const machines = result.machines || [];
     if (count) count.textContent = `${fmt(machines.length)} аппаратов`;
-    byId('polygonMachineFilterExportBtn').disabled = !machines.length;
+    byId('polygonMachineFilterExportBtn').disabled = !currentResult.filteredCsv;
     if (!body) return;
     if (!machines.length) {
       body.innerHTML = '<tr><td colspan="6">Совпадений внутри выбранных полигонов нет</td></tr>';
@@ -82,7 +82,8 @@
     setStatus('Сверяем station_id с vendings и полигонами...', 'loading');
     const result = await apiJson('/api/polygon-machine-filter/filter', { method: 'POST', body: form, timeout: 120000 });
     renderResult(result);
-    setStatus(`Готово: внутри полигонов ${fmt(result.matchedCount)} из ${fmt(result.uploadedCount)}`, 'success');
+    exportCsv();
+    setStatus(`Готово: скачан CSV 1 в 1, оставлено строк: ${fmt(result.filteredRowsCount)}`, 'success');
   }
   function exportCsv() {
     const csv = currentResult.filteredCsv || '';
