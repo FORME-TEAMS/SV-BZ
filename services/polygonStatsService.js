@@ -219,7 +219,7 @@ function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
   });
 }
 
-function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, includeMachines = true, now = new Date() } = {}) {
+function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, includeMachines = true, now = new Date(), machinesLimit = 1000 } = {}) {
   const vendings = pickVendingsFile(dataDir);
   if (!vendings || !fs.existsSync(vendings.fullPath)) throw new Error('Файл vendings.csv не найден в /data');
   const selectedPolygon = readPolygon(polygon, polygonsDir);
@@ -262,8 +262,9 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   const empty = machines.filter((row) => row.isEmpty).length;
   const full = machines.filter((row) => row.isFull).length;
   const hasSelectedPolygon = Boolean(selectedPolygon);
-  const machineListLimit = hasSelectedPolygon ? viewMachines.length : 1000;
-  const responseMachines = hasSelectedPolygon ? viewMachines : viewMachines.slice(0, machineListLimit);
+  const configuredLimit = Number(machinesLimit);
+  const machineListLimit = hasSelectedPolygon || configuredLimit <= 0 ? viewMachines.length : configuredLimit;
+  const responseMachines = viewMachines.slice(0, machineListLimit);
   const polygonBreakdown = Array.from(polygonBuckets.values()).map((bucket) => {
     const bucketTotal = bucket.machines.length;
     const bucketAvailabilityTotal = bucket.availabilityMachines.length;

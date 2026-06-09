@@ -215,13 +215,16 @@ function isPublicReportFormAsset(pathname) {
         '/location-booking',
         '/location-booking.html',
         '/location-booking.js',
+        '/polygon-stats-map',
+        '/polygon-stats-map.html',
+        '/polygon-stats-map.js',
         '/style.css',
     ].includes(pathname);
 }
 
 async function requirePageAuth(req, res, next) {
     const openPaths = ['/login', '/api/login'];
-    if (req.path.startsWith('/api/public/report-form') || req.path.startsWith('/api/public/location-bookings')) return next();
+    if (req.path.startsWith('/api/public/report-form') || req.path.startsWith('/api/public/location-bookings') || req.path === '/api/polygon-stats/public-map') return next();
     if (openPaths.includes(req.path) || isPublicReportFormAsset(req.path)) return next();
     if (req.path.startsWith('/api/')) return next();
     try {
@@ -263,7 +266,7 @@ async function getValidBasicAuthUser(req) {
 }
 
 async function requireAuthForActions(req, res, next) {
-    if (req.path === '/login' || req.path === '/logout' || req.path.startsWith('/public/report-form') || req.path.startsWith('/api/public/report-form') || req.path.startsWith('/api/public/location-bookings')) return next();
+    if (req.path === '/login' || req.path === '/logout' || req.path.startsWith('/public/report-form') || req.path.startsWith('/api/public/report-form') || req.path.startsWith('/api/public/location-bookings') || req.path === '/polygon-stats/public-map') return next();
     const isReadOnlyMethod = req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS';
 
     try {
@@ -558,6 +561,10 @@ app.get('/availability-map', (req, res) => {
 
 app.get('/polygon-stats', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'polygon-stats.html'));
+});
+
+app.get('/polygon-stats-map', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'polygon-stats-map.html'));
 });
 
 app.get('/daily-check', (req, res) => {
