@@ -266,7 +266,7 @@ async function getValidBasicAuthUser(req) {
 }
 
 async function requireAuthForActions(req, res, next) {
-    if (req.path === '/login' || req.path === '/logout' || req.path.startsWith('/public/report-form') || req.path.startsWith('/api/public/report-form') || req.path.startsWith('/api/public/location-bookings') || req.path === '/polygon-stats/public-map') return next();
+    if (req.path === '/login' || req.path === '/logout' || req.path.startsWith('/public/report-form') || req.path.startsWith('/public/location-bookings') || req.path.startsWith('/api/public/report-form') || req.path.startsWith('/api/public/location-bookings') || req.path === '/polygon-stats/public-map' || req.path === '/api/polygon-stats/public-map') return next();
     const isReadOnlyMethod = req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS';
 
     try {

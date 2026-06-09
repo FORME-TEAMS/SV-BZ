@@ -1,9 +1,16 @@
 const express = require('express');
 const router = express.Router();
 
+function isPublicApiRoute(req) {
+  const pathname = `${req.baseUrl || ''}${req.path || ''}`;
+  return pathname.startsWith('/api/public/report-form')
+    || pathname.startsWith('/api/public/location-bookings')
+    || pathname === '/api/polygon-stats/public-map';
+}
+
 function requireModule(moduleName) {
   return (req, res, next) => {
-    if (!moduleName) return next();
+    if (!moduleName || isPublicApiRoute(req)) return next();
     if (canAccessModule(req.authUser, moduleName)) return next();
     return res.status(403).json({ error: 'Нет доступа к разделу' });
   };
@@ -40,5 +47,7 @@ router.use('/api/polygon-stats', requireModule('heatmap'), polygonStatsRouter);
 router.use('/api/daily-check', requireModule('heatmap'), dailyCheckRouter);
 router.use('/api/polygon-machine-filter', requireModule('heatmap'), polygonMachineFilterRouter);
 router.use('/api', reportFormRouter);
+
+router._private = { isPublicApiRoute };
 
 module.exports = router;
