@@ -3,24 +3,32 @@ const path = require('path');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const MAP_EXPORT_FILE = 'vendings_map_export_ru.csv';
+const BASE_VENDINGS_FILE = 'vendings.csv';
+
+function vendingsSequence(name = '') {
+  const fileName = path.basename(String(name || ''));
+  if (!/\.csv$/i.test(fileName)) return null;
+  if (fileName.toLowerCase() === MAP_EXPORT_FILE) return null;
+  if (/^vendings\.csv$/i.test(fileName)) return 0;
+  const match = fileName.match(/^vendings \((\d+)\)\.csv$/i);
+  if (!match) return null;
+  return Number(match[1]);
+}
 
 function isVendingsCsvName(name = '') {
-  const fileName = path.basename(String(name || ''));
-  if (!/\.csv$/i.test(fileName)) return false;
-  if (fileName.toLowerCase() === MAP_EXPORT_FILE) return false;
-  return /^vendings(?:\.csv|\s*\(\d+\)\.csv|_\d{4}_\d{2}_\d{2}T\d{2}_\d{2}_\d{2}\.csv)$/i.test(fileName);
+  return vendingsSequence(name) !== null;
 }
 
 function fileMeta(dataDir, name) {
   const fullPath = path.join(dataDir, name);
   const stat = fs.statSync(fullPath);
-  return { name, fullPath, mtimeMs: stat.mtimeMs };
+  return { name, fullPath, mtimeMs: stat.mtimeMs, sequence: vendingsSequence(name) };
 }
 
 function compareNewestFirst(a, b) {
-  const mtimeDiff = Number(b.mtimeMs || 0) - Number(a.mtimeMs || 0);
-  if (mtimeDiff) return mtimeDiff;
-  return String(b.name || '').localeCompare(String(a.name || ''), 'ru', { numeric: true, sensitivity: 'base' });
+  const sequenceDiff = Number(b.sequence || 0) - Number(a.sequence || 0);
+  if (sequenceDiff) return sequenceDiff;
+  return String(a.name || '').localeCompare(String(b.name || ''), 'ru', { numeric: true, sensitivity: 'base' });
 }
 
 function listVendingsCsvFiles(dataDir = DEFAULT_DATA_DIR) {
@@ -40,9 +48,11 @@ function pickLatestVendingsFile(dataDir = DEFAULT_DATA_DIR) {
 }
 
 module.exports = {
+  BASE_VENDINGS_FILE,
   DEFAULT_DATA_DIR,
   isVendingsCsvName,
   listVendingsCsvFiles,
   listVendingsFileNames,
-  pickLatestVendingsFile
+  pickLatestVendingsFile,
+  vendingsSequence
 };

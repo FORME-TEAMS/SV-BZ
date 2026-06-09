@@ -25,8 +25,9 @@ async function request(baseUrl, route) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-stats-public-map-'));
   const polygonsDir = path.join(dir, 'polygons');
   fs.mkdirSync(polygonsDir, { recursive: true });
-  fs.writeFileSync(path.join(polygonsDir, 'zone.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37,55],[37,56],[38,56],[38,55],[37,55]]] }, properties: {} }));
-  fs.writeFileSync(path.join(dir, 'vendings.csv'), [
+  fs.writeFileSync(path.join(polygonsDir, 'Корецкий.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37,55],[37,56],[38,56],[38,55],[37,55]]] }, properties: {} }));
+  fs.writeFileSync(path.join(dir, 'vendings.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections\n9999;Старый файл;8;8;ok;55.5;37.5;0;');
+  fs.writeFileSync(path.join(dir, 'vendings (2).csv'), [
     'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections',
     '2001;Пустой;8;8;ok;55.5;37.5;0;',
     '2002;Полный в NRP;8;0;ok;55.6;37.6;100;',
@@ -42,6 +43,8 @@ async function request(baseUrl, route) {
     const baseUrl = `http://127.0.0.1:${server.address().port}`;
     let res = await request(baseUrl, '/api/polygon-stats/public-map?state=problem');
     assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.vendingsFile, 'vendings (2).csv');
+    assert.strictEqual(res.data.selectedPolygon, 'Корецкий.geojson');
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2001', '2003']);
     assert.strictEqual(res.data.excludedNrpCount, 1);
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=full');

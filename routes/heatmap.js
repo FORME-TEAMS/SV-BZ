@@ -49,7 +49,7 @@ router.post('/upload', upload.fields([{ name: 'operations', maxCount: 1 }, { nam
     }
     if (vendingsFile) {
       const latestVendings = pickLatestVendingsFile(DATA_DIR);
-      const targetName = latestVendings?.name || `vendings_${ts}.csv`;
+      const targetName = latestVendings?.name || 'vendings.csv';
       fs.writeFileSync(path.join(DATA_DIR, targetName), vendingsFile.buffer);
     }
     return res.json({ success: true, files: listOperationsFiles() });

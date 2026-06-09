@@ -11,6 +11,7 @@ const {
 } = require('../services/polygonStatsService');
 
 const router = express.Router();
+const PUBLIC_MAP_POLYGON = 'Корецкий';
 
 function polygonStatsOptions(req) {
   return {
@@ -45,6 +46,13 @@ function publicMachineMatchesState(item, state) {
   return true;
 }
 
+function publicMapPolygon(polygonsDir) {
+  const polygons = listPolygonFiles(polygonsDir);
+  return polygons.find((name) => String(name || '').toLowerCase() === PUBLIC_MAP_POLYGON.toLowerCase())
+    || polygons.find((name) => String(name || '').toLowerCase().includes(PUBLIC_MAP_POLYGON.toLowerCase()))
+    || PUBLIC_MAP_POLYGON;
+}
+
 function publicMachinePayload(item) {
   return {
     displayNumber: item.displayNumber,
@@ -68,7 +76,7 @@ router.get('/public-map', async (req, res) => {
   try {
     const state = String(req.query.state || 'problem');
     const data = buildPolygonStats({
-      polygon: String(req.query.polygon || ''),
+      polygon: publicMapPolygon(req.app.locals.polygonStatsPolygonsDir),
       dataDir: req.app.locals.polygonStatsDataDir,
       polygonsDir: req.app.locals.polygonStatsPolygonsDir,
       includeMachines: true,

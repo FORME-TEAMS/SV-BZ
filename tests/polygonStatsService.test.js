@@ -29,7 +29,7 @@ fs.writeFileSync(path.join(dir, 'vendings.csv'), [
   '1005;Вне полигона;Москва, адрес 7;Название 7;relink;10;5;ok;56.10;38.10'
 ].join('\n'));
 fs.writeFileSync(path.join(dir, 'vendings_2026_06_01T15_00_00.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent\n9999;Не брать;8;4;ok;55.75;37.61;100\n');
-fs.writeFileSync(path.join(dir, 'vendings (1).csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent\n9998;Старый дубль;8;4;ok;55.75;37.61;100\n');
+fs.copyFileSync(path.join(dir, 'vendings.csv'), path.join(dir, 'vendings (1).csv'));
 const newestVendingsDate = new Date('2026-06-03T15:00:00Z');
 const olderVendingsDate = new Date('2026-06-01T15:00:00Z');
 fs.utimesSync(path.join(dir, 'vendings.csv'), newestVendingsDate, newestVendingsDate);
@@ -48,7 +48,7 @@ assert.strictEqual(rows[1].dustPercent, 100);
 assert.strictEqual(rows[1].isFull, true);
 
 const data = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center.geojson', now: new Date('2026-06-03T12:00:00+03:00') });
-assert.strictEqual(data.vendingsFile, 'vendings.csv');
+assert.strictEqual(data.vendingsFile, 'vendings (1).csv');
 assert.strictEqual(data.selectedPolygon, 'center.geojson');
 assert.strictEqual(data.stats.total, 3);
 assert.strictEqual(data.stats.online, 2);
