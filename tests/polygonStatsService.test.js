@@ -12,10 +12,10 @@ fs.writeFileSync(path.join(polygonsDir, 'center.geojson'), JSON.stringify({
   features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[37.60, 55.70], [37.60, 55.80], [37.70, 55.80], [37.70, 55.70], [37.60, 55.70]]] } }]
 }));
 fs.writeFileSync(path.join(dir, 'vendings.csv'), [
-  'DisplayNumber;PlaceName;Address;Name;VendingType;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent',
+  'DisplayNumber;PlaceName;Address;Name;VendingType;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections',
   '1001;Точка пустая;Москва, адрес 1;Название 1;relink;10;5;ok;55.75;37.61;0',
   '1002;Точка полная;Москва, адрес 2;Название 2;relink;10;5;ok;55.76;37.62;100',
-  '1003;Точка частичная;Москва, адрес 3;Название 3;relink;10;5;not_responding;55.77;37.63',
+  '1003;Точка частичная;Москва, адрес 3;Название 3;relink;10;5;not_responding;55.77;37.63;;"[{""disconnection_time"":""2026-06-01T10:00:00+03:00""}]"',
   'ldx-77;Тех аппарат;Москва, адрес 4;Название 4;relink;10;5;ok;55.75;37.61',
   'LDX(123);Тех аппарат 2;Москва, адрес 4а;Название 4а;relink;10;5;ok;55.75;37.61',
   'nas_rus_88;NAS аппарат;Москва, адрес 5;Название 5;relink;10;5;ok;55.75;37.61',
@@ -41,7 +41,7 @@ assert.strictEqual(rows[0].isEmpty, true);
 assert.strictEqual(rows[1].dustPercent, 100);
 assert.strictEqual(rows[1].isFull, true);
 
-const data = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center.geojson' });
+const data = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center.geojson', now: new Date('2026-06-03T12:00:00+03:00') });
 assert.strictEqual(data.vendingsFile, 'vendings.csv');
 assert.strictEqual(data.selectedPolygon, 'center.geojson');
 assert.strictEqual(data.stats.total, 3);
@@ -62,7 +62,11 @@ assert.ok(data.machines.every((item) => !/^ldx/i.test(String(item.displayNumber)
 assert.ok(data.machines.every((item) => !/^nas[\s_-]?rus/i.test(String(item.displayNumber))));
 assert.ok(data.machines.every((item) => !/^ldx/i.test(String(item.placeName))));
 assert.ok(data.machines.every((item) => !/^(ldx|nas_rus)$/i.test(String(item.vendingType))));
-assert.ok(data.machines.some((item) => item.status === 'not_responding'));
+const offlineMachine = data.machines.find((item) => item.status === 'not_responding');
+assert.ok(offlineMachine);
+assert.strictEqual(offlineMachine.isOfflineOver24h, true);
+assert.ok(Number(offlineMachine.offlineHours) > 24);
+assert.ok(offlineMachine.offlineSince);
 assert.ok(Array.isArray(data.mapPolygons));
 assert.strictEqual(data.mapPolygons[0].name, 'center.geojson');
 assert.ok(data.machines.every((item) => !String(item.placeName).startsWith('@')));

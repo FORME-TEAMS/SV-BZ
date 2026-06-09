@@ -112,6 +112,8 @@ assert.ok(js.includes('renderMonthlyAverage'));
 assert.ok(js.includes('currentMonthlyAverage'));
 assert.ok(js.includes('renderTable'));
 assert.ok(js.includes('applyMachineFilters'));
+assert.ok(js.includes('isOfflineOver24h'));
+assert.ok(js.includes('offlineHint'));
 assert.ok(js.includes('exportVisibleCsv'));
 assert.ok(js.includes('csvCell'));
 assert.ok(html.includes('polygonStatsMap'));
