@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { parseCsvText, decodeCsvBuffer, parseDelimitedLine, detectDelimiter } = require('./csvService');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
+const { pickLatestVendingsFile } = require('./vendingsFileService');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
@@ -18,8 +19,8 @@ function findHeaderIndex(headers, patterns, fallback = -1) {
   return idx >= 0 ? idx : fallback;
 }
 function pickVendingsFile(dataDir = DEFAULT_DATA_DIR) {
-  const exactVendings = path.join(dataDir, 'vendings.csv');
-  if (fs.existsSync(exactVendings)) return { name: 'vendings.csv', fullPath: exactVendings };
+  const latestVendings = pickLatestVendingsFile(dataDir);
+  if (latestVendings) return latestVendings;
   const mapExport = path.join(dataDir, 'vendings_map_export_ru.csv');
   if (fs.existsSync(mapExport)) return { name: 'vendings_map_export_ru.csv', fullPath: mapExport };
   return null;
@@ -146,7 +147,7 @@ function buildPolygonMachineFilter({ selectedPolygons = [], uploadBuffer, upload
   if (!polygonNames.length) throw new Error('Выберите хотя бы один полигон');
   if (!uploadBuffer) throw new Error('Прикрепите CSV файл со столбцом B station_id');
   const vendings = pickVendingsFile(dataDir);
-  if (!vendings) throw new Error('Файл vendings.csv или vendings_map_export_ru.csv не найден в /data');
+  if (!vendings) throw new Error('Файл vendings*.csv или vendings_map_export_ru.csv не найден в /data');
   const polygons = polygonNames.map((name) => readPolygon(name, polygonsDir)).filter(Boolean);
   if (!polygons.length) throw new Error('Выбранные полигоны не найдены');
   const upload = parseMachineUpload(uploadBuffer);

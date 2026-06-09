@@ -15,6 +15,8 @@ assert.ok(html.includes('data-page="polygon-stats"'));
 assert.ok(html.includes('polygon-stats-hero-copy'));
 assert.ok(html.includes('polygon-stats-hero-badges'));
 assert.ok(html.includes('polygon-stats-live-badge'));
+assert.ok(html.includes('vendings*.csv'));
+assert.ok(html.includes('vendings (1).csv'));
 assert.ok(html.includes('polygon-stats-machines-card'));
 assert.ok(html.includes('Операторские KPI'));
 assert.ok(html.includes('id="polygonStatsSelect"'));

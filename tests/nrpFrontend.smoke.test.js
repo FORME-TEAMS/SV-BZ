@@ -38,7 +38,7 @@ assert.ok(js.includes('withApiAction'));
 assert.ok(js.includes('loadNrpUserContext'));
 assert.ok(html.includes('/apiClient.js'));
 assert.ok(html.includes('data-tab="online"'));
-assert.ok(html.includes('Проверить онлайн по vendings.csv'));
+assert.ok(html.includes('Проверить онлайн по свежему vendings*.csv'));
 assert.ok(html.includes('id="checkOnlineBtnDesktop"'));
 assert.ok(html.includes('id="checkOnlineBtnMobile"'));
 assert.ok(!html.includes('Синхронизировать JSON'));

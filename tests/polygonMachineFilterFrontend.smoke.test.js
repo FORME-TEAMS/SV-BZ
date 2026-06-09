@@ -14,7 +14,7 @@ assert.ok(html.includes('Отфильтровать и скачать CSV'));
 assert.ok(html.includes('Скачать ещё раз'));
 assert.ok(js.includes('filteredCsv'));
 assert.ok(js.includes('originalFileName'));
-assert.ok(html.includes('vendings.csv'));
+assert.ok(html.includes('vendings*.csv'));
 assert.ok(js.includes('/api/polygon-machine-filter/polygons'));
 assert.ok(js.includes('/api/polygon-machine-filter/filter'));
 assert.ok(js.includes('FormData'));

@@ -29,6 +29,12 @@ fs.writeFileSync(path.join(dir, 'vendings.csv'), [
   '1005;Вне полигона;Москва, адрес 7;Название 7;relink;10;5;ok;56.10;38.10'
 ].join('\n'));
 fs.writeFileSync(path.join(dir, 'vendings_2026_06_01T15_00_00.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent\n9999;Не брать;8;4;ok;55.75;37.61;100\n');
+fs.writeFileSync(path.join(dir, 'vendings (1).csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent\n9998;Старый дубль;8;4;ok;55.75;37.61;100\n');
+const newestVendingsDate = new Date('2026-06-03T15:00:00Z');
+const olderVendingsDate = new Date('2026-06-01T15:00:00Z');
+fs.utimesSync(path.join(dir, 'vendings.csv'), newestVendingsDate, newestVendingsDate);
+fs.utimesSync(path.join(dir, 'vendings_2026_06_01T15_00_00.csv'), olderVendingsDate, olderVendingsDate);
+fs.utimesSync(path.join(dir, 'vendings (1).csv'), olderVendingsDate, olderVendingsDate);
 
 const rows = parseVendingsForPolygonStats(path.join(dir, 'vendings.csv'));
 assert.strictEqual(rows.length, 14);

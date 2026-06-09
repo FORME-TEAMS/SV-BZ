@@ -289,7 +289,7 @@ async function handleBulkDelete(event) {
 }
 
 function getNrpStatus(record) {
-    if (record.onlineStatus === 'ok') return { className: 'nrp-dot-has-tracker', label: 'Онлайн по vendings.csv' };
+    if (record.onlineStatus === 'ok') return { className: 'nrp-dot-has-tracker', label: 'Онлайн по свежему vendings*.csv' };
     if (statusOf(record) === 'observed') return { className: 'nrp-dot-observed', label: 'Наблюдение' };
     if (statusOf(record) === 'pending_tracker') return { className: 'nrp-dot-tracker-task', label: 'Ждет создания трекера' };
     if (statusOf(record) === 'tracker') return { className: 'nrp-dot-has-tracker', label: 'Есть трекер' };

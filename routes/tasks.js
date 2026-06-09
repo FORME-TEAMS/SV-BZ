@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { parseCsvFile, buildCsv, csvTemplate } = require('../services/csvService');
 const { logAudit } = require('../services/auditService');
+const { pickLatestVendingsFile } = require('../services/vendingsFileService');
 
 const router = express.Router();
 
@@ -220,8 +221,8 @@ router.post('/sync/by-category', async (req, res) => {
       [categoryId]
     );
 
-    const csvPath = path.join(process.cwd(), 'data', 'vendings.csv');
-    const vendingStatuses = fs.existsSync(csvPath) ? buildVendingStatusMap(csvPath) : new Map();
+    const vendingsFile = pickLatestVendingsFile(path.join(process.cwd(), 'data'));
+    const vendingStatuses = vendingsFile && fs.existsSync(vendingsFile.fullPath) ? buildVendingStatusMap(vendingsFile.fullPath) : new Map();
     const idsToComplete = [];
 
     for (const task of taskRows) {
@@ -283,12 +284,12 @@ router.get('/export/filtered.csv', async (req, res) => {
     }
     const [rows] = await pool.query(sql, params);
 
-    const csvPath = path.join(process.cwd(), 'data', 'vendings.csv');
-    if (!fs.existsSync(csvPath)) {
-      return res.status(404).json({ error: 'Файл data/vendings.csv не найден' });
+    const vendingsFile = pickLatestVendingsFile(path.join(process.cwd(), 'data'));
+    if (!vendingsFile || !fs.existsSync(vendingsFile.fullPath)) {
+      return res.status(404).json({ error: 'Файл data/vendings*.csv не найден' });
     }
 
-    const coordsMap = await buildCoordsMap(csvPath);
+    const coordsMap = await buildCoordsMap(vendingsFile.fullPath);
     const csv = buildCsv(
       ['ширина', 'долгота', 'адрес', 'номер', 'название локации'],
       rows.map((task) => {

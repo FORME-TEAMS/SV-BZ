@@ -20,6 +20,7 @@ const {
 } = require('../services/nrpService');
 const { timeAsyncOperation, recordCityScopeDenied } = require('../services/observability');
 const { parseCsvFile } = require('../services/csvService');
+const { pickLatestVendingsFile } = require('../services/vendingsFileService');
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -163,9 +164,9 @@ function scopedCityFilter(req) {
 
 
 function readOnlineVendingStatuses() {
-    const csvPath = path.join(process.cwd(), 'data', 'vendings.csv');
-    if (!fs.existsSync(csvPath)) return { statuses: new Map(), source: 'missing', fileName: 'data/vendings.csv' };
-    const parsed = parseCsvFile(csvPath, { headers: false });
+    const selected = pickLatestVendingsFile(path.join(process.cwd(), 'data'));
+    if (!selected || !fs.existsSync(selected.fullPath)) return { statuses: new Map(), source: 'missing', fileName: 'data/vendings*.csv' };
+    const parsed = parseCsvFile(selected.fullPath, { headers: false });
     const rows = parsed.rows || [];
     const firstValues = rows[0]?.values || [];
     const normalizedHeader = firstValues.map((value) => String(value || '').trim().toLowerCase());
@@ -179,7 +180,7 @@ function readOnlineVendingStatuses() {
         const status = String(values[statusIndex] || '').trim().toLowerCase();
         if (displayNumber) statuses.set(displayNumber, status);
     });
-    return { statuses, source: 'data/vendings.csv', fileName: path.basename(csvPath) };
+    return { statuses, source: `data/${selected.name}`, fileName: selected.name };
 }
 
 function withOnlineStatus(records, onlineStatuses) {
