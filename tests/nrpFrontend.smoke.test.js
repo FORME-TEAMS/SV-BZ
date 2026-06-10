@@ -87,5 +87,10 @@ assert.ok(!js.includes('.onclick'));
 console.log('nrpFrontend.smoke.test.js passed');
 
 assert.ok(html.includes('id="nrpSingleCityDesktop"'));
+assert.ok(html.includes('id="nrpUserFilterDesktop"'));
+assert.ok(html.includes('id="nrpUserFilterMobile"'));
+assert.ok(js.includes('async function fillNrpUserFilters()'));
+assert.ok(js.includes("const data = await apiJson('/api/nrp/creators');"));
+assert.ok(js.includes("params.set('createdBy', userFilter)"));
 assert.ok(js.includes('fillNrpSingleCitySelect'));
 assert.ok(js.includes('city: cityValue || undefined'));

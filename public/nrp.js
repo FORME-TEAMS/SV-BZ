@@ -200,6 +200,21 @@ async function fillNrpCityFilters() {
 }
 
 
+async function fillNrpUserFilters() {
+    let creators = [];
+    try {
+        const data = await apiJson('/api/nrp/creators');
+        creators = Array.isArray(data.creators) ? data.creators : [];
+    } catch (_) {}
+    const options = '<option value="">Все пользователи</option>' + creators.map((login) => `<option value="${escapeHtml(login)}">${escapeHtml(login)}</option>`).join('');
+    ['nrpUserFilterDesktop', 'nrpUserFilterMobile'].forEach((id) => {
+        const select = document.getElementById(id);
+        if (!select) return;
+        const current = select.value;
+        select.innerHTML = options;
+        if (current && creators.includes(current)) select.value = current;
+    });
+}
 
 function setTableStatus(text){
     const status = document.getElementById('nrpTableStatus');
@@ -367,13 +382,6 @@ async function renderTables() {
     const data = await apiJson(`/api/nrp?${params.toString()}`);
     nrpDataSourceLabel = data.source ? `источник: ${data.source}` : 'актуальные данные';
     nrpRecordsCache = data.items || [];
-    const userSelect = document.getElementById('nrpUserFilterDesktop');
-    if (userSelect) {
-        const current = userSelect.value;
-        const users = [...new Set((data.items || []).map((item) => String(item.createdBy || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));
-        userSelect.innerHTML = '<option value="">Все пользователи</option>' + users.map((u) => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join('');
-        if (current && users.includes(current)) userSelect.value = current;
-    }
     nrpPage = data.page || nrpPage;
     nrpTotalPages = data.pages || 1;
 
@@ -791,7 +799,7 @@ function currentNrpCityFilter() {
     return (document.getElementById('nrpCityFilterDesktop')?.value || document.getElementById('nrpCityFilterMobile')?.value || '').trim();
 }
 function currentNrpUserFilter() {
-    return (document.getElementById('nrpUserFilterDesktop')?.value || '').trim();
+    return (document.getElementById('nrpUserFilterDesktop')?.value || document.getElementById('nrpUserFilterMobile')?.value || '').trim();
 }
 function currentNrpCategoryFilter() {
     return (document.getElementById('nrpCategoryFilterDesktop')?.value || '').trim();
@@ -973,7 +981,7 @@ bindReasonSelect('reasonDesktop', 'reasonOtherDesktop');
 bindReasonSelect('editReason', 'editReasonOther');
 
 // Загружаем данные
-loadNrpUserContext().then(() => fillNrpCityFilters()).finally(() => renderTables());
+loadNrpUserContext().then(async () => { await fillNrpCityFilters(); await fillNrpUserFilters(); }).finally(() => renderTables());
 async function onRepairClick(e) {
     const displayNumber = decodeURIComponent(e.currentTarget.getAttribute('data-display') || '');
     const value = e.currentTarget.getAttribute('data-repair') !== '1';
@@ -988,4 +996,5 @@ document.getElementById('searchDisplayMobile')?.addEventListener('input', ()=>wi
 document.getElementById('nrpCityFilterDesktop')?.addEventListener('change', () => { nrpPage = 1; renderTables(); });
 document.getElementById('nrpCityFilterMobile')?.addEventListener('change', () => { nrpPage = 1; renderTables(); });
 document.getElementById('nrpUserFilterDesktop')?.addEventListener('change', () => { nrpPage = 1; renderTables(); });
+document.getElementById('nrpUserFilterMobile')?.addEventListener('change', () => { nrpPage = 1; renderTables(); });
 document.getElementById('nrpCategoryFilterDesktop')?.addEventListener('change', () => { nrpPage = 1; renderTables(); });

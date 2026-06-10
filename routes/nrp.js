@@ -250,6 +250,17 @@ router.get('/', async (req, res) => {
     }
 });
 
+router.get('/creators', async (req, res) => {
+    try {
+        const cityScope = scopedCityFilter(req);
+        if (cityScope === null) return res.status(403).json({ error: 'Нет доступа к городу NRP' });
+        const creators = await nrpRepository.listCreators({ cityScope });
+        res.json({ creators });
+    } catch (error) {
+        console.error('❌ Error in GET /creators:', error.message);
+        sendNrpError(res, error);
+    }
+});
 
 
 router.get('/source', async (req, res) => {
