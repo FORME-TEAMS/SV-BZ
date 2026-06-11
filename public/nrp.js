@@ -584,14 +584,44 @@ function eventFlag(e, attr) {
     return e.currentTarget.getAttribute(attr) === '1';
 }
 
+function closeNrpActionsMenus() {
+    document.querySelectorAll('.actions-menu').forEach((menu) => {
+        menu.classList.remove('open');
+        menu.closest('.actions-wrap')?.classList.remove('menu-open');
+        menu.style.removeProperty('--nrp-menu-left');
+        menu.style.removeProperty('--nrp-menu-top');
+        menu.style.removeProperty('--nrp-menu-max-height');
+    });
+}
+
+function positionNrpActionsMenu(button, menu) {
+    const rect = button.getBoundingClientRect();
+    menu.classList.add('open');
+    menu.style.visibility = 'hidden';
+    const width = Math.max(menu.offsetWidth || 0, 220);
+    const height = menu.offsetHeight || 0;
+    const gap = 8;
+    const margin = 12;
+    const left = Math.max(margin, Math.min(window.innerWidth - width - margin, rect.right - width));
+    let top = rect.bottom + gap;
+    if (top + height > window.innerHeight - margin) top = Math.max(margin, rect.top - height - gap);
+    const maxHeight = Math.max(140, window.innerHeight - top - margin);
+    menu.style.setProperty('--nrp-menu-left', `${left}px`);
+    menu.style.setProperty('--nrp-menu-top', `${top}px`);
+    menu.style.setProperty('--nrp-menu-max-height', `${maxHeight}px`);
+    menu.style.visibility = '';
+}
+
 function handleMenuToggle(e) {
     e.stopPropagation();
-    document.querySelectorAll('.actions-menu').forEach(m => { m.classList.remove('open'); m.closest('.actions-wrap')?.classList.remove('menu-open'); });
-    const wrap = e.currentTarget.closest('.actions-wrap');
+    const button = e.currentTarget;
+    const wrap = button.closest('.actions-wrap');
     const menu = wrap?.querySelector('.actions-menu');
-    if (menu) {
-        menu.classList.toggle('open');
-        wrap?.classList.toggle('menu-open', menu.classList.contains('open'));
+    const shouldOpen = !menu?.classList.contains('open');
+    closeNrpActionsMenus();
+    if (menu && shouldOpen) {
+        wrap?.classList.add('menu-open');
+        positionNrpActionsMenu(button, menu);
     }
 }
 
@@ -948,9 +978,9 @@ async function deleteRow(displayNumber) {
 }
 
 // Закрытие меню при клике вне
-document.addEventListener('click', () => {
-    document.querySelectorAll('.actions-menu').forEach(m => { m.classList.remove('open'); m.closest('.actions-wrap')?.classList.remove('menu-open'); });
-});
+document.addEventListener('click', closeNrpActionsMenus);
+window.addEventListener('resize', closeNrpActionsMenus);
+window.addEventListener('scroll', closeNrpActionsMenus, true);
 
 // Инициализация
 document.getElementById('uploadBtnMobile')?.addEventListener('click', uploadNrpMobile);
