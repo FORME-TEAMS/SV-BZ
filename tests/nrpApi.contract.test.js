@@ -114,7 +114,7 @@ const fakePool = {
     }
     if (/SELECT processing_status, COUNT\(\*\) AS count FROM nrp_records/i.test(normalized)) {
       const grouped = new Map();
-      [...records.values()].filter((row) => !row.deleted_at).forEach((row) => grouped.set(row.processing_status, (grouped.get(row.processing_status) || 0) + 1));
+      applyNrpWhere([...records.values()].filter((row) => !row.deleted_at), normalized, params).forEach((row) => grouped.set(row.processing_status, (grouped.get(row.processing_status) || 0) + 1));
       return [[...grouped.entries()].map(([processing_status, count]) => ({ processing_status, count }))];
     }
     if (/SELECT \* FROM nrp_records WHERE display_number = \? AND deleted_at IS NULL LIMIT 1/i.test(normalized)) {
@@ -249,6 +249,8 @@ async function request(baseUrl, route, options = {}) {
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.items.map((item) => item.displayNumber), ['124']);
     assert.strictEqual(res.data.filters.createdBy, 'owner');
+    assert.strictEqual(res.data.counts.tracker, 0);
+    assert.strictEqual(res.data.counts.unprocessed, 1);
     records.get('124').updated_at = new Date(createdOwnerVersion);
     const ownerVersion = records.get('124').updated_at.toISOString();
 

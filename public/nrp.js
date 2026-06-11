@@ -586,9 +586,13 @@ function eventFlag(e, attr) {
 
 function handleMenuToggle(e) {
     e.stopPropagation();
-    document.querySelectorAll('.actions-menu').forEach(m => m.classList.remove('open'));
-    const menu = e.currentTarget.closest('.actions-wrap')?.querySelector('.actions-menu');
-    if (menu) menu.classList.toggle('open');
+    document.querySelectorAll('.actions-menu').forEach(m => { m.classList.remove('open'); m.closest('.actions-wrap')?.classList.remove('menu-open'); });
+    const wrap = e.currentTarget.closest('.actions-wrap');
+    const menu = wrap?.querySelector('.actions-menu');
+    if (menu) {
+        menu.classList.toggle('open');
+        wrap?.classList.toggle('menu-open', menu.classList.contains('open'));
+    }
 }
 
 function handleEdit(e) {
@@ -945,7 +949,7 @@ async function deleteRow(displayNumber) {
 
 // Закрытие меню при клике вне
 document.addEventListener('click', () => {
-    document.querySelectorAll('.actions-menu').forEach(m => m.classList.remove('open'));
+    document.querySelectorAll('.actions-menu').forEach(m => { m.classList.remove('open'); m.closest('.actions-wrap')?.classList.remove('menu-open'); });
 });
 
 // Инициализация
