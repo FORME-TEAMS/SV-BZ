@@ -300,11 +300,23 @@ router.get('/report-form/export.csv', async (req,res)=>{
   const { status } = statusFilter;
   const cityScope = cityScopeForQuery(req.authUser);
   const city = String(req.query.city || '').trim();
+  const q = String(req.query.q || '').toLowerCase().trim();
+  const category = String(req.query.category || '').trim();
+  const from = String(req.query.from || '').trim();
+  const to = String(req.query.to || '').trim();
   if (city && !canAccessCity(req.authUser, normalizeReportFormCity(city))) return res.status(403).json({ error: 'Нет доступа к городу заявки' });
-  let rows = (await reportFormDb.isReady()) ? await reportFormDb.listSubmissions({ includeDeleted, status, city, cityScope }) : filterRowsByUserCity(req.authUser, getSubmissions(), (row) => normalizeReportFormCity(row.city));
+  let rows = (await reportFormDb.isReady())
+    ? await reportFormDb.listSubmissions({ q, category, from, to, includeDeleted, status, city, cityScope })
+    : filterRowsByUserCity(req.authUser, getSubmissions(), (row) => normalizeReportFormCity(row.city));
   if (city) rows = rows.filter((row) => normalizeReportFormCity(row.city) === normalizeReportFormCity(city));
+  if (category) rows = rows.filter((row) => row.category === category);
+  if (from) rows = rows.filter((row) => String(row.createdAt).slice(0, 10) >= from);
+  if (to) rows = rows.filter((row) => String(row.createdAt).slice(0, 10) <= to);
   if (status) rows = rows.filter((row) => normalizeSubmissionStatus(row.status) === status);
-  await logAudit({ entityType: 'report_form_submission', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { includeDeleted, status, count: rows.length } });
+  if (includeDeleted === 'deleted') rows = rows.filter((row) => Boolean(row.deletedAt));
+  if (includeDeleted !== 'all' && includeDeleted !== 'deleted') rows = rows.filter((row) => !row.deletedAt);
+  if (q) rows = rows.filter((row) => `${normalizeReportFormCity(row.city)} ${row.fio} ${row.machineNumber} ${row.category} ${row.description} ${row.online}`.toLowerCase().includes(q));
+  await logAudit({ entityType: 'report_form_submission', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { includeDeleted, status, city, category, from, to, q, count: rows.length } });
   const csv = buildCsv(
     ['date','status','city','fio','machine_number','category','online','description','photos','fio_options_snapshot','category_options_snapshot'],
     rows.map(r=>[
