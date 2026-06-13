@@ -132,6 +132,15 @@ async function requestText(baseUrl, route, options = {}) {
     assert.doesNotMatch(csv.text, /Legacy Blank City/);
     assert.doesNotMatch(csv.text, /Петр Петров/);
 
+    res = await request(baseUrl, '/api/report-form/submissions?from=2026-05-15&to=2026-05-15&category=NRP&q=проверка');
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(res.data.items.map((item) => item.fio), ['Иван Иванов']);
+    csv = await requestText(baseUrl, '/api/report-form/export.csv?from=2026-05-15&to=2026-05-15&category=NRP&q=проверка');
+    assert.strictEqual(csv.status, 200);
+    assert.match(csv.text, /Иван Иванов/);
+    assert.doesNotMatch(csv.text, /Legacy Blank City/);
+    assert.doesNotMatch(csv.text, /Петр Петров/);
+
     res = await request(baseUrl, '/api/report-form/submissions');
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.items.map((item) => item.fio).sort(), ['Иван Иванов', 'Legacy Blank City'].sort());

@@ -47,6 +47,78 @@ function auditUser(req) {
 }
 
 
+function readReportFormFilters(req, options = {}) {
+  const statusFilter = readStatusFilter(req.query);
+  if (statusFilter.error) return { error: statusFilter.error };
+  const filters = {
+    q: String(req.query.q || '').toLowerCase().trim(),
+    category: String(req.query.category || '').trim(),
+    city: String(req.query.city || '').trim(),
+    from: String(req.query.from || '').trim(),
+    to: String(req.query.to || '').trim(),
+    includeDeleted: String(req.query.includeDeleted || 'active').trim(),
+    status: statusFilter.status,
+    cityScope: cityScopeForQuery(req.authUser),
+  };
+  if (options.includePaging) {
+    filters.limit = Number(req.query.limit);
+    filters.offset = Number(req.query.offset);
+    filters.sortBy = String(req.query.sortBy || '').trim();
+    filters.sortOrder = String(req.query.sortOrder || '').trim();
+  }
+  return { filters };
+}
+
+function reportFormSearchText(row) {
+  return `${normalizeReportFormCity(row.city)} ${row.fio} ${row.machineNumber} ${row.category} ${row.description} ${row.online}`.toLowerCase();
+}
+
+function reportFormRowMatchesFilters(row, filters) {
+  if (filters.city && normalizeReportFormCity(row.city) !== normalizeReportFormCity(filters.city)) return false;
+  if (filters.category && row.category !== filters.category) return false;
+  if (filters.from && String(row.createdAt).slice(0, 10) < filters.from) return false;
+  if (filters.to && String(row.createdAt).slice(0, 10) > filters.to) return false;
+  if (filters.status && normalizeSubmissionStatus(row.status) !== filters.status) return false;
+  if (filters.includeDeleted === 'deleted' && !row.deletedAt) return false;
+  if (filters.includeDeleted !== 'all' && filters.includeDeleted !== 'deleted' && row.deletedAt) return false;
+  if (filters.q && !reportFormSearchText(row).includes(filters.q)) return false;
+  return true;
+}
+
+function sortReportFormRows(rows, filters) {
+  const fallbackSortBy = filters.sortBy === 'category' ? 'category' : (filters.sortBy === 'fio' ? 'fio' : 'createdAt');
+  const fallbackSortOrder = String(filters.sortOrder || '').toLowerCase() === 'asc' ? 1 : -1;
+  rows.sort((a, b) => {
+    const av = String(a[fallbackSortBy] || '');
+    const bv = String(b[fallbackSortBy] || '');
+    if (fallbackSortBy === 'createdAt') return (new Date(av) - new Date(bv)) * fallbackSortOrder;
+    return av.localeCompare(bv, 'ru') * fallbackSortOrder;
+  });
+  return rows;
+}
+
+async function listReportFormRows(req, options = {}) {
+  const { filters, error } = readReportFormFilters(req, options);
+  if (error) return { error, status: 400 };
+  if (filters.city && !canAccessCity(req.authUser, normalizeReportFormCity(filters.city))) return { error: 'Нет доступа к городу заявки', status: 403 };
+  if (await reportFormDb.isReady()) {
+    return { rows: await reportFormDb.listSubmissions(filters), filters };
+  }
+
+  let rows = filterRowsByUserCity(req.authUser, getSubmissions(), (row) => normalizeReportFormCity(row.city));
+  rows = rows.filter((row) => reportFormRowMatchesFilters(row, filters));
+  if (options.includePaging) {
+    rows = sortReportFormRows(rows, filters);
+    const limit = Number(filters.limit);
+    if (Number.isFinite(limit) && limit > 0) {
+      const start = Number.isFinite(filters.offset) && filters.offset > 0 ? filters.offset : 0;
+      rows = rows.slice(start, start + Math.min(limit, 500));
+    }
+  }
+  return { rows, filters };
+}
+
+
 async function denyReportCity(req, res, city, submissionId = '') {
   recordCityScopeDenied();
   await logAudit({ entityType: 'security', entityId: submissionId || 'report_form_city_scope', action: 'city_scope_denied', createdBy: auditUser(req), after: { module: 'report-form', city, submissionId } });
@@ -171,49 +243,8 @@ router.get('/report-form/statuses', (_req, res) => {
 });
 
 router.get('/report-form/submissions', async (req,res)=>{
-  const q = String(req.query.q||'').toLowerCase().trim();
-  const category = String(req.query.category||'').trim();
-  const city = String(req.query.city || '').trim();
-  const from = String(req.query.from||'').trim();
-  const to = String(req.query.to||'').trim();
-  const limit = Number(req.query.limit);
-  const offset = Number(req.query.offset);
-  const sortBy = String(req.query.sortBy || '').trim();
-  const sortOrder = String(req.query.sortOrder || '').trim();
-  const includeDeleted = String(req.query.includeDeleted || 'active').trim();
-  const statusFilter = readStatusFilter(req.query);
-  if (statusFilter.error) return res.status(400).json({ error: statusFilter.error });
-  const { status } = statusFilter;
-
-  if (city && !canAccessCity(req.authUser, normalizeReportFormCity(city))) return res.status(403).json({ error: 'Нет доступа к городу заявки' });
-  const cityScope = cityScopeForQuery(req.authUser);
-  let rows;
-  if (await reportFormDb.isReady()) {
-    rows = await reportFormDb.listSubmissions({ q, category, city, from, to, limit, offset, sortBy, sortOrder, includeDeleted, status, cityScope });
-  } else {
-    rows = filterRowsByUserCity(req.authUser, getSubmissions(), (row) => normalizeReportFormCity(row.city));
-    if (city) rows = rows.filter(r => normalizeReportFormCity(r.city) === normalizeReportFormCity(city));
-    if (category) rows = rows.filter(r => r.category === category);
-    if (from) rows = rows.filter(r => String(r.createdAt).slice(0,10) >= from);
-    if (to) rows = rows.filter(r => String(r.createdAt).slice(0,10) <= to);
-    if (status) rows = rows.filter(r => normalizeSubmissionStatus(r.status) === status);
-    if (includeDeleted === 'deleted') rows = rows.filter(r => Boolean(r.deletedAt));
-    if (includeDeleted !== 'all' && includeDeleted !== 'deleted') rows = rows.filter(r => !r.deletedAt);
-    if (q) rows = rows.filter(r => `${normalizeReportFormCity(r.city)} ${r.fio} ${r.machineNumber} ${r.category} ${r.description} ${r.online}`.toLowerCase().includes(q));
-    const fallbackSortBy = sortBy === 'category' ? 'category' : (sortBy === 'fio' ? 'fio' : 'createdAt');
-    const fallbackSortOrder = sortOrder.toLowerCase() === 'asc' ? 1 : -1;
-    rows.sort((a,b)=>{
-      const av = String(a[fallbackSortBy] || '');
-      const bv = String(b[fallbackSortBy] || '');
-      if (fallbackSortBy === 'createdAt') return (new Date(av) - new Date(bv)) * fallbackSortOrder;
-      return av.localeCompare(bv, 'ru') * fallbackSortOrder;
-    });
-    if (Number.isFinite(limit) && limit > 0) {
-      const start = Number.isFinite(offset) && offset > 0 ? offset : 0;
-      rows = rows.slice(start, start + Math.min(limit, 500));
-    }
-  }
-
+  const { rows, error, status } = await listReportFormRows(req, { includePaging: true });
+  if (error) return res.status(status || 400).json({ error });
   const items = rows.map((row) => ({ ...row, city: normalizeReportFormCity(row.city), status: normalizeSubmissionStatus(row.status) }));
   res.json({ items, total: rows.length });
 });
@@ -294,29 +325,9 @@ router.put('/report-form/config', async (req,res)=>{
   }
 });
 router.get('/report-form/export.csv', async (req,res)=>{
-  const includeDeleted = String(req.query.includeDeleted || 'active').trim();
-  const statusFilter = readStatusFilter(req.query);
-  if (statusFilter.error) return res.status(400).json({ error: statusFilter.error });
-  const { status } = statusFilter;
-  const cityScope = cityScopeForQuery(req.authUser);
-  const city = String(req.query.city || '').trim();
-  const q = String(req.query.q || '').toLowerCase().trim();
-  const category = String(req.query.category || '').trim();
-  const from = String(req.query.from || '').trim();
-  const to = String(req.query.to || '').trim();
-  if (city && !canAccessCity(req.authUser, normalizeReportFormCity(city))) return res.status(403).json({ error: 'Нет доступа к городу заявки' });
-  let rows = (await reportFormDb.isReady())
-    ? await reportFormDb.listSubmissions({ q, category, from, to, includeDeleted, status, city, cityScope })
-    : filterRowsByUserCity(req.authUser, getSubmissions(), (row) => normalizeReportFormCity(row.city));
-  if (city) rows = rows.filter((row) => normalizeReportFormCity(row.city) === normalizeReportFormCity(city));
-  if (category) rows = rows.filter((row) => row.category === category);
-  if (from) rows = rows.filter((row) => String(row.createdAt).slice(0, 10) >= from);
-  if (to) rows = rows.filter((row) => String(row.createdAt).slice(0, 10) <= to);
-  if (status) rows = rows.filter((row) => normalizeSubmissionStatus(row.status) === status);
-  if (includeDeleted === 'deleted') rows = rows.filter((row) => Boolean(row.deletedAt));
-  if (includeDeleted !== 'all' && includeDeleted !== 'deleted') rows = rows.filter((row) => !row.deletedAt);
-  if (q) rows = rows.filter((row) => `${normalizeReportFormCity(row.city)} ${row.fio} ${row.machineNumber} ${row.category} ${row.description} ${row.online}`.toLowerCase().includes(q));
-  await logAudit({ entityType: 'report_form_submission', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { includeDeleted, status, city, category, from, to, q, count: rows.length } });
+  const { rows, filters, error, status } = await listReportFormRows(req, { includePaging: false });
+  if (error) return res.status(status || 400).json({ error });
+  await logAudit({ entityType: 'report_form_submission', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { includeDeleted: filters.includeDeleted, status: filters.status, city: filters.city, category: filters.category, from: filters.from, to: filters.to, q: filters.q, count: rows.length } });
   const csv = buildCsv(
     ['date','status','city','fio','machine_number','category','online','description','photos','fio_options_snapshot','category_options_snapshot'],
     rows.map(r=>[
