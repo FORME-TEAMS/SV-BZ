@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { decodeCsvBuffer, parseCsvText } = require('./csvService');
+const { listVendingsFileNames, pickLatestVendingsFile } = require('./vendingsFileService');
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
 let cache = { key: '', data: null, ts: 0 };
@@ -32,14 +33,10 @@ function listOperationsFiles(dataDir = DEFAULT_DATA_DIR) {
   return fs.readdirSync(dataDir).filter((name) => /^operations_export_.*\.csv$/i.test(name)).sort().reverse();
 }
 function listVendingsFiles(dataDir = DEFAULT_DATA_DIR) {
-  if (!fs.existsSync(dataDir)) return [];
-  return fs.readdirSync(dataDir).filter((name) => /^vendings(_.*)?\.csv$/i.test(name)).sort().reverse();
+  return listVendingsFileNames(dataDir);
 }
 function pickVendingsFile(dataDir = DEFAULT_DATA_DIR) {
-  const files = listVendingsFiles(dataDir);
-  if (!files.length) return null;
-  const preferred = files.find((name) => /^vendings_\d{4}_\d{2}_\d{2}T\d{2}_\d{2}_\d{2}\.csv$/i.test(name)) || files[0];
-  return { name: preferred, fullPath: path.join(dataDir, preferred) };
+  return pickLatestVendingsFile(dataDir);
 }
 
 function pickOperationsFile(fileName = '', dataDir = DEFAULT_DATA_DIR) {

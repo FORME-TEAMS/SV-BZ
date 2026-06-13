@@ -2,14 +2,15 @@ const assert = require('assert');
 const fs = require('fs');
 
 const server = fs.readFileSync('server.js', 'utf8');
+const accessRoutes = fs.readFileSync('config/accessRoutes.js', 'utf8');
 const html = fs.readFileSync('public/report-form.html', 'utf8');
 const js = fs.readFileSync('public/report-form.js', 'utf8');
 
-assert.ok(server.includes('function isPublicReportFormAsset'));
-assert.ok(server.includes("'/report-form-api.js'"));
-assert.ok(server.includes("'/apiClient.js'"));
-assert.ok(server.includes("'/report-form.js'"));
-assert.ok(server.includes("req.path.startsWith('/api/public/report-form')"));
+assert.ok(server.includes('isPublicPageAsset'));
+assert.ok(accessRoutes.includes("'/report-form-api.js'"));
+assert.ok(accessRoutes.includes("'/apiClient.js'"));
+assert.ok(accessRoutes.includes("'/report-form.js'"));
+assert.ok(accessRoutes.includes("'/api/public/report-form'"));
 assert.ok(html.includes('id="retryConfig"'));
 assert.ok(html.includes('/apiClient.js'));
 assert.ok(html.indexOf('/apiClient.js') < html.indexOf('/report-form-api.js'));

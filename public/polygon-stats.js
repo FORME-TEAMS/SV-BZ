@@ -393,6 +393,12 @@
     return parts.filter(Boolean).join(' · ');
   }
 
+  function offlineHint(item) {
+    const hours = Number(item.offlineHours);
+    if (item.status !== 'not_responding' || !Number.isFinite(hours)) return '';
+    return `не в сети ${hours.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ч`;
+  }
+
   function machineState(item) {
     if (item.status === 'not_responding') return 'Не отвечает';
     if (item.isEmpty) return 'Пустой';
@@ -406,7 +412,7 @@
 
   function machineMatchesFilter(item, filter) {
     if (filter === 'online') return item.status === 'ok';
-    if (filter === 'offline') return item.status === 'not_responding';
+    if (filter === 'offline') return item.status === 'not_responding' && item.isOfflineOver24h === true;
     if (filter === 'empty') return item.isEmpty;
     if (filter === 'full') return item.isFull;
     if (filter === 'problem') return isProblemMachine(item);
@@ -459,7 +465,7 @@
       if (view === 'empty') return item.isEmpty;
       if (view === 'full') return item.isFull;
       if (view === 'partial') return item.status !== 'not_responding' && !item.isEmpty && !item.isFull;
-      if (view === 'offline') return item.status === 'not_responding';
+      if (view === 'offline') return item.status === 'not_responding' && item.isOfflineOver24h === true;
       return true;
     });
   }
@@ -660,7 +666,8 @@
       const rowClass = [item.status === 'ok' ? 'is-online' : item.status === 'not_responding' ? 'is-offline' : '', item.isEmpty ? 'is-empty' : item.isFull ? 'is-full' : 'is-partial'].filter(Boolean).join(' ');
       const stateClass = item.status === 'not_responding' ? 'is-offline' : item.isEmpty ? 'is-empty' : item.isFull ? 'is-full' : 'is-partial';
       const coords = Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lon)) ? `${item.lat}, ${item.lon}` : '—';
-      return `<tr class="${rowClass}"><td><b>${escapeHtml(item.displayNumber)}</b><small>${escapeHtml(item.name || '')}</small></td><td>${escapeHtml(locationText(item) || '—')}</td><td><span class="polygon-machine-status ${stateClass}">${escapeHtml(state)}</span><small>${escapeHtml(item.status || '—')}</small></td><td>${fmt(item.freeCells)} / ${fmt(item.totalCells)}</td><td>${item.dustPercent === null ? '—' : pct(item.dustPercent)}</td><td>${escapeHtml(coords)}</td></tr>`;
+      const statusHint = [item.status || '—', offlineHint(item)].filter(Boolean).join(' · ');
+      return `<tr class="${rowClass}"><td><b>${escapeHtml(item.displayNumber)}</b><small>${escapeHtml(item.name || '')}</small></td><td>${escapeHtml(locationText(item) || '—')}</td><td><span class="polygon-machine-status ${stateClass}">${escapeHtml(state)}</span><small>${escapeHtml(statusHint)}</small></td><td>${fmt(item.freeCells)} / ${fmt(item.totalCells)}</td><td>${item.dustPercent === null ? '—' : pct(item.dustPercent)}</td><td>${escapeHtml(coords)}</td></tr>`;
     }).join('')}</tbody>`;
   }
 

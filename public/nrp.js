@@ -200,6 +200,21 @@ async function fillNrpCityFilters() {
 }
 
 
+async function fillNrpUserFilters() {
+    let creators = [];
+    try {
+        const data = await apiJson('/api/nrp/creators');
+        creators = Array.isArray(data.creators) ? data.creators : [];
+    } catch (_) {}
+    const options = '<option value="">Все пользователи</option>' + creators.map((login) => `<option value="${escapeHtml(login)}">${escapeHtml(login)}</option>`).join('');
+    ['nrpUserFilterDesktop', 'nrpUserFilterMobile'].forEach((id) => {
+        const select = document.getElementById(id);
+        if (!select) return;
+        const current = select.value;
+        select.innerHTML = options;
+        if (current && creators.includes(current)) select.value = current;
+    });
+}
 
 function setTableStatus(text){
     const status = document.getElementById('nrpTableStatus');
@@ -289,7 +304,7 @@ async function handleBulkDelete(event) {
 }
 
 function getNrpStatus(record) {
-    if (record.onlineStatus === 'ok') return { className: 'nrp-dot-has-tracker', label: 'Онлайн по vendings.csv' };
+    if (record.onlineStatus === 'ok') return { className: 'nrp-dot-has-tracker', label: 'Онлайн по свежему vendings*.csv' };
     if (statusOf(record) === 'observed') return { className: 'nrp-dot-observed', label: 'Наблюдение' };
     if (statusOf(record) === 'pending_tracker') return { className: 'nrp-dot-tracker-task', label: 'Ждет создания трекера' };
     if (statusOf(record) === 'tracker') return { className: 'nrp-dot-has-tracker', label: 'Есть трекер' };
@@ -367,13 +382,6 @@ async function renderTables() {
     const data = await apiJson(`/api/nrp?${params.toString()}`);
     nrpDataSourceLabel = data.source ? `источник: ${data.source}` : 'актуальные данные';
     nrpRecordsCache = data.items || [];
-    const userSelect = document.getElementById('nrpUserFilterDesktop');
-    if (userSelect) {
-        const current = userSelect.value;
-        const users = [...new Set((data.items || []).map((item) => String(item.createdBy || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));
-        userSelect.innerHTML = '<option value="">Все пользователи</option>' + users.map((u) => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join('');
-        if (current && users.includes(current)) userSelect.value = current;
-    }
     nrpPage = data.page || nrpPage;
     nrpTotalPages = data.pages || 1;
 
@@ -576,11 +584,45 @@ function eventFlag(e, attr) {
     return e.currentTarget.getAttribute(attr) === '1';
 }
 
+function closeNrpActionsMenus() {
+    document.querySelectorAll('.actions-menu').forEach((menu) => {
+        menu.classList.remove('open');
+        menu.closest('.actions-wrap')?.classList.remove('menu-open');
+        menu.style.removeProperty('--nrp-menu-left');
+        menu.style.removeProperty('--nrp-menu-top');
+        menu.style.removeProperty('--nrp-menu-max-height');
+    });
+}
+
+function positionNrpActionsMenu(button, menu) {
+    const rect = button.getBoundingClientRect();
+    menu.classList.add('open');
+    menu.style.visibility = 'hidden';
+    const width = Math.max(menu.offsetWidth || 0, 220);
+    const height = menu.offsetHeight || 0;
+    const gap = 8;
+    const margin = 12;
+    const left = Math.max(margin, Math.min(window.innerWidth - width - margin, rect.right - width));
+    let top = rect.bottom + gap;
+    if (top + height > window.innerHeight - margin) top = Math.max(margin, rect.top - height - gap);
+    const maxHeight = Math.max(140, window.innerHeight - top - margin);
+    menu.style.setProperty('--nrp-menu-left', `${left}px`);
+    menu.style.setProperty('--nrp-menu-top', `${top}px`);
+    menu.style.setProperty('--nrp-menu-max-height', `${maxHeight}px`);
+    menu.style.visibility = '';
+}
+
 function handleMenuToggle(e) {
     e.stopPropagation();
-    document.querySelectorAll('.actions-menu').forEach(m => m.classList.remove('open'));
-    const menu = e.currentTarget.closest('.actions-wrap')?.querySelector('.actions-menu');
-    if (menu) menu.classList.toggle('open');
+    const button = e.currentTarget;
+    const wrap = button.closest('.actions-wrap');
+    const menu = wrap?.querySelector('.actions-menu');
+    const shouldOpen = !menu?.classList.contains('open');
+    closeNrpActionsMenus();
+    if (menu && shouldOpen) {
+        wrap?.classList.add('menu-open');
+        positionNrpActionsMenu(button, menu);
+    }
 }
 
 function handleEdit(e) {
@@ -791,7 +833,7 @@ function currentNrpCityFilter() {
     return (document.getElementById('nrpCityFilterDesktop')?.value || document.getElementById('nrpCityFilterMobile')?.value || '').trim();
 }
 function currentNrpUserFilter() {
-    return (document.getElementById('nrpUserFilterDesktop')?.value || '').trim();
+    return (document.getElementById('nrpUserFilterDesktop')?.value || document.getElementById('nrpUserFilterMobile')?.value || '').trim();
 }
 function currentNrpCategoryFilter() {
     return (document.getElementById('nrpCategoryFilterDesktop')?.value || '').trim();
@@ -936,9 +978,9 @@ async function deleteRow(displayNumber) {
 }
 
 // Закрытие меню при клике вне
-document.addEventListener('click', () => {
-    document.querySelectorAll('.actions-menu').forEach(m => m.classList.remove('open'));
-});
+document.addEventListener('click', closeNrpActionsMenus);
+window.addEventListener('resize', closeNrpActionsMenus);
+window.addEventListener('scroll', closeNrpActionsMenus, true);
 
 // Инициализация
 document.getElementById('uploadBtnMobile')?.addEventListener('click', uploadNrpMobile);
@@ -973,7 +1015,7 @@ bindReasonSelect('reasonDesktop', 'reasonOtherDesktop');
 bindReasonSelect('editReason', 'editReasonOther');
 
 // Загружаем данные
-loadNrpUserContext().then(() => fillNrpCityFilters()).finally(() => renderTables());
+loadNrpUserContext().then(async () => { await fillNrpCityFilters(); await fillNrpUserFilters(); }).finally(() => renderTables());
 async function onRepairClick(e) {
     const displayNumber = decodeURIComponent(e.currentTarget.getAttribute('data-display') || '');
     const value = e.currentTarget.getAttribute('data-repair') !== '1';
@@ -988,4 +1030,5 @@ document.getElementById('searchDisplayMobile')?.addEventListener('input', ()=>wi
 document.getElementById('nrpCityFilterDesktop')?.addEventListener('change', () => { nrpPage = 1; renderTables(); });
 document.getElementById('nrpCityFilterMobile')?.addEventListener('change', () => { nrpPage = 1; renderTables(); });
 document.getElementById('nrpUserFilterDesktop')?.addEventListener('change', () => { nrpPage = 1; renderTables(); });
+document.getElementById('nrpUserFilterMobile')?.addEventListener('change', () => { nrpPage = 1; renderTables(); });
 document.getElementById('nrpCategoryFilterDesktop')?.addEventListener('change', () => { nrpPage = 1; renderTables(); });

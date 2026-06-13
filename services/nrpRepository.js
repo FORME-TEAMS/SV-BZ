@@ -55,6 +55,18 @@ function matchesSearch(record, query = '') {
     .includes(normalized);
 }
 
+function matchesCreatedBy(record, createdBy = '') {
+  const normalized = String(createdBy || '').trim();
+  if (!normalized) return true;
+  return String(record?.createdBy || '').trim() === normalized;
+}
+
+function matchesCategory(record, category = '') {
+  const normalized = String(category || '').trim();
+  if (!normalized || !Object.values(TAB_STATUSES).includes(normalized)) return true;
+  return (record.processingStatus || '') === normalized;
+}
+
 function buildWhere({ tab, query, includeDeleted = false, cityScope = [], createdBy = '', category = '' }) {
   const clauses = [];
   const params = [];
@@ -85,12 +97,24 @@ function buildWhere({ tab, query, includeDeleted = false, cityScope = [], create
   return { where: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '', params };
 }
 
+
+function responseFilters(params) {
+  const filters = { tab: params.tab, query: params.query };
+  if (params.createdBy) filters.createdBy = params.createdBy;
+  if (params.category) filters.category = params.category;
+  return filters;
+}
+
 function emptyCounts() {
   return { tracker: 0, pending_tracker: 0, observed: 0, important: 0, archived: 0, warehouse: 0, unprocessed: 0 };
 }
 
-function countsFromRecords(records) {
-  return records.reduce((counts, record) => {
+function countableRecords(records, params = {}) {
+  return (records || []).filter((record) => recordCityAllowed(record, params.cityScope) && matchesCreatedBy(record, params.createdBy));
+}
+
+function countsFromRecords(records, params = {}) {
+  return countableRecords(records, params).reduce((counts, record) => {
     const status = record.processingStatus || 'new';
     const tab = Object.entries(TAB_STATUSES).find(([, value]) => value && value === status)?.[0];
     if (tab) counts[tab] += 1;
@@ -98,9 +122,24 @@ function countsFromRecords(records) {
   }, emptyCounts());
 }
 
-async function countTabs(pool) {
+function buildCountsWhere({ cityScope = [], createdBy = '' } = {}) {
+  const clauses = ['deleted_at IS NULL'];
+  const params = [];
+  if (Array.isArray(cityScope) && cityScope.length) {
+    clauses.push(`city IN (${cityScope.map(() => '?').join(', ')})`);
+    params.push(...cityScope);
+  }
+  if (createdBy) {
+    clauses.push('created_by = ?');
+    params.push(createdBy);
+  }
+  return { where: `WHERE ${clauses.join(' AND ')}`, params };
+}
+
+async function countTabs(pool, params = {}) {
   const counts = emptyCounts();
-  const [rows] = await pool.query('SELECT processing_status, COUNT(*) AS count FROM nrp_records WHERE deleted_at IS NULL GROUP BY processing_status');
+  const { where, params: whereParams } = buildCountsWhere(params);
+  const [rows] = await pool.query(`SELECT processing_status, COUNT(*) AS count FROM nrp_records ${where} GROUP BY processing_status`, whereParams);
   rows.forEach((row) => {
     const tab = Object.entries(TAB_STATUSES).find(([, status]) => status && status === row.processing_status)?.[0];
     if (tab) counts[tab] = Number(row.count || 0);
@@ -113,12 +152,12 @@ async function listPage(options = {}) {
   const pool = await getRepositoryPool();
   if (!pool) {
     const all = await listActiveRecords({ sorted: false });
-    const filtered = all.filter((record) => recordCityAllowed(record, params.cityScope) && matchesTab(record, params.tab, params.query) && matchesSearch(record, params.query));
+    const filtered = all.filter((record) => recordCityAllowed(record, params.cityScope) && matchesCreatedBy(record, params.createdBy) && matchesCategory(record, params.category) && matchesTab(record, params.tab, params.query) && matchesSearch(record, params.query));
     const total = filtered.length;
     const pages = Math.max(1, Math.ceil(total / params.size));
     const page = Math.min(params.page, pages);
     const offset = (page - 1) * params.size;
-    return { items: filtered.slice(offset, offset + params.size), page, size: params.size, total, pages, filters: { tab: params.tab, query: params.query }, counts: countsFromRecords(all) };
+    return { items: filtered.slice(offset, offset + params.size), page, size: params.size, total, pages, filters: responseFilters(params), counts: countsFromRecords(all, params) };
   }
   const { where, params: whereParams } = buildWhere(params);
   const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM nrp_records ${where}`, whereParams);
@@ -130,7 +169,31 @@ async function listPage(options = {}) {
     `SELECT * FROM nrp_records ${where} ORDER BY updated_at DESC, created_at DESC, display_number ASC LIMIT ? OFFSET ?`,
     [...whereParams, params.size, offset]
   );
-  return { items: rows.map(rowToRecord), page, size: params.size, total: safeTotal, pages, filters: { tab: params.tab, query: params.query }, counts: await countTabs(pool) };
+  return { items: rows.map(rowToRecord), page, size: params.size, total: safeTotal, pages, filters: responseFilters(params), counts: await countTabs(pool, params) };
+}
+
+
+async function listCreators(options = {}) {
+  const params = normalizeListParams({ ...options, page: 1, size: MAX_NRP_PAGE_SIZE, tab: 'all' });
+  const pool = await getRepositoryPool();
+  if (!pool) {
+    const creators = new Set();
+    (await listActiveRecords({ sorted: false }))
+      .filter((record) => recordCityAllowed(record, params.cityScope))
+      .forEach((record) => {
+        const login = String(record.createdBy || '').trim();
+        if (login) creators.add(login);
+      });
+    return Array.from(creators).sort((a, b) => a.localeCompare(b, 'ru'));
+  }
+  const clauses = ['deleted_at IS NULL', "created_by <> ''"];
+  const queryParams = [];
+  if (Array.isArray(params.cityScope) && params.cityScope.length) {
+    clauses.push(`city IN (${params.cityScope.map(() => '?').join(', ')})`);
+    queryParams.push(...params.cityScope);
+  }
+  const [rows] = await pool.query(`SELECT DISTINCT created_by FROM nrp_records WHERE ${clauses.join(' AND ')} ORDER BY created_by ASC`, queryParams);
+  return rows.map((row) => String(row.created_by || '').trim()).filter(Boolean);
 }
 
 async function listForExport(options = {}) {
@@ -138,7 +201,7 @@ async function listForExport(options = {}) {
   const pool = await getRepositoryPool();
   if (!pool) {
     const all = await listActiveRecords({ sorted: false });
-    return all.filter((record) => recordCityAllowed(record, params.cityScope) && matchesTab(record, params.tab, params.query) && matchesSearch(record, params.query));
+    return all.filter((record) => recordCityAllowed(record, params.cityScope) && matchesCreatedBy(record, params.createdBy) && matchesCategory(record, params.category) && matchesTab(record, params.tab, params.query) && matchesSearch(record, params.query));
   }
   const { where, params: whereParams } = buildWhere(params);
   const [rows] = await pool.query(`SELECT * FROM nrp_records ${where} ORDER BY updated_at DESC, created_at DESC, display_number ASC`, whereParams);
@@ -404,6 +467,7 @@ module.exports = {
   restoreRecord,
   appendNewRecords,
   listPage,
+  listCreators,
   listForExport,
   normalizeListParams,
   MAX_NRP_PAGE_SIZE,

@@ -12,6 +12,7 @@ const { collectDailyCheck } = require('./services/dailyCheckService');
 const { requestIdMiddleware, recordLoginFailure: recordFailedLoginMetric, recordLoginRateLimited } = require('./services/observability');
 const { sendHealth, sendReady } = require('./services/healthService');
 const { findActiveUser, verifyCredentials, seedAuthUsersFromConfig, changeOwnPassword, canManageUsers, canMutateData, canAccessModule, canExportCsv, canDeleteRecords } = require('./services/authService');
+const { isPublicPageAsset, isPublicApiPath, isActionAuthBypassPath, moduleForPath } = require('./config/accessRoutes');
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '443', 10);
@@ -161,18 +162,6 @@ async function hasSessionAuth(req) {
 }
 
 
-function moduleForPath(pathname) {
-    if (pathname.startsWith('/uploads/report-form')) return 'reportForms';
-    if (pathname.startsWith('/api/nrp') || pathname === '/nrp' || pathname === '/nrp.html') return 'nrp';
-    if (pathname.startsWith('/api/heatmap') || pathname === '/heatmap' || pathname === '/heatmap.html' || pathname.startsWith('/api/availability-map') || pathname === '/availability-map' || pathname === '/availability-map.html' || pathname.startsWith('/api/polygon-stats') || pathname === '/polygon-stats' || pathname === '/polygon-stats.html' || pathname.startsWith('/api/daily-check') || pathname === '/daily-check' || pathname === '/daily-check.html' || pathname.startsWith('/api/polygon-machine-filter') || pathname === '/polygon-machine-filter' || pathname === '/polygon-machine-filter.html') return 'heatmap';
-    if (pathname.startsWith('/api/bookings') || pathname === '/' || pathname === '/index.html' || pathname === '/schedule' || pathname === '/schedule.html') return 'slots';
-    if (pathname.startsWith('/api/salary') || pathname === '/salary' || pathname === '/salary.html') return 'salary';
-    if (pathname.startsWith('/api/compensations') || pathname === '/compensations' || pathname === '/compensations.html') return 'compensations';
-    if (pathname.startsWith('/api/consumables') || pathname === '/consumables' || pathname === '/consumables.html') return 'consumables';
-    if (pathname.startsWith('/api/red-list') || pathname === '/red-list' || pathname === '/red-list.html') return 'redList';
-    if (pathname.startsWith('/api/report-form') || pathname === '/report-form-admin' || pathname === '/report-form-admin.html') return 'reportForms';
-    return '';
-}
 
 function isCsvExportPath(pathname) {
     return /download|export/.test(pathname) || pathname.endsWith('.csv');
@@ -205,21 +194,10 @@ function sendAccessDenied(req, res, message, status = 403) {
     return res.status(status).send(message);
 }
 
-function isPublicReportFormAsset(pathname) {
-    return [
-        '/report-form',
-        '/report-form.html',
-        '/report-form-api.js',
-        '/apiClient.js',
-        '/report-form.js',
-        '/style.css',
-    ].includes(pathname);
-}
-
 async function requirePageAuth(req, res, next) {
     const openPaths = ['/login', '/api/login'];
-    if (req.path.startsWith('/api/public/report-form')) return next();
-    if (openPaths.includes(req.path) || isPublicReportFormAsset(req.path)) return next();
+    if (isPublicApiPath(req.path)) return next();
+    if (openPaths.includes(req.path) || isPublicPageAsset(req.path)) return next();
     if (req.path.startsWith('/api/')) return next();
     try {
         const user = await getSessionUser(req);
@@ -260,7 +238,7 @@ async function getValidBasicAuthUser(req) {
 }
 
 async function requireAuthForActions(req, res, next) {
-    if (req.path === '/login' || req.path === '/logout' || req.path.startsWith('/public/report-form') || req.path.startsWith('/api/public/report-form')) return next();
+    if (isActionAuthBypassPath(req.path)) return next();
     const isReadOnlyMethod = req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS';
 
     try {
@@ -557,6 +535,10 @@ app.get('/polygon-stats', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'polygon-stats.html'));
 });
 
+app.get('/polygon-stats-map', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'polygon-stats-map.html'));
+});
+
 app.get('/daily-check', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'daily-check.html'));
 });
@@ -567,6 +549,14 @@ app.get('/polygon-machine-filter', (req, res) => {
 
 app.get('/report-form', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'report-form.html'));
+});
+
+app.get('/location-booking', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'location-booking.html'));
+});
+
+app.get('/location-booking-admin', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'location-booking-admin.html'));
 });
 
 app.get('/report-form-admin', (req, res) => {

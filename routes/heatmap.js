@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const { buildOperationsHeatmap, listOperationsFiles, parseOperationsFileMeta, listPolygonFiles, readPolygon } = require('../services/heatmapService');
+const { pickLatestVendingsFile } = require('../services/vendingsFileService');
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 120 * 1024 * 1024 } });
 const DATA_DIR = path.join(process.cwd(), 'data');
@@ -47,8 +48,8 @@ router.post('/upload', upload.fields([{ name: 'operations', maxCount: 1 }, { nam
       fs.writeFileSync(path.join(DATA_DIR, targetName), operationsFile.buffer);
     }
     if (vendingsFile) {
-      const latestVendings = latestByPattern(/^vendings(_.*)?\.csv$/i);
-      const targetName = latestVendings || `vendings_${ts}.csv`;
+      const latestVendings = pickLatestVendingsFile(DATA_DIR);
+      const targetName = latestVendings?.name || 'vendings.csv';
       fs.writeFileSync(path.join(DATA_DIR, targetName), vendingsFile.buffer);
     }
     return res.json({ success: true, files: listOperationsFiles() });

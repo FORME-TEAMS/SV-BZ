@@ -705,4 +705,9 @@ router.get('/zones/all', async (req, res) => {
     }
 });
 
+router.ensureScheduleTables = ensureScheduleTables;
+router.listScheduleZones = listScheduleZones;
+router.allScheduleZoneNames = allScheduleZoneNames;
+router.resolveBookingsCsvPath = resolveBookingsCsvPath;
+router.publicLocationHelpers = { normalizeRoleType, normalizeWorkerName };
 module.exports = router;

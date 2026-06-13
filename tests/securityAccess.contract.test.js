@@ -35,6 +35,7 @@ require.cache[auditServicePath] = { id: auditServicePath, filename: auditService
 require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: { initDb: async () => false, hasConfig: () => false } };
 
 const { app, signAuth, verifyAuthToken, moduleForPath } = require('../server');
+const { isPublicApiPath, isPublicPageAsset, isActionAuthBypassPath } = require('../config/accessRoutes');
 
 function listen(app) {
   return new Promise((resolve) => {
@@ -58,6 +59,12 @@ function cookieFor(user) {
   assert.strictEqual(moduleForPath('/api/red-list'), 'redList');
   assert.strictEqual(moduleForPath('/red-list.html'), 'redList');
   assert.strictEqual(moduleForPath('/uploads/report-form/photo.jpg'), 'reportForms');
+  assert.strictEqual(moduleForPath('/api/polygon-stats/public-map'), 'heatmap');
+  assert.strictEqual(isPublicApiPath('/api/public/report-form/config'), true);
+  assert.strictEqual(isPublicApiPath('/api/public/location-bookings/availability'), true);
+  assert.strictEqual(isPublicApiPath('/api/polygon-stats/public-map'), true);
+  assert.strictEqual(isPublicPageAsset('/polygon-stats-map'), true);
+  assert.strictEqual(isActionAuthBypassPath('/api/polygon-stats/public-map'), true);
   const staleToken = signAuth(users.red);
   users.red.sessionVersion = 6;
   assert.strictEqual(await verifyAuthToken(staleToken), null);

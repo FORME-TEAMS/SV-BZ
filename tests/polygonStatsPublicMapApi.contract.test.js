@@ -1,0 +1,59 @@
+process.env.DB_ENABLED = 'false';
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const express = require('express');
+
+const nrpPath = require.resolve('../services/nrpRepository');
+require.cache[nrpPath] = {
+  id: nrpPath,
+  filename: nrpPath,
+  loaded: true,
+  exports: { listActiveRecords: async () => [{ displayNumber: '2002' }] }
+};
+const polygonStatsRouter = require('../routes/polygonStats');
+
+function listen(app) { return new Promise((resolve) => { const server = app.listen(0, '127.0.0.1', () => resolve(server)); }); }
+async function request(baseUrl, route) {
+  const response = await fetch(`${baseUrl}${route}`);
+  const data = await response.json().catch(() => ({}));
+  return { status: response.status, data };
+}
+
+(async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-stats-public-map-'));
+  const polygonsDir = path.join(dir, 'polygons');
+  fs.mkdirSync(polygonsDir, { recursive: true });
+  fs.writeFileSync(path.join(polygonsDir, 'Корецкий.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37,55],[37,56],[38,56],[38,55],[37,55]]] }, properties: {} }));
+  fs.writeFileSync(path.join(dir, 'vendings.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections\n9999;Старый файл;8;8;ok;55.5;37.5;0;');
+  fs.writeFileSync(path.join(dir, 'vendings (2).csv'), [
+    'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections',
+    '2001;Пустой;8;8;ok;55.5;37.5;0;',
+    '2002;Полный в NRP;8;0;ok;55.6;37.6;100;',
+    '2003;Давно не в сети;8;4;not_responding;55.7;37.7;50;"[{""disconnection_time"":""2026-06-01T10:00:00+03:00""}]"',
+    '2004;Недавно не в сети;8;4;not_responding;55.8;37.8;50;"[{""disconnection_time"":""2999-06-01T10:00:00+03:00""}]"'
+  ].join('\n'));
+  const app = express();
+  app.locals.polygonStatsDataDir = dir;
+  app.locals.polygonStatsPolygonsDir = polygonsDir;
+  app.use('/api/polygon-stats', polygonStatsRouter);
+  const server = await listen(app);
+  try {
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+    let res = await request(baseUrl, '/api/polygon-stats/public-map?state=problem');
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.vendingsFile, 'vendings (2).csv');
+    assert.strictEqual(res.data.selectedPolygon, 'Корецкий.geojson');
+    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2001', '2003']);
+    assert.strictEqual(res.data.excludedNrpCount, 1);
+    res = await request(baseUrl, '/api/polygon-stats/public-map?state=full');
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(res.data.machines, []);
+    res = await request(baseUrl, '/api/polygon-stats/public-map?state=offline');
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['2003']);
+    assert.strictEqual(res.data.machines[0].isOfflineOver24h, true);
+  } finally { server.close(); }
+  console.log('polygonStatsPublicMapApi.contract.test.js passed');
+})().catch((error) => { console.error(error); process.exit(1); });

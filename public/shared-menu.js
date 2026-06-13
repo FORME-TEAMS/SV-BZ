@@ -33,6 +33,7 @@
         ['navSlotsNrp', 'slots', 'Слоты', '/', 'slots', true],
         ['navTasksDesktop', 'tasks', 'Задачи', '/tasks', 'tasks', true],
         ['navScheduleDesktop', 'schedule', 'График', '/schedule', 'schedule', true],
+        ['navLocationBookingsDesktop', 'location-booking-admin', 'Записи локаций', '/location-booking-admin', 'availability', false],
         ['navNrpDesktop', 'nrp', 'NRP', '/nrp', 'nrp', true]
       ]},
       { title: 'Деньги и склад', items: [

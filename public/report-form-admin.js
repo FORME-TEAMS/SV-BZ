@@ -333,11 +333,16 @@ document.getElementById('retryCfg')?.addEventListener('click', async ()=>{
 });
 
 document.getElementById('csvBtn')?.addEventListener('click', ()=>{
-  const includeDeleted = document.getElementById('deletedMode')?.value || 'active';
-  const statusFilter = document.getElementById('status')?.value || '';
-  const cityFilter = document.getElementById('cityFilter')?.value || '';
-  const url = `/api/report-form/export.csv?includeDeleted=${encodeURIComponent(includeDeleted)}&status=${encodeURIComponent(statusFilter)}&city=${encodeURIComponent(cityFilter)}`;
-  window.open(url, '_blank');
+  const params = new URLSearchParams({
+    q: window.SharedSearch?.normalizeSearchText(q.value) || q.value || '',
+    category: cat.value || '',
+    city: document.getElementById('cityFilter')?.value || '',
+    status: document.getElementById('status')?.value || '',
+    from: from.value || '',
+    to: to.value || '',
+    includeDeleted: document.getElementById('deletedMode')?.value || 'active',
+  });
+  window.open(`/api/report-form/export.csv?${params.toString()}`, '_blank');
 });
 
 document.getElementById('resetFilters')?.addEventListener('click', resetFilters);

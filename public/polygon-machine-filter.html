@@ -14,16 +14,16 @@
       <div>
         <p class="polygon-machine-filter-kicker">Скрытый модуль · без пункта меню</p>
         <h1>Фильтр аппаратов по выбранным полигонам</h1>
-        <p>Откройте страницу напрямую: <b>/polygon-machine-filter</b>. Выберите полигоны, приложите CSV/TXT с номерами аппаратов в первой колонке A — модуль найдёт эти номера в <b>vendings.csv</b> и оставит только аппараты, координаты которых попадают в выбранные полигоны.</p>
+        <p>Откройте страницу напрямую: <b>/polygon-machine-filter</b>. Выберите полигоны, приложите CSV со столбцом B <b>station_id</b> — модуль найдёт эти номера в самом свежем <b>vendings*.csv</b>, оставит только аппараты внутри выбранных полигонов и скачает исходный CSV 1 в 1, но без строк аппаратов вне полигона.</p>
       </div>
       <span id="polygonMachineFilterStatus" class="nrp-table-status" role="status" aria-live="polite">Загружаем...</span>
     </div>
 
     <div class="polygon-machine-filter-card polygon-machine-filter-controls">
       <label class="app-field">Полигоны<select id="polygonMachineFilterPolygons" class="app-mobile-select" multiple size="8"></select></label>
-      <label class="app-field">Файл с номерами<input id="polygonMachineFilterFile" class="app-mobile-input" type="file" accept=".csv,.txt,text/csv,text/plain"></label>
-      <button id="polygonMachineFilterRunBtn" class="nrp-btn" type="button">Отобрать по координатам</button>
-      <button id="polygonMachineFilterExportBtn" class="nrp-btn secondary" type="button" disabled>Выгрузить CSV</button>
+      <label class="app-field">Исходный CSV со station_id<input id="polygonMachineFilterFile" class="app-mobile-input" type="file" accept=".csv,.txt,text/csv,text/plain"></label>
+      <button id="polygonMachineFilterRunBtn" class="nrp-btn" type="button">Отфильтровать и скачать CSV</button>
+      <button id="polygonMachineFilterExportBtn" class="nrp-btn secondary" type="button" disabled>Скачать ещё раз</button>
     </div>
 
     <div class="polygon-machine-filter-grid" id="polygonMachineFilterCards"></div>
@@ -31,7 +31,7 @@
 
     <div class="polygon-machine-filter-card">
       <div class="daily-check-section-head">
-        <div><h2>Аппараты внутри выбранных полигонов</h2><p>Показываются только номера из загруженного файла, найденные в vendings и попавшие в выбранные GeoJSON-полигоны по координатам.</p></div>
+        <div><h2>Аппараты внутри выбранных полигонов</h2><p>Показываются только station_id из загруженного CSV, найденные в vendings и попавшие в выбранные GeoJSON-полигоны по координатам. На скачивание уйдёт исходная структура CSV с удалёнными строками вне полигона.</p></div>
         <span id="polygonMachineFilterCount" class="daily-check-counter">0 аппаратов</span>
       </div>
       <div class="daily-check-table-wrap">

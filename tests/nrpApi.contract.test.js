@@ -54,6 +54,25 @@ function applyCityWhere(rows, sql, params) {
   return rows.filter((row) => allowed.has(row.city));
 }
 
+function whereParamIndex(sql, beforeClause) {
+  const before = String(sql).split(beforeClause)[0] || '';
+  return (before.match(/\?/g) || []).length;
+}
+
+function applyNrpWhere(rows, sql, params) {
+  let filtered = applyCityWhere(rows, sql, params);
+  const normalized = String(sql);
+  if (/created_by = \?/i.test(normalized)) {
+    const idx = whereParamIndex(normalized, 'created_by = ?');
+    filtered = filtered.filter((row) => row.created_by === params[idx]);
+  }
+  if (/processing_status = \?/i.test(normalized)) {
+    const idx = whereParamIndex(normalized, 'processing_status = ?');
+    filtered = filtered.filter((row) => row.processing_status === params[idx]);
+  }
+  return filtered;
+}
+
 function applyUpdate(values) {
   const displayNumber = values[values.length - 1];
   const row = records.get(displayNumber);
@@ -90,14 +109,12 @@ const fakePool = {
     }
 
     if (/SELECT COUNT\(\*\) AS total FROM nrp_records/i.test(normalized)) {
-      let rows = applyCityWhere([...records.values()].filter((row) => !row.deleted_at), normalized, params);
-      const statusParamIndex = /city IN \(/i.test(normalized) ? (String(normalized).match(/city IN \(([^)]*)\)/i)[1].match(/\?/g) || []).length : 0;
-      if (/processing_status = \?/i.test(normalized)) rows = rows.filter((row) => row.processing_status === params[statusParamIndex]);
+      let rows = applyNrpWhere([...records.values()].filter((row) => !row.deleted_at), normalized, params);
       return [[{ total: rows.length }]];
     }
     if (/SELECT processing_status, COUNT\(\*\) AS count FROM nrp_records/i.test(normalized)) {
       const grouped = new Map();
-      [...records.values()].filter((row) => !row.deleted_at).forEach((row) => grouped.set(row.processing_status, (grouped.get(row.processing_status) || 0) + 1));
+      applyNrpWhere([...records.values()].filter((row) => !row.deleted_at), normalized, params).forEach((row) => grouped.set(row.processing_status, (grouped.get(row.processing_status) || 0) + 1));
       return [[...grouped.entries()].map(([processing_status, count]) => ({ processing_status, count }))];
     }
     if (/SELECT \* FROM nrp_records WHERE display_number = \? AND deleted_at IS NULL LIMIT 1/i.test(normalized)) {
@@ -109,14 +126,16 @@ const fakePool = {
       return [[row].filter(Boolean)];
     }
     if (/SELECT \* FROM nrp_records WHERE deleted_at IS NULL/i.test(normalized)) {
-      let rows = applyCityWhere([...records.values()].filter((row) => !row.deleted_at), normalized, params);
-      const statusParamIndex = /city IN \(/i.test(normalized) ? (String(normalized).match(/city IN \(([^)]*)\)/i)[1].match(/\?/g) || []).length : 0;
-      if (/processing_status = \?/i.test(normalized)) rows = rows.filter((row) => row.processing_status === params[statusParamIndex]);
+      let rows = applyNrpWhere([...records.values()].filter((row) => !row.deleted_at), normalized, params);
       if (/LIMIT \?/i.test(normalized)) rows = rows.slice(params[params.length - 1], params[params.length - 2] + params[params.length - 1]);
       return [rows];
     }
     if (/SELECT \* FROM nrp_records ORDER BY/i.test(normalized)) {
       return [[...records.values()]];
+    }
+    if (/SELECT DISTINCT created_by FROM nrp_records/i.test(normalized)) {
+      const rows = applyCityWhere([...records.values()].filter((row) => !row.deleted_at && row.created_by), normalized, params);
+      return [[...new Set(rows.map((row) => row.created_by))].sort().map((created_by) => ({ created_by }))];
     }
     if (/SELECT display_number FROM nrp_records/i.test(normalized)) {
       return [[...records.keys()].map((display_number) => ({ display_number }))];
@@ -219,7 +238,20 @@ async function request(baseUrl, route, options = {}) {
     res = await request(baseUrl, '/api/nrp', { method: 'POST', headers: { 'x-test-user': 'owner' }, body: { displayNumber: '124', placeName: 'Своя точка', address: 'Свой адрес' } });
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.record.createdBy, 'owner');
-    records.get('124').updated_at = new Date(res.data.version);
+    const createdOwnerVersion = res.data.version;
+
+    res = await request(baseUrl, '/api/nrp/creators');
+    assert.strictEqual(res.status, 200);
+    assert.ok(res.data.creators.includes('admin'));
+    assert.ok(res.data.creators.includes('owner'));
+
+    res = await request(baseUrl, '/api/nrp?tab=all&page=1&size=50&createdBy=owner');
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(res.data.items.map((item) => item.displayNumber), ['124']);
+    assert.strictEqual(res.data.filters.createdBy, 'owner');
+    assert.strictEqual(res.data.counts.tracker, 0);
+    assert.strictEqual(res.data.counts.unprocessed, 1);
+    records.get('124').updated_at = new Date(createdOwnerVersion);
     const ownerVersion = records.get('124').updated_at.toISOString();
 
     res = await request(baseUrl, '/api/nrp/124', { method: 'PUT', headers: { 'x-test-user': 'owner' }, body: { reason: 'Своя правка', version: ownerVersion } });

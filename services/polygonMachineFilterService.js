@@ -1,7 +1,8 @@
 const fs = require('fs');
 const path = require('path');
-const { parseCsvBuffer, parseCsvText, decodeCsvBuffer } = require('./csvService');
+const { parseCsvText, decodeCsvBuffer, parseDelimitedLine, detectDelimiter } = require('./csvService');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
+const { pickLatestVendingsFile } = require('./vendingsFileService');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
@@ -18,25 +19,94 @@ function findHeaderIndex(headers, patterns, fallback = -1) {
   return idx >= 0 ? idx : fallback;
 }
 function pickVendingsFile(dataDir = DEFAULT_DATA_DIR) {
-  const exactVendings = path.join(dataDir, 'vendings.csv');
-  if (fs.existsSync(exactVendings)) return { name: 'vendings.csv', fullPath: exactVendings };
+  const latestVendings = pickLatestVendingsFile(dataDir);
+  if (latestVendings) return latestVendings;
   const mapExport = path.join(dataDir, 'vendings_map_export_ru.csv');
   if (fs.existsSync(mapExport)) return { name: 'vendings_map_export_ru.csv', fullPath: mapExport };
   return null;
 }
-function parseMachineNumberUpload(buffer) {
-  const parsed = parseCsvBuffer(buffer, { headers: false });
+function detectStationColumn(headers = []) {
+  const idx = findHeaderIndex(headers, [/^station_id$/, /^station[ _-]?id$/, /station.*id/, /номер.*аппарат/, /аппарат/, /display.*number/, /^machine/], -1);
+  if (idx >= 0) return idx;
+  return headers.length > 1 ? 1 : 0;
+}
+function hasInputBom(buffer) {
+  return Boolean(buffer?.length >= 2 && (
+    (buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf)
+    || (buffer[0] === 0xff && buffer[1] === 0xfe)
+    || (buffer[0] === 0xfe && buffer[1] === 0xff)
+  ));
+}
+function splitPreservedLines(text) {
+  const value = String(text || '').replace(/^\uFEFF/, '');
+  const lines = [];
+  let start = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    const char = value[i];
+    if (char !== '\n' && char !== '\r') continue;
+    let separator = char;
+    if (char === '\r' && value[i + 1] === '\n') {
+      separator = '\r\n';
+      i += 1;
+    }
+    lines.push({ raw: value.slice(start, i + 1 - separator.length), separator });
+    start = i + 1;
+  }
+  if (start < value.length) lines.push({ raw: value.slice(start), separator: '' });
+  return lines;
+}
+function parseMachineUpload(buffer) {
+  const text = decodeCsvBuffer(buffer);
+  const lines = splitPreservedLines(text);
+  if (!lines.length) return { headers: [], rows: [], delimiter: ',', stationIdx: 0, numbers: [], hasBom: hasInputBom(buffer), fileName: '' };
+  const delimiter = detectDelimiter(lines[0].raw);
+  const headers = parseDelimitedLine(lines[0].raw.replace(/^\uFEFF/, ''), delimiter);
+  const stationIdx = detectStationColumn(headers);
+  const rows = lines.slice(1).map((line, index) => {
+    const values = parseDelimitedLine(line.raw, delimiter);
+    return {
+      rowNumber: index + 2,
+      raw: line.raw,
+      separator: line.separator,
+      values,
+      stationId: normalizeText(values?.[stationIdx])
+    };
+  });
   const numbers = [];
   const seen = new Set();
-  (parsed.rows || []).forEach((row) => {
-    const value = normalizeText(row.values?.[0]);
-    if (!value || /номер|аппарат|display|machine|vending/i.test(value)) return;
+  rows.forEach((row) => {
+    const value = row.stationId;
+    if (!value || /номер|аппарат|display|machine|vending|station_id/i.test(value)) return;
     const key = normalizeMachine(value);
     if (seen.has(key)) return;
     seen.add(key);
     numbers.push(value);
   });
-  return numbers;
+  return { headers, headerRaw: lines[0].raw, headerSeparator: lines[0].separator, rows, delimiter, stationIdx, numbers, hasBom: hasInputBom(buffer), fileName: '' };
+}
+function parseMachineNumberUpload(buffer) {
+  return parseMachineUpload(buffer).numbers;
+}
+function matchedOriginalRows(upload, matchedKeys) {
+  const exported = new Set();
+  return (upload.rows || []).filter((row) => {
+    const key = normalizeMachine(row.stationId);
+    if (!matchedKeys.has(key) || exported.has(key)) return false;
+    exported.add(key);
+    return true;
+  });
+}
+function buildFilteredOriginalCsv(upload, matchedKeys) {
+  const chunks = [];
+  if (upload.hasBom) chunks.push('\uFEFF');
+  chunks.push(upload.headerRaw || (upload.headers || []).join(upload.delimiter || ','));
+  const matchedRows = matchedOriginalRows(upload, matchedKeys);
+  if (matchedRows.length) chunks.push(upload.headerSeparator || '\n');
+  matchedRows.forEach((row, index) => {
+    chunks.push(row.raw);
+    if (index < matchedRows.length - 1) chunks.push(row.separator || '\n');
+  });
+  return chunks.join('');
 }
 function parseVendings(filePath) {
   const text = decodeCsvBuffer(fs.readFileSync(filePath));
@@ -72,20 +142,23 @@ function parseVendings(filePath) {
   });
   return rows;
 }
-function buildPolygonMachineFilter({ selectedPolygons = [], uploadBuffer, dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR } = {}) {
+function buildPolygonMachineFilter({ selectedPolygons = [], uploadBuffer, uploadFileName = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR } = {}) {
   const polygonNames = Array.from(new Set((selectedPolygons || []).map(String).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ru'));
   if (!polygonNames.length) throw new Error('Выберите хотя бы один полигон');
-  if (!uploadBuffer) throw new Error('Прикрепите CSV/TXT файл с номерами аппаратов в первой колонке');
+  if (!uploadBuffer) throw new Error('Прикрепите CSV файл со столбцом B station_id');
   const vendings = pickVendingsFile(dataDir);
-  if (!vendings) throw new Error('Файл vendings.csv или vendings_map_export_ru.csv не найден в /data');
+  if (!vendings) throw new Error('Файл vendings*.csv или vendings_map_export_ru.csv не найден в /data');
   const polygons = polygonNames.map((name) => readPolygon(name, polygonsDir)).filter(Boolean);
   if (!polygons.length) throw new Error('Выбранные полигоны не найдены');
-  const uploadNumbers = parseMachineNumberUpload(uploadBuffer);
+  const upload = parseMachineUpload(uploadBuffer);
+  upload.fileName = uploadFileName || '';
+  const uploadNumbers = upload.numbers;
   const uploadedKeys = new Set(uploadNumbers.map(normalizeMachine));
   const vendingsByNumber = new Map();
   parseVendings(vendings.fullPath).forEach((row) => { if (uploadedKeys.has(row.key) && !vendingsByNumber.has(row.key)) vendingsByNumber.set(row.key, row); });
 
   const matched = [];
+  const matchedKeys = new Set();
   const outsidePolygon = [];
   const missingInVendings = [];
   const invalidCoordinates = [];
@@ -99,23 +172,31 @@ function buildPolygonMachineFilter({ selectedPolygons = [], uploadBuffer, dataDi
     if (!polygon) { outsidePolygon.push(vending); return; }
     const machine = { ...vending, polygon: polygon.name };
     matched.push(machine);
+    matchedKeys.add(vending.key);
     const bucket = byPolygon.get(polygon.name);
     bucket.total += 1;
     bucket.machines.push(machine);
   });
 
   const polygonResults = Array.from(byPolygon.values()).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru'));
+  const filteredRows = matchedOriginalRows(upload, matchedKeys);
   return {
     success: true,
     vendingsFile: vendings.name,
     selectedPolygons: polygonNames,
     uploadedCount: uploadNumbers.length,
+    uploadedRowsCount: upload.rows.filter((row) => row.stationId).length,
     matchedCount: matched.length,
+    filteredRowsCount: filteredRows.length,
     outsidePolygonCount: outsidePolygon.length,
     missingInVendingsCount: missingInVendings.length,
     invalidCoordinatesCount: invalidCoordinates.length,
     polygons: polygonResults,
     machines: matched.sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru') || normalizeMachine(a.displayNumber).localeCompare(normalizeMachine(b.displayNumber), 'ru', { numeric: true })),
+    filteredCsv: buildFilteredOriginalCsv(upload, matchedKeys),
+    originalFileName: upload.fileName,
+    originalHeaders: upload.headers,
+    stationColumnIndex: upload.stationIdx,
     outsidePolygon,
     missingInVendings,
     invalidCoordinates
@@ -126,6 +207,8 @@ module.exports = {
   buildPolygonMachineFilter,
   listPolygonFiles,
   parseMachineNumberUpload,
+  parseMachineUpload,
+  matchedOriginalRows,
   parseVendings,
   pickVendingsFile
 };

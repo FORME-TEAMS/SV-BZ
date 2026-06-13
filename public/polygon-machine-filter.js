@@ -4,7 +4,7 @@
   const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
   const fmt = (value) => Number(value || 0).toLocaleString('ru-RU');
   const polygonLabel = (value) => String(value || '').replace(/\.geojson$/i, '');
-  let currentResult = { machines: [], polygons: [] };
+  let currentResult = { machines: [], polygons: [], filteredCsv: '' };
 
   function setStatus(text, type = '') {
     const el = byId('polygonMachineFilterStatus');
@@ -33,8 +33,8 @@
     const wrap = byId('polygonMachineFilterCards');
     if (!wrap) return;
     wrap.innerHTML = [
-      card('В файле', fmt(result.uploadedCount), 'номеров в колонке A'),
-      card('В полигонах', fmt(result.matchedCount), `vendings: ${result.vendingsFile || '—'}`, 'good'),
+      card('В файле', fmt(result.uploadedCount), `уникальных station_id, строк: ${fmt(result.uploadedRowsCount)}`),
+      card('В полигонах', fmt(result.matchedCount), `строк к выгрузке без дублей: ${fmt(result.filteredRowsCount)}`, 'good'),
       card('Вне полигонов', fmt(result.outsidePolygonCount), 'по координатам vendings'),
       card('Нет в vendings', fmt(result.missingInVendingsCount), 'номера из файла не найдены'),
       card('Без координат', fmt(result.invalidCoordinatesCount), 'нельзя определить полигон', 'warning')
@@ -52,7 +52,7 @@
     const count = byId('polygonMachineFilterCount');
     const machines = result.machines || [];
     if (count) count.textContent = `${fmt(machines.length)} аппаратов`;
-    byId('polygonMachineFilterExportBtn').disabled = !machines.length;
+    byId('polygonMachineFilterExportBtn').disabled = !currentResult.filteredCsv;
     if (!body) return;
     if (!machines.length) {
       body.innerHTML = '<tr><td colspan="6">Совпадений внутри выбранных полигонов нет</td></tr>';
@@ -69,31 +69,30 @@
   async function loadPolygons() {
     const data = await apiJson('/api/polygon-machine-filter/polygons');
     renderPolygons(data.polygons || []);
-    setStatus('Выберите полигоны и приложите файл с номерами', 'success');
+    setStatus('Выберите полигоны и приложите CSV со station_id в колонке B', 'success');
   }
   async function runFilter() {
     const file = byId('polygonMachineFilterFile')?.files?.[0];
     const polygons = selectedPolygons();
     if (!polygons.length) throw new Error('Выберите хотя бы один полигон');
-    if (!file) throw new Error('Прикрепите CSV/TXT файл с номерами в колонке A');
+    if (!file) throw new Error('Прикрепите CSV файл со столбцом B station_id');
     const form = new FormData();
     polygons.forEach((polygon) => form.append('polygons', polygon));
     form.append('file', file);
-    setStatus('Сверяем номера с vendings и полигонами...', 'loading');
+    setStatus('Сверяем station_id с vendings и полигонами...', 'loading');
     const result = await apiJson('/api/polygon-machine-filter/filter', { method: 'POST', body: form, timeout: 120000 });
     renderResult(result);
-    setStatus(`Готово: внутри полигонов ${fmt(result.matchedCount)} из ${fmt(result.uploadedCount)}`, 'success');
+    exportCsv();
+    setStatus(`Готово: скачан CSV 1 в 1, оставлено строк: ${fmt(result.filteredRowsCount)}`, 'success');
   }
-  function csvCell(value) { return `"${String(value ?? '').replace(/"/g, '""')}"`; }
   function exportCsv() {
-    const headers = ['Аппарат', 'Полигон', 'Локация', 'Адрес', 'Координаты', 'Широта', 'Долгота', 'Статус'];
-    const rows = (currentResult.machines || []).map((item) => [item.displayNumber, item.polygon, item.placeName || item.name || '', item.address || '', formatCoords(item), item.lat ?? '', item.lon ?? '', item.status || '']);
-    const csv = [headers, ...rows].map((row) => row.map(csvCell).join(';')).join('\n');
-    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+    const csv = currentResult.filteredCsv || '';
+    if (!csv) { setStatus('Нет CSV для скачивания — сначала выполните фильтр', 'error'); return; }
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `polygon-machine-filter-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = currentResult.originalFileName || `polygon-machine-filter-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   }

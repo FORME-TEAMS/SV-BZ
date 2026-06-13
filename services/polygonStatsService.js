@@ -3,6 +3,7 @@ const path = require('path');
 const { decodeCsvBuffer, parseCsvText } = require('./csvService');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
 const { getPool } = require('./db');
+const { pickLatestVendingsFile } = require('./vendingsFileService');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
@@ -44,8 +45,52 @@ function calculateDustPercent(totalCells, freeCells, explicitValue = '') {
 }
 
 function pickVendingsFile(dataDir = DEFAULT_DATA_DIR) {
-  const fullPath = path.join(dataDir, 'vendings.csv');
-  return fs.existsSync(fullPath) ? { name: 'vendings.csv', fullPath } : null;
+  return pickLatestVendingsFile(dataDir);
+}
+
+function parseDateMs(value) {
+  const text = normalizeText(value);
+  if (!text) return Number.NaN;
+  const parsed = Date.parse(text);
+  return Number.isFinite(parsed) ? parsed : Number.NaN;
+}
+
+function parseDisconnections(value) {
+  const text = normalizeText(value);
+  if (!text) return [];
+  try {
+    const parsed = JSON.parse(text);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    return [];
+  }
+}
+
+function currentDisconnectionMs(value) {
+  const disconnections = parseDisconnections(value);
+  const openEvents = disconnections
+    .filter((item) => item && item.disconnection_time && !item.connection_time)
+    .map((item) => parseDateMs(item.disconnection_time))
+    .filter(Number.isFinite);
+  if (!openEvents.length) return Number.NaN;
+  return Math.max(...openEvents);
+}
+
+function offlineInfo(status, disconnectionsValue, now = new Date()) {
+  if (normalizeText(status).toLowerCase() !== 'not_responding') {
+    return { offlineSince: '', offlineHours: null, isOfflineOver24h: false };
+  }
+  const sinceMs = currentDisconnectionMs(disconnectionsValue);
+  const nowMs = now instanceof Date ? now.getTime() : Date.now();
+  if (!Number.isFinite(sinceMs) || !Number.isFinite(nowMs) || nowMs < sinceMs) {
+    return { offlineSince: '', offlineHours: null, isOfflineOver24h: false };
+  }
+  const offlineHours = Math.round(((nowMs - sinceMs) / (60 * 60 * 1000)) * 10) / 10;
+  return {
+    offlineSince: new Date(sinceMs).toISOString(),
+    offlineHours,
+    isOfflineOver24h: offlineHours > 24
+  };
 }
 
 function findHeaderIndex(headers, patterns, fallback = -1) {
@@ -127,7 +172,7 @@ function isHiddenLocation(placeName) {
   return normalizeText(placeName).startsWith('@');
 }
 
-function parseVendingsForPolygonStats(filePath) {
+function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
   const text = decodeCsvBuffer(fs.readFileSync(filePath));
   const parsed = parseCsvText(text, { headers: true });
   const headers = parsed.headers || [];
@@ -143,11 +188,14 @@ function parseVendingsForPolygonStats(filePath) {
   const totalIdx = findHeaderIndex(headers, [/cellstotal/, /cells total/, /всего.*ячеек/, /total.*cell/], 4);
   const freeIdx = findHeaderIndex(headers, [/freecellscount/, /free cells count/, /пуст.*ячеек/, /свободн.*ячеек/, /free.*cell/], 5);
   const dustIdx = findHeaderIndex(headers, [/запыл/, /dust/, /fill.*percent/, /filled.*percent/, /occupancy.*percent/, /процент.*заполн/], -1);
+  const disconnectionsIdx = findHeaderIndex(headers, [/^disconnections$/, /отключ/, /disconnect/], -1);
 
   return rows.map((row) => {
     const cells = row.values || [];
     const totalCells = normalizeNumber(cells[totalIdx]);
     const freeCells = normalizeNumber(cells[freeIdx]);
+    const status = normalizeText(cells[statusIdx]).toLowerCase();
+    const offline = offlineInfo(status, disconnectionsIdx >= 0 ? cells[disconnectionsIdx] : '', now);
     const dustPercent = calculateDustPercent(totalCells, freeCells, dustIdx >= 0 ? cells[dustIdx] : '');
     return {
       rawText: cells.map(normalizeText).join(' '),
@@ -156,26 +204,29 @@ function parseVendingsForPolygonStats(filePath) {
       address: addressIdx >= 0 ? normalizeText(cells[addressIdx]) : '',
       name: nameIdx >= 0 && nameIdx !== placeIdx ? normalizeText(cells[nameIdx]) : '',
       vendingType: vendingTypeIdx >= 0 ? normalizeText(cells[vendingTypeIdx]) : '',
-      status: normalizeText(cells[statusIdx]).toLowerCase(),
+      status,
       lat: normalizeNumber(cells[latIdx]),
       lon: normalizeNumber(cells[lonIdx]),
       totalCells,
       freeCells,
       dustPercent: Number.isFinite(dustPercent) ? dustPercent : null,
       isEmpty: Number.isFinite(dustPercent) && dustPercent === 0,
-      isFull: Number.isFinite(dustPercent) && dustPercent === 100
+      isFull: Number.isFinite(dustPercent) && dustPercent === 100,
+      offlineSince: offline.offlineSince,
+      offlineHours: offline.offlineHours,
+      isOfflineOver24h: offline.isOfflineOver24h
     };
   });
 }
 
-function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, includeMachines = true } = {}) {
+function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, includeMachines = true, now = new Date(), machinesLimit = 1000 } = {}) {
   const vendings = pickVendingsFile(dataDir);
-  if (!vendings || !fs.existsSync(vendings.fullPath)) throw new Error('Файл vendings.csv не найден в /data');
+  if (!vendings || !fs.existsSync(vendings.fullPath)) throw new Error('Файл vendings*.csv не найден в /data');
   const selectedPolygon = readPolygon(polygon, polygonsDir);
   if (polygon && !selectedPolygon) throw new Error('Полигон не найден');
   const polygonNames = listPolygonFiles(polygonsDir);
   const allPolygons = polygonNames.map((name) => readPolygon(name, polygonsDir)).filter(Boolean);
-  const rows = parseVendingsForPolygonStats(vendings.fullPath);
+  const rows = parseVendingsForPolygonStats(vendings.fullPath, { now });
   const excluded = { vendingType: 0, machinePrefix: 0, taxi: 0, webArena: 0, notResponding: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
   const availabilityMachines = [];
   const machines = [];
@@ -211,8 +262,9 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   const empty = machines.filter((row) => row.isEmpty).length;
   const full = machines.filter((row) => row.isFull).length;
   const hasSelectedPolygon = Boolean(selectedPolygon);
-  const machineListLimit = hasSelectedPolygon ? viewMachines.length : 1000;
-  const responseMachines = hasSelectedPolygon ? viewMachines : viewMachines.slice(0, machineListLimit);
+  const configuredLimit = Number(machinesLimit);
+  const machineListLimit = hasSelectedPolygon || configuredLimit <= 0 ? viewMachines.length : configuredLimit;
+  const responseMachines = viewMachines.slice(0, machineListLimit);
   const polygonBreakdown = Array.from(polygonBuckets.values()).map((bucket) => {
     const bucketTotal = bucket.machines.length;
     const bucketAvailabilityTotal = bucket.availabilityMachines.length;
@@ -277,6 +329,9 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
       dustPercent: Number.isFinite(row.dustPercent) ? row.dustPercent : null,
       isEmpty: row.isEmpty,
       isFull: row.isFull,
+      offlineSince: row.offlineSince,
+      offlineHours: row.offlineHours,
+      isOfflineOver24h: row.isOfflineOver24h,
       lat: row.lat,
       lon: row.lon
     }));
@@ -720,5 +775,6 @@ module.exports = {
   readPolygonStatsMonthlyAverageFromDb,
 
   parseVendingsForPolygonStats,
+  offlineInfo,
   listPolygonFiles: (polygonsDir = DEFAULT_POLYGONS_DIR) => listPolygonFiles(polygonsDir)
 };

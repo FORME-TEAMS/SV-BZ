@@ -31,13 +31,18 @@ async function request(baseUrl, route, options = {}) {
     assert.deepStrictEqual(res.data.polygons, ['zone.geojson']);
     const form = new FormData();
     form.append('polygons', 'zone.geojson');
-    form.append('file', new Blob(['2001\n2002\n9999\n'], { type: 'text/csv' }), 'machines.csv');
+    form.append('file', new Blob(['name,station_id\nOne,2001\nTwo,2002\nMissing,9999\n'], { type: 'text/csv' }), 'machines.csv');
     res = await request(baseUrl, '/api/polygon-machine-filter/filter', { method: 'POST', body: form });
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.matchedCount, 1);
     assert.strictEqual(res.data.outsidePolygonCount, 1);
     assert.strictEqual(res.data.missingInVendingsCount, 1);
     assert.strictEqual(res.data.machines[0].displayNumber, '2001');
+    assert.strictEqual(res.data.filteredRowsCount, 1);
+    assert.ok(res.data.filteredCsv.includes('name,station_id'));
+    assert.ok(res.data.filteredCsv.includes('One,2001'));
+    assert.ok(!res.data.filteredCsv.includes('Two,2002'));
+    assert.strictEqual(res.data.originalFileName, 'machines.csv');
   } finally { server.close(); }
   console.log('polygonMachineFilterApi.contract.test.js passed');
 })().catch((error) => { console.error(error); process.exit(1); });
