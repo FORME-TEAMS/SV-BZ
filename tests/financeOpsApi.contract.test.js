@@ -186,14 +186,20 @@ async function request(baseUrl, route, options = {}) {
     assert.strictEqual(res.data.record.indicator, 'tolerable');
     assert.ok(auditLogs.some((log) => log.entityType === 'red_list' && log.action === 'indicator_change'));
 
+    res = await request(baseUrl, '/api/compensations/meta');
+    assert.strictEqual(res.status, 200);
+    assert.ok(res.data.reasons.includes('Обновление ПО'));
+
     res = await request(baseUrl, '/api/compensations/download?from=2026-05-15&to=2026-05-15');
     assert.strictEqual(res.status, 200);
     assert.match(res.data, /ФИО;Роль;NRP/);
+    assert.match(res.data, /Обновление ПО/);
     assert.match(res.headers.get('content-disposition'), /compensations_2026-05-15\.csv/);
     assert.ok(auditLogs.some((log) => log.entityType === 'compensation' && log.action === 'export_csv'));
 
-    res = await request(baseUrl, '/api/compensations', { method: 'POST', body: { date: '2026-05-15', fio: 'Компенсация', reason: 'Чеки', specialization: 'Курьер', amount: '250,25' } });
+    res = await request(baseUrl, '/api/compensations', { method: 'POST', body: { date: '2026-05-15', fio: 'Компенсация', reason: 'Обновление ПО', specialization: 'Инженер МСК', amount: '250,25' } });
     assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.record.reason, 'Обновление ПО');
     const compId = res.data.record.id;
     assert.ok(auditLogs.some((log) => log.entityType === 'compensation' && log.action === 'create'));
 

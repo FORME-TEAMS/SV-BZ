@@ -16,6 +16,7 @@ assert.ok(html.includes("overlay?.classList.remove('open')"));
 assert.ok(html.includes('const apiJson = (url, options = {}) => AppRuntime.apiJson(url, options);'));
 assert.ok(html.includes('const withApiAction = (action, options = {}) => AppRuntime.withApiAction(action, options);'));
 assert.ok(html.includes('apiJson(`/api/compensations/stats'));
+assert.ok(html.includes('Обновление ПО'));
 assert.ok(html.includes("apiJson('/api/compensations', { method: 'POST', body: payload })"));
 assert.ok(html.includes("loadingText: 'Сохраняем...'"));
 assert.ok(html.includes("loadingText: 'Загружаем...'"));
