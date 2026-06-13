@@ -16,6 +16,8 @@ assert.ok(js.includes('/api/polygon-stats/public-map'));
 assert.ok(js.includes('new ymaps.Map'));
 assert.ok(js.includes('new ymaps.Clusterer'));
 assert.ok(js.includes('excludedNrpCount'));
+assert.ok(js.includes('data.cache'));
+assert.ok(js.includes('кэш:'));
 assert.ok(css.includes('.public-polygon-map'));
 assert.ok(server.includes("'/polygon-stats-map'"));
 assert.ok(accessRoutes.includes("'/polygon-stats-map.js'"));

@@ -82,6 +82,8 @@ async function request(baseUrl, route) {
     assert.strictEqual(res.data.selectedPolygon, 'Корецкий.geojson');
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['2001']);
     assert.strictEqual(res.data.excludedNrpCount, 1);
+    assert.strictEqual(res.data.cache.hit, false);
+    assert.strictEqual(res.data.cache.ttlSeconds, 60);
   } finally {
     server.close();
   }

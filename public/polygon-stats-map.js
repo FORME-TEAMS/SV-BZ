@@ -56,7 +56,8 @@
     setStatus('Загружаем аппараты и проверяем NRP...', 'loading');
     const data = await apiJson(`/api/polygon-stats/public-map?state=${encodeURIComponent(state)}`);
     renderMap(Array.isArray(data.machines) ? data.machines : []);
-    setStatus(`Готово: ${fmt(data.count)} аппаратов, полигон: ${data.selectedPolygon || 'Корецкий'}, файл: ${data.vendingsFile || 'vendings.csv'}, скрыто из NRP: ${fmt(data.excludedNrpCount)}`, 'success');
+    const cacheText = data.cache ? `, кэш: ${data.cache.hit ? 'да' : 'обновлён'} (${fmt(data.cache.ageSeconds || 0)} сек.)` : '';
+    setStatus(`Готово: ${fmt(data.count)} аппаратов, полигон: ${data.selectedPolygon || 'Корецкий'}, файл: ${data.vendingsFile || 'vendings.csv'}, скрыто из NRP: ${fmt(data.excludedNrpCount)}${cacheText}`, 'success');
   }
   byId('publicPolygonMapState')?.addEventListener('change', () => loadMap().catch((error) => setStatus(error.message, 'error')));
   byId('publicPolygonMapRefresh')?.addEventListener('click', () => loadMap().catch((error) => setStatus(error.message, 'error')));
