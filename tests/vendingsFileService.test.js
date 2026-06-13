@@ -2,7 +2,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { isVendingsCsvName, listVendingsCsvFiles, listVendingsFileNames, pickLatestVendingsFile, vendingsSequence } = require('../services/vendingsFileService');
+const { describeVendingsSource, isVendingsCsvName, listVendingsCsvFiles, listVendingsFileNames, pickLatestVendingsFile, vendingsSequence } = require('../services/vendingsFileService');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vendings-files-'));
 
@@ -42,5 +42,11 @@ assert.strictEqual(vendingsSequence('vendings.csv'), 0);
 assert.strictEqual(vendingsSequence('vendings (10).csv'), 10);
 assert.strictEqual(listVendingsCsvFiles(dir)[0].name, 'vendings (10).csv');
 assert.strictEqual(pickLatestVendingsFile(dir).name, 'vendings (10).csv');
+const source = describeVendingsSource(dir);
+assert.strictEqual(source.found, true);
+assert.strictEqual(source.active.name, 'vendings (10).csv');
+assert.strictEqual(source.active.isActive, true);
+assert.deepStrictEqual(source.files.filter((file) => file.isActive).map((file) => file.name), ['vendings (10).csv']);
+assert.match(source.naming, /самым свежим/);
 
 console.log('vendingsFileService.test.js passed');

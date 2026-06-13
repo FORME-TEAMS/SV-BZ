@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const { buildOperationsHeatmap, listOperationsFiles, parseOperationsFileMeta, listPolygonFiles, readPolygon } = require('../services/heatmapService');
-const { pickLatestVendingsFile } = require('../services/vendingsFileService');
+const { describeVendingsSource, pickLatestVendingsFile } = require('../services/vendingsFileService');
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 120 * 1024 * 1024 } });
 const DATA_DIR = path.join(process.cwd(), 'data');
@@ -11,6 +11,11 @@ function latestByPattern(pattern) {
   if (!fs.existsSync(DATA_DIR)) return '';
   return fs.readdirSync(DATA_DIR).filter((name) => pattern.test(name)).sort().reverse()[0] || '';
 }
+router.get('/vendings-source', (_req, res) => {
+  try { res.json(describeVendingsSource(DATA_DIR)); }
+  catch (error) { res.status(500).json({ error: error.message }); }
+});
+
 router.get('/files', (req, res) => {
   const files = listOperationsFiles();
   const meta = files.map((name) => {

@@ -47,8 +47,28 @@ function pickLatestVendingsFile(dataDir = DEFAULT_DATA_DIR) {
   return listVendingsCsvFiles(dataDir)[0] || null;
 }
 
+
+function describeVendingsSource(dataDir = DEFAULT_DATA_DIR) {
+  const files = listVendingsCsvFiles(dataDir).map((file) => ({
+    name: file.name,
+    sequence: file.sequence,
+    mtimeMs: file.mtimeMs,
+    mtime: new Date(file.mtimeMs).toISOString(),
+    isActive: false,
+  }));
+  if (files[0]) files[0].isActive = true;
+  return {
+    dataDir,
+    found: files.length > 0,
+    active: files[0] || null,
+    files,
+    naming: 'vendings.csv = 0, vendings (N).csv = N; самый большой N считается самым свежим',
+  };
+}
+
 module.exports = {
   BASE_VENDINGS_FILE,
+  describeVendingsSource,
   DEFAULT_DATA_DIR,
   isVendingsCsvName,
   listVendingsCsvFiles,
