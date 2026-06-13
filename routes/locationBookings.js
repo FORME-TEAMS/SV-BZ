@@ -8,6 +8,9 @@ const bookingsRouter = require('./bookings');
 const router = express.Router();
 const DEFAULT_DAYS = 14;
 const MAX_DAYS = 45;
+const PUBLIC_BOOKING_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+const PUBLIC_BOOKING_RATE_LIMIT_MAX = Number(process.env.PUBLIC_LOCATION_BOOKING_RATE_LIMIT_MAX || 20);
+const publicBookingRateBuckets = new Map();
 
 function normalizeDate(value) {
   const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -39,6 +42,27 @@ function publicLocationName(fullZone) {
     .replace(/^МСК[_\s-]*/i, '')
     .replace(/^[А-ЯЁA-Z][а-яёa-z]+[_\s-]+/u, '')
     .trim() || normalized;
+}
+
+function publicBookingRateLimitKey(req) {
+  return String(req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress || 'unknown').split(',')[0].trim() || 'unknown';
+}
+
+function publicBookingRateLimit(req, res, next) {
+  const now = Date.now();
+  const key = publicBookingRateLimitKey(req);
+  const current = publicBookingRateBuckets.get(key);
+  if (!current || current.resetAt <= now) {
+    publicBookingRateBuckets.set(key, { count: 1, resetAt: now + PUBLIC_BOOKING_RATE_LIMIT_WINDOW_MS });
+    return next();
+  }
+  current.count += 1;
+  if (current.count > PUBLIC_BOOKING_RATE_LIMIT_MAX) {
+    const retryAfter = Math.max(1, Math.ceil((current.resetAt - now) / 1000));
+    res.setHeader('Retry-After', String(retryAfter));
+    return res.status(429).json({ error: 'Слишком много попыток записи. Подождите несколько минут и попробуйте снова.' });
+  }
+  return next();
 }
 
 async function ensureLocationBookingTable(pool) {
@@ -156,7 +180,7 @@ router.get('/public/location-bookings/availability', async (req, res) => {
   }
 });
 
-router.post('/public/location-bookings', async (req, res) => {
+router.post('/public/location-bookings', publicBookingRateLimit, async (req, res) => {
   try {
     res.status(201).json(await createPublicBooking({ app: req.app, fullname: req.body?.fullname, date: req.body?.date, zoneName: req.body?.zoneName, roleType: req.body?.roleType }));
   } catch (error) {
@@ -178,5 +202,5 @@ router.get('/location-bookings', async (req, res) => {
   }
 });
 
-router._private = { buildAvailability, createPublicBooking, publicLocationName, ensureLocationBookingTable, matchedPublicBookings: listExistingPublicBookings };
+router._private = { buildAvailability, createPublicBooking, publicLocationName, ensureLocationBookingTable, matchedPublicBookings: listExistingPublicBookings, publicBookingRateLimit };
 module.exports = router;

@@ -1,4 +1,5 @@
 process.env.DB_ENABLED = 'false';
+process.env.PUBLIC_LOCATION_BOOKING_RATE_LIMIT_MAX = '2';
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -67,6 +68,14 @@ async function request(baseUrl, route, options = {}) {
     res = await request(baseUrl, '/api/location-bookings?from=2026-06-10&days=1');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.bookings[0].fullname, 'Иван Иванов');
+
+    for (let i = 0; i < 2; i += 1) {
+      res = await request(baseUrl, '/api/public/location-bookings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '203.0.113.77' }, body: JSON.stringify({}) });
+      assert.strictEqual(res.status, 400);
+    }
+    res = await request(baseUrl, '/api/public/location-bookings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '203.0.113.77' }, body: JSON.stringify({}) });
+    assert.strictEqual(res.status, 429);
+    assert.match(res.data.error, /Слишком много попыток/);
   } finally { server.close(); }
   console.log('locationBookingsApi.contract.test.js passed');
 })().catch((error) => { console.error(error); process.exit(1); });
