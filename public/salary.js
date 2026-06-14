@@ -88,6 +88,7 @@
                                 ${day.engineeringCount > 0 ? `<div class="daily-stat engineering">🔧 ИНЖ: ${day.engineeringCount}</div>` : ''}
                                 ${day.moverCount > 0 ? `<div class="daily-stat mover">📦 МУВ: ${day.moverCount}</div>` : ''}
                                 ${day.iotCount > 0 ? `<div class="daily-stat iot">🌐 IoT: ${day.iotCount}</div>` : ''}
+                                ${day.removedPointsCount > 0 ? `<div class="daily-stat removed">🗑️ Удалено по таймингу: ${day.removedPointsCount}</div>` : ''}
                             </div>
                             <div class="daily-sum">
                                 Итого за день: ${day.sum.toLocaleString()} ₽
@@ -137,7 +138,7 @@
         const unknown = Number(cityStats.unknownCity || 0);
         const duplicates = Number(cityStats.duplicateSkipped || 0);
         const duplicateWindow = Number(cityStats.duplicateWindowMinutes || 0);
-        return `<div class="salary-source-info">Города: ${escapeHtml(scope)}${filtered ? ` · пропущено по другим городам: ${filtered}` : ''}${unknown ? ` · без города: ${unknown}` : ''}${duplicates ? ` · дубли аппаратов ≤ ${duplicateWindow} мин: ${duplicates}` : ''}</div>`;
+        return `<div class="salary-source-info">Города: ${escapeHtml(scope)}${filtered ? ` · пропущено по другим городам: ${filtered}` : ''}${unknown ? ` · без города: ${unknown}` : ''}${duplicates ? ` · удалено по таймингу ≤ ${duplicateWindow} мин: ${duplicates}` : ''}</div>`;
     }
 
     function displayStats(stats, container) {

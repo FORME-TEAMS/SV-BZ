@@ -150,6 +150,7 @@ router.post('/upload', upload.single('file'), async (req, res) => timeAsyncOpera
                     moverCount: data.moverCount,
                     courierCount: data.courierCount,
                     iotCount: data.iotCount,
+                    removedPointsCount: data.removedPointsCount || 0,
                     sum: data.sum
                 }))
             };

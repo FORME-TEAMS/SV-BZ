@@ -2,7 +2,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { calculateSalary } = require('../services/salaryCalculator');
+const { calculateSalary, generateSalaryReport } = require('../services/salaryCalculator');
 
 const file = path.join(os.tmpdir(), `salary-general-export-${Date.now()}.csv`);
 const header = [
@@ -27,11 +27,17 @@ fs.writeFileSync(file, [header, ...rows].map((row) => row.join('\t')).join('\n')
     assert.strictEqual(cityStats.filteredByCity, 0);
     const employee = employees.get('Лев Колесниченко');
     assert.ok(employee);
-    assert.strictEqual(employee.courierOps, 2);
-    assert.strictEqual(employee.moverOps, 2);
+    assert.strictEqual(employee.courierOps, 1);
+    assert.strictEqual(employee.moverOps, 0);
     assert.strictEqual(employee.engineeringOps, 0);
     assert.strictEqual(employee.iotOps, 0);
-    assert.strictEqual(employee.totalSum, 2 * 85 + 2 * 200);
+    assert.strictEqual(employee.totalSum, 85);
+    assert.strictEqual(cityStats.duplicateSkipped, 3);
+    const daily = employee.dailyData.get('14.06.2026');
+    assert.ok(daily);
+    assert.strictEqual(daily.removedPointsCount, 3);
+    const report = generateSalaryReport(employees, ['14.06.2026']);
+    assert.strictEqual(report[0]['14.06.2026'], '1, удалено: 3 (85₽)');
   } finally {
     fs.rmSync(file, { force: true });
   }
