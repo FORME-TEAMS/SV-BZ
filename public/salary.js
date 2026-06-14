@@ -88,6 +88,7 @@
                                 ${day.engineeringCount > 0 ? `<div class="daily-stat engineering">🔧 ИНЖ: ${day.engineeringCount}</div>` : ''}
                                 ${day.moverCount > 0 ? `<div class="daily-stat mover">📦 МУВ: ${day.moverCount}</div>` : ''}
                                 ${day.iotCount > 0 ? `<div class="daily-stat iot">🌐 IoT: ${day.iotCount}</div>` : ''}
+                                ${day.removedPointsCount > 0 ? `<div class="daily-stat removed">🗑️ Удалено по таймингу: ${day.removedPointsCount}</div>` : ''}
                             </div>
                             <div class="daily-sum">
                                 Итого за день: ${day.sum.toLocaleString()} ₽

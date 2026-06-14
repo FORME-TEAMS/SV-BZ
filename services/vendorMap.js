@@ -3,7 +3,7 @@ const path = require('path');
 
 function normalizeName(name) {
     if (!name) return '';
-    return String(name).trim().toLowerCase().replace(/\s+/g, ' ');
+    return String(name).trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ');
 }
 
 const VENDOR_FILE = path.join(__dirname, '../data/salary_vendors.tsv');

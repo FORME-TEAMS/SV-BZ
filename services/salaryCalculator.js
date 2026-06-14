@@ -274,6 +274,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         }
     };
     const acceptedMachineServiceTimestamps = new Map();
+    const removedByEmployeeDay = new Map();
     const duplicateIntervalMs = Math.max(0, Number(groupIntervalMinutes || 0)) * 60 * 1000;
 
     for (let idx = startRow; idx < rows.length; idx++) {
@@ -338,6 +339,10 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
             const hasDuplicateInWindow = acceptedTimestamps.some((timestamp) => Math.abs(taskDate.getTime() - timestamp) <= duplicateIntervalMs);
             if (hasDuplicateInWindow) {
                 stats.duplicateSkipped++;
+                const duplicateDate = formatDate(taskDate);
+                const duplicateEmployee = String(fio).trim();
+                const removedKey = `${duplicateEmployee}||${duplicateDate}`;
+                removedByEmployeeDay.set(removedKey, (removedByEmployeeDay.get(removedKey) || 0) + 1);
                 continue;
             }
             acceptedTimestamps.push(taskDate.getTime());
@@ -473,11 +478,14 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
                 moverCount: 0,
                 courierCount: 0,
                 iotCount: 0,
+                removedPointsCount: 0,
                 sum: 0
             });
         }
         
         const daily = emp.dailyData.get(dateKey);
+        daily.removedPointsCount += removedByEmployeeDay.get(`${visit.fio}||${dateKey}`) || 0;
+        removedByEmployeeDay.delete(`${visit.fio}||${dateKey}`);
         
         if (visit.engineeringCount > 0) {
             emp.engineeringOps += visit.engineeringCount;
@@ -559,7 +567,8 @@ function generateSalaryReport(employees, sortedDates) {
             const daily = emp.dailyData.get(date);
             if (daily) {
                 const totalOps = daily.courierCount + daily.engineeringCount + daily.moverCount + daily.iotCount;
-                row[date] = `${totalOps} (${daily.sum}₽)`;
+                const removedText = daily.removedPointsCount ? `, удалено: ${daily.removedPointsCount}` : '';
+                row[date] = `${totalOps}${removedText} (${daily.sum}₽)`;
             } else {
                 row[date] = '-';
             }

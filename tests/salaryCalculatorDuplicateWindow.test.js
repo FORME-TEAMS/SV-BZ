@@ -2,7 +2,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { calculateSalary } = require('../services/salaryCalculator');
+const { calculateSalary, generateSalaryReport } = require('../services/salaryCalculator');
 
 const file = path.join(os.tmpdir(), `salary-duplicates-${Date.now()}.csv`);
 const header = [
@@ -28,6 +28,11 @@ fs.writeFileSync(file, [header, ...rows].map((row) => row.join('\t')).join('\n')
     assert.strictEqual(employee.totalSum, 2 * 85);
     assert.strictEqual(cityStats.duplicateSkipped, 2);
     assert.strictEqual(cityStats.duplicateWindowMinutes, 5);
+    const daily = employee.dailyData.get('14.06.2026');
+    assert.ok(daily);
+    assert.strictEqual(daily.removedPointsCount, 2);
+    const report = generateSalaryReport(employees, ['14.06.2026']);
+    assert.strictEqual(report[0]['14.06.2026'], '2, удалено: 2 (170₽)');
   } finally {
     fs.rmSync(file, { force: true });
   }
