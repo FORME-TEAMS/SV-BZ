@@ -27,6 +27,8 @@ assert.ok(js.includes('window.SalaryApi.uploadSalaryFile'));
 assert.ok(js.includes('window.SalaryRender.renderSalaryErrorState'));
 assert.ok(js.includes('window.SalaryEvents.bindSalaryUploadArea'));
 assert.ok(js.includes('async function calculateSalary'));
+assert.ok(js.includes('<th>Удалено дублей</th>'));
+assert.ok(js.includes('emp.removedPointsCount || 0'));
 const salaryApi = fs.readFileSync('public/salary-api.js', 'utf8');
 assert.ok(salaryApi.includes("window.apiClient.json('/api/salary/upload'"));
 assert.ok(salaryApi.includes('body: formData'));

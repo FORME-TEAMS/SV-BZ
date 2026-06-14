@@ -31,8 +31,10 @@ fs.writeFileSync(file, [header, ...rows].map((row) => row.join('\t')).join('\n')
     const daily = employee.dailyData.get('14.06.2026');
     assert.ok(daily);
     assert.strictEqual(daily.removedPointsCount, 2);
+    assert.strictEqual(employee.removedPointsCount, 2);
     const report = generateSalaryReport(employees, ['14.06.2026']);
-    assert.strictEqual(report[0]['14.06.2026'], '2, удалено: 2 (170₽)');
+    assert.strictEqual(report[0]['удалено дублей'], 2);
+    assert.strictEqual(report[0]['14.06.2026'], '2 (170₽)');
   } finally {
     fs.rmSync(file, { force: true });
   }

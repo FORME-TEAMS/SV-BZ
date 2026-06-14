@@ -1,6 +1,7 @@
 const { findVendor } = require('./vendorMap');
 const { DEFAULT_SALARY_SETTINGS, normalizeSalarySettings } = require('./salarySettings');
 const { parseCsvFile } = require('./csvService');
+const { cityKey } = require('./cityDirectory');
 
 // Категории задач
 const ENGINEERING_TASKS = [
@@ -162,10 +163,6 @@ function applyMoverDailyFixedPay(emp, daily, settings = DEFAULT_SALARY_SETTINGS)
     emp.moverOps += additionalMoverOps;
     daily.sum += delta;
     emp.totalSum += delta;
-}
-
-function cityKey(value) {
-    return String(value || '').trim().toLowerCase();
 }
 
 function readCSVAsArray(filePath) {
@@ -470,6 +467,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
                 shiftsCount: 0,
                 totalSum: 0,
                 totalExecutionTime: 0,
+                removedPointsCount: 0,
                 dailyData: new Map(),
                 uniqueDays: new Set()
             });
@@ -490,7 +488,9 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         }
         
         const daily = emp.dailyData.get(dateKey);
-        daily.removedPointsCount += removedByEmployeeDay.get(`${visit.fio}||${dateKey}`) || 0;
+        const removedPointsForDay = removedByEmployeeDay.get(`${visit.fio}||${dateKey}`) || 0;
+        daily.removedPointsCount += removedPointsForDay;
+        emp.removedPointsCount += removedPointsForDay;
         removedByEmployeeDay.delete(`${visit.fio}||${dateKey}`);
         
         if (visit.engineeringCount > 0) {
@@ -565,6 +565,7 @@ function generateSalaryReport(employees, sortedDates) {
             'МУВ Операции (полевые)': emp.moverOps,
             'IoT Операции': emp.iotOps,
             'всего операций': emp.courierOps + emp.engineeringOps + emp.moverOps + emp.iotOps,
+            'удалено дублей': emp.removedPointsCount || 0,
             'время выполнения (мин)': emp.totalExecutionTime,
             'время выполнения': timeStr
         };
@@ -573,8 +574,7 @@ function generateSalaryReport(employees, sortedDates) {
             const daily = emp.dailyData.get(date);
             if (daily) {
                 const totalOps = daily.courierCount + daily.engineeringCount + daily.moverCount + daily.iotCount;
-                const removedText = daily.removedPointsCount ? `, удалено: ${daily.removedPointsCount}` : '';
-                row[date] = `${totalOps}${removedText} (${daily.sum}₽)`;
+                row[date] = `${totalOps} (${daily.sum}₽)`;
             } else {
                 row[date] = '-';
             }

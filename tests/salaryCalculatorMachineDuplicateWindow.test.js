@@ -26,6 +26,7 @@ fs.writeFileSync(file, [header, ...rows].map((row) => row.join('\t')).join('\n')
     assert.ok(employee);
     assert.strictEqual(employee.courierOps, 4);
     assert.strictEqual(cityStats.duplicateSkipped, 1);
+    assert.strictEqual(employee.removedPointsCount, 1);
     const daily = employee.dailyData.get('14.06.2026');
     assert.ok(daily);
     assert.strictEqual(daily.removedPointsCount, 1);

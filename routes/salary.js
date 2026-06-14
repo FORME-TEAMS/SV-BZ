@@ -96,7 +96,7 @@ router.post('/upload', upload.single('file'), async (req, res) => timeAsyncOpera
             'ФИО', 'вендер', 'количество смен',
             'КУРЬЕР Операции (Загрузка/Выгрузка)',
             'ИНЖ Операции', 'МУВ Операции (полевые)', 'IoT Операции',
-            'всего операций', 'время выполнения (мин)', 'время выполнения',
+            'всего операций', 'удалено дублей', 'время выполнения (мин)', 'время выполнения',
             ...sortedDates,
             'Сумма'
         ];
@@ -147,6 +147,7 @@ router.post('/upload', upload.single('file'), async (req, res) => timeAsyncOpera
                 courierOps: emp.courierOps,
                 iotOps: emp.iotOps,
                 totalExecutionTime: emp.totalExecutionTime,
+                removedPointsCount: emp.removedPointsCount || 0,
                 totalSum: emp.totalSum,
                 dailyData: Array.from(emp.dailyData.entries()).map(([date, data]) => ({
                     date: date,

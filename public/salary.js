@@ -202,6 +202,7 @@
                                 <th>МУВ</th>
                                 <th>КУРЬЕР</th>
                                 <th>IoT</th>
+                                <th>Удалено дублей</th>
                                 <th>Время</th>
                                 <th>Сумма</th>
                             </tr>
@@ -236,6 +237,7 @@
                     <td>${emp.moverOps}</td>
                     <td>${emp.courierOps || 0}</td>
                     <td>${emp.iotOps || 0}</td>
+                    <td>${emp.removedPointsCount || 0}</td>
                     <td>${timeStr}</td>
                     <td><strong>${emp.totalSum.toLocaleString()} ₽</strong></td>
                 </tr>
@@ -244,7 +246,7 @@
             if (isExpanded && emp.dailyData && emp.dailyData.length > 0) {
                 employeesHtml += `
                     <tr class="details-row">
-                        <td colspan="11" class="details-cell">
+                        <td colspan="12" class="details-cell">
                             ${getDailyDetailsHtml(emp)}
                         </td>
                     </tr>
