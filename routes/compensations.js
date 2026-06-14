@@ -6,7 +6,7 @@ const { logAudit } = require('../services/auditService');
 const router = express.Router();
 
 const REASONS = ['NRP', 'Почасовая оплата', 'Чеки', 'Стажировка', 'Аренда', 'Переклейка', 'Модульный ремонт', 'Обновление ПО', 'QR', 'Добавление ПБ', 'Воблер'];
-const SPECIALIZATIONS = ['Мувер МСК', 'Инженер МСК', 'Инженер IOT', 'Курьер'];
+const SPECIALIZATIONS = ['Мувер МСК', 'Инженер МСК', 'Инженер IOT', 'Супервайзер МСК', 'Курьер'];
 
 let compensationsTablePromise = null;
 
