@@ -135,7 +135,9 @@
         const scope = Array.isArray(data?.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : 'Все города';
         const filtered = Number(cityStats.filteredByCity || 0);
         const unknown = Number(cityStats.unknownCity || 0);
-        return `<div class="salary-source-info">Города: ${escapeHtml(scope)}${filtered ? ` · пропущено по другим городам: ${filtered}` : ''}${unknown ? ` · без города: ${unknown}` : ''}</div>`;
+        const duplicates = Number(cityStats.duplicateSkipped || 0);
+        const duplicateWindow = Number(cityStats.duplicateWindowMinutes || 0);
+        return `<div class="salary-source-info">Города: ${escapeHtml(scope)}${filtered ? ` · пропущено по другим городам: ${filtered}` : ''}${unknown ? ` · без города: ${unknown}` : ''}${duplicates ? ` · дубли аппаратов ≤ ${duplicateWindow} мин: ${duplicates}` : ''}</div>`;
     }
 
     function displayStats(stats, container) {

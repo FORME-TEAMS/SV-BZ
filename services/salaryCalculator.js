@@ -196,6 +196,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
     // [13]-Дата назначения, [14]-Итоговый статус, [15]-Дата итогового статуса.
     let idxFio = 2;
     let idxTask = 7;
+    let idxVending = 6;
     let idxStatus = 0;
     let idxDateStatus = 0;
     let idxDateAssign = 0;
@@ -205,6 +206,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         const header = rows[0];
         idxFio = findHeaderColumn(header, ['ФИО исполнителя', 'ФИО'], idxFio);
         idxTask = findHeaderColumn(header, ['Тип задачи'], idxTask);
+        idxVending = findHeaderColumn(header, ['ID вендинга', 'ID аппарата', 'Номер аппарата', 'Аппарат'], idxVending);
         idxStatus = findHeaderColumn(header, ['Итоговый статус', 'Статус'], fileType === 'courier' ? 13 : 12);
         idxDateStatus = findHeaderColumn(header, ['Дата итогового статуса', 'Дата статуса'], fileType === 'courier' ? 14 : 13);
         idxDateAssign = findHeaderColumn(header, ['Дата назначения'], fileType === 'courier' ? 12 : 11);
@@ -233,7 +235,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         console.log(`📋 МУВЕР/ИНЖЕНЕР файл без заголовка: статус в [${idxStatus}], дата статуса в [${idxDateStatus}]`);
     }
     
-    console.log(`📋 Индексы: ФИО=[${idxFio}], Задача=[${idxTask}], Статус=[${idxStatus}], Дата статуса=[${idxDateStatus}], Дата назначения=[${idxDateAssign}]`);
+    console.log(`📋 Индексы: ФИО=[${idxFio}], Задача=[${idxTask}], ID вендинга=[${idxVending}], Статус=[${idxStatus}], Дата статуса=[${idxDateStatus}], Дата назначения=[${idxDateAssign}]`);
     
     if (hasHeader) {
         console.log(`📋 Заголовок обнаружен, начинаем с строки ${startRow}`);
@@ -260,6 +262,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         wrongTaskType: 0,
         wrongCity: 0,
         unknownCity: 0,
+        duplicateSkipped: 0,
         added: 0,
         statusCounts: new Map(),
         taskTypeCounts: {
@@ -270,12 +273,15 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
             unknown: 0
         }
     };
+    const acceptedMachineServiceTimestamps = new Map();
+    const duplicateIntervalMs = Math.max(0, Number(groupIntervalMinutes || 0)) * 60 * 1000;
 
     for (let idx = startRow; idx < rows.length; idx++) {
         const row = rows[idx];
         
         const fio = row[idxFio];                    // ФИО исполнителя
         const taskRaw = row[idxTask];               // Тип задачи
+        const vendingId = String(row[idxVending] || '').trim(); // ID вендинга / аппарата
         const finalStatus = row[idxStatus];         // Итоговый статус
         const finalDateStr = row[idxDateStatus];    // Дата итогового статуса
         const assignedDateStr = row[idxDateAssign]; // Дата назначения
@@ -325,6 +331,18 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
             stats.noDate++;
             continue;
         }
+
+        if (vendingId && duplicateIntervalMs > 0) {
+            const machineKey = vendingId.toLowerCase();
+            const acceptedTimestamps = acceptedMachineServiceTimestamps.get(machineKey) || [];
+            const hasDuplicateInWindow = acceptedTimestamps.some((timestamp) => Math.abs(taskDate.getTime() - timestamp) <= duplicateIntervalMs);
+            if (hasDuplicateInWindow) {
+                stats.duplicateSkipped++;
+                continue;
+            }
+            acceptedTimestamps.push(taskDate.getTime());
+            acceptedMachineServiceTimestamps.set(machineKey, acceptedTimestamps);
+        }
         
         let executionTime = 5;
         if (assignedDateStr && assignedDateStr !== '' && finalDateStr && finalDateStr !== '') {
@@ -341,6 +359,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
             fio: String(fio).trim(),
             taskType: taskType,
             taskName: taskRaw,
+            vendingId,
             completedDate: taskDate,
             executionTime: executionTime,
             timestamp: taskDate.getTime()
@@ -368,6 +387,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
     console.log(`   Не выполнено: ${stats.notCompleted}`);
     console.log(`   Неверный тип задачи: ${stats.wrongTaskType}`);
     if (allowedCitySet) console.log(`   Не из города пользователя: ${stats.wrongCity}`);
+    console.log(`   Дубли по аппарату в интервале ${groupIntervalMinutes} мин: ${stats.duplicateSkipped}`);
     console.log(`   Без даты: ${stats.noDate}`);
     console.log(`   ✅ Добавлено операций: ${stats.added}`);
     
@@ -512,7 +532,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
     }
     console.log(`\n💰 ОБЩАЯ СУММА: ${totalSumAll.toLocaleString()} ₽`);
 
-    return { employees, visits, cityStats: { cityScope: allowedCities, filteredByCity: stats.wrongCity, unknownCity: stats.unknownCity } };
+    return { employees, visits, cityStats: { cityScope: allowedCities, filteredByCity: stats.wrongCity, unknownCity: stats.unknownCity, duplicateSkipped: stats.duplicateSkipped, duplicateWindowMinutes: groupIntervalMinutes } };
 }
 
 function generateSalaryReport(employees, sortedDates) {
