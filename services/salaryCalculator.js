@@ -338,7 +338,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
             removedByEmployeeDay.set(removedKey, (removedByEmployeeDay.get(removedKey) || 0) + 1);
         };
 
-        if (duplicateIntervalMs > 0) {
+        if (taskType === 'courier' && duplicateIntervalMs > 0) {
             const employeeKey = String(fio).trim().toLowerCase();
             const machineKey = vendingId ? vendingId.toLowerCase() : 'без-id-вендинга';
             const duplicateKey = `${employeeKey}||${machineKey}`;
