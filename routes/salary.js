@@ -8,7 +8,7 @@ const { getSalarySettings } = require('../services/salarySettings');
 const { logAudit } = require('../services/auditService');
 const { csvTemplate } = require('../services/csvService');
 const { timeAsyncOperation } = require('../services/observability');
-const { cityScopeForQuery } = require('../services/authService');
+const { cityScopeForQuery, canAccessCity } = require('../services/authService');
 
 const router = express.Router();
 
@@ -69,7 +69,11 @@ router.post('/upload', upload.single('file'), async (req, res) => timeAsyncOpera
         console.log(`📁 Тип файла: ${fileType}`);
         
         const salarySettings = await getSalarySettings();
-        const cityScope = cityScopeForQuery(req.authUser);
+        const requestedCity = String(req.body.city || '').trim();
+        if (requestedCity && !canAccessCity(req.authUser, requestedCity)) {
+            throw new Error(`Нет доступа к городу: ${requestedCity}`);
+        }
+        const cityScope = requestedCity ? [requestedCity] : cityScopeForQuery(req.authUser);
         const { employees, visits, cityStats } = await calculateSalary(filePath, fs, groupIntervalMinutes, fileType, salarySettings, { allowedCities: cityScope });
         
         // Собираем все даты

@@ -100,7 +100,7 @@
         `;
     }
 
-    async function calculateSalary(interval, fileType, calculateBtn, statsContainer, resultsContainer, isMobile = false) {
+    async function calculateSalary(interval, fileType, city, calculateBtn, statsContainer, resultsContainer, isMobile = false) {
         if (!salaryState.currentFile) return;
         
         const validation = window.SalaryEvents.validateSalaryFile(salaryState.currentFile);
@@ -113,7 +113,7 @@
         resultsContainer.innerHTML = '<div class="loading-state">⏳ Рассчитываем зарплату...</div>';
         
         try {
-            const uploadAction = () => window.SalaryApi.uploadSalaryFile({ file: salaryState.currentFile, interval, fileType });
+            const uploadAction = () => window.SalaryApi.uploadSalaryFile({ file: salaryState.currentFile, interval, fileType, city });
             const data = window.AppRuntime?.withApiAction
                 ? await window.AppRuntime.withApiAction(uploadAction, { button: calculateBtn, loadingText: 'Рассчитываем...' })
                 : await uploadAction();
@@ -285,13 +285,14 @@
     const resultsContainerDesktop = document.getElementById('resultsContainerDesktop');
     const intervalDesktop = document.getElementById('intervalDesktop');
     const fileTypeDesktop = document.getElementById('fileTypeDesktop');
+    const cityDesktop = document.getElementById('cityDesktop');
 
     window.SalaryEvents.bindSalaryUploadArea(uploadAreaDesktop, fileInputDesktop, (file) => handleFile(file, calculateBtnDesktop, uploadAreaDesktop));
 
     if (calculateBtnDesktop) {
         calculateBtnDesktop.addEventListener('click', () => {
             const fileType = fileTypeDesktop.value;
-            calculateSalary(intervalDesktop.value, fileType, calculateBtnDesktop, statsContainerDesktop, resultsContainerDesktop, false);
+            calculateSalary(intervalDesktop.value, fileType, cityDesktop?.value || '', calculateBtnDesktop, statsContainerDesktop, resultsContainerDesktop, false);
         });
     }
 
@@ -303,13 +304,14 @@
     const resultsContainerMobile = document.getElementById('resultsContainerMobile');
     const intervalMobile = document.getElementById('intervalMobile');
     const fileTypeMobile = document.getElementById('fileTypeMobile');
+    const cityMobile = document.getElementById('cityMobile');
 
     window.SalaryEvents.bindSalaryUploadArea(uploadAreaMobile, fileInputMobile, (file) => handleFile(file, calculateBtnMobile, uploadAreaMobile));
 
     if (calculateBtnMobile) {
         calculateBtnMobile.addEventListener('click', () => {
             const fileType = fileTypeMobile.value;
-            calculateSalary(intervalMobile.value, fileType, calculateBtnMobile, statsContainerMobile, resultsContainerMobile, true);
+            calculateSalary(intervalMobile.value, fileType, cityMobile?.value || '', calculateBtnMobile, statsContainerMobile, resultsContainerMobile, true);
         });
     }
 

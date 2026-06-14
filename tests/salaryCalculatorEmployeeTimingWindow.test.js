@@ -49,14 +49,14 @@ fs.writeFileSync(file, [header, ...rows].map((row) => row.join('\t')).join('\n')
     const { employees, cityStats } = await calculateSalary(file, fs, 5, 'general', undefined, { allowedCities: ['Москва'] });
     const employee = employees.get(fio);
     assert.ok(employee);
-    assert.strictEqual(employee.courierOps, 2);
-    assert.strictEqual(employee.totalSum, 2 * 85);
-    assert.strictEqual(cityStats.duplicateSkipped, 9);
+    assert.strictEqual(employee.courierOps, 11);
+    assert.strictEqual(employee.totalSum, 11 * 85);
+    assert.strictEqual(cityStats.duplicateSkipped, 0);
     const daily = employee.dailyData.get('14.06.2026');
     assert.ok(daily);
-    assert.strictEqual(daily.removedPointsCount, 9);
+    assert.strictEqual(daily.removedPointsCount, 0);
     const report = generateSalaryReport(employees, ['14.06.2026']);
-    assert.strictEqual(report[0]['14.06.2026'], '2, удалено: 9 (170₽)');
+    assert.strictEqual(report[0]['14.06.2026'], '11 (935₽)');
   } finally {
     fs.rmSync(file, { force: true });
   }

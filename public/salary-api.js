@@ -1,9 +1,10 @@
 (function () {
-  async function uploadSalaryFile({ file, interval, fileType }) {
+  async function uploadSalaryFile({ file, interval, fileType, city }) {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('interval', interval);
     formData.append('fileType', fileType);
+    if (city) formData.append('city', city);
     if (!window.apiClient?.json) throw new Error('API client is not loaded');
     const data = await window.apiClient.json('/api/salary/upload', { method: 'POST', body: formData, timeout: 60000 });
     if (data.success === false) {

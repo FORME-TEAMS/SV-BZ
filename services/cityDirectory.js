@@ -1,11 +1,9 @@
 const DEFAULT_CITY_SCOPE = ['Москва'];
 
 const DEFAULT_CITIES = [
-  { key: 'moscow', name: 'Москва', aliases: ['москва', 'мск', 'moscow', 'msk', 'москва г.'], isActive: true },
+  { key: 'moscow', name: 'Москва', aliases: ['москва', 'мск', 'moscow', 'msk', 'москва г.', 'московская область', 'мо', 'moscow region'], isActive: true },
   { key: 'saint-petersburg', name: 'Санкт-Петербург', aliases: ['санкт-петербург', 'санкт петербург', 'спб', 'питер', 'st petersburg', 'saint petersburg', 'spb'], isActive: true },
-  { key: 'kazan', name: 'Казань', aliases: ['казань', 'kazan'], isActive: true },
-  { key: 'yekaterinburg', name: 'Екатеринбург', aliases: ['екатеринбург', 'екб', 'yekaterinburg', 'ekaterinburg', 'ekb'], isActive: true },
-  { key: 'novosibirsk', name: 'Новосибирск', aliases: ['новосибирск', 'novosibirsk', 'нск'], isActive: true },
+  { key: 'sochi', name: 'Сочи', aliases: ['сочи', 'sochi'], isActive: true },
 ];
 
 function baseCityKey(value) {

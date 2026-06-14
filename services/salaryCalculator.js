@@ -273,8 +273,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
             unknown: 0
         }
     };
-    const acceptedMachineServiceTimestamps = new Map();
-    const acceptedEmployeeServiceTimestamps = new Map();
+    const acceptedEmployeeMachineTimestamps = new Map();
     const removedByEmployeeDay = new Map();
     const duplicateIntervalMs = Math.max(0, Number(groupIntervalMinutes || 0)) * 60 * 1000;
 
@@ -342,28 +341,18 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
             removedByEmployeeDay.set(removedKey, (removedByEmployeeDay.get(removedKey) || 0) + 1);
         };
 
-        if (vendingId && duplicateIntervalMs > 0) {
-            const machineKey = vendingId.toLowerCase();
-            const acceptedTimestamps = acceptedMachineServiceTimestamps.get(machineKey) || [];
-            const hasDuplicateInWindow = acceptedTimestamps.some((timestamp) => Math.abs(taskDate.getTime() - timestamp) <= duplicateIntervalMs);
-            if (hasDuplicateInWindow) {
-                registerRemovedPoint();
-                continue;
-            }
-            acceptedTimestamps.push(taskDate.getTime());
-            acceptedMachineServiceTimestamps.set(machineKey, acceptedTimestamps);
-        }
-
         if (duplicateIntervalMs > 0) {
             const employeeKey = String(fio).trim().toLowerCase();
-            const acceptedTimestamps = acceptedEmployeeServiceTimestamps.get(employeeKey) || [];
+            const machineKey = vendingId ? vendingId.toLowerCase() : 'без-id-вендинга';
+            const duplicateKey = `${employeeKey}||${machineKey}`;
+            const acceptedTimestamps = acceptedEmployeeMachineTimestamps.get(duplicateKey) || [];
             const hasDuplicateInWindow = acceptedTimestamps.some((timestamp) => Math.abs(taskDate.getTime() - timestamp) <= duplicateIntervalMs);
             if (hasDuplicateInWindow) {
                 registerRemovedPoint();
                 continue;
             }
             acceptedTimestamps.push(taskDate.getTime());
-            acceptedEmployeeServiceTimestamps.set(employeeKey, acceptedTimestamps);
+            acceptedEmployeeMachineTimestamps.set(duplicateKey, acceptedTimestamps);
         }
         
         let executionTime = 5;
