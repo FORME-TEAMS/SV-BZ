@@ -2467,3 +2467,207 @@ body[data-page="polygon-stats"] .polygon-stats-hero.polygon-stats-card:before{co
 
 /* Rich hover states for polygon statistics dashboard charts */
 .polygon-dashboard-hit{fill:rgba(15,23,42,0);stroke:rgba(37,99,235,0);stroke-width:1;cursor:help;pointer-events:all}.polygon-dashboard-hit:hover,.polygon-dashboard-hit:focus{fill:rgba(37,99,235,.12);outline:none}.polygon-dashboard-bars i{cursor:help;transition:transform .14s ease,filter .14s ease}.polygon-dashboard-bars i:hover,.polygon-dashboard-bars i:focus{transform:translateY(-4px);filter:saturate(1.15);outline:2px solid rgba(37,99,235,.2);outline-offset:2px}.polygon-stats-month-chart .axis-label{font-size:10px;fill:#94a3b8;font-weight:800}.polygon-stats-month-chart .month-hover-band{fill:rgba(37,99,235,0);cursor:help;pointer-events:all}.polygon-stats-month-chart .month-hover-band:hover,.polygon-stats-month-chart .month-hover-band:focus{fill:rgba(37,99,235,.07);outline:none}.polygon-stats-month-chart .month-dot{cursor:help;stroke:#fff;stroke-width:1.5}.polygon-stats-month-chart .month-dot:hover,.polygon-stats-month-chart .month-dot:focus{r:6;outline:none}.polygon-stats-chart-tooltip{position:fixed;z-index:9999;max-width:min(340px,calc(100vw - 24px));padding:10px 12px;border:1px solid rgba(15,23,42,.14);border-radius:14px;background:rgba(15,23,42,.94);color:#fff;box-shadow:0 18px 40px rgba(15,23,42,.26);font-size:12px;font-weight:800;line-height:1.45;white-space:normal;pointer-events:none;opacity:0;transform:translateY(4px);transition:opacity .12s ease,transform .12s ease}.polygon-stats-chart-tooltip.is-visible{opacity:1;transform:translateY(0)}
+
+/* Calm executive polygon stats dashboard theme */
+body[data-page="polygon-stats"]{
+  --polygon-bg:#f5f7fb;
+  --polygon-surface:#ffffff;
+  --polygon-surface-soft:#f8fafc;
+  --polygon-line:#e2e8f0;
+  --polygon-text:#0f172a;
+  --polygon-muted:#64748b;
+  --polygon-primary:#1e40af;
+  --polygon-primary-soft:#dbeafe;
+  --polygon-danger:#b91c1c;
+  --polygon-danger-soft:#fee2e2;
+  --polygon-warning:#b45309;
+  --polygon-warning-soft:#fef3c7;
+  --polygon-good:#15803d;
+  --polygon-good-soft:#dcfce7;
+}
+body[data-page="polygon-stats"] .polygon-stats-wrap{
+  background:linear-gradient(180deg,#f8fafc 0%,var(--polygon-bg) 48%,#eef2f7 100%);
+  gap:20px;
+}
+body[data-page="polygon-stats"] .polygon-stats-wrap:before{
+  background:linear-gradient(rgba(30,64,175,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(30,64,175,.035) 1px,transparent 1px);
+  background-size:48px 48px;
+  mask-image:linear-gradient(180deg,rgba(0,0,0,.42),transparent 58%);
+}
+body[data-page="polygon-stats"] .polygon-stats-card{
+  background:var(--polygon-surface)!important;
+  border:1px solid var(--polygon-line)!important;
+  box-shadow:0 18px 42px rgba(15,23,42,.06)!important;
+  backdrop-filter:none;
+}
+body[data-page="polygon-stats"] .polygon-stats-card:hover{
+  transform:none!important;
+  border-color:#cbd5e1!important;
+  box-shadow:0 20px 48px rgba(15,23,42,.08)!important;
+}
+body[data-page="polygon-stats"] .polygon-stats-hero.polygon-stats-card{
+  min-height:auto;
+  background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 64%,#334155 100%)!important;
+  border-color:rgba(255,255,255,.12)!important;
+  box-shadow:0 24px 60px rgba(15,23,42,.18)!important;
+}
+body[data-page="polygon-stats"] .polygon-stats-hero.polygon-stats-card:before,
+body[data-page="polygon-stats"] .polygon-stats-hero.polygon-stats-card:after{
+  opacity:.42;
+  background:rgba(255,255,255,.10);
+}
+body[data-page="polygon-stats"] .polygon-stats-hero-badges span,
+body[data-page="polygon-stats"] .polygon-stats-live-badge{
+  background:rgba(255,255,255,.12);
+  border:1px solid rgba(255,255,255,.18);
+  color:#eff6ff;
+}
+body[data-page="polygon-stats"] .polygon-stats-toolbar{
+  display:grid;
+  grid-template-columns:minmax(220px,320px) minmax(160px,220px) auto 1fr;
+  align-items:end;
+  gap:14px;
+  position:sticky;
+  top:10px;
+  z-index:5;
+}
+body[data-page="polygon-stats"] .polygon-stats-toolbar .nrp-table-status{
+  justify-self:end;
+  max-width:100%;
+}
+body[data-page="polygon-stats"] .polygon-stats-section-head{
+  padding-bottom:12px;
+  border-bottom:1px solid var(--polygon-line);
+}
+body[data-page="polygon-stats"] .polygon-stats-section-head h2,
+body[data-page="polygon-stats"] .polygon-stats-card h2{
+  color:var(--polygon-text);
+  letter-spacing:-.02em;
+}
+body[data-page="polygon-stats"] .polygon-stats-section-head p{
+  color:var(--polygon-muted);
+  max-width:760px;
+}
+body[data-page="polygon-stats"] .polygon-stats-operator-grid{
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:16px;
+}
+body[data-page="polygon-stats"] .polygon-stats-operator-card,
+body[data-page="polygon-stats"] .polygon-stat-card,
+body[data-page="polygon-stats"] .polygon-dashboard-chart{
+  background:linear-gradient(180deg,#fff,var(--polygon-surface-soft))!important;
+  border:1px solid var(--polygon-line)!important;
+  box-shadow:0 14px 28px rgba(15,23,42,.05)!important;
+}
+body[data-page="polygon-stats"] .polygon-stats-operator-card:after,
+body[data-page="polygon-stats"] .polygon-stat-card:after{
+  display:none;
+}
+body[data-page="polygon-stats"] .polygon-stats-operator-card:before,
+body[data-page="polygon-stats"] .polygon-stat-card{
+  box-shadow:inset 4px 0 0 #94a3b8!important;
+}
+body[data-page="polygon-stats"] .polygon-stats-operator-card.is-good:before,
+body[data-page="polygon-stats"] .polygon-stat-card.is-good{
+  box-shadow:inset 4px 0 0 var(--polygon-good)!important;
+}
+body[data-page="polygon-stats"] .polygon-stats-operator-card.is-danger:before,
+body[data-page="polygon-stats"] .polygon-stat-card.is-danger{
+  box-shadow:inset 4px 0 0 var(--polygon-danger)!important;
+}
+body[data-page="polygon-stats"] .polygon-stat-card.is-warning{
+  box-shadow:inset 4px 0 0 var(--polygon-warning)!important;
+}
+body[data-page="polygon-stats"] .polygon-stats-operator-card span,
+body[data-page="polygon-stats"] .polygon-stat-card span,
+body[data-page="polygon-stats"] .polygon-dashboard-chart span{
+  color:var(--polygon-muted);
+  letter-spacing:.08em;
+}
+body[data-page="polygon-stats"] .polygon-stats-operator-card strong,
+body[data-page="polygon-stats"] .polygon-stat-card strong,
+body[data-page="polygon-stats"] .polygon-dashboard-chart strong{
+  color:var(--polygon-text);
+}
+body[data-page="polygon-stats"] .polygon-stats-dashboard-charts{
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:16px;
+}
+body[data-page="polygon-stats"] .polygon-dashboard-chart{
+  min-height:210px;
+  border-radius:24px;
+}
+body[data-page="polygon-stats"] .polygon-dashboard-line path,
+body[data-page="polygon-stats"] .polygon-kpi-spark path{
+  filter:none;
+  stroke:#1e40af;
+}
+body[data-page="polygon-stats"] .polygon-dashboard-combo .is-empty,
+body[data-page="polygon-stats"] .polygon-kpi-spark.is-amber path{
+  stroke:#d97706;
+}
+body[data-page="polygon-stats"] .polygon-dashboard-combo .is-full,
+body[data-page="polygon-stats"] .polygon-kpi-spark.is-red path{
+  stroke:#b91c1c;
+}
+body[data-page="polygon-stats"] .polygon-dashboard-bars i{
+  background:linear-gradient(180deg,#334155,#64748b);
+  box-shadow:none;
+}
+body[data-page="polygon-stats"] .polygon-dashboard-hit:hover,
+body[data-page="polygon-stats"] .polygon-dashboard-hit:focus,
+body[data-page="polygon-stats"] .polygon-stats-month-chart .month-hover-band:hover,
+body[data-page="polygon-stats"] .polygon-stats-month-chart .month-hover-band:focus{
+  fill:rgba(30,64,175,.08);
+}
+body[data-page="polygon-stats"] .polygon-stats-worsening-card,
+body[data-page="polygon-stats"] .polygon-stats-mini-polygons-card,
+body[data-page="polygon-stats"] .polygon-stats-chart-card,
+body[data-page="polygon-stats"] .polygon-stats-weekly-card,
+body[data-page="polygon-stats"] .polygon-stats-monthly-card,
+body[data-page="polygon-stats"] .polygon-stats-structure-card,
+body[data-page="polygon-stats"] .polygon-stats-norms,
+body[data-page="polygon-stats"] .polygon-stats-bars-card,
+body[data-page="polygon-stats"] .polygon-stats-machines-card{
+  background:#fff!important;
+}
+body[data-page="polygon-stats"] .polygon-stats-worsening-list article{
+  background:linear-gradient(180deg,#fff,var(--polygon-danger-soft));
+  border-color:#fecaca;
+  box-shadow:inset 4px 0 0 var(--polygon-danger);
+}
+body[data-page="polygon-stats"] .polygon-stats-empty-note.is-good{
+  background:var(--polygon-good-soft);
+  border-color:#bbf7d0;
+  color:var(--polygon-good);
+}
+body[data-page="polygon-stats"] .polygon-stats-mini-polygon{
+  background:#fff;
+  border-color:var(--polygon-line);
+  box-shadow:0 10px 22px rgba(15,23,42,.05);
+}
+body[data-page="polygon-stats"] .polygon-stats-mini-polygon.is-active,
+body[data-page="polygon-stats"] .polygon-stats-view-chip.is-active{
+  border-color:var(--polygon-primary);
+  background:var(--polygon-primary-soft);
+  color:var(--polygon-primary);
+}
+body[data-page="polygon-stats"] .polygon-stats-chart-tooltip{
+  background:#111827;
+  border-color:rgba(255,255,255,.08);
+  box-shadow:0 18px 42px rgba(15,23,42,.28);
+}
+@media(max-width:1100px){
+  body[data-page="polygon-stats"] .polygon-stats-toolbar,
+  body[data-page="polygon-stats"] .polygon-stats-dashboard-charts{
+    grid-template-columns:1fr;
+  }
+  body[data-page="polygon-stats"] .polygon-stats-toolbar .nrp-table-status{
+    justify-self:stretch;
+  }
+}
+@media(max-width:768px){
+  body[data-page="polygon-stats"] .polygon-stats-wrap{gap:14px;}
+  body[data-page="polygon-stats"] .polygon-stats-operator-grid{grid-template-columns:1fr;}
+  body[data-page="polygon-stats"] .polygon-dashboard-chart{min-height:170px;}
+}
