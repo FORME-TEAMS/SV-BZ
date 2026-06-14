@@ -109,6 +109,26 @@ function getTaskType(cellValue, fileType) {
     return null;
 }
 
+
+function normalizeHeaderName(value) {
+    return String(value || '')
+        .trim()
+        .toLowerCase()
+        .replace(/ё/g, 'е')
+        .replace(/\s+/g, ' ');
+}
+
+function findHeaderColumn(headers, names, fallback) {
+    const normalizedNames = names.map(normalizeHeaderName);
+    const normalizedHeaders = (headers || []).map(normalizeHeaderName);
+    const index = normalizedHeaders.findIndex((header) => normalizedNames.includes(header));
+    return index >= 0 ? index : fallback;
+}
+
+function isGeneralExportShape(row) {
+    return Array.isArray(row) && row.length >= 16;
+}
+
 function parseDateTime(dateTimeStr) {
     if (!dateTimeStr) return null;
     const str = String(dateTimeStr);
@@ -170,30 +190,47 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
     const hasHeader = rows[0][0] === 'ID задачи' || rows[0][2] === 'ФИО исполнителя';
     const startRow = hasHeader ? 1 : 0;
     
-    // Определяем индексы в зависимости от типа файла
-    let idxFio = 2;        // ФИО исполнителя (везде одинаково)
-    let idxTask = 7;       // Тип задачи (везде одинаково)
-    let idxStatus = 0;     // Итоговый статус
-    let idxDateStatus = 0; // Дата итогового статуса
-    let idxDateAssign = 0; // Дата назначения
-    let idxCity = 10;      // Регион/город
-    
-    if (fileType === 'courier') {
-        // Курьерский файл: 16 колонок (нет колонки Резолюция)
-        // [0]-ID, [1]-ID_исп, [2]-ФИО, [3]-ID_слота, [4]-ID_локации, [5]-Название, [6]-ID_венд, [7]-Тип, [8]-План, [9]-Факт, [10]-Регион, [11]-Дата_созд, [12]-Дата_назн, [13]-Статус, [14]-Дата_статуса
+    // Определяем индексы в зависимости от заголовков и типа файла.
+    // Общая выгрузка из задач содержит 16 основных колонок:
+    // ... [8]-План, [9]-Факт, [10]-Резолюция, [11]-Регион, [12]-Дата создания,
+    // [13]-Дата назначения, [14]-Итоговый статус, [15]-Дата итогового статуса.
+    let idxFio = 2;
+    let idxTask = 7;
+    let idxStatus = 0;
+    let idxDateStatus = 0;
+    let idxDateAssign = 0;
+    let idxCity = 10;
+
+    if (hasHeader) {
+        const header = rows[0];
+        idxFio = findHeaderColumn(header, ['ФИО исполнителя', 'ФИО'], idxFio);
+        idxTask = findHeaderColumn(header, ['Тип задачи'], idxTask);
+        idxStatus = findHeaderColumn(header, ['Итоговый статус', 'Статус'], fileType === 'courier' ? 13 : 12);
+        idxDateStatus = findHeaderColumn(header, ['Дата итогового статуса', 'Дата статуса'], fileType === 'courier' ? 14 : 13);
+        idxDateAssign = findHeaderColumn(header, ['Дата назначения'], fileType === 'courier' ? 12 : 11);
+        idxCity = findHeaderColumn(header, ['Название региона', 'Регион', 'Город'], fileType === 'courier' ? 10 : 9);
+        console.log(`📋 Заголовки файла распознаны: статус в [${idxStatus}], дата статуса в [${idxDateStatus}], регион в [${idxCity}]`);
+    } else if (fileType === 'courier') {
+        // Курьерский файл без заголовка: 15/16 колонок без резолюции.
         idxStatus = 13;
         idxDateStatus = 14;
         idxDateAssign = 12;
         idxCity = 10;
-        console.log(`📋 КУРЬЕРСКИЙ файл (16 колонок): статус в [${idxStatus}], дата статуса в [${idxDateStatus}]`);
+        console.log(`📋 КУРЬЕРСКИЙ файл без заголовка: статус в [${idxStatus}], дата статуса в [${idxDateStatus}]`);
+    } else if (fileType === 'general' && isGeneralExportShape(rows[startRow])) {
+        // Общая выгрузка без заголовка: формат из /salary с план/факт/резолюцией/регионом.
+        idxStatus = 14;
+        idxDateStatus = 15;
+        idxDateAssign = 13;
+        idxCity = 11;
+        console.log(`📋 ОБЩИЙ файл без заголовка: статус в [${idxStatus}], дата статуса в [${idxDateStatus}]`);
     } else {
-        // Муверский/инженерный и общий файл: 17 колонок
-        // [0]-ID, [1]-ID_исп, [2]-ФИО, [3]-ID_слота, [4]-ID_локации, [5]-Название, [6]-ID_венд, [7]-Тип, [8]-Резолюция, [9]-Регион, [10]-Дата_созд, [11]-Дата_назн, [12]-Статус, [13]-Дата_статуса
+        // Старый муверский/инженерный файл: 14 колонок.
         idxStatus = 12;
         idxDateStatus = 13;
         idxDateAssign = 11;
         idxCity = 9;
-        console.log(`📋 МУВЕР/ИНЖЕНЕР/ОБЩИЙ файл (17 колонок): статус в [${idxStatus}], дата статуса в [${idxDateStatus}]`);
+        console.log(`📋 МУВЕР/ИНЖЕНЕР файл без заголовка: статус в [${idxStatus}], дата статуса в [${idxDateStatus}]`);
     }
     
     console.log(`📋 Индексы: ФИО=[${idxFio}], Задача=[${idxTask}], Статус=[${idxStatus}], Дата статуса=[${idxDateStatus}], Дата назначения=[${idxDateAssign}]`);
