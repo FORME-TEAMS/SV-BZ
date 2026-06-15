@@ -52,7 +52,7 @@ const MODULE_RULES = [
   {
     module: 'slots',
     prefixes: ['/api/bookings', '/api/location-bookings'],
-    paths: ['/', '/index.html', '/schedule', '/schedule.html', '/location-booking-admin', '/location-booking-admin.html'],
+    paths: ['/', '/index.html', '/schedule', '/schedule.html', '/location-booking-admin', '/location-booking-admin.html', '/supervisor-schedule', '/supervisor-schedule.html'],
   },
   { module: 'salary', prefixes: ['/api/salary'], paths: ['/salary', '/salary.html'] },
   { module: 'compensations', prefixes: ['/api/compensations'], paths: ['/compensations', '/compensations.html'] },

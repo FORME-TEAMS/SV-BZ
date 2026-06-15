@@ -507,6 +507,10 @@ app.get('/schedule', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'schedule.html'));
 });
 
+app.get('/supervisor-schedule', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'supervisor-schedule.html'));
+});
+
 app.get('/compensations', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'compensations.html'));
 });

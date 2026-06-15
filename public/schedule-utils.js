@@ -6,7 +6,7 @@
   function formatDay(iso){ const [y,m,d]=iso.split('-').map(Number); return new Date(Date.UTC(y,m-1,d)).toLocaleDateString('ru-RU',{day:'2-digit',month:'short'}).replace('.',''); }
   function dayName(iso){ const [y,m,d]=iso.split('-').map(Number); return new Date(Date.UTC(y,m-1,d)).toLocaleDateString('ru-RU',{weekday:'short'}).replace('.',''); }
   function escapeHtml(value){return String(value ?? '').replace(/[&<>"']/g,(char)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]));}
-  function roleLabel(role){ if(role === 'engineer') return 'Муверы/инженеры'; if(role === 'supervisor') return 'Супервайзеры'; return 'Курьеры'; }
+  function roleLabel(role){ return role === 'engineer' ? 'Муверы/инженеры' : 'Курьеры'; }
   function getSlotVisualState(rawStatus){
     const normalized = String(rawStatus || '').trim().toLowerCase();
     if(!normalized) return { cardClass: 'slot-planned', badgeClass: 'slot-status-planned', label: 'Запланирован' };

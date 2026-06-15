@@ -16,6 +16,7 @@
     const icon = (name) => ({
       slots: '<svg width="24" height="24" fill="none" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12.767 2h2.537l-1.29 7.09h4.775v2.487L9.313 22h-2.59l1.72-7.09h-4.47v-2.546L12.767 2Z" clip-rule="evenodd"></path></svg>',
       salary: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M11 9.5h1.5A1.5 1.5 0 0 1 14 11m-3-1.5H9.5A1.5 1.5 0 0 0 8 11v.5A1.5 1.5 0 0 0 9.5 13h3a1.5 1.5 0 0 1 1.5 1.5v.5a1.5 1.5 0 0 1-1.5 1.5H11m0-7V8m0 8.5H9.5A1.5 1.5 0 0 1 8 15m3 1.5V18"/><path d="M12 4.055A9 9 0 1 0 19.945 12M18.5 2v7M22 5.5h-7"/></g></svg>',
+      supervisorSchedule: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M8 4h8M6 8h12M7 12h10M9 16h6M10 20h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M5 4h14v16H5z" stroke="currentColor" stroke-width="1.8"/></svg>',
       schedule: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="16" height="15" rx="3" stroke="currentColor" stroke-width="1.8"/><path d="M8 3v4M16 3v4M4 10h16M8 14h3M13 14h3M8 17h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
       tasks: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M8 7h8M8 12h8M8 17h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="4" y="3" width="16" height="18" rx="3" stroke="currentColor" stroke-width="1.8"/></svg>',
       compensations: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 3v18M8 7.5h5.5a2.5 2.5 0 0 1 0 5H10.5a2.5 2.5 0 0 0 0 5H16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -33,6 +34,7 @@
         ['navSlotsNrp', 'slots', 'Слоты', '/', 'slots', true],
         ['navTasksDesktop', 'tasks', 'Задачи', '/tasks', 'tasks', true],
         ['navScheduleDesktop', 'schedule', 'График', '/schedule', 'schedule', true],
+        ['navSupervisorScheduleDesktop', 'supervisor-schedule', 'График СВ', '/supervisor-schedule', 'supervisorSchedule', true],
         ['navLocationBookingsDesktop', 'location-booking-admin', 'Записи локаций', '/location-booking-admin', 'availability', false],
         ['navNrpDesktop', 'nrp', 'NRP', '/nrp', 'nrp', true]
       ]},
