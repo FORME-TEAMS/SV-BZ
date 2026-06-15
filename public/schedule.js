@@ -12,7 +12,7 @@ const { todayIso, addDaysIso, mondayOf, daysUntilWeekEnd, formatDay, dayName, es
 
 function readScheduleStateFromUrl(){
   const params = new URLSearchParams(window.location.search || '');
-  const role = params.get('role') === 'courier' ? 'courier' : 'engineer';
+  const role = ['courier', 'engineer', 'supervisor'].includes(params.get('role')) ? params.get('role') : 'engineer';
   const start = /^\d{4}-\d{2}-\d{2}$/.test(params.get('start') || '') ? params.get('start') : mondayOf(todayIso());
   const city = params.get('city') || '';
   return { role, start, city };
@@ -41,10 +41,12 @@ function renderShell(){
     </section>
     <section class="schedule-controls schedule-mobile-actions app-mobile-actions app-mobile-filter-grid app-mobile-sticky" aria-label="Фильтры и действия расписания">
       <div class="schedule-field"><label for="scheduleSearch">Поиск ФИО или полигона</label><input id="scheduleSearch" placeholder="Введите ФИО или название полигона"></div>
-      <div class="schedule-field"><label for="scheduleRole">Тип слотов</label><select id="scheduleRole"><option value="engineer" ${initialState.role === 'engineer' ? 'selected' : ''}>Муверы/инженеры</option><option value="courier" ${initialState.role === 'courier' ? 'selected' : ''}>Курьеры</option></select></div>
+      <div class="schedule-field"><label for="scheduleRole">Тип слотов</label><select id="scheduleRole"><option value="engineer" ${initialState.role === 'engineer' ? 'selected' : ''}>Муверы/инженеры</option><option value="courier" ${initialState.role === 'courier' ? 'selected' : ''}>Курьеры</option><option value="supervisor" ${initialState.role === 'supervisor' ? 'selected' : ''}>Супервайзеры</option></select></div>
       <div class="schedule-field"><label for="scheduleCity">Город</label><select id="scheduleCity" data-initial-city="${escapeHtml(initialState.city)}"><option value="">Все доступные города</option></select></div>
       <div class="schedule-field"><label for="scheduleStart">Начало периода</label><input id="scheduleStart" type="date" value="${initialState.start}"></div>
       <button class="schedule-btn" id="scheduleRefresh" type="button">Обновить</button>
+      <button class="schedule-btn" id="generateSupervisors" type="button">Генерировать</button>
+      <button class="schedule-btn" id="exportScheduleCsv" type="button">CSV</button>
       <button class="schedule-btn" id="openWorkerModal" type="button">Добавить работника</button>
     </section>
     <section class="schedule-stats">
@@ -75,7 +77,7 @@ function renderShell(){
         <div class="schedule-modal-head"><h3>Добавить работника</h3><button class="schedule-close" id="closeWorkerModal" type="button">✕</button></div>
         <div class="schedule-modal-grid">
           <div class="schedule-field"><label for="workerFullname">ФИО</label><input id="workerFullname" placeholder="Например: Иванов Иван Иванович"></div>
-          <div class="schedule-field"><label for="workerRole">Тип</label><select id="workerRole"><option value="engineer">Муверы/инженеры</option><option value="courier">Курьеры</option></select></div>
+          <div class="schedule-field"><label for="workerRole">Тип</label><select id="workerRole"><option value="engineer">Муверы/инженеры</option><option value="courier">Курьеры</option><option value="supervisor">Супервайзеры</option></select></div>
           <div class="schedule-modal-message" id="workerModalMessage" role="status" aria-live="polite"></div>
           <button class="schedule-btn" id="saveWorker" type="button">Сохранить</button>
         </div>
@@ -101,6 +103,8 @@ function renderShell(){
   document.getElementById('scheduleStart').addEventListener('change', loadSchedule);
   document.getElementById('scheduleSearch').addEventListener('input', renderData);
   document.getElementById('openWorkerModal').addEventListener('click', openWorkerModal);
+  document.getElementById('generateSupervisors').addEventListener('click', generateSupervisorSchedule);
+  document.getElementById('exportScheduleCsv').addEventListener('click', exportScheduleCsv);
   document.getElementById('closeWorkerModal').addEventListener('click', closeWorkerModal);
   document.getElementById('workerModalOverlay').addEventListener('click', (event)=>{ if(event.target.id === 'workerModalOverlay') closeWorkerModal(); });
   document.getElementById('saveWorker').addEventListener('click', saveWorker);
@@ -355,7 +359,7 @@ function renderManualActions(person, date, dayStatus, status){
   const canEdit = Number.isInteger(Number(person.id));
   if (!canEdit) return '';
   const statusAttrs = buildStatusAttrs(person, date, dayStatus);
-  return status === 'working'
+  return status !== 'off'
     ? `<span class="manual-actions"><button class="manual-toggle" type="button" ${statusAttrs} data-status-next="working" data-status-action="edit">Изменить</button><button class="manual-toggle" type="button" ${statusAttrs} data-status-next="off">Сделать выходным</button></span>`
     : `<span class="manual-actions"><button class="manual-toggle" type="button" ${statusAttrs} data-status-next="working">Сделать рабочим</button></span>`;
 }
@@ -363,9 +367,9 @@ function renderManualActions(person, date, dayStatus, status){
 function renderMobileDay(person, date, overlaps = new Set()){
   const slots = person.days[date] || [];
   const dayStatus = person.dayStatuses?.[date] || { status: 'off', label: 'Выходной', timeRange: '', zoneName: '' };
-  const status = dayStatus.status === 'working' ? 'working' : 'off';
+  const status = ['working', 'support'].includes(dayStatus.status) ? dayStatus.status : 'off';
   const describedBy = `mobile-day-${person.id}-${date}`.replace(/[^a-zA-Z0-9_-]/g, '-');
-  const label = `${person.fullname}, ${dayName(date)} ${formatDay(date)}, ${slots.length ? `${slots.length} слотов` : status === 'working' ? 'рабочий день без слота' : 'выходной'}`;
+  const label = `${person.fullname}, ${dayName(date)} ${formatDay(date)}, ${slots.length ? `${slots.length} слотов` : status === 'support' ? 'саппорт' : status === 'working' ? 'рабочий день без слота' : 'выходной'}`;
   const content = slots.length
     ? slots.map((slot, index)=>{
       const visualState = getSlotVisualState(slot.status);
@@ -373,7 +377,7 @@ function renderMobileDay(person, date, overlaps = new Set()){
       const overlapClass = overlaps.has(overlapKey) ? ' slot-overlap' : '';
       return `<div class="schedule-mobile-slot ${visualState.cardClass}${overlapClass}" role="group" aria-label="Слот ${index + 1}: ${escapeHtml(slot.timeRange || 'время не указано')}, ${escapeHtml(slot.zone || 'зона не указана')}"><div class="schedule-mobile-slot-time">${escapeHtml(slot.timeRange || 'время —')}</div><div class="schedule-mobile-slot-zone">${escapeHtml(slot.zone || 'зона не указана')}</div><div class="schedule-mobile-slot-status app-mobile-status-chip">${escapeHtml(visualState.label)}</div>${overlaps.has(overlapKey) ? '<div class="slot-overlap-badge">Совпадение полигона</div>' : ''}</div>`;
     }).join('')
-    : `<div class="schedule-mobile-off">${status === 'working' ? 'Рабочий день' : 'Выходной'}${status === 'working' ? `<span>${escapeHtml(dayStatus.timeRange || 'время не указано')}</span><span>${escapeHtml(dayStatus.zoneName || 'локация не указана')}</span>` : ''}</div>${renderManualActions(person, date, dayStatus, status)}`;
+    : `<div class="schedule-mobile-off">${status === 'support' ? 'Саппорт' : status === 'working' ? 'Рабочий день' : 'Выходной'}${status !== 'off' ? `<span>${escapeHtml(dayStatus.timeRange || 'время не указано')}</span><span>${escapeHtml(dayStatus.zoneName || 'локация не указана')}</span>` : ''}</div>${renderManualActions(person, date, dayStatus, status)}`;
   return `<section class="schedule-mobile-day${slots.length ? '' : ' is-off'}${date === state.selectedDate ? ' is-selected' : ''}${isToday(date) ? ' is-today' : ''}" data-mobile-date="${date}" aria-label="${escapeHtml(label)}" aria-describedby="${describedBy}"><div class="schedule-mobile-day-head" id="${describedBy}"><span class="schedule-mobile-day-name">${escapeHtml(dayName(date))}</span><span class="schedule-mobile-day-date">${escapeHtml(formatDay(date))}</span></div>${content}</section>`;
 }
 
@@ -381,9 +385,9 @@ function renderDayCell(person, date, overlaps = new Set()){
   const slots = person.days[date] || [];
   if(slots.length) return `<td>${slots.map((slot)=>{ const overlapKey = `${date}::${(slot.zone || '').trim().toLowerCase()}`; const overlapClass = overlaps.has(overlapKey) ? ' slot-overlap' : ''; const visualState = getSlotVisualState(slot.status); return `<div class="slot-card ${visualState.cardClass}${overlapClass}"><div class="slot-top"><span class="slot-status ${visualState.badgeClass}">${escapeHtml(visualState.label)}</span><span class="slot-time">${escapeHtml(slot.timeRange || 'время —')}</span></div><div class="slot-zone">${escapeHtml(slot.zone)}</div><div class="slot-role">${escapeHtml(slot.status || 'Запланирован')}</div>${overlaps.has(overlapKey) ? '<div class="slot-overlap-badge">Совпадение полигона</div>' : ''}</div>`;}).join('')}</td>`;
   const dayStatus = person.dayStatuses?.[date] || { status: 'off', label: 'Выходной', timeRange: '', zoneName: '' };
-  const status = dayStatus.status === 'working' ? 'working' : 'off';
-  const label = status === 'working' ? 'Рабочий' : 'Выходной';
-  const details = status === 'working' ? `<span class="manual-details"><span>${escapeHtml(dayStatus.timeRange || 'время не указано')}</span><span>${escapeHtml(dayStatus.zoneName || 'локация не указана')}</span></span>` : '';
+  const status = ['working', 'support'].includes(dayStatus.status) ? dayStatus.status : 'off';
+  const label = status === 'support' ? 'Саппорт' : status === 'working' ? 'Рабочий' : 'Выходной';
+  const details = status !== 'off' ? `<span class="manual-details"><span>${escapeHtml(dayStatus.timeRange || 'время не указано')}</span><span>${escapeHtml(dayStatus.zoneName || 'локация не указана')}</span></span>` : '';
   const actions = renderManualActions(person, date, dayStatus, status);
   return `<td><div class="manual-cell ${status}"><span>${label}</span>${details}${actions}</div></td>`;
 }
@@ -438,7 +442,7 @@ function openStatusModal(button){
   const zones = state.data?.zones || [];
   const zoneSelect = document.getElementById('statusZone');
   document.getElementById('statusModalContext').textContent = `${state.pendingStatus.workerName} · ${formatDay(state.pendingStatus.date)}`;
-  zoneSelect.innerHTML = zones.map((zone)=>`<option value="${escapeHtml(zone.id)}" data-name="${escapeHtml(zone.name)}">${escapeHtml(zone.shortName || zone.name)}</option>`).join('');
+  zoneSelect.innerHTML = zones.length ? zones.map((zone)=>`<option value="${escapeHtml(zone.id)}" data-name="${escapeHtml(zone.name)}">${escapeHtml(zone.shortName || zone.name)}</option>`).join('') : '<option value="" data-name="Рабочий день">Рабочий день</option>';
   document.getElementById('statusStartTime').value = button.dataset.statusStart || '09:00';
   document.getElementById('statusEndTime').value = button.dataset.statusEnd || '21:00';
   if(button.dataset.statusZoneId){
@@ -503,6 +507,41 @@ async function saveDayStatus(source){
     }
     throw error;
   }
+}
+
+
+async function generateSupervisorSchedule(){
+  const start = document.getElementById('scheduleStart').value || mondayOf(todayIso());
+  const role = document.getElementById('scheduleRole').value;
+  if (role !== 'supervisor') document.getElementById('scheduleRole').value = 'supervisor';
+  try{
+    await apiJson('/api/bookings/schedule/supervisors/generate', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ start }) });
+    await loadSchedule();
+  }catch(error){
+    window.AppUI?.notifyByType?.(`❌ ${error.message || 'Не удалось сгенерировать график СВ'}`, 'error');
+  }
+}
+
+function exportScheduleCsv(){
+  const data = state.data;
+  if(!data) return;
+  const rows = [['ФИО', 'Роль', ...data.dates.map((date)=>`${dayName(date)} ${formatDay(date)}`)]];
+  data.performers.forEach((person)=>{
+    rows.push([person.fullname, person.role || roleLabel(data.roleType), ...data.dates.map((date)=>{
+      const slots = person.days?.[date] || [];
+      if(slots.length) return slots.map((slot)=>`${slot.timeRange || ''} ${slot.zone || ''}`.trim()).join(' | ');
+      const status = person.dayStatuses?.[date] || { label: 'Выходной' };
+      return [status.label || status.status || 'Выходной', status.timeRange, status.zoneName].filter(Boolean).join(' · ');
+    })]);
+  });
+  const csv = rows.map((row)=>row.map((cell)=>`"${String(cell ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');
+  const blob = new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `schedule-${data.roleType}-${data.start}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 renderShell();

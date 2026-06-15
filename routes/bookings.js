@@ -30,7 +30,9 @@ function addDays(date, days) {
 }
 
 function normalizeRoleType(roleType) {
-    return roleType === 'engineer' ? 'engineer' : 'courier';
+    if (roleType === 'engineer') return 'engineer';
+    if (roleType === 'supervisor') return 'supervisor';
+    return 'courier';
 }
 
 function timeRange(booking) {
@@ -41,7 +43,9 @@ function timeRange(booking) {
 }
 
 function roleLabel(roleType) {
-    return roleType === 'engineer' ? 'Муверы/инженеры' : 'Курьеры';
+    if (roleType === 'engineer') return 'Муверы/инженеры';
+    if (roleType === 'supervisor') return 'Супервайзеры';
+    return 'Курьеры';
 }
 
 
@@ -227,6 +231,8 @@ async function ensureScheduleTables() {
         );
     }
 
+    await pool.query("ALTER TABLE schedule_workers MODIFY role_type VARCHAR(32) NOT NULL DEFAULT 'engineer'").catch(() => {});
+
     return pool;
 }
 
@@ -337,6 +343,7 @@ function emptyDays(dates) {
 
 function statusLabel(status) {
     if (status === 'working') return 'Рабочий';
+    if (status === 'support') return 'Саппорт';
     return 'Выходной';
 }
 
@@ -453,23 +460,28 @@ router.put('/schedule/day-status', async (req, res) => {
     try {
         const workerId = Number(req.body?.workerId);
         const date = String(req.body?.date || '').trim();
-        const status = req.body?.status === 'working' ? 'working' : 'off';
-        const startTime = status === 'working' ? String(req.body?.startTime || '').trim() : '';
-        const endTime = status === 'working' ? String(req.body?.endTime || '').trim() : '';
-        const zoneId = status === 'working' ? Number(req.body?.zoneId || 0) : 0;
-        const zoneName = status === 'working' ? normalizeZone(req.body?.zoneName || '') : '';
+        const requestedStatus = String(req.body?.status || '').trim();
+        const status = ['working', 'support'].includes(requestedStatus) ? requestedStatus : 'off';
+        const startTime = status !== 'off' ? String(req.body?.startTime || '').trim() : '';
+        const endTime = status !== 'off' ? String(req.body?.endTime || '').trim() : '';
+        const zoneId = status !== 'off' ? Number(req.body?.zoneId || 0) : 0;
+        const zoneName = status !== 'off' ? normalizeZone(req.body?.zoneName || '') : '';
         if (!Number.isInteger(workerId) || workerId <= 0 || !toDate(date)) {
             return res.status(400).json({ error: 'workerId и date обязательны' });
         }
-        if (status === 'working' && (!startTime || !endTime || !zoneName)) {
+        if (status !== 'off' && (!startTime || !endTime || !zoneName)) {
             return res.status(400).json({ error: 'Для рабочего дня укажите время и локацию' });
         }
 
         const pool = await ensureScheduleTables();
         if (!pool) return res.status(500).json({ error: 'DB not connected' });
         if (status === 'working') {
-            const allowedZones = await allowedZoneNames('all', pool, cityScopeForQuery(req.authUser));
-            if (!new Set(allowedZones).has(zoneName)) return res.status(403).json({ error: 'Нет доступа к городу зоны' });
+            const [workerRows] = await pool.query('SELECT role_type FROM schedule_workers WHERE id = ? LIMIT 1', [workerId]);
+            const isSupervisor = workerRows[0]?.role_type === 'supervisor';
+            if (!isSupervisor) {
+                const allowedZones = await allowedZoneNames('all', pool, cityScopeForQuery(req.authUser));
+                if (!new Set(allowedZones).has(zoneName)) return res.status(403).json({ error: 'Нет доступа к городу зоны' });
+            }
         }
         await pool.query(
             `INSERT INTO schedule_day_statuses (worker_id, work_date, status, start_time, end_time, zone_id, zone_name)
@@ -478,6 +490,34 @@ router.put('/schedule/day-status', async (req, res) => {
             [workerId, date, status, startTime || null, endTime || null, zoneId || null, zoneName || null]
         );
         res.json({ success: true, status, startTime, endTime, zoneId: zoneId || null, zoneName });
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+
+router.post('/schedule/supervisors/generate', async (req, res) => {
+    try {
+        const start = toDate(req.body?.start) || toDate(new Date().toISOString().slice(0, 10));
+        const days = 7;
+        const dates = Array.from({ length: days }, (_, index) => formatIsoDate(addDays(start, index)));
+        const pool = await ensureScheduleTables();
+        if (!pool) return res.status(500).json({ error: 'DB not connected' });
+        const supervisors = await listScheduleWorkers('supervisor', pool);
+        for (let index = 0; index < supervisors.length; index += 1) {
+            const supportCount = index % 2 === 0 ? 2 : 3;
+            const supportIndexes = new Set(Array.from({ length: supportCount }, (_, offset) => (index + offset * 2) % days));
+            for (let dayIndex = 0; dayIndex < dates.length; dayIndex += 1) {
+                const status = supportIndexes.has(dayIndex) ? 'support' : 'working';
+                await pool.query(
+                    `INSERT INTO schedule_day_statuses (worker_id, work_date, status, start_time, end_time, zone_id, zone_name)
+                     VALUES (?, ?, ?, '09:00', '21:00', NULL, ?)
+                     ON DUPLICATE KEY UPDATE status = VALUES(status), start_time = VALUES(start_time), end_time = VALUES(end_time), zone_id = VALUES(zone_id), zone_name = VALUES(zone_name)`,
+                    [Number(supervisors[index].id), dates[dayIndex], status, status === 'support' ? 'Саппорт' : 'Рабочий день']
+                );
+            }
+        }
+        res.json({ success: true, generated: supervisors.length, dates });
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
@@ -541,9 +581,33 @@ router.get('/schedule/range', async (req, res) => {
             performer.totalSlots += 1;
         });
 
+        const scheduleWorkers = await listScheduleWorkers(roleType, pool);
+        const workerStatuses = await listScheduleStatuses(scheduleWorkers.map((worker) => worker.id), dates, pool);
+        scheduleWorkers.forEach((worker) => {
+            const key = `db:${worker.id}`;
+            if (!performersMap.has(key)) {
+                performersMap.set(key, {
+                    id: worker.id,
+                    fullname: worker.fullname,
+                    role: roleLabel(roleType),
+                    roleType,
+                    days: emptyDays(dates),
+                    dayStatuses: Object.fromEntries(dates.map((date) => [date, { status: 'off', label: 'Выходной' }])),
+                    totalSlots: 0,
+                    workingDays: 0,
+                    source: worker.source || 'db'
+                });
+            }
+            const performer = performersMap.get(key);
+            dates.forEach((date) => {
+                const saved = workerStatuses.get(`${worker.id}:${date}`);
+                if (saved) performer.dayStatuses[date] = saved;
+            });
+        });
+
         const performers = [...performersMap.values()]
             .map((performer) => {
-                performer.workingDays = dates.filter((date) => performer.days[date].length > 0 || performer.dayStatuses[date]?.status === 'working').length;
+                performer.workingDays = dates.filter((date) => performer.days[date].length > 0 || ['working', 'support'].includes(performer.dayStatuses[date]?.status)).length;
                 return performer;
             })
             .sort((a, b) => a.fullname.localeCompare(b.fullname, 'ru'));
@@ -574,9 +638,9 @@ router.get('/schedule/range', async (req, res) => {
             csvSource: req.app.locals.workshiftsSourceStatus || null,
             stats: {
                 performers: performers.length,
-                workers: 0,
+                workers: scheduleWorkers.length,
                 totalSlots: rangeBookings.length,
-                workingToday: performers.filter((performer) => performer.days[dates[0]]?.length || performer.dayStatuses[dates[0]]?.status === 'working').length,
+                workingToday: performers.filter((performer) => performer.days[dates[0]]?.length || ['working', 'support'].includes(performer.dayStatuses[dates[0]]?.status)).length,
                 withoutSlotToday: performers.filter((performer) => !performer.days[dates[0]]?.length).length,
                 zones: zoneStats
             }
