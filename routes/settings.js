@@ -5,6 +5,7 @@ const { listAuditLogs, logAudit } = require('../services/auditService');
 const { MODULES } = require('../config/modules');
 const { validateUserPayload } = require('../services/requestValidation');
 const { listCities } = require('../services/cityDirectory');
+const { listPolygonCityAdmin, assignPolygonToCity, savePolygonForCity } = require('../services/polygonCityService');
 
 const router = express.Router();
 
@@ -28,6 +29,42 @@ router.get('/users', async (req, res) => {
 
 router.get('/cities', async (_req, res) => {
   res.json({ cities: listCities() });
+});
+
+
+function polygonAdminOptions(req) {
+  return {
+    dataDir: req.app.locals.polygonStatsDataDir,
+    polygonsDir: req.app.locals.polygonStatsPolygonsDir
+  };
+}
+
+router.get('/polygon-cities', async (req, res) => {
+  try {
+    res.json(listPolygonCityAdmin(polygonAdminOptions(req)));
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.post('/polygon-cities/assign', async (req, res) => {
+  try {
+    const result = assignPolygonToCity({ ...(req.body || {}), ...polygonAdminOptions(req) });
+    await logAudit({ entityType: 'polygon_city', entityId: result.polygon, action: 'assign', createdBy: req.authUser?.login, after: result });
+    res.json({ success: true, result });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+router.post('/polygon-cities', async (req, res) => {
+  try {
+    const result = savePolygonForCity({ ...(req.body || {}), dataDir: req.app.locals.polygonStatsDataDir });
+    await logAudit({ entityType: 'polygon_city', entityId: result.polygon, action: 'create', createdBy: req.authUser?.login, after: result });
+    res.status(201).json({ success: true, result });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
 });
 
 router.post('/users', async (req, res) => {

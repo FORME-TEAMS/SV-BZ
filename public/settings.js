@@ -211,6 +211,83 @@ byId('changePasswordForm')?.addEventListener('submit', async (event) => {
   }
 });
 
+
+function setPolygonCitiesMessage(text, type = '') {
+  const el = byId('polygonCitiesMessage');
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = `settings-message ${type}`.trim();
+}
+
+function renderPolygonCityOptions(select, selected = 'Москва') {
+  if (!select) return;
+  select.innerHTML = singleCityOptionsHtml(selected);
+}
+
+async function loadPolygonCities() {
+  const body = byId('polygonCitiesBody');
+  if (!body) return;
+  try {
+    const data = await apiJson('/api/settings/polygon-cities');
+    const assignSelect = byId('polygonAssignName');
+    if (assignSelect) {
+      const names = data.rootPolygons || [];
+      assignSelect.innerHTML = names.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+      assignSelect.disabled = !names.length;
+    }
+    renderPolygonCityOptions(byId('polygonAssignCity'), 'Москва');
+    renderPolygonCityOptions(byId('polygonCreateCity'), 'Москва');
+    const rows = (data.cities || []).map((city) => `
+      <tr>
+        <td><b>${escapeHtml(city.name)}</b><br><span class="settings-subtitle">${escapeHtml(city.code || '')}</span></td>
+        <td><code>${escapeHtml(city.polygonsDir || '')}</code></td>
+        <td>${(city.polygons || []).length ? city.polygons.map((name) => `<span class="role-pill">${escapeHtml(name)}</span>`).join(' ') : '<span class="settings-subtitle">Пока нет полигонов</span>'}</td>
+      </tr>`).join('');
+    body.innerHTML = rows || '<tr><td colspan="3">Нет городов для полигонов</td></tr>';
+    const unassigned = data.unassignedPolygons || [];
+    setPolygonCitiesMessage(unassigned.length ? `Не привязаны к городам: ${unassigned.join(', ')}` : 'Все общие полигоны привязаны или находятся в городских папках', unassigned.length ? '' : 'ok');
+  } catch (error) {
+    body.innerHTML = `<tr><td colspan="3">${escapeHtml(error.message)}</td></tr>`;
+    setPolygonCitiesMessage(error.message, 'error');
+  }
+}
+
+byId('polygonAssignForm')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  setPolygonCitiesMessage('');
+  try {
+    await withApiAction(() => apiJson('/api/settings/polygon-cities/assign', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ polygon: byId('polygonAssignName').value, city: byId('polygonAssignCity').value })
+    }), { button: event.submitter, loadingText: 'Привязываем...' });
+    setPolygonCitiesMessage('Полигон привязан к городу', 'ok');
+    await loadPolygonCities();
+    await loadAudit();
+  } catch (error) {
+    setPolygonCitiesMessage(error.message, 'error');
+  }
+});
+
+byId('polygonCreateForm')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  setPolygonCitiesMessage('');
+  try {
+    await withApiAction(() => apiJson('/api/settings/polygon-cities', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: byId('polygonCreateName').value, city: byId('polygonCreateCity').value, geojson: byId('polygonCreateGeojson').value })
+    }), { button: event.submitter, loadingText: 'Добавляем...' });
+    byId('polygonCreateName').value = '';
+    byId('polygonCreateGeojson').value = '';
+    setPolygonCitiesMessage('Полигон добавлен в городскую папку', 'ok');
+    await loadPolygonCities();
+    await loadAudit();
+  } catch (error) {
+    setPolygonCitiesMessage(error.message, 'error');
+  }
+});
+
 async function loadSalarySettings() {
   const data = await apiJson('/api/settings/salary-settings');
   const settings = data.settings || {};
@@ -369,6 +446,7 @@ async function initSettingsPage() {
   }
   setAccessMessage('');
   await loadUsers();
+  await loadPolygonCities();
   await loadSalarySettings();
   await loadZones();
   await loadAudit();

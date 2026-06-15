@@ -9,6 +9,7 @@ const { initDb, hasConfig } = require('./services/db');
 const { logAudit } = require('./services/auditService');
 const { recordPolygonStatsMonthlyAverageAsync, recordPolygonStatsSnapshotAsync } = require('./services/polygonStatsService');
 const { collectDailyCheck } = require('./services/dailyCheckService');
+const { listCities } = require('./services/cityDirectory');
 const { requestIdMiddleware, recordLoginFailure: recordFailedLoginMetric, recordLoginRateLimited } = require('./services/observability');
 const { sendHealth, sendReady } = require('./services/healthService');
 const { findActiveUser, verifyCredentials, seedAuthUsersFromConfig, changeOwnPassword, canManageUsers, canMutateData, canAccessModule, canExportCsv, canDeleteRecords } = require('./services/authService');
@@ -375,19 +376,33 @@ function scheduleDailyCheckCollection(targetApp = app) {
     return setManagedTimeout(targetApp, 'dailyCheckTimer', run, millisecondsUntilNextDailyCheckRun());
 }
 
-async function capturePolygonStatsForApp(targetApp = app) {
+async function capturePolygonStatsForApp(targetApp = app, city = 'Москва') {
     return await recordPolygonStatsSnapshotAsync({
+        city,
         dataDir: targetApp.locals.polygonStatsDataDir,
         polygonsDir: targetApp.locals.polygonStatsPolygonsDir,
         historyPath: targetApp.locals.polygonStatsHistoryPath
     });
 }
 
+async function capturePolygonStatsForAllCities(targetApp = app) {
+    const cities = listCities().filter((city) => city.isActive !== false && ['Москва', 'Санкт-Петербург'].includes(city.name));
+    const results = [];
+    for (const city of cities) {
+        try {
+            results.push(await capturePolygonStatsForApp(targetApp, city.name));
+        } catch (error) {
+            console.error(`⚠️ Ошибка записи статистики полигонов (${city.name}):`, error.message);
+        }
+    }
+    return results;
+}
+
 function scheduleDailyPolygonStatsCapture(targetApp = app) {
     const run = async () => {
         try {
-            const result = await capturePolygonStatsForApp(targetApp);
-            console.log(`📈 Статистика полигонов записана: ${result.snapshot.snapshotDate}, полигонов: ${result.snapshot.polygons.length}, storage: ${result.storage}`);
+            const results = await capturePolygonStatsForAllCities(targetApp);
+            results.forEach((result) => console.log(`📈 Статистика полигонов записана: ${result.snapshot.city || 'Москва'} ${result.snapshot.snapshotDate}, полигонов: ${result.snapshot.polygons.length}, storage: ${result.storage}`));
         } catch (error) {
             console.error('⚠️ Ошибка записи статистики полигонов:', error.message);
         } finally {
@@ -398,18 +413,33 @@ function scheduleDailyPolygonStatsCapture(targetApp = app) {
 }
 
 
-async function capturePolygonStatsMonthlyAverageForApp(targetApp = app) {
+async function capturePolygonStatsMonthlyAverageForApp(targetApp = app, city = 'Москва') {
     return await recordPolygonStatsMonthlyAverageAsync({
+        city,
+        dataDir: targetApp.locals.polygonStatsDataDir,
         historyPath: targetApp.locals.polygonStatsHistoryPath,
         monthlyPath: targetApp.locals.polygonStatsMonthlyAveragesPath
     });
 }
 
+async function capturePolygonStatsMonthlyAverageForAllCities(targetApp = app) {
+    const cities = listCities().filter((city) => city.isActive !== false && ['Москва', 'Санкт-Петербург'].includes(city.name));
+    const results = [];
+    for (const city of cities) {
+        try {
+            results.push(await capturePolygonStatsMonthlyAverageForApp(targetApp, city.name));
+        } catch (error) {
+            console.error(`⚠️ Ошибка средней статистики полигонов (${city.name}):`, error.message);
+        }
+    }
+    return results;
+}
+
 function scheduleMonthlyPolygonStatsAverage(targetApp = app) {
     const run = async () => {
         try {
-            const result = await capturePolygonStatsMonthlyAverageForApp(targetApp);
-            console.log(`📊 Средняя статистика полигонов за месяц записана: ${result.average.month}, полигонов: ${result.average.polygons.length}, storage: ${result.storage}`);
+            const results = await capturePolygonStatsMonthlyAverageForAllCities(targetApp);
+            results.forEach((result) => console.log(`📊 Средняя статистика полигонов за месяц записана: ${result.average.city || 'Москва'} ${result.average.month}, полигонов: ${result.average.polygons.length}, storage: ${result.storage}`));
         } catch (error) {
             console.error('⚠️ Ошибка записи средней статистики полигонов за месяц:', error.message);
         } finally {
