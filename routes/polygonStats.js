@@ -1,6 +1,11 @@
 const express = require('express');
 const nrpRepository = require('../services/nrpRepository');
+const authService = require('../services/authService');
+const canAccessCity = authService.canAccessCity || (() => true);
+const cityScopeForQuery = authService.cityScopeForQuery || (() => []);
+const { listCities, resolveCity } = require('../services/cityDirectory');
 
+const polygonStatsService = require('../services/polygonStatsService');
 const {
   buildPolygonStats,
   buildPolygonStatsHistoryViewAsync,
@@ -8,17 +13,46 @@ const {
   listPolygonFiles,
   recordPolygonStatsMonthlyAverageAsync,
   recordPolygonStatsSnapshotAsync
-} = require('../services/polygonStatsService');
+} = polygonStatsService;
+const resolveCityDataDir = polygonStatsService.resolveCityDataDir || ((dataDir) => dataDir);
+const resolveCityPolygonsDir = polygonStatsService.resolveCityPolygonsDir || ((polygonsDir) => polygonsDir);
 
 const router = express.Router();
 const PUBLIC_MAP_POLYGON = 'Корецкий';
 const PUBLIC_MAP_CACHE_TTL_MS = Number(process.env.POLYGON_STATS_PUBLIC_MAP_CACHE_TTL_MS || 60 * 1000);
 const publicMapCache = new Map();
 
+
+function requestedCity(req) {
+  const scope = cityScopeForQuery(req.authUser);
+  const requested = resolveCity(req.query.city || req.body?.city || scope[0] || 'Москва');
+  if (!canAccessCity(req.authUser, requested)) {
+    const error = new Error('Нет доступа к статистике полигонов выбранного города');
+    error.status = 403;
+    throw error;
+  }
+  return requested;
+}
+
+function cityOptions(req) {
+  const city = requestedCity(req);
+  const dataDir = resolveCityDataDir(req.app.locals.polygonStatsDataDir, city);
+  const polygonsDir = resolveCityPolygonsDir(req.app.locals.polygonStatsPolygonsDir, req.app.locals.polygonStatsDataDir, city);
+  return { city, dataDir, polygonsDir };
+}
+
+function allowedCities(req) {
+  const scope = cityScopeForQuery(req.authUser);
+  const names = scope.length ? scope : listCities().filter((city) => city.isActive !== false).map((city) => city.name);
+  return names.filter((city) => canAccessCity(req.authUser, city));
+}
+
 function polygonStatsOptions(req) {
+  const cityConfig = cityOptions(req);
   return {
-    dataDir: req.app.locals.polygonStatsDataDir,
-    polygonsDir: req.app.locals.polygonStatsPolygonsDir,
+    city: cityConfig.city,
+    dataDir: cityConfig.dataDir,
+    polygonsDir: cityConfig.polygonsDir,
     historyPath: req.app.locals.polygonStatsHistoryPath,
     monthlyPath: req.app.locals.polygonStatsMonthlyAveragesPath
   };
@@ -26,9 +60,10 @@ function polygonStatsOptions(req) {
 
 router.get('/polygons', (req, res) => {
   try {
-    res.json({ polygons: listPolygonFiles(req.app.locals.polygonStatsPolygonsDir) });
+    const cityConfig = cityOptions(req);
+    res.json({ city: cityConfig.city, cities: allowedCities(req), polygons: listPolygonFiles(cityConfig.polygonsDir, cityConfig.dataDir, cityConfig.city) });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 
@@ -77,6 +112,7 @@ function publicMachinePayload(item) {
 function publicMapCacheKey(req, state) {
   return JSON.stringify({
     state,
+    city: requestedCity(req),
     dataDir: req.app.locals.polygonStatsDataDir || '',
     polygonsDir: req.app.locals.polygonStatsPolygonsDir || '',
     polygon: PUBLIC_MAP_POLYGON,
@@ -113,10 +149,12 @@ function writePublicMapCache(key, payload, now = Date.now()) {
 }
 
 async function buildPublicMapPayload(req, state) {
+  const cityConfig = cityOptions(req);
   const data = buildPolygonStats({
-    polygon: publicMapPolygon(req.app.locals.polygonStatsPolygonsDir),
-    dataDir: req.app.locals.polygonStatsDataDir,
-    polygonsDir: req.app.locals.polygonStatsPolygonsDir,
+    polygon: publicMapPolygon(cityConfig.polygonsDir),
+    city: cityConfig.city,
+    dataDir: cityConfig.dataDir,
+    polygonsDir: cityConfig.polygonsDir,
     includeMachines: true,
     machinesLimit: 0
   });
@@ -144,7 +182,7 @@ router.get('/public-map', async (req, res) => {
     if (cached) return res.json(cached);
     return res.json(writePublicMapCache(cacheKey, await buildPublicMapPayload(req, state)));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 
@@ -152,12 +190,11 @@ router.get('/summary', (req, res) => {
   try {
     res.json(buildPolygonStats({
       polygon: String(req.query.polygon || ''),
-      dataDir: req.app.locals.polygonStatsDataDir,
-      polygonsDir: req.app.locals.polygonStatsPolygonsDir,
+      ...cityOptions(req),
       includeMachines: false
     }));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 
@@ -165,12 +202,11 @@ router.get('/machines', (req, res) => {
   try {
     res.json(buildPolygonStats({
       polygon: String(req.query.polygon || ''),
-      dataDir: req.app.locals.polygonStatsDataDir,
-      polygonsDir: req.app.locals.polygonStatsPolygonsDir,
+      ...cityOptions(req),
       includeMachines: true
     }));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 
@@ -178,11 +214,12 @@ router.get('/history', async (req, res) => {
   try {
     res.json(await buildPolygonStatsHistoryViewAsync({
       polygon: String(req.query.polygon || ''),
+      ...cityOptions(req),
       historyPath: req.app.locals.polygonStatsHistoryPath,
       limit: req.query.limit
     }));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 
@@ -191,11 +228,12 @@ router.get('/monthly-average', async (req, res) => {
   try {
     res.json(await buildPolygonStatsMonthlyAverageViewAsync({
       polygon: String(req.query.polygon || ''),
+      ...cityOptions(req),
       month: String(req.query.month || ''),
       monthlyPath: req.app.locals.polygonStatsMonthlyAveragesPath
     }));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 
@@ -204,7 +242,7 @@ router.post('/monthly-average', async (req, res) => {
     const result = await recordPolygonStatsMonthlyAverageAsync(polygonStatsOptions(req));
     res.json({ success: true, average: result.average, storage: result.storage });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 
@@ -213,7 +251,7 @@ router.post('/snapshot', async (req, res) => {
     const result = await recordPolygonStatsSnapshotAsync(polygonStatsOptions(req));
     res.json({ success: true, snapshot: result.snapshot, storage: result.storage });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 

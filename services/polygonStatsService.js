@@ -4,16 +4,49 @@ const { decodeCsvBuffer, parseCsvText } = require('./csvService');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
 const { getPool } = require('./db');
 const { pickLatestVendingsFile } = require('./vendingsFileService');
+const { resolveCity, cityKey } = require('./cityDirectory');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
 const DEFAULT_HISTORY_PATH = path.join(DEFAULT_DATA_DIR, 'polygon-stats-history.json');
 const DEFAULT_MONTHLY_AVERAGES_PATH = path.join(DEFAULT_DATA_DIR, 'polygon-stats-monthly-averages.json');
+const CITY_DIR_ALIASES = new Map([
+  ['москва', 'msk'],
+  ['санкт-петербург', 'spb']
+]);
 const EXCLUDED_MACHINE_PREFIXES = ['ldx', 'nas_rus'];
 const EXCLUDED_MACHINE_PREFIX_LABEL = 'ldx/LDX/nas_rus';
 const EXCLUDED_VENDING_TYPES = ['ldx', 'nas_rus'];
 const EXCLUDED_TAXI_KEYWORDS = ['такси', 'taxi'];
 const EXCLUDED_AVAILABILITY_KEYWORDS = ['вэб арена', 'veb arena', 'web arena'];
+
+
+function polygonStatsCityCode(city = '') {
+  const resolved = resolveCity(city || 'Москва');
+  return CITY_DIR_ALIASES.get(cityKey(resolved)) || cityKey(resolved).replace(/[^a-zа-я0-9]+/gi, '-');
+}
+
+function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {
+  const code = polygonStatsCityCode(city);
+  const nested = path.join(dataDir, code);
+  return fs.existsSync(nested) ? nested : dataDir;
+}
+
+function resolveCityPolygonsDir(polygonsDir = DEFAULT_POLYGONS_DIR, dataDir = DEFAULT_DATA_DIR, city = '') {
+  const code = polygonStatsCityCode(city);
+  const candidates = [
+    path.join(resolveCityDataDir(dataDir, city), 'polygons'),
+    path.join(polygonsDir, code),
+    polygonsDir
+  ];
+  return candidates.find((candidate) => fs.existsSync(candidate)) || candidates[0];
+}
+
+function resolveCityJsonPath(filePath, dataDir = DEFAULT_DATA_DIR, city = '') {
+  const cityDir = resolveCityDataDir(dataDir, city);
+  if (cityDir !== dataDir) return path.join(cityDir, path.basename(filePath));
+  return filePath;
+}
 
 function normalizeText(value) {
   return String(value || '').trim();
@@ -219,7 +252,10 @@ function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
   });
 }
 
-function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, includeMachines = true, now = new Date(), machinesLimit = 1000 } = {}) {
+function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', includeMachines = true, now = new Date(), machinesLimit = 1000 } = {}) {
+  dataDir = resolveCityDataDir(dataDir, city);
+  polygonsDir = resolveCityPolygonsDir(polygonsDir, dataDir, city);
+  const resolvedCity = resolveCity(city || 'Москва');
   const vendings = pickVendingsFile(dataDir);
   if (!vendings || !fs.existsSync(vendings.fullPath)) throw new Error('Файл vendings*.csv не найден в /data');
   const selectedPolygon = readPolygon(polygon, polygonsDir);
@@ -291,6 +327,8 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   }).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru'));
 
   const result = {
+    city: resolvedCity,
+    cityCode: polygonStatsCityCode(resolvedCity),
     vendingsFile: vendings.name,
     selectedPolygon: selectedPolygon?.name || '',
     polygons: polygonNames,
@@ -420,7 +458,8 @@ function writePolygonStatsMonthlyAverages(data, monthlyPath = DEFAULT_MONTHLY_AV
   return normalized;
 }
 
-function buildPolygonStatsMonthlyAverageFromJson({ month = '', historyPath = DEFAULT_HISTORY_PATH, generatedAt = new Date() } = {}) {
+function buildPolygonStatsMonthlyAverageFromJson({ month = '', historyPath = DEFAULT_HISTORY_PATH, dataDir = DEFAULT_DATA_DIR, city = '', generatedAt = new Date() } = {}) {
+  historyPath = resolveCityJsonPath(historyPath, dataDir, city);
   const targetMonth = month || previousMonthKey(generatedAt);
   const { start, end } = monthBounds(targetMonth);
   const history = readPolygonStatsHistory(historyPath);
@@ -429,11 +468,14 @@ function buildPolygonStatsMonthlyAverageFromJson({ month = '', historyPath = DEF
     if (String(snapshot.snapshotDate || '') < start || String(snapshot.snapshotDate || '') >= end) return;
     (snapshot.polygons || []).forEach((item) => rows.push({ polygon: item.polygon || '', label: item.label || item.polygon || 'Все полигоны', stats: item.stats }));
   });
-  return buildMonthlyAverageFromRows(rows, targetMonth, generatedAt);
+  const average = buildMonthlyAverageFromRows(rows, targetMonth, generatedAt);
+  average.city = resolveCity(city || 'Москва');
+  average.cityCode = polygonStatsCityCode(average.city);
+  return average;
 }
 
 function recordPolygonStatsMonthlyAverage(options = {}) {
-  const monthlyPath = options.monthlyPath || DEFAULT_MONTHLY_AVERAGES_PATH;
+  const monthlyPath = resolveCityJsonPath(options.monthlyPath || DEFAULT_MONTHLY_AVERAGES_PATH, options.dataDir || DEFAULT_DATA_DIR, options.city || '');
   const average = options.average || buildPolygonStatsMonthlyAverageFromJson(options);
   const data = readPolygonStatsMonthlyAverages(monthlyPath);
   const next = data.averages.filter((item) => item.month !== average.month);
@@ -442,7 +484,8 @@ function recordPolygonStatsMonthlyAverage(options = {}) {
   return { average, monthlyAverages: saved };
 }
 
-function buildPolygonStatsMonthlyAverageView({ polygon = '', month = '', monthlyPath = DEFAULT_MONTHLY_AVERAGES_PATH } = {}) {
+function buildPolygonStatsMonthlyAverageView({ polygon = '', month = '', monthlyPath = DEFAULT_MONTHLY_AVERAGES_PATH, dataDir = DEFAULT_DATA_DIR, city = '' } = {}) {
+  monthlyPath = resolveCityJsonPath(monthlyPath, dataDir, city);
   const data = readPolygonStatsMonthlyAverages(monthlyPath);
   const matches = data.averages
     .filter((item) => !month || item.month === month)
@@ -484,16 +527,21 @@ function cloneStatsOnly(stats) {
   };
 }
 
-function buildPolygonStatsSnapshot({ dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, capturedAt = new Date() } = {}) {
+function buildPolygonStatsSnapshot({ dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', capturedAt = new Date() } = {}) {
+  dataDir = resolveCityDataDir(dataDir, city);
+  polygonsDir = resolveCityPolygonsDir(polygonsDir, dataDir, city);
+  const resolvedCity = resolveCity(city || 'Москва');
   const captureDate = capturedAt instanceof Date ? capturedAt : new Date(capturedAt);
   const polygonFiles = listPolygonFiles(polygonsDir);
-  const aggregate = buildPolygonStats({ dataDir, polygonsDir, includeMachines: false });
+  const aggregate = buildPolygonStats({ dataDir, polygonsDir, city: resolvedCity, includeMachines: false });
   const polygons = [{ polygon: '', label: 'Все полигоны', stats: cloneStatsOnly(aggregate.stats) }];
   polygonFiles.forEach((polygon) => {
-    const data = buildPolygonStats({ polygon, dataDir, polygonsDir, includeMachines: false });
+    const data = buildPolygonStats({ polygon, dataDir, polygonsDir, city: resolvedCity, includeMachines: false });
     polygons.push({ polygon, label: polygon, stats: cloneStatsOnly(data.stats) });
   });
   return {
+    city: resolvedCity,
+    cityCode: polygonStatsCityCode(resolvedCity),
     snapshotDate: dateKey(captureDate),
     capturedAt: captureDate.toISOString(),
     vendingsFile: aggregate.vendingsFile,
@@ -525,7 +573,7 @@ function writePolygonStatsHistory(history, historyPath = DEFAULT_HISTORY_PATH) {
 }
 
 function recordPolygonStatsSnapshot(options = {}) {
-  const historyPath = options.historyPath || DEFAULT_HISTORY_PATH;
+  const historyPath = resolveCityJsonPath(options.historyPath || DEFAULT_HISTORY_PATH, options.dataDir || DEFAULT_DATA_DIR, options.city || '');
   const snapshot = options.snapshot || buildPolygonStatsSnapshot(options);
   const history = readPolygonStatsHistory(historyPath);
   const nextSnapshots = history.snapshots.filter((item) => item.snapshotDate !== snapshot.snapshotDate);
@@ -534,7 +582,8 @@ function recordPolygonStatsSnapshot(options = {}) {
   return { snapshot, history: saved };
 }
 
-function buildPolygonStatsHistoryView({ polygon = '', historyPath = DEFAULT_HISTORY_PATH, limit = 30 } = {}) {
+function buildPolygonStatsHistoryView({ polygon = '', historyPath = DEFAULT_HISTORY_PATH, dataDir = DEFAULT_DATA_DIR, city = '', limit = 30 } = {}) {
+  historyPath = resolveCityJsonPath(historyPath, dataDir, city);
   const history = readPolygonStatsHistory(historyPath);
   const rows = [];
   history.snapshots.forEach((snapshot) => {
@@ -566,9 +615,12 @@ async function ensurePolygonStatsSnapshotsTable(pool) {
     stats_json JSON NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uniq_polygon_stats_snapshot (snapshot_date, polygon),
-    INDEX idx_polygon_stats_polygon_date (polygon, snapshot_date)
+    city VARCHAR(255) NOT NULL DEFAULT 'Москва',
+    UNIQUE KEY uniq_polygon_stats_snapshot_city (city, snapshot_date, polygon),
+    INDEX idx_polygon_stats_city_polygon_date (city, polygon, snapshot_date)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`);
+  const [cityColumns] = await pool.query("SHOW COLUMNS FROM polygon_stats_snapshots LIKE 'city'");
+  if (!cityColumns.length) await pool.query("ALTER TABLE polygon_stats_snapshots ADD COLUMN city VARCHAR(255) NOT NULL DEFAULT 'Москва' AFTER id");
 }
 
 async function writePolygonStatsSnapshotToDb(snapshot) {
@@ -578,13 +630,14 @@ async function writePolygonStatsSnapshotToDb(snapshot) {
   const rows = Array.isArray(snapshot.polygons) ? snapshot.polygons : [];
   for (const item of rows) {
     await pool.query(`INSERT INTO polygon_stats_snapshots
-      (snapshot_date, polygon, label, captured_at, vendings_file, stats_json)
-      VALUES (?, ?, ?, ?, ?, ?)
+      (city, snapshot_date, polygon, label, captured_at, vendings_file, stats_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE
         label = VALUES(label),
         captured_at = VALUES(captured_at),
         vendings_file = VALUES(vendings_file),
         stats_json = VALUES(stats_json)`, [
+      snapshot.city || 'Москва',
       snapshot.snapshotDate,
       item.polygon || '',
       item.label || item.polygon || 'Все полигоны',
@@ -596,16 +649,16 @@ async function writePolygonStatsSnapshotToDb(snapshot) {
   return true;
 }
 
-async function readPolygonStatsHistoryFromDb({ polygon = '', limit = 30 } = {}) {
+async function readPolygonStatsHistoryFromDb({ polygon = '', city = '', limit = 30 } = {}) {
   const pool = await getPool();
   if (!pool) return null;
   await ensurePolygonStatsSnapshotsTable(pool);
   const safeLimit = Math.max(1, Math.min(365, Number(limit) || 30));
   const [rows] = await pool.query(`SELECT snapshot_date, polygon, label, captured_at, vendings_file, stats_json
     FROM polygon_stats_snapshots
-    WHERE polygon = ?
+    WHERE city = ? AND polygon = ?
     ORDER BY snapshot_date DESC
-    LIMIT ?`, [String(polygon || ''), safeLimit]);
+    LIMIT ?`, [resolveCity(city || 'Москва'), String(polygon || ''), safeLimit]);
   const history = rows.reverse().map((row) => ({
     snapshotDate: row.snapshot_date,
     capturedAt: row.captured_at,
@@ -650,12 +703,15 @@ async function ensurePolygonStatsMonthlyAveragesTable(pool) {
     stats_json JSON NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uniq_polygon_stats_monthly_average (month_key, polygon),
-    INDEX idx_polygon_stats_monthly_polygon (polygon, month_key)
+    city VARCHAR(255) NOT NULL DEFAULT 'Москва',
+    UNIQUE KEY uniq_polygon_stats_monthly_average_city (city, month_key, polygon),
+    INDEX idx_polygon_stats_monthly_city_polygon (city, polygon, month_key)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`);
+  const [cityColumns] = await pool.query("SHOW COLUMNS FROM polygon_stats_monthly_averages LIKE 'city'");
+  if (!cityColumns.length) await pool.query("ALTER TABLE polygon_stats_monthly_averages ADD COLUMN city VARCHAR(255) NOT NULL DEFAULT 'Москва' AFTER id");
 }
 
-async function buildPolygonStatsMonthlyAverageFromDb({ month = '', generatedAt = new Date() } = {}) {
+async function buildPolygonStatsMonthlyAverageFromDb({ month = '', city = '', generatedAt = new Date() } = {}) {
   const pool = await getPool();
   if (!pool) return null;
   await ensurePolygonStatsSnapshotsTable(pool);
@@ -663,14 +719,17 @@ async function buildPolygonStatsMonthlyAverageFromDb({ month = '', generatedAt =
   const { start, end } = monthBounds(targetMonth);
   const [rows] = await pool.query(`SELECT polygon, label, stats_json
     FROM polygon_stats_snapshots
-    WHERE snapshot_date >= ? AND snapshot_date < ?
-    ORDER BY snapshot_date ASC, polygon ASC`, [start, end]);
+    WHERE city = ? AND snapshot_date >= ? AND snapshot_date < ?
+    ORDER BY snapshot_date ASC, polygon ASC`, [resolveCity(city || 'Москва'), start, end]);
   const normalizedRows = rows.map((row) => ({
     polygon: row.polygon || '',
     label: row.label || row.polygon || 'Все полигоны',
     stats: typeof row.stats_json === 'string' ? JSON.parse(row.stats_json) : row.stats_json
   }));
-  return buildMonthlyAverageFromRows(normalizedRows, targetMonth, generatedAt);
+  const average = buildMonthlyAverageFromRows(normalizedRows, targetMonth, generatedAt);
+  average.city = resolveCity(city || 'Москва');
+  average.cityCode = polygonStatsCityCode(average.city);
+  return average;
 }
 
 async function writePolygonStatsMonthlyAverageToDb(average) {
@@ -680,13 +739,14 @@ async function writePolygonStatsMonthlyAverageToDb(average) {
   const rows = Array.isArray(average.polygons) ? average.polygons : [];
   for (const item of rows) {
     await pool.query(`INSERT INTO polygon_stats_monthly_averages
-      (month_key, polygon, label, generated_at, sample_count, stats_json)
-      VALUES (?, ?, ?, ?, ?, ?)
+      (city, month_key, polygon, label, generated_at, sample_count, stats_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE
         label = VALUES(label),
         generated_at = VALUES(generated_at),
         sample_count = VALUES(sample_count),
         stats_json = VALUES(stats_json)`, [
+      average.city || 'Москва',
       average.month,
       item.polygon || '',
       item.label || item.polygon || 'Все полигоны',
@@ -698,12 +758,12 @@ async function writePolygonStatsMonthlyAverageToDb(average) {
   return true;
 }
 
-async function readPolygonStatsMonthlyAverageFromDb({ polygon = '', month = '' } = {}) {
+async function readPolygonStatsMonthlyAverageFromDb({ polygon = '', month = '', city = '' } = {}) {
   const pool = await getPool();
   if (!pool) return null;
   await ensurePolygonStatsMonthlyAveragesTable(pool);
-  const params = [String(polygon || '')];
-  let where = 'polygon = ?';
+  const params = [resolveCity(city || 'Москва'), String(polygon || '')];
+  let where = 'city = ? AND polygon = ?';
   if (month) { where += ' AND month_key = ?'; params.push(month); }
   const [rows] = await pool.query(`SELECT month_key, polygon, label, generated_at, sample_count, stats_json
     FROM polygon_stats_monthly_averages
@@ -776,5 +836,8 @@ module.exports = {
 
   parseVendingsForPolygonStats,
   offlineInfo,
-  listPolygonFiles: (polygonsDir = DEFAULT_POLYGONS_DIR) => listPolygonFiles(polygonsDir)
+  polygonStatsCityCode,
+  resolveCityDataDir,
+  resolveCityPolygonsDir,
+  listPolygonFiles: (polygonsDir = DEFAULT_POLYGONS_DIR, dataDir = DEFAULT_DATA_DIR, city = '') => listPolygonFiles(resolveCityPolygonsDir(polygonsDir, dataDir, city))
 };

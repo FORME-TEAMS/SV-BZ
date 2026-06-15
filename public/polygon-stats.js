@@ -24,6 +24,8 @@
   let activeQuickView = '';
   let urlHydrated = false;
   let yandexPolygonStatsMap = null;
+  let currentCity = '';
+  let availableCities = [];
   const normalize = (value) => String(value || '').trim().toLowerCase();
   const polygonLabel = (value) => String(value || '').replace(/\.geojson$/i, '');
 
@@ -869,13 +871,27 @@
     renderMachineMap();
     applyMachineFilters();
     const stats = currentSummary.stats || {};
-    setStatus(`Готово: ${fmt(stats.total)} аппаратов, файл ${currentSummary.vendingsFile || '—'}, сохранённых срезов: ${fmt(currentHistory.length)}`, 'success');
+    setStatus(`Готово: ${fmt(stats.total)} аппаратов, город ${currentSummary.city || currentCity || '—'}, файл ${currentSummary.vendingsFile || '—'}, сохранённых срезов: ${fmt(currentHistory.length)}`, 'success');
+  }
+
+  function cityQuery() {
+    return currentCity ? `city=${encodeURIComponent(currentCity)}` : '';
   }
 
   async function loadPolygons() {
     const select = byId('polygonStatsSelect');
     if (!select) return;
-    const data = await apiJson('/api/polygon-stats/polygons');
+    const query = cityQuery();
+    const data = await apiJson(`/api/polygon-stats/polygons${query ? `?${query}` : ''}`);
+    currentCity = data.city || currentCity || '';
+    availableCities = Array.isArray(data.cities) ? data.cities : [];
+    const citySelect = byId('polygonStatsCitySelect');
+    const cityField = byId('polygonStatsCityField');
+    if (citySelect && cityField) {
+      cityField.hidden = availableCities.length <= 1;
+      citySelect.innerHTML = availableCities.map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(city)}</option>`).join('');
+      citySelect.value = currentCity;
+    }
     const current = select.value;
     select.innerHTML = '<option value="">Все полигоны</option>' + (data.polygons || []).map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(polygonLabel(name))}</option>`).join('');
     if (current) select.value = current;
@@ -887,6 +903,7 @@
       const polygon = byId('polygonStatsSelect')?.value || '';
       const limit = byId('polygonStatsLimit')?.value || '30';
       const params = new URLSearchParams();
+      if (currentCity) params.set('city', currentCity);
       if (polygon) params.set('polygon', polygon);
       const historyParams = new URLSearchParams(params);
       historyParams.set('limit', limit);
@@ -953,6 +970,13 @@
     } catch (error) {
       setStatus(error.message || 'Не удалось загрузить список полигонов', 'error');
     }
+    byId('polygonStatsCitySelect')?.addEventListener('change', async (event) => {
+      currentCity = event.target.value || '';
+      const polygonSelect = byId('polygonStatsSelect');
+      if (polygonSelect) polygonSelect.value = '';
+      await loadPolygons();
+      loadSummary();
+    });
     byId('polygonStatsSelect')?.addEventListener('change', () => { updateUrlState(); loadSummary(); });
     byId('polygonStatsLimit')?.addEventListener('change', () => { updateUrlState(); loadSummary(); });
     byId('polygonStatsRefreshBtn')?.addEventListener('click', loadSummary);

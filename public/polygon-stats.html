@@ -20,6 +20,7 @@
       <div class="polygon-stats-hero-actions"><span class="polygon-stats-live-badge">Dashboard</span><button id="polygonStatsRefreshBtn" class="nrp-btn app-mobile-action" type="button">Обновить</button></div>
     </div>
     <div class="polygon-stats-card polygon-stats-toolbar">
+      <label class="app-field" id="polygonStatsCityField" hidden>Город<select id="polygonStatsCitySelect" class="app-mobile-select"></select></label>
       <label class="app-field">Полигон<select id="polygonStatsSelect" class="app-mobile-select"><option value="">Все полигоны</option></select></label>
       <label class="app-field">Период<select id="polygonStatsLimit" class="app-mobile-select"><option value="7">7 дней</option><option value="14">14 дней</option><option value="21">21 день</option><option value="30" selected>30 дней</option></select></label>
       <button id="polygonStatsStatsExportBtn" class="nrp-btn secondary app-mobile-action" type="button">Экспорт статистики CSV</button><div id="polygonStatsStatus" class="nrp-table-status" role="status" aria-live="polite">Загружаем список полигонов...</div>
