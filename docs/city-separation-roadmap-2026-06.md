@@ -342,3 +342,27 @@
 18. [x] Settings smoke test проверяет вынесенный renderer `settings-users-renderer.js`.
 19. [x] Settings smoke test проверяет aria-label активного cityScope.
 20. [x] UX настроек пользователей приблизился к требованию multi-select/chips из справочника.
+
+
+## Batch 18 — выполнено 2026-06-16
+
+1. [x] Админка report-form расширила блок городской статистики.
+2. [x] UI городской статистики продолжает показывать видимые строки по городам.
+3. [x] UI городской статистики продолжает показывать города с пустыми ФИО.
+4. [x] UI городской статистики показывает unknown legacy FIO city keys.
+5. [x] UI городской статистики показывает позитивное состояние, если unknown FIO city keys нет.
+6. [x] UI городской статистики показывает количество заявок без города.
+7. [x] UI городской статистики показывает позитивное состояние, если заявок без города нет.
+8. [x] Unknown FIO diagnostics отображаются warning chip/line.
+9. [x] Missing city rows diagnostics отображаются warning chip/line.
+10. [x] Positive diagnostics используют существующий ok стиль.
+11. [x] Расширение UI переиспользует `cityStats.unknownFioCities` из API.
+12. [x] Расширение UI переиспользует `cityStats.missingCityRows` из API.
+13. [x] Расширение UI не меняет contract списка заявок.
+14. [x] Добавлен focused smoke/static test для city stats блока report-form admin.
+15. [x] Focused test проверяет visibleRowsByCity wiring.
+16. [x] Focused test проверяет unknownFioCities wiring.
+17. [x] Focused test проверяет missingCityRows wiring.
+18. [x] Существующий reportFormAdmin smoke test расширен новыми diagnostics строками.
+19. [x] Общий `npm test` запускает city stats focused test перед reportFormAdmin smoke test.
+20. [x] Админский UI теперь подсвечивает больше причин city-проблем без открытия CSV или audit JSON.
