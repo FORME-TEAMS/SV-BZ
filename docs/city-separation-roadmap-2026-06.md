@@ -208,3 +208,17 @@
 8. [x] Добавлены npm-команды `validate:city-directory` и `validate:city-directory:json`.
 9. [x] Добавлен regression test для CLI-валидатора городского справочника.
 10. [x] Общий `npm test` запускает cityDirectory validator test перед rollback-plan docs test.
+
+
+## Batch 12 — выполнено 2026-06-16
+
+1. [x] Подготовлен CLI-отчёт статуса дорожной карты city separation.
+2. [x] Status CLI считает открытые top-level P0-P3 пункты.
+3. [x] Status CLI считает выполненные batch-задачи.
+4. [x] Status CLI группирует остаток по P0/P1/P2/P3.
+5. [x] Status CLI выводит человекочитаемое резюме остатка.
+6. [x] Status CLI поддерживает `--json` для CI и отчётности.
+7. [x] Добавлены npm-команды `status:city-roadmap` и `status:city-roadmap:json`.
+8. [x] Regression test фиксирует текущий остаток top-level пунктов дорожной карты.
+9. [x] Regression test проверяет, что выполненные batch-задачи учитываются отдельно от top-level остатка.
+10. [x] Общий `npm test` запускает city roadmap status test перед cityDirectory validator test.
