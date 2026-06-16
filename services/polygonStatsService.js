@@ -33,27 +33,34 @@ function hasVendingsFile(dataDir = DEFAULT_DATA_DIR) {
   return fs.readdirSync(dataDir).some((name) => /^vendings.*\.csv$/i.test(name));
 }
 
+function hasPolygonFiles(polygonsDir = DEFAULT_POLYGONS_DIR) {
+  if (!fs.existsSync(polygonsDir)) return false;
+  return fs.readdirSync(polygonsDir).some((name) => /\.geojson$/i.test(name));
+}
+
+function isLegacyDefaultCity(city = '') {
+  return cityKey(resolveCity(city || 'Москва')) === cityKey('Москва');
+}
+
 function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {
   const code = polygonStatsCityCode(city);
   const baseName = path.basename(dataDir);
   if (baseName === code) return dataDir;
   const rootDir = KNOWN_CITY_DIR_CODES.has(baseName) ? path.dirname(dataDir) : dataDir;
   const cityDir = path.join(rootDir, code);
-  if (fs.existsSync(cityDir)) return cityDir;
-  const resolvedCity = resolveCity(city || 'Москва');
-  const isLegacyDefaultCity = cityKey(resolvedCity) === cityKey('Москва');
-  if (isLegacyDefaultCity && hasVendingsFile(rootDir)) return rootDir;
+  if (hasVendingsFile(cityDir)) return cityDir;
+  if (isLegacyDefaultCity(city) && hasVendingsFile(rootDir)) return rootDir;
   return cityDir;
 }
 
 function resolveCityPolygonsDir(polygonsDir = DEFAULT_POLYGONS_DIR, dataDir = DEFAULT_DATA_DIR, city = '') {
   const code = polygonStatsCityCode(city);
-  const candidates = [
-    path.join(resolveCityDataDir(dataDir, city), 'polygons'),
-    path.join(polygonsDir, code),
-    polygonsDir
-  ];
-  return candidates.find((candidate) => fs.existsSync(candidate)) || candidates[0];
+  const cityDir = path.join(resolveCityDataDir(dataDir, city), 'polygons');
+  const legacyCityDir = path.join(polygonsDir, code);
+  if (hasPolygonFiles(cityDir)) return cityDir;
+  if (hasPolygonFiles(legacyCityDir)) return legacyCityDir;
+  if (isLegacyDefaultCity(city) && hasPolygonFiles(polygonsDir)) return polygonsDir;
+  return fs.existsSync(cityDir) ? cityDir : (fs.existsSync(legacyCityDir) ? legacyCityDir : cityDir);
 }
 
 function resolveCityJsonPath(filePath, dataDir = DEFAULT_DATA_DIR, city = '') {
