@@ -20,6 +20,16 @@ function normalizePolygonFileName(name = '') {
   return /\.geojson$/i.test(base) ? base : `${base}.geojson`;
 }
 
+function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {
+  const nested = path.join(dataDir, polygonCityCode(city));
+  return fs.existsSync(nested) ? nested : dataDir;
+}
+
+function cityScopedJsonPath(filePath, dataDir = DEFAULT_DATA_DIR, city = '') {
+  const cityDir = resolveCityDataDir(dataDir, city);
+  return cityDir !== dataDir ? path.join(cityDir, path.basename(filePath)) : filePath;
+}
+
 function ensureCityPolygonDir(dataDir = DEFAULT_DATA_DIR, city = '') {
   const dir = path.join(dataDir, polygonCityCode(city), 'polygons');
   fs.mkdirSync(dir, { recursive: true });
@@ -31,6 +41,7 @@ function cityPolygonDir(dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGO
   if (fs.existsSync(nested)) return nested;
   const legacyNested = path.join(polygonsDir, polygonCityCode(city));
   if (fs.existsSync(legacyNested)) return legacyNested;
+  if (fs.existsSync(polygonsDir)) return polygonsDir;
   return nested;
 }
 
@@ -48,10 +59,16 @@ function parseGeoJson(raw) {
   return parsed;
 }
 
+function adminCityPolygonDir(dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '') {
+  const nested = path.join(dataDir, polygonCityCode(city), 'polygons');
+  const legacyNested = path.join(polygonsDir, polygonCityCode(city));
+  return fs.existsSync(nested) ? nested : (fs.existsSync(legacyNested) ? legacyNested : nested);
+}
+
 function listPolygonCityAdmin({ dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR } = {}) {
   const rootPolygons = listGeoJsonFiles(polygonsDir);
   const cities = listCities().filter((city) => city.isActive !== false).map((city) => {
-    const dir = cityPolygonDir(dataDir, polygonsDir, city.name);
+    const dir = adminCityPolygonDir(dataDir, polygonsDir, city.name);
     return { ...city, code: polygonCityCode(city.name), polygonsDir: dir, polygons: listGeoJsonFiles(dir) };
   });
   const assigned = new Set(cities.flatMap((city) => city.polygons));
@@ -91,9 +108,12 @@ function savePolygonForCity({ name = '', city = '', geojson = '', dataDir = DEFA
 
 module.exports = {
   polygonCityCode,
+  resolveCityDataDir,
+  cityScopedJsonPath,
   normalizePolygonFileName,
   cityPolygonDir,
   ensureCityPolygonDir,
+  adminCityPolygonDir,
   listPolygonCityAdmin,
   assignPolygonToCity,
   savePolygonForCity

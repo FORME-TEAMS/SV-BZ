@@ -193,6 +193,7 @@ async function collectDailyCheck(options = {}) {
   const polygonsDir = resolvePolygonsDir(options.polygonsDir || DEFAULT_POLYGONS_DIR, dataDir);
   const statePath = options.statePath || DEFAULT_STATE_PATH;
   const configPath = options.configPath || DEFAULT_CONFIG_PATH;
+  const city = options.city || '';
   const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
   const date = todayKey(now);
   const config = options.selectedPolygons ? { selectedPolygons: options.selectedPolygons, active: true } : getDailyCheckConfig(configPath);
@@ -200,8 +201,8 @@ async function collectDailyCheck(options = {}) {
     selectedPolygons: options.selectedPolygons || null,
     polygonsDir
   });
-  if (!config.active) return { ...readDailyCheckState(statePath, date), skipped: true, reason: 'disabled' };
-  if (!selectedPolygons.length) return { ...readDailyCheckState(statePath, date), skipped: true, reason: 'empty_polygons' };
+  if (!config.active) return { ...readDailyCheckState(statePath, date), city, skipped: true, reason: 'disabled' };
+  if (!selectedPolygons.length) return { ...readDailyCheckState(statePath, date), city, skipped: true, reason: 'empty_polygons' };
   const vendings = pickVendingsMapFile(dataDir);
   if (!vendings) throw new Error('Файл vendings_map_export_ru.csv не найден в /data');
   const operations = pickOperationsFile(dataDir);
@@ -255,6 +256,7 @@ async function collectDailyCheck(options = {}) {
     const polygonStats = byPolygon.get(item.polygon);
     if (polygonStats) polygonStats.pending += 1;
   });
+  state.city = city;
   state.updatedAt = iso;
   state.vendingsFile = vendings.name;
   state.operationsFile = operations?.name || '';
@@ -275,13 +277,14 @@ async function collectDailyCheck(options = {}) {
   writeDailyCheckState(state, statePath);
   let storage = 'json';
   try { if (await syncStateToDb(state)) storage = 'db+json'; } catch (error) { storage = 'json'; }
-  return { ...state, storage };
+  return { ...state, city, storage };
 }
 function getDailyCheckReport(options = {}) {
+  const city = options.city || '';
   const state = readDailyCheckState(options.statePath || DEFAULT_STATE_PATH, todayKey(options.now || new Date()));
   const byPolygon = Array.isArray(state.stats?.byPolygon) ? state.stats.byPolygon : [];
   const polygons = state.polygons.length ? state.polygons : buildPolygonReports(byPolygon, state.items, state.touched);
-  return { ...state, polygons, stats: { ...(state.stats || {}), pending: state.items.length, touched: state.touched.length } };
+  return { ...state, city: state.city || city, polygons, stats: { ...(state.stats || {}), pending: state.items.length, touched: state.touched.length } };
 }
 
 module.exports = {

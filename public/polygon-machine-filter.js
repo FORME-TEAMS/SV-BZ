@@ -12,6 +12,21 @@
     el.textContent = text;
     el.className = `nrp-table-status ${type ? `is-${type}` : ''}`.trim();
   }
+  function selectedCity() { return byId('polygonMachineFilterCity')?.value || ''; }
+
+  async function loadCities() {
+    const select = byId('polygonMachineFilterCity');
+    if (!select) return;
+    try {
+      const data = await apiJson('/api/polygon-stats/polygons');
+      const cities = Array.isArray(data.cities) && data.cities.length ? data.cities : [data.city || 'Москва'];
+      select.innerHTML = cities.map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(city)}</option>`).join('');
+      select.value = data.city || cities[0] || '';
+    } catch (_) {
+      select.innerHTML = '<option value="Москва">Москва</option>';
+    }
+  }
+
   function selectedPolygons() {
     return Array.from(byId('polygonMachineFilterPolygons')?.selectedOptions || []).map((option) => option.value).filter(Boolean);
   }
@@ -67,7 +82,8 @@
     renderTable(currentResult);
   }
   async function loadPolygons() {
-    const data = await apiJson('/api/polygon-machine-filter/polygons');
+    const city = selectedCity();
+    const data = await apiJson(`/api/polygon-machine-filter/polygons${city ? `?city=${encodeURIComponent(city)}` : ''}`);
     renderPolygons(data.polygons || []);
     setStatus('Выберите полигоны и приложите CSV со station_id в колонке B', 'success');
   }
@@ -78,6 +94,7 @@
     if (!file) throw new Error('Прикрепите CSV файл со столбцом B station_id');
     const form = new FormData();
     polygons.forEach((polygon) => form.append('polygons', polygon));
+    if (selectedCity()) form.append('city', selectedCity());
     form.append('file', file);
     setStatus('Сверяем station_id с vendings и полигонами...', 'loading');
     const result = await apiJson('/api/polygon-machine-filter/filter', { method: 'POST', body: form, timeout: 120000 });
@@ -98,5 +115,7 @@
   }
   byId('polygonMachineFilterRunBtn')?.addEventListener('click', () => runFilter().catch((error) => setStatus(error.message, 'error')));
   byId('polygonMachineFilterExportBtn')?.addEventListener('click', exportCsv);
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => loadPolygons().catch((error) => setStatus(error.message, 'error'))); else loadPolygons().catch((error) => setStatus(error.message, 'error'));
+  const init = () => loadCities().then(loadPolygons).catch((error) => setStatus(error.message, 'error'));
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  byId('polygonMachineFilterCity')?.addEventListener('change', () => loadPolygons().catch((error) => setStatus(error.message, 'error')));
 })();

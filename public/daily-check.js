@@ -27,6 +27,19 @@
     return `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
   }
 
+  function selectedCity() { return byId('dailyCheckCity')?.value || ''; }
+
+  function cityQuery() { return selectedCity() ? `city=${encodeURIComponent(selectedCity())}` : ''; }
+
+  async function loadCities() {
+    const select = byId('dailyCheckCity');
+    if (!select) return;
+    const data = await apiJson('/api/polygon-stats/polygons');
+    const cities = Array.isArray(data.cities) && data.cities.length ? data.cities : [data.city || 'Москва'];
+    select.innerHTML = cities.map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(city)}</option>`).join('');
+    select.value = data.city || cities[0] || '';
+  }
+
   function selectedPolygons() {
     return Array.from(byId('dailyCheckPolygons')?.selectedOptions || []).map((option) => option.value).filter(Boolean);
   }
@@ -164,7 +177,8 @@
   }
 
   async function loadConfig() {
-    const data = await apiJson('/api/daily-check/config');
+    const qs = cityQuery();
+    const data = await apiJson(`/api/daily-check/config${qs ? `?${qs}` : ''}`);
     renderPolygons(data.polygons || [], data.config?.selectedPolygons || []);
     const active = byId('dailyCheckActive');
     if (active) active.checked = data.config?.active !== false;
@@ -172,20 +186,21 @@
   }
 
   async function loadReport() {
-    const report = await apiJson('/api/daily-check/report');
+    const qs = cityQuery();
+    const report = await apiJson(`/api/daily-check/report${qs ? `?${qs}` : ''}`);
     renderReport(report);
     setStatus(`Отчёт за ${report.date || 'сегодня'} обновлён`, 'success');
   }
 
   async function saveConfig() {
     setStatus('Сохраняем выбор...', 'loading');
-    const result = await apiJson('/api/daily-check/config', { method: 'PUT', body: { selectedPolygons: selectedPolygons(), active: byId('dailyCheckActive')?.checked !== false } });
+    const result = await apiJson('/api/daily-check/config', { method: 'PUT', body: { city: selectedCity(), selectedPolygons: selectedPolygons(), active: byId('dailyCheckActive')?.checked !== false } });
     setStatus(`Сохранено полигонов: ${fmt(result.config?.selectedPolygons?.length || 0)}`, 'success');
   }
 
   async function collectNow() {
     setStatus('Собираем статистику сейчас...', 'loading');
-    const data = await apiJson('/api/daily-check/collect', { method: 'POST' });
+    const data = await apiJson('/api/daily-check/collect', { method: 'POST', body: { city: selectedCity() } });
     renderReport(data.result);
     setStatus(`Сбор завершён: ожидают проверки ${fmt(data.result?.stats?.pending || 0)}`, 'success');
   }
@@ -206,6 +221,7 @@
   async function init() {
     try {
       setStatus('Загружаем настройки...', 'loading');
+      if (!byId('dailyCheckCity')?.options?.length) await loadCities();
       await loadConfig();
       await loadReport();
     } catch (error) {
@@ -214,6 +230,7 @@
   }
 
   byId('dailyCheckRefreshBtn')?.addEventListener('click', init);
+  byId('dailyCheckCity')?.addEventListener('change', init);
   byId('dailyCheckSaveBtn')?.addEventListener('click', () => saveConfig().catch((error) => setStatus(error.message, 'error')));
   byId('dailyCheckCollectBtn')?.addEventListener('click', () => collectNow().catch((error) => setStatus(error.message, 'error')));
   byId('dailyCheckSearch')?.addEventListener('input', () => { renderCards(currentReport); renderPolygonSummary(currentReport); renderPolygonDetails(currentReport); renderTable(); });

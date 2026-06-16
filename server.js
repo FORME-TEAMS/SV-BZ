@@ -10,6 +10,7 @@ const { logAudit } = require('./services/auditService');
 const { recordPolygonStatsMonthlyAverageAsync, recordPolygonStatsSnapshotAsync } = require('./services/polygonStatsService');
 const { collectDailyCheck } = require('./services/dailyCheckService');
 const { listCities } = require('./services/cityDirectory');
+const { resolveCityDataDir, cityPolygonDir, cityScopedJsonPath } = require('./services/polygonCityService');
 const { requestIdMiddleware, recordLoginFailure: recordFailedLoginMetric, recordLoginRateLimited } = require('./services/observability');
 const { sendHealth, sendReady } = require('./services/healthService');
 const { findActiveUser, verifyCredentials, seedAuthUsersFromConfig, changeOwnPassword, canManageUsers, canMutateData, canAccessModule, canExportCsv, canDeleteRecords } = require('./services/authService');
@@ -349,24 +350,41 @@ function millisecondsUntilNextDailyCheckRun(now = new Date()) {
     return next.getTime() - now.getTime();
 }
 
-async function captureDailyCheckForApp(targetApp = app) {
+async function captureDailyCheckForApp(targetApp = app, city = 'Москва') {
+    const dataDir = resolveCityDataDir(targetApp.locals.dailyCheckDataDir, city);
     return await collectDailyCheck({
-        dataDir: targetApp.locals.dailyCheckDataDir,
-        polygonsDir: targetApp.locals.dailyCheckPolygonsDir,
-        statePath: targetApp.locals.dailyCheckStatePath,
-        configPath: targetApp.locals.dailyCheckConfigPath
+        city,
+        dataDir,
+        polygonsDir: cityPolygonDir(targetApp.locals.dailyCheckDataDir, targetApp.locals.dailyCheckPolygonsDir, city),
+        statePath: cityScopedJsonPath(targetApp.locals.dailyCheckStatePath, targetApp.locals.dailyCheckDataDir, city),
+        configPath: cityScopedJsonPath(targetApp.locals.dailyCheckConfigPath, targetApp.locals.dailyCheckDataDir, city)
     });
+}
+
+async function captureDailyCheckForAllCities(targetApp = app) {
+    const cities = listCities().filter((city) => city.isActive !== false && ['Москва', 'Санкт-Петербург'].includes(city.name));
+    const results = [];
+    for (const city of cities) {
+        try {
+            results.push(await captureDailyCheckForApp(targetApp, city.name));
+        } catch (error) {
+            console.error(`⚠️ Ошибка чекинга дня (${city.name}):`, error.message);
+        }
+    }
+    return results;
 }
 
 function scheduleDailyCheckCollection(targetApp = app) {
     const run = async () => {
         try {
-            const result = await captureDailyCheckForApp(targetApp);
-            const stats = result.stats || {};
-            console.log(`🕘 Чекинг дня обновлён: ${result.date}, ожидают проверки: ${stats.pending || 0}, удалены по операциям: ${stats.removedByOperations || 0}, storage: ${result.storage || 'json'}`);
-            if (new Date().getHours() >= 21) {
-                console.log(`📋 Итог чекинга дня на 21:00: не трогали ${stats.pending || 0} аппаратов`);
-            }
+            const results = await captureDailyCheckForAllCities(targetApp);
+            results.forEach((result) => {
+                const stats = result.stats || {};
+                console.log(`🕘 Чекинг дня обновлён: ${result.city || 'Москва'} ${result.date}, ожидают проверки: ${stats.pending || 0}, удалены по операциям: ${stats.removedByOperations || 0}, storage: ${result.storage || 'json'}`);
+                if (new Date().getHours() >= 21) {
+                    console.log(`📋 Итог чекинга дня на 21:00 (${result.city || 'Москва'}): не трогали ${stats.pending || 0} аппаратов`);
+                }
+            });
         } catch (error) {
             console.error('⚠️ Ошибка чекинга дня:', error.message);
         } finally {
