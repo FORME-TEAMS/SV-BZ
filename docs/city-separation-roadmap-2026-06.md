@@ -604,3 +604,56 @@
 48. [x] Изменение не ломает существующий array response `/api/red-list`.
 49. [x] Изменение не требует frontend migration для списка red-list.
 50. [x] Следующий logical slice: tasks export/list meta по аналогии.
+
+## Batch 24 — выполнено 2026-06-16 (50 задач)
+
+1. [x] Начат следующий 50-task target с модуля tasks.
+2. [x] Tasks получил helper `cityScopeLabel`.
+3. [x] Tasks получил helper `taskCityMeta`.
+4. [x] Tasks meta endpoint возвращает `cityScope`.
+5. [x] Tasks meta endpoint возвращает `cityScopeLabel`.
+6. [x] Tasks meta endpoint возвращает `cityFilter`.
+7. [x] Tasks filtered export вычисляет city meta один раз перед audit/CSV.
+8. [x] Audit filtered export tasks сохраняет `cityScope`.
+9. [x] Audit filtered export tasks сохраняет `cityScopeLabel`.
+10. [x] Audit filtered export tasks сохраняет `cityFilter`.
+11. [x] Tasks filtered export получил audit action `export_filtered_csv`.
+12. [x] CSV filtered export tasks получил колонку `applied_city_scope`.
+13. [x] CSV filtered export tasks получил колонку `applied_city_filter`.
+14. [x] CSV filtered export tasks заполняет applied scope для каждой строки.
+15. [x] CSV filtered export tasks заполняет applied city filter для каждой строки.
+16. [x] CSV map columns tasks сохранены после applied city columns.
+17. [x] Existing cityScope SQL filters tasks сохранены для list.
+18. [x] Existing cityScope SQL filters tasks сохранены для filtered export.
+19. [x] Existing requested city 403 tasks сохранён через `requestedTaskCity`.
+20. [x] Existing mutation city access check tasks сохранён для create.
+21. [x] Existing mutation city access check tasks сохранён для update.
+22. [x] Existing mutation city access check tasks сохранён для sync by category.
+23. [x] Existing mutation city access check tasks сохранён для single delete.
+24. [x] Existing mutation city access check tasks сохранён для bulk delete.
+25. [x] Contract test проверяет cityScope в tasks meta.
+26. [x] Contract test проверяет cityScopeLabel в tasks meta.
+27. [x] Contract test проверяет cityFilter в tasks meta.
+28. [x] Contract test сохраняет проверку cities list в tasks meta.
+29. [x] Contract test сохраняет task list response после city meta изменений.
+30. [x] Contract test сохраняет validation failure для пустого displayNumber.
+31. [x] Contract test сохраняет validation failure для unknown status.
+32. [x] Contract test сохраняет create flow после city meta изменений.
+33. [x] Contract test сохраняет update flow после city meta изменений.
+34. [x] Contract test сохраняет sync by category flow после city meta изменений.
+35. [x] Contract test сохраняет bulk delete flow после city meta изменений.
+36. [x] Contract test сохраняет single delete flow после city meta изменений.
+37. [x] Добавлен focused smoke/static test для tasks city meta wiring.
+38. [x] Focused test проверяет helper `taskCityMeta`.
+39. [x] Focused test проверяет helper `cityScopeLabel`.
+40. [x] Focused test проверяет meta endpoint wiring.
+41. [x] Focused test проверяет filtered export city meta wiring.
+42. [x] Focused test проверяет audit export_filtered_csv с cityMeta.
+43. [x] Focused test проверяет CSV applied scope columns.
+44. [x] Focused test проверяет CSV row applied city values.
+45. [x] Общий `npm test` запускает tasks city scope meta test сразу после tasks API contract.
+46. [x] Module coverage matrix target продолжен реальным tasks module work.
+47. [x] Tasks filtered export теперь нельзя перепутать между городскими scope.
+48. [x] Tasks meta теперь сообщает доступный city scope.
+49. [x] Tasks audit теперь содержит применённый город/набор городов для filtered export.
+50. [x] Следующий logical slice: frontend отображение applied city context/empty states для finance ops.
