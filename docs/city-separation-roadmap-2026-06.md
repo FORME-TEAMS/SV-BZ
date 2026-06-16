@@ -124,3 +124,17 @@
 8. [x] API списка заявок возвращает `cityStats.missingCityRows`.
 9. [x] CSV-экспорт заявок содержит `missing_city_rows`, `unknown_fio_cities` и `applied_city_directory`.
 10. [x] Contract tests покрывают единый источник городов, unknown legacy ФИО-города и новые CSV/cityStats поля.
+
+
+## Batch 6 — выполнено 2026-06-16
+
+1. [x] MySQL-конфигурация формы получила отдельное поле `fio_options_by_city_json` для городских списков ФИО.
+2. [x] Миграции добавляют `fio_options_by_city_json` без ручных правок схемы.
+3. [x] `reportFormDb.getConfig()` читает городские списки ФИО из MySQL.
+4. [x] `reportFormDb.getConfig()` сохраняет обратную совместимость с legacy `fio_options_json`, если городских списков ещё нет.
+5. [x] `reportFormDb.saveConfig()` сохраняет `fioOptionsByCity` в MySQL.
+6. [x] `reportFormDb.saveConfig()` продолжает сохранять плоский `fioOptions` как legacy-сводку.
+7. [x] Upsert конфигурации обновляет `fio_options_by_city_json` вместе с категориями и legacy ФИО.
+8. [x] Добавлен unit-test DB-конфигурации формы с mocked pool.
+9. [x] Общий `npm test` запускает DB-config regression test перед report-form API contract.
+10. [x] Regression test покрывает чтение, сохранение и legacy fallback для городских списков ФИО.

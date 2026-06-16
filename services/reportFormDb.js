@@ -168,17 +168,19 @@ async function getConfig() {
   const pool = await getPool();
   if (!pool) return null;
 
-  const [rows] = await pool.query(`SELECT fio_options_json, category_options_json
+  const [rows] = await pool.query(`SELECT fio_options_json, fio_options_by_city_json, category_options_json
                                    FROM report_form_config
                                    WHERE id = 1
                                    LIMIT 1`);
   if (!rows.length) return { fioOptions: [], categoryOptions: ['NRP', 'Другое'] };
 
   const fioOptions = safeJsonParse(rows[0].fio_options_json, []);
+  const fioOptionsByCity = safeJsonParse(rows[0].fio_options_by_city_json, null);
   const categoryOptions = safeJsonParse(rows[0].category_options_json, ['NRP', 'Другое']);
 
   return {
     fioOptions: Array.isArray(fioOptions) ? fioOptions : [],
+    fioOptionsByCity: fioOptionsByCity && typeof fioOptionsByCity === 'object' && !Array.isArray(fioOptionsByCity) ? fioOptionsByCity : undefined,
     categoryOptions: Array.isArray(categoryOptions) ? categoryOptions : ['NRP', 'Другое'],
   };
 }
@@ -188,15 +190,17 @@ async function saveConfig(config) {
   if (!pool) return false;
 
   const fioOptions = Array.isArray(config?.fioOptions) ? config.fioOptions : [];
+  const fioOptionsByCity = config?.fioOptionsByCity && typeof config.fioOptionsByCity === 'object' && !Array.isArray(config.fioOptionsByCity) ? config.fioOptionsByCity : {};
   const categoryOptions = Array.isArray(config?.categoryOptions) ? config.categoryOptions : ['NRP', 'Другое'];
 
   await pool.query(
-    `INSERT INTO report_form_config (id, fio_options_json, category_options_json)
-     VALUES (1, ?, ?)
+    `INSERT INTO report_form_config (id, fio_options_json, fio_options_by_city_json, category_options_json)
+     VALUES (1, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
        fio_options_json = VALUES(fio_options_json),
+       fio_options_by_city_json = VALUES(fio_options_by_city_json),
        category_options_json = VALUES(category_options_json)`,
-    [JSON.stringify(fioOptions), JSON.stringify(categoryOptions)],
+    [JSON.stringify(fioOptions), JSON.stringify(fioOptionsByCity), JSON.stringify(categoryOptions)],
   );
 
   return true;

@@ -1,0 +1,64 @@
+const assert = require('assert');
+const path = require('path');
+
+const dbPath = path.resolve(__dirname, '../services/db.js');
+const reportFormDbPath = path.resolve(__dirname, '../services/reportFormDb.js');
+
+delete require.cache[reportFormDbPath];
+
+const queries = [];
+let selectRows = [{
+  fio_options_json: JSON.stringify(['Иван Иванов', 'Петр Петров']),
+  fio_options_by_city_json: JSON.stringify({ 'Москва': ['Иван Иванов'], 'Санкт-Петербург': ['Петр Петров'] }),
+  category_options_json: JSON.stringify(['NRP', 'Другое']),
+}];
+
+require.cache[dbPath] = {
+  id: dbPath,
+  filename: dbPath,
+  loaded: true,
+  exports: {
+    getPool: async () => ({
+      query: async (sql, params = []) => {
+        queries.push({ sql, params });
+        if (String(sql).includes('SELECT fio_options_json, fio_options_by_city_json, category_options_json')) {
+          return [selectRows];
+        }
+        return [{ affectedRows: 1, insertId: 1 }];
+      },
+    }),
+  },
+};
+
+const reportFormDb = require('../services/reportFormDb');
+
+(async () => {
+  let config = await reportFormDb.getConfig();
+  assert.deepStrictEqual(config.fioOptionsByCity, { 'Москва': ['Иван Иванов'], 'Санкт-Петербург': ['Петр Петров'] });
+  assert.deepStrictEqual(config.fioOptions, ['Иван Иванов', 'Петр Петров']);
+  assert.deepStrictEqual(config.categoryOptions, ['NRP', 'Другое']);
+
+  await reportFormDb.saveConfig({
+    fioOptions: ['Иван Иванов'],
+    fioOptionsByCity: { 'Москва': ['Иван Иванов'], 'Сочи': [] },
+    categoryOptions: ['NRP'],
+  });
+
+  const saveQuery = queries.find((entry) => String(entry.sql).includes('fio_options_by_city_json = VALUES(fio_options_by_city_json)'));
+  assert.ok(saveQuery, 'saveConfig must persist fio_options_by_city_json');
+  assert.deepStrictEqual(JSON.parse(saveQuery.params[1]), { 'Москва': ['Иван Иванов'], 'Сочи': [] });
+
+  selectRows = [{
+    fio_options_json: JSON.stringify(['Legacy User']),
+    fio_options_by_city_json: null,
+    category_options_json: JSON.stringify(['NRP']),
+  }];
+  config = await reportFormDb.getConfig();
+  assert.strictEqual(config.fioOptionsByCity, undefined);
+  assert.deepStrictEqual(config.fioOptions, ['Legacy User']);
+
+  console.log('reportFormDbConfig.test.js passed');
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
