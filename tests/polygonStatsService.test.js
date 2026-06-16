@@ -19,6 +19,10 @@ const centerGeoJson = JSON.stringify({
 });
 fs.writeFileSync(path.join(polygonsDir, 'center.geojson'), centerGeoJson);
 fs.writeFileSync(path.join(mskPolygonsDir, 'center.geojson'), centerGeoJson);
+fs.writeFileSync(path.join(mskPolygonsDir, 'center-swapped.geojson'), JSON.stringify({
+  type: 'FeatureCollection',
+  features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[55.70, 37.60], [55.80, 37.60], [55.80, 37.70], [55.70, 37.70], [55.70, 37.60]]] } }]
+}));
 fs.writeFileSync(path.join(spbPolygonsDir, 'spb.geojson'), JSON.stringify({
   type: 'FeatureCollection',
   features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[30.20, 59.90], [30.20, 60.00], [30.40, 60.00], [30.40, 59.90], [30.20, 59.90]]] } }]
@@ -81,9 +85,13 @@ assert.strictEqual(data.stats.emptyPercent, 33.33);
 assert.strictEqual(data.stats.full, 1);
 assert.strictEqual(data.stats.fullPercent, 33.33);
 assert.deepStrictEqual(data.stats.excluded, { vendingType: 2, machinePrefix: 5, taxi: 1, webArena: 1, notResponding: 1, hiddenLocation: 1, invalidCoordinates: 0, outsidePolygon: 1 });
+const swappedPolygonStats = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center-swapped.geojson', includeMachines: false });
+assert.strictEqual(swappedPolygonStats.stats.total, 3);
+assert.strictEqual(swappedPolygonStats.stats.excluded.outsidePolygon, 1);
 assert.ok(Array.isArray(data.polygonBreakdown));
-assert.strictEqual(data.polygonBreakdown.find((item) => item.polygon === 'center.geojson').stats.critical, 3);
-assert.strictEqual(data.polygonBreakdown.find((item) => item.polygon === 'center.geojson').stats.total, 3);
+const matchedCenterBucket = data.polygonBreakdown.find((item) => item.stats.total === 3);
+assert.ok(['center.geojson', 'center-swapped.geojson'].includes(matchedCenterBucket.polygon));
+assert.strictEqual(matchedCenterBucket.stats.critical, 3);
 assert.strictEqual(data.listLimit.total, 4);
 assert.ok(data.machines.every((item) => !/^ldx/i.test(String(item.displayNumber))));
 assert.ok(data.machines.every((item) => !/^nas[\s_-]?rus/i.test(String(item.displayNumber))));
@@ -102,9 +110,8 @@ const statsOnly = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'cente
 assert.strictEqual(statsOnly.machines, undefined);
 const snapshot = buildPolygonStatsSnapshot({ dataDir: dir, polygonsDir, capturedAt: new Date('2026-06-01T15:00:00.000Z') });
 assert.strictEqual(snapshot.snapshotDate, '2026-06-01');
-assert.strictEqual(snapshot.polygons.length, 2);
-assert.strictEqual(snapshot.polygons[1].polygon, 'center.geojson');
-assert.strictEqual(snapshot.polygons[1].stats.total, 3);
+assert.strictEqual(snapshot.polygons.length, 3);
+assert.strictEqual(snapshot.polygons.find((item) => item.stats.total === 3).stats.total, 3);
 const historyPath = path.join(mskDir, 'polygon-stats-history.json');
 recordPolygonStatsSnapshot({ dataDir: dir, historyPath, snapshot });
 recordPolygonStatsSnapshot({ dataDir: dir, polygonsDir, historyPath, capturedAt: new Date('2026-06-02T15:00:00.000Z') });

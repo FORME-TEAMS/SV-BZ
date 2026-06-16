@@ -246,9 +246,46 @@ function readPolygon(fileName = '', polygonsDir = DEFAULT_POLYGONS_DIR) {
   if (!fs.existsSync(fullPath)) return null;
   const raw = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
   const feature = raw.type === 'FeatureCollection' ? (raw.features || [])[0] : (raw.type === 'Feature' ? raw : null);
-  const geometry = feature?.geometry || raw.geometry;
+  const geometry = normalizePolygonGeometryCoordinates(feature?.geometry || raw.geometry);
   if (!geometry) return null;
   return { name: safeName, geometry };
+}
+
+function collectGeometryCoordinates(geometry) {
+  const points = [];
+  const visit = (value) => {
+    if (!Array.isArray(value)) return;
+    if (value.length >= 2 && Number.isFinite(Number(value[0])) && Number.isFinite(Number(value[1]))) {
+      points.push([Number(value[0]), Number(value[1])]);
+      return;
+    }
+    value.forEach(visit);
+  };
+  visit(geometry?.coordinates);
+  return points;
+}
+
+function looksLikeLatLonGeoJson(geometry) {
+  const points = collectGeometryCoordinates(geometry);
+  if (!points.length) return false;
+  const averages = points.reduce((acc, [x, y]) => ({ x: acc.x + x, y: acc.y + y }), { x: 0, y: 0 });
+  const avgX = averages.x / points.length;
+  const avgY = averages.y / points.length;
+  return avgX > avgY && avgX >= 40 && avgX <= 75 && avgY >= 20 && avgY <= 50;
+}
+
+function swapGeometryCoordinateOrder(coordinates) {
+  if (!Array.isArray(coordinates)) return coordinates;
+  if (coordinates.length >= 2 && Number.isFinite(Number(coordinates[0])) && Number.isFinite(Number(coordinates[1]))) {
+    return [Number(coordinates[1]), Number(coordinates[0]), ...coordinates.slice(2)];
+  }
+  return coordinates.map(swapGeometryCoordinateOrder);
+}
+
+function normalizePolygonGeometryCoordinates(geometry) {
+  if (!geometry?.coordinates) return geometry;
+  if (!looksLikeLatLonGeoJson(geometry)) return geometry;
+  return { ...geometry, coordinates: swapGeometryCoordinateOrder(geometry.coordinates) };
 }
 
 function pointInRing(lon, lat, ring) {
