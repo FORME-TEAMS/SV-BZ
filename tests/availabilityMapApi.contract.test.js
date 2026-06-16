@@ -54,6 +54,28 @@ async function request(baseUrl, route, options = {}) {
   } finally {
     server.close();
   }
+
+  const allCitiesApp = express();
+  allCitiesApp.use((req, _res, next) => { req.authUser = { login: 'admin', role: 'admin', cityScope: [] }; next(); });
+  allCitiesApp.use('/api/availability-map', availabilityMapRouter);
+  const allCitiesServer = await listen(allCitiesApp);
+  try {
+    const allCitiesBaseUrl = `http://127.0.0.1:${allCitiesServer.address().port}`;
+    let res = await request(allCitiesBaseUrl, '/api/availability-map/polygons');
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.allCities, true);
+    assert.deepStrictEqual(res.data.polygons, []);
+
+    const form = new FormData();
+    form.append('file', new Blob(['LocationLatitude;LocationLongitude;CellsTotal;FreeCellsCount;Город\n55.75;37.61;48;10;Москва\n59.93;30.31;8;2;Санкт-Петербург'], { type: 'text/csv' }), 'availability.csv');
+    res = await request(allCitiesBaseUrl, '/api/availability-map/preview', { method: 'POST', body: form });
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.allCities, true);
+    assert.strictEqual(res.data.parsedPoints, 2);
+    assert.strictEqual(res.data.cityStats.filteredByCity, 0);
+  } finally {
+    allCitiesServer.close();
+  }
   console.log('availabilityMapApi.contract.test.js passed');
 })().catch((error) => {
   console.error(error);

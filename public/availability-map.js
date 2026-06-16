@@ -56,7 +56,7 @@ function pointBalloon(point) {
 
 function formatStats(data) {
   const stats = data.stats || {};
-  const cityScope = Array.isArray(data.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : 'Все города';
+  const cityScope = data.allCities ? 'Все доступные города' : (Array.isArray(data.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : 'Все города');
   const cityStats = data.cityStats || {};
   return `Файл: ${data.fileName || 'загруженный файл'}. Строк в файле: ${cityStats.totalRows || 0}. Объектов на карте: ${data.parsedPoints}. ` +
     `Ячеек: ${stats.totalCells || 0}; пустых: ${stats.emptyCells || 0}; занятых: ${stats.occupiedCells || 0}. ` +
@@ -170,11 +170,13 @@ async function loadAvailabilityCities() {
     const options = (Array.isArray(data.cities) && data.cities.length ? data.cities : [data.city || 'Москва']).filter(Boolean);
     select.innerHTML = '<option value="">Все доступные города</option>' + options.map((name) => `<option value="${escapeAvailabilityHtml(name)}">${escapeAvailabilityHtml(name)}</option>`).join('');
     if (current) select.value = current;
+    else if (options.length === 1) select.value = options[0];
   } catch (_) {
     try {
       const data = await availabilityApiJson('/api/settings/cities');
       const options = (data.cities || []).filter((city) => city?.active !== false).map((city) => city.name).filter(Boolean);
       select.innerHTML = '<option value="">Все доступные города</option>' + options.map((name) => `<option value="${escapeAvailabilityHtml(name)}">${escapeAvailabilityHtml(name)}</option>`).join('');
+      if (options.length === 1) select.value = options[0];
     } catch (_) {}
   }
 }
@@ -184,6 +186,12 @@ async function loadAvailabilityPolygons() {
   if (!select) return;
   try {
     const city = document.getElementById('availabilityCitySelect')?.value || '';
+    if (!city) {
+      select.innerHTML = '<option value="">Все полигоны</option>';
+      select.disabled = true;
+      return;
+    }
+    select.disabled = false;
     const qs = city ? `?city=${encodeURIComponent(city)}` : '';
     const data = await availabilityApiJson(`/api/availability-map/polygons${qs}`);
     const current = select.value;
