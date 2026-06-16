@@ -39,7 +39,7 @@ assert.ok(financeContract.includes("assert.match(res.headers.get('content-dispos
 assert.ok(compHtml.includes('const apiJson = (url, options = {}) => AppRuntime.apiJson(url, options);'));
 assert.ok(consumablesHtml.includes('const withApiAction = (action, options = {}) => AppRuntime.withApiAction(action, options);'));
 assert.ok(redListHtml.includes('const withApiAction = (action, options = {}) => AppRuntime.withApiAction(action, options);'));
-assert.ok(redListHtml.includes("window.UrlState?.read(['rq','rs','ri'])"));
+assert.ok(redListHtml.includes("window.UrlState?.read(['rq','rc','rs','ri'])"));
 assert.ok(redListHtml.includes('writeRedListState(ctx)'));
 assert.ok(compRoute.includes("res.status(400).json({ error:"));
 assert.ok(consumablesRoute.includes("res.status(400).json({ error:"));
