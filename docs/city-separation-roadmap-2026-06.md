@@ -180,3 +180,17 @@
 8. [x] City-audit поддерживает `--json` для регулярного машинного отчёта.
 9. [x] Добавлены npm-команды `audit:cities` и `audit:cities:json`.
 10. [x] Regression test покрывает пользователей без city, missing/unknown city rows и diagnostics ФИО.
+
+
+## Batch 10 — выполнено 2026-06-16
+
+1. [x] Подготовлен rollback-план для ошибочного города, алиаса и legacy city migration.
+2. [x] Rollback-план описывает признаки, когда нужен откат городского изменения.
+3. [x] Rollback-план содержит быструю остановку `--apply` операций.
+4. [x] Rollback-план описывает откат ошибочного алиаса в cityDirectory.
+5. [x] Rollback-план описывает откат ошибочной legacy city migration.
+6. [x] Rollback-план описывает восстановление неверного `cityScope` пользователя.
+7. [x] Rollback-план перечисляет проверки после rollback через city-audit и report-form audit.
+8. [x] Rollback-план перечисляет обязательные артефакты инцидента.
+9. [x] Добавлен docs regression test для rollback-плана и команд аудита.
+10. [x] Общий `npm test` запускает rollback-plan docs regression test перед city-audit report test.
