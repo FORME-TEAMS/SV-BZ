@@ -26,7 +26,6 @@ async function request(baseUrl, route, options = {}) {
   fs.mkdirSync(polygonsDir, { recursive: true });
   fs.mkdirSync(mskPolygonsDir, { recursive: true });
   fs.writeFileSync(path.join(mskPolygonsDir, 'zone.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37,55],[37,56],[38,56],[38,55],[37,55]]] }, properties: {} }));
-  fs.writeFileSync(path.join(mskPolygonsDir, 'Корецкий.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37,55],[37,56],[38,56],[38,55],[37,55]]] }, properties: {} }));
   fs.writeFileSync(path.join(dir, 'vendings.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent\n9999;Root должен игнорироваться;8;4;ok;55.5;37.5;100\n');
   fs.writeFileSync(path.join(mskDir, 'vendings.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent\n2001;Точка;8;4;ok;55.5;37.5;100\n');
   const spbDir = path.join(dir, 'spb');
@@ -62,10 +61,6 @@ async function request(baseUrl, route, options = {}) {
     assert.strictEqual(res.data.stats.total, 1);
     assert.strictEqual(res.data.stats.fullPercent, 100);
     assert.strictEqual(res.data.machines, undefined);
-    res = await request(baseUrl, '/api/polygon-stats/summary?city=Москва&polygon=Корецкий.geojson');
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.data.selectedPolygon.normalize('NFC'), 'Корецкий.geojson');
-    assert.strictEqual(res.data.stats.total, 1);
     res = await request(baseUrl, '/api/polygon-stats/machines?polygon=zone.geojson');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.machines.length, 1);

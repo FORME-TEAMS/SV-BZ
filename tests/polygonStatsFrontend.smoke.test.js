@@ -65,7 +65,6 @@ assert.ok(js.includes('/api/polygon-stats/machines'));
 assert.ok(js.includes('/api/polygon-stats/monthly-average'));
 assert.ok(js.includes('Все доступные города'));
 assert.ok(js.includes("params.set('city', currentCity)"));
-assert.ok(js.indexOf('hydrateControlsFromUrl();') < js.indexOf('await loadPolygons();'));
 assert.ok(route.includes('requestedCityConfigs'));
 assert.ok(route.includes('combinePolygonStats'));
 assert.ok(js.includes('exportStatsCsv'));

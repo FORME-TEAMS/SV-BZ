@@ -967,7 +967,6 @@
   async function initPolygonStats() {
     initChartTooltips();
     try {
-      hydrateControlsFromUrl();
       await loadPolygons();
       hydrateControlsFromUrl();
       await loadSummary();
@@ -979,7 +978,6 @@
       const polygonSelect = byId('polygonStatsSelect');
       if (polygonSelect) polygonSelect.value = '';
       await loadPolygons();
-      updateUrlState();
       loadSummary();
     });
     byId('polygonStatsSelect')?.addEventListener('change', () => { updateUrlState(); loadSummary(); });

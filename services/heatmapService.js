@@ -239,21 +239,9 @@ function listPolygonFiles(polygonsDir = DEFAULT_POLYGONS_DIR) {
   return fs.readdirSync(polygonsDir).filter((name) => /\.geojson$/i.test(name)).sort();
 }
 
-function resolvePolygonFileName(fileName = '', polygonsDir = DEFAULT_POLYGONS_DIR) {
-  const safeName = path.basename(fileName);
-  const fullPath = path.join(polygonsDir, safeName);
-  if (fs.existsSync(fullPath)) return safeName;
-  if (!fs.existsSync(polygonsDir)) return safeName;
-  const requested = safeName.normalize('NFC').toLowerCase();
-  const match = fs.readdirSync(polygonsDir)
-    .filter((name) => /\.geojson$/i.test(name))
-    .find((name) => name.normalize('NFC').toLowerCase() === requested);
-  return match || safeName;
-}
-
 function readPolygon(fileName = '', polygonsDir = DEFAULT_POLYGONS_DIR) {
   if (!fileName) return null;
-  const safeName = resolvePolygonFileName(fileName, polygonsDir);
+  const safeName = path.basename(fileName);
   const fullPath = path.join(polygonsDir, safeName);
   if (!fs.existsSync(fullPath)) return null;
   const raw = JSON.parse(fs.readFileSync(fullPath, 'utf8'));

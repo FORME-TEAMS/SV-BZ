@@ -28,11 +28,6 @@ function polygonStatsCityCode(city = '') {
   return CITY_DIR_ALIASES.get(cityKey(resolved)) || cityKey(resolved).replace(/[^a-zа-я0-9]+/gi, '-');
 }
 
-function hasPolygonFiles(polygonsDir = DEFAULT_POLYGONS_DIR) {
-  if (!fs.existsSync(polygonsDir)) return false;
-  return fs.readdirSync(polygonsDir).some((name) => /\.geojson$/i.test(name));
-}
-
 function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {
   const code = polygonStatsCityCode(city);
   const baseName = path.basename(dataDir);
@@ -42,19 +37,7 @@ function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {
 }
 
 function resolveCityPolygonsDir(polygonsDir = DEFAULT_POLYGONS_DIR, dataDir = DEFAULT_DATA_DIR, city = '') {
-  const code = polygonStatsCityCode(city);
-  const baseName = path.basename(dataDir);
-  const rootDir = KNOWN_CITY_DIR_CODES.has(baseName) ? path.dirname(dataDir) : dataDir;
-  const cityDir = path.join(rootDir, code, 'polygons');
-  const resolvedDataPolygonsDir = path.join(resolveCityDataDir(dataDir, city), 'polygons');
-  const legacyCityDir = path.join(polygonsDir, code);
-  const resolvedDataIsRootPolygons = path.resolve(resolvedDataPolygonsDir) === path.resolve(polygonsDir);
-  if (hasPolygonFiles(cityDir)) return cityDir;
-  if (!resolvedDataIsRootPolygons && hasPolygonFiles(resolvedDataPolygonsDir)) return resolvedDataPolygonsDir;
-  if (hasPolygonFiles(legacyCityDir)) return legacyCityDir;
-  if (fs.existsSync(cityDir)) return cityDir;
-  if (!resolvedDataIsRootPolygons && fs.existsSync(resolvedDataPolygonsDir)) return resolvedDataPolygonsDir;
-  return fs.existsSync(legacyCityDir) ? legacyCityDir : cityDir;
+  return path.join(resolveCityDataDir(dataDir, city), 'polygons');
 }
 
 function resolveCityJsonPath(filePath, dataDir = DEFAULT_DATA_DIR, city = '') {
