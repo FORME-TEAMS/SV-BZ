@@ -28,18 +28,9 @@ function polygonStatsCityCode(city = '') {
   return CITY_DIR_ALIASES.get(cityKey(resolved)) || cityKey(resolved).replace(/[^a-zа-я0-9]+/gi, '-');
 }
 
-function hasVendingsFile(dataDir = DEFAULT_DATA_DIR) {
-  if (!fs.existsSync(dataDir)) return false;
-  return fs.readdirSync(dataDir).some((name) => /^vendings.*\.csv$/i.test(name));
-}
-
 function hasPolygonFiles(polygonsDir = DEFAULT_POLYGONS_DIR) {
   if (!fs.existsSync(polygonsDir)) return false;
   return fs.readdirSync(polygonsDir).some((name) => /\.geojson$/i.test(name));
-}
-
-function isLegacyDefaultCity(city = '') {
-  return cityKey(resolveCity(city || 'Москва')) === cityKey('Москва');
 }
 
 function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {
@@ -47,10 +38,7 @@ function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {
   const baseName = path.basename(dataDir);
   if (baseName === code) return dataDir;
   const rootDir = KNOWN_CITY_DIR_CODES.has(baseName) ? path.dirname(dataDir) : dataDir;
-  const cityDir = path.join(rootDir, code);
-  if (hasVendingsFile(cityDir)) return cityDir;
-  if (isLegacyDefaultCity(city) && hasVendingsFile(rootDir)) return rootDir;
-  return cityDir;
+  return path.join(rootDir, code);
 }
 
 function resolveCityPolygonsDir(polygonsDir = DEFAULT_POLYGONS_DIR, dataDir = DEFAULT_DATA_DIR, city = '') {
