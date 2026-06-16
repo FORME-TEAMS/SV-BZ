@@ -3,11 +3,12 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const { buildCsv } = require('../services/csvService');
-const { timeAsyncOperation, recordCityScopeDenied } = require('../services/observability');
+const { timeAsyncOperation, recordCityScopeDenied, recordCsvUnknownCityRows } = require('../services/observability');
 const { logAudit } = require('../services/auditService');
 const reportFormDb = require('../services/reportFormDb');
 const { canAccessCity, cityScopeForQuery, filterRowsByUserCity } = require('../services/authService');
 const { DEFAULT_CITY_SCOPE, listCities, normalizeCityName, cityKey } = require('../services/cityDirectory');
+const { buildCityValueDiagnostics } = require('../services/cityDiagnostics');
 
 const router = express.Router();
 const dataDir = path.join(process.cwd(), 'data');
@@ -492,10 +493,12 @@ router.get('/report-form/export.csv', async (req,res)=>{
   const config = await loadConfig();
   const cityStats = reportFormCityStats(rows, config);
   const visibleCityCounts = formatCityCounts(cityStats.visibleRowsByCity);
+  const cityValueDiagnostics = buildCityValueDiagnostics(rows, (row) => row.city);
+  recordCsvUnknownCityRows(cityValueDiagnostics.reasons.unknown_city);
   const appliedCityDirectory = Array.isArray(config.cityDirectory) ? config.cityDirectory.map((city) => city.name).join(' | ') : '';
-  await logAudit({ entityType: 'report_form_submission', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { includeDeleted: filters.includeDeleted, status: filters.status, city: filters.city, cityScope: cityMeta.cityScope, cityScopeLabel: cityMeta.cityScopeLabel, cityStats, category: filters.category, from: filters.from, to: filters.to, q: filters.q, count: rows.length } });
+  await logAudit({ entityType: 'report_form_submission', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { includeDeleted: filters.includeDeleted, status: filters.status, city: filters.city, cityScope: cityMeta.cityScope, cityScopeLabel: cityMeta.cityScopeLabel, cityStats, cityValueDiagnostics, category: filters.category, from: filters.from, to: filters.to, q: filters.q, count: rows.length } });
   const csv = buildCsv(
-    ['date','status','city','applied_city_scope','applied_city_filter','visible_city_counts','missing_city_rows','unknown_fio_cities','applied_city_directory','fio','machine_number','category','online','description','photos','fio_options_snapshot','city_options_snapshot','category_options_snapshot'],
+    ['date','status','city','applied_city_scope','applied_city_filter','visible_city_counts','missing_city_rows','unknown_city_rows','unknown_fio_cities','applied_city_directory','fio','machine_number','category','online','description','photos','fio_options_snapshot','city_options_snapshot','category_options_snapshot'],
     rows.map(r=>[
       r.createdAt,
       statusLabel(r.status),
@@ -504,6 +507,7 @@ router.get('/report-form/export.csv', async (req,res)=>{
       cityMeta.cityFilter,
       visibleCityCounts,
       cityStats.missingCityRows,
+      cityValueDiagnostics.reasons.unknown_city,
       cityStats.unknownFioCities.join(' | '),
       appliedCityDirectory,
       r.fio,

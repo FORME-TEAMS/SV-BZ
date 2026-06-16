@@ -126,13 +126,13 @@ async function requestText(baseUrl, route, options = {}) {
 
     let csv = await requestText(baseUrl, '/api/report-form/export.csv');
     assert.strictEqual(csv.status, 200);
-    assert.match(csv.text, /date;status;city;applied_city_scope;applied_city_filter;visible_city_counts;missing_city_rows;unknown_fio_cities;applied_city_directory;fio;machine_number;category/);
-    assert.match(csv.text, /Москва;Москва;;Москва: 2;1;Неизвестный город;Москва | Санкт-Петербург | Сочи;Иван Иванов/);
+    assert.match(csv.text, /date;status;city;applied_city_scope;applied_city_filter;visible_city_counts;missing_city_rows;unknown_city_rows;unknown_fio_cities;applied_city_directory;fio;machine_number;category/);
+    assert.match(csv.text, /Москва;Москва;;Москва: 2;1;0;Неизвестный город;Москва | Санкт-Петербург | Сочи;Иван Иванов/);
     assert.match(csv.text, /Иван Иванов/);
     assert.match(csv.text, /Legacy Blank City/);
-    assert.match(csv.text, /Москва;Москва;;Москва: 2;1;Неизвестный город;Москва | Санкт-Петербург | Сочи;Legacy Blank City/);
+    assert.match(csv.text, /Москва;Москва;;Москва: 2;1;0;Неизвестный город;Москва | Санкт-Петербург | Сочи;Legacy Blank City/);
     assert.doesNotMatch(csv.text, /Петр Петров/);
-    assert.ok(auditLogs.some((log) => log.entityType === 'report_form_submission' && log.action === 'export_csv' && log.after.cityScopeLabel === 'Москва' && log.after.cityStats.visibleRowsByCity['Москва'] === 2));
+    assert.ok(auditLogs.some((log) => log.entityType === 'report_form_submission' && log.action === 'export_csv' && log.after.cityScopeLabel === 'Москва' && log.after.cityStats.visibleRowsByCity['Москва'] === 2 && log.after.cityValueDiagnostics.reasons.unknown_city === 0));
 
     csv = await requestText(baseUrl, '/api/report-form/export.csv?from=2026-05-15&to=2026-05-15');
     assert.strictEqual(csv.status, 200);

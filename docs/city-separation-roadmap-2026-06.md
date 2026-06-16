@@ -270,3 +270,27 @@
 18. [x] Общий `npm test` запускает public config sanitization test перед report-form API contract.
 19. [x] Публичная форма защищена от отображения legacy-справочников городов вне cityDirectory.
 20. [x] Диагностика legacy-ключей сохранена в админском контуре без утечки в публичный контур.
+
+
+## Batch 15 — выполнено 2026-06-16
+
+1. [x] CSV-экспорт report-form использует общий city diagnostics builder.
+2. [x] CSV-экспорт считает `unknown_city` по экспортируемым строкам.
+3. [x] CSV-экспорт добавляет колонку `unknown_city_rows`.
+4. [x] CSV-экспорт сохраняет существующую колонку `missing_city_rows`.
+5. [x] CSV-экспорт сохраняет существующую колонку `unknown_fio_cities`.
+6. [x] CSV-экспорт сохраняет применённый `applied_city_directory`.
+7. [x] Audit события CSV-экспорта сохраняют `cityValueDiagnostics`.
+8. [x] Audit события CSV-экспорта сохраняют reason-счётчик `unknown_city`.
+9. [x] Observability получил счётчик `csvUnknownCityRows`.
+10. [x] Observability получил helper `recordCsvUnknownCityRows`.
+11. [x] `recordCsvUnknownCityRows` игнорирует нулевые и некорректные значения.
+12. [x] Report-form CSV export инкрементирует `csvUnknownCityRows` при неизвестных городах.
+13. [x] Health/observability contract обновлён для нового счётчика.
+14. [x] Report-form API contract обновлён для колонки `unknown_city_rows`.
+15. [x] Report-form API contract проверяет `cityValueDiagnostics` в audit export event.
+16. [x] Добавлен smoke/static test для CSV city metrics wiring.
+17. [x] Smoke test фиксирует новый observability counter.
+18. [x] Smoke test фиксирует запись `cityValueDiagnostics` в audit payload.
+19. [x] Общий `npm test` запускает CSV city metrics test перед public config sanitization test.
+20. [x] Экспорт report-form теперь явно сообщает и диагностирует неизвестные города отдельно от неизвестных ФИО-списков.
