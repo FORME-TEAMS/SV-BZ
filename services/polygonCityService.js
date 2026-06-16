@@ -35,17 +35,16 @@ function cityScopedJsonPath(filePath, dataDir = DEFAULT_DATA_DIR, city = '') {
 }
 
 function ensureCityPolygonDir(dataDir = DEFAULT_DATA_DIR, city = '') {
-  const dir = path.join(dataDir, polygonCityCode(city), 'polygons');
+  const dir = path.join(resolveCityDataDir(dataDir, city), 'polygons');
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
 
 function cityPolygonDir(dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '') {
-  const nested = path.join(dataDir, polygonCityCode(city), 'polygons');
+  const nested = path.join(resolveCityDataDir(dataDir, city), 'polygons');
   if (fs.existsSync(nested)) return nested;
   const legacyNested = path.join(polygonsDir, polygonCityCode(city));
   if (fs.existsSync(legacyNested)) return legacyNested;
-  if (fs.existsSync(polygonsDir)) return polygonsDir;
   return nested;
 }
 
@@ -64,7 +63,7 @@ function parseGeoJson(raw) {
 }
 
 function adminCityPolygonDir(dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '') {
-  const nested = path.join(dataDir, polygonCityCode(city), 'polygons');
+  const nested = path.join(resolveCityDataDir(dataDir, city), 'polygons');
   const legacyNested = path.join(polygonsDir, polygonCityCode(city));
   return fs.existsSync(nested) ? nested : (fs.existsSync(legacyNested) ? legacyNested : nested);
 }
