@@ -242,6 +242,7 @@ function buildStatsForRequest(req, { includeMachines = false } = {}) {
     try {
       return buildPolygonStats({ polygon, ...config, includeMachines });
     } catch (error) {
+      if (!req.query.city && /Файл vendings\*\.csv не найден/i.test(error.message)) return null;
       if (polygon && !req.query.city && /Полигон не найден/i.test(error.message)) return null;
       throw error;
     }

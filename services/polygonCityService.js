@@ -6,7 +6,8 @@ const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
 const CITY_DIR_ALIASES = new Map([
   ['москва', 'msk'],
-  ['санкт-петербург', 'spb']
+  ['санкт-петербург', 'spb'],
+  ['сочи', 'sochi']
 ]);
 
 function polygonCityCode(city = '') {
@@ -21,13 +22,12 @@ function normalizePolygonFileName(name = '') {
 }
 
 function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {
-  const nested = path.join(dataDir, polygonCityCode(city));
-  return fs.existsSync(nested) ? nested : dataDir;
+  const code = polygonCityCode(city);
+  return path.basename(dataDir) === code ? dataDir : path.join(dataDir, code);
 }
 
 function cityScopedJsonPath(filePath, dataDir = DEFAULT_DATA_DIR, city = '') {
-  const cityDir = resolveCityDataDir(dataDir, city);
-  return cityDir !== dataDir ? path.join(cityDir, path.basename(filePath)) : filePath;
+  return path.join(resolveCityDataDir(dataDir, city), path.basename(filePath));
 }
 
 function ensureCityPolygonDir(dataDir = DEFAULT_DATA_DIR, city = '') {

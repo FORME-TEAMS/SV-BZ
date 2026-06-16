@@ -16,9 +16,12 @@ async function request(baseUrl, route, options = {}) {
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-machine-filter-api-'));
   const polygonsDir = path.join(dir, 'polygons');
+  const mskDir = path.join(dir, 'msk');
+  const mskPolygonsDir = path.join(mskDir, 'polygons');
   fs.mkdirSync(polygonsDir, { recursive: true });
-  fs.writeFileSync(path.join(polygonsDir, 'zone.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37,55],[37,56],[38,56],[38,55],[37,55]]] }, properties: {} }));
-  fs.writeFileSync(path.join(dir, 'vendings.csv'), 'DisplayNumber,PlaceName,Address,Status,LocationLatitude,LocationLongitude\n2001,Точка,Адрес,ok,55.5,37.5\n2002,Далеко,Адрес 2,ok,57,39\n');
+  fs.mkdirSync(mskPolygonsDir, { recursive: true });
+  fs.writeFileSync(path.join(mskPolygonsDir, 'zone.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37,55],[37,56],[38,56],[38,55],[37,55]]] }, properties: {} }));
+  fs.writeFileSync(path.join(mskDir, 'vendings.csv'), 'DisplayNumber,PlaceName,Address,Status,LocationLatitude,LocationLongitude\n2001,Точка,Адрес,ok,55.5,37.5\n2002,Далеко,Адрес 2,ok,57,39\n');
   const app = express();
   app.locals.polygonMachineFilterDataDir = dir;
   app.locals.polygonMachineFilterPolygonsDir = polygonsDir;

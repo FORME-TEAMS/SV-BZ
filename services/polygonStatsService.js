@@ -12,7 +12,8 @@ const DEFAULT_HISTORY_PATH = path.join(DEFAULT_DATA_DIR, 'polygon-stats-history.
 const DEFAULT_MONTHLY_AVERAGES_PATH = path.join(DEFAULT_DATA_DIR, 'polygon-stats-monthly-averages.json');
 const CITY_DIR_ALIASES = new Map([
   ['москва', 'msk'],
-  ['санкт-петербург', 'spb']
+  ['санкт-петербург', 'spb'],
+  ['сочи', 'sochi']
 ]);
 const EXCLUDED_MACHINE_PREFIXES = ['ldx', 'nas_rus'];
 const EXCLUDED_MACHINE_PREFIX_LABEL = 'ldx/LDX/nas_rus';
@@ -28,8 +29,7 @@ function polygonStatsCityCode(city = '') {
 
 function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {
   const code = polygonStatsCityCode(city);
-  const nested = path.join(dataDir, code);
-  return fs.existsSync(nested) ? nested : dataDir;
+  return path.basename(dataDir) === code ? dataDir : path.join(dataDir, code);
 }
 
 function resolveCityPolygonsDir(polygonsDir = DEFAULT_POLYGONS_DIR, dataDir = DEFAULT_DATA_DIR, city = '') {
@@ -43,9 +43,7 @@ function resolveCityPolygonsDir(polygonsDir = DEFAULT_POLYGONS_DIR, dataDir = DE
 }
 
 function resolveCityJsonPath(filePath, dataDir = DEFAULT_DATA_DIR, city = '') {
-  const cityDir = resolveCityDataDir(dataDir, city);
-  if (cityDir !== dataDir) return path.join(cityDir, path.basename(filePath));
-  return filePath;
+  return path.join(resolveCityDataDir(dataDir, city), path.basename(filePath));
 }
 
 function normalizeText(value) {

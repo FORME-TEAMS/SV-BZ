@@ -24,10 +24,13 @@ async function request(baseUrl, route) {
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-stats-public-map-'));
   const polygonsDir = path.join(dir, 'polygons');
+  const mskDir = path.join(dir, 'msk');
+  const mskPolygonsDir = path.join(mskDir, 'polygons');
   fs.mkdirSync(polygonsDir, { recursive: true });
-  fs.writeFileSync(path.join(polygonsDir, 'Корецкий.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37,55],[37,56],[38,56],[38,55],[37,55]]] }, properties: {} }));
-  fs.writeFileSync(path.join(dir, 'vendings.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections\n9999;Старый файл;8;8;ok;55.5;37.5;0;');
-  fs.writeFileSync(path.join(dir, 'vendings (2).csv'), [
+  fs.mkdirSync(mskPolygonsDir, { recursive: true });
+  fs.writeFileSync(path.join(mskPolygonsDir, 'Корецкий.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37,55],[37,56],[38,56],[38,55],[37,55]]] }, properties: {} }));
+  fs.writeFileSync(path.join(mskDir, 'vendings.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections\n9999;Старый файл;8;8;ok;55.5;37.5;0;');
+  fs.writeFileSync(path.join(mskDir, 'vendings (2).csv'), [
     'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections',
     '2001;Пустой;8;8;ok;55.5;37.5;0;',
     '2002;Полный в NRP;8;0;ok;55.6;37.6;100;',
