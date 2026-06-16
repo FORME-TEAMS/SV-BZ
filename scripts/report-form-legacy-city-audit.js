@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 const fs = require('fs');
 const path = require('path');
-const { DEFAULT_CITY_SCOPE, listCities, normalizeCityName, cityKey } = require('../services/cityDirectory');
+const { DEFAULT_CITY_SCOPE } = require('../services/cityDirectory');
+const { classifyCityValue, knownCityKeySet } = require('../services/cityDiagnostics');
 
 const args = new Set(process.argv.slice(2));
 const apply = args.has('--apply');
@@ -9,7 +10,7 @@ const json = args.has('--json');
 const dataDir = process.env.DATA_DIR || path.join(process.cwd(), 'data');
 const submissionsPath = process.env.REPORT_FORM_SUBMISSIONS_PATH || path.join(dataDir, 'report_form_submissions.json');
 const defaultCity = DEFAULT_CITY_SCOPE[0];
-const knownCityKeys = new Set(listCities().filter((city) => city.isActive !== false).map((city) => cityKey(city.name)));
+const knownCityKeys = knownCityKeySet();
 
 function readJson(file, fallback) {
   try {
@@ -25,13 +26,9 @@ function writeJson(file, value) {
 }
 
 function classifyRow(row) {
-  const rawCity = String(row?.city || '').trim();
-  if (!rawCity) return { reason: 'missing_city', city: defaultCity, action: 'assign_default_city' };
-  const normalizedCity = normalizeCityName(rawCity);
-  if (!knownCityKeys.has(cityKey(normalizedCity))) return { reason: 'unknown_city', city: rawCity, action: 'manual_review' };
-  if (normalizedCity !== rawCity) return { reason: 'city_alias', city: normalizedCity, action: 'normalize_alias' };
-  return { reason: 'valid_city', city: normalizedCity, action: 'keep' };
+  return classifyCityValue(row?.city, { defaultCity, knownCityKeys });
 }
+
 
 function buildReport(rows) {
   const report = {
@@ -59,7 +56,7 @@ function buildReport(rows) {
     if (classification.reason === 'valid_city') report.alreadyValid += 1;
 
     if (!apply || classification.action === 'manual_review' || classification.action === 'keep') return row;
-    return { ...row, city: classification.city };
+    return { ...row, city: classification.normalizedCity || classification.city };
   });
 
   return { report, nextRows };

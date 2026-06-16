@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 const fs = require('fs');
 const path = require('path');
-const { listCities, normalizeCityName, normalizeCityScope, cityKey } = require('../services/cityDirectory');
+const { normalizeCityName, normalizeCityScope, cityKey } = require('../services/cityDirectory');
+const { activeCityNames, knownCityKeySet, buildCityValueDiagnostics } = require('../services/cityDiagnostics');
 
 const args = new Set(process.argv.slice(2));
 const json = args.has('--json');
@@ -9,8 +10,8 @@ const dataDir = process.env.DATA_DIR || path.join(process.cwd(), 'data');
 const reportFormConfigPath = process.env.REPORT_FORM_CONFIG_PATH || path.join(dataDir, 'report_form_config.json');
 const reportFormSubmissionsPath = process.env.REPORT_FORM_SUBMISSIONS_PATH || path.join(dataDir, 'report_form_submissions.json');
 const authUsersPath = process.env.AUTH_USERS_PATH || '';
-const knownCities = listCities().filter((city) => city.isActive !== false).map((city) => city.name);
-const knownCityKeys = new Set(knownCities.map(cityKey));
+const knownCities = activeCityNames();
+const knownCityKeys = knownCityKeySet();
 
 function readJson(file, fallback) {
   try {
@@ -45,11 +46,9 @@ function buildReport() {
     .map(({ index, login, role }) => ({ index, login, role }));
   const unknownFioCities = Object.keys(fioByCity).filter((city) => city && !knownCityKeys.has(cityKey(city)));
   const emptyFioCities = knownCities.filter((city) => !Array.isArray(fioByCity[city]) || fioByCity[city].length === 0);
-  const missingCityRows = Array.isArray(submissions) ? submissions.filter((row) => !String(row?.city || '').trim()).map((row) => ({ id: row?.id || null, fio: row?.fio || '' })) : [];
-  const unknownCityRows = Array.isArray(submissions) ? submissions.filter((row) => {
-    const city = String(row?.city || '').trim();
-    return city && !knownCityKeys.has(cityKey(normalizeCityName(city)));
-  }).map((row) => ({ id: row?.id || null, city: row?.city || '', fio: row?.fio || '' })) : [];
+  const cityValueDiagnostics = buildCityValueDiagnostics(submissions, (row) => row?.city, { knownCityKeys });
+  const missingCityRows = cityValueDiagnostics.samples.missing_city.map(({ id, fio }) => ({ id, fio }));
+  const unknownCityRows = cityValueDiagnostics.samples.unknown_city.map(({ id, city, fio }) => ({ id, city, fio }));
 
   return {
     generatedAt: new Date().toISOString(),
@@ -60,10 +59,11 @@ function buildReport() {
       unknownFioCities,
       missingCityRows,
       unknownCityRows,
+      cityValueDiagnostics,
       totals: {
         submissions: Array.isArray(submissions) ? submissions.length : 0,
-        missingCityRows: missingCityRows.length,
-        unknownCityRows: unknownCityRows.length,
+        missingCityRows: cityValueDiagnostics.reasons.missing_city,
+        unknownCityRows: cityValueDiagnostics.reasons.unknown_city,
       },
     },
   };

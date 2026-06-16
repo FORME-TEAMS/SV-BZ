@@ -222,3 +222,27 @@
 8. [x] Regression test фиксирует текущий остаток top-level пунктов дорожной карты.
 9. [x] Regression test проверяет, что выполненные batch-задачи учитываются отдельно от top-level остатка.
 10. [x] Общий `npm test` запускает city roadmap status test перед cityDirectory validator test.
+
+
+## Batch 13 — выполнено 2026-06-16
+
+1. [x] Вынесена общая service-логика диагностики городских значений.
+2. [x] Общая диагностика умеет классифицировать `missing_city`.
+3. [x] Общая диагностика умеет классифицировать `city_alias`.
+4. [x] Общая диагностика умеет классифицировать `unknown_city`.
+5. [x] Общая диагностика умеет классифицировать `valid_city`.
+6. [x] Общая диагностика возвращает нормализованный город для алиасов.
+7. [x] Общая диагностика возвращает default city для пустых значений.
+8. [x] Общая диагностика строит счётчики причин по набору строк.
+9. [x] Общая диагностика строит sample-строки для ручного разбора.
+10. [x] Общая диагностика ограничивает количество sample-строк через `maxSamples`.
+11. [x] Legacy report-form city audit переведён на общий классификатор.
+12. [x] Legacy report-form city audit при `--apply` использует нормализованный город из общего классификатора.
+13. [x] City-audit report переведён на общий builder diagnostics.
+14. [x] City-audit report включает `cityValueDiagnostics` в JSON-отчёт.
+15. [x] City-audit report берёт totals missing/unknown из общих reason-счётчиков.
+16. [x] Общая диагностика переиспользует единый active city list из cityDirectory.
+17. [x] Добавлен unit-test общего city diagnostics service.
+18. [x] Regression tests legacy audit и city-audit подтверждают совместимость после рефакторинга.
+19. [x] Общий `npm test` запускает cityDiagnostics test перед city roadmap status test.
+20. [x] Рефакторинг уменьшает расхождение причин фильтрации между audit-инструментами.
