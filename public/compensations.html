@@ -123,7 +123,7 @@
     </form>
   </div>
   <div class="comp-card app-mobile-card">
-    <div class="comp-card-title">📅 Статистика по дням</div><div class="helper" id="cityScopeSummary" role="status" aria-live="polite">Города: загружаем...</div>
+    <div class="comp-card-title">📅 Статистика по дням</div><div class="helper finance-city-scope-muted" id="cityScopeSummary" role="status" aria-live="polite">Города: загружаем...</div>
     <form class="comp-form app-mobile-filter-grid" id="statsForm">
       <div class="field span-3"><label>С даты</label><input type="date" id="dateFrom" required></div>
       <div class="field span-3"><label>По дату</label><input type="date" id="dateTo" required></div>
@@ -148,6 +148,7 @@
   function money(value) { return Number(value || 0).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽'; }
   function formatDate(date) { return date ? date.split('-').reverse().join('.') : '—'; }
   function escapeHtml(str) { return String(str || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m])); }
+  function cityScopeBadgeHtml(scopeLabel, cityFilter = '') { return `<span class="finance-city-scope-badge">Применённый cityScope: ${escapeHtml(scopeLabel)}${cityFilter ? ` · фильтр: ${escapeHtml(cityFilter)}` : ''}</span>`; }
   const apiJson = (url, options = {}) => AppRuntime.apiJson(url, options);
   const withApiAction = (action, options = {}) => AppRuntime.withApiAction(action, options);
 
@@ -215,9 +216,8 @@
     const cities = Array.isArray(meta.cities) && meta.cities.length ? meta.cities : DEFAULT_CITIES;
     root.dataset.cities = JSON.stringify(cities);
     const scopeLabel = meta.cityScopeLabel || (Array.isArray(meta.cityScope) && meta.cityScope.length ? meta.cityScope.join(', ') : 'Все города');
-    const cityFilterLabel = meta.cityFilter ? `; фильтр: ${meta.cityFilter}` : '';
     const cityScopeSummary = root.querySelector('#cityScopeSummary');
-    if (cityScopeSummary) cityScopeSummary.textContent = `Применённый cityScope: ${scopeLabel}${cityFilterLabel}`;
+    if (cityScopeSummary) cityScopeSummary.innerHTML = cityScopeBadgeHtml(scopeLabel, meta.cityFilter || '');
     const city = root.querySelector('#city');
     const cityFilter = root.querySelector('#cityFilter');
     const currentCity = city?.value || '';

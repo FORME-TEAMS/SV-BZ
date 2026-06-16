@@ -710,3 +710,56 @@
 48. [x] Operators can see applied scope before export on consumables.
 49. [x] Operators can see applied scope before export on red-list.
 50. [x] Следующий logical slice: finance ops/mobile visual polish for city context chips.
+
+## Batch 26 — выполнено 2026-06-16 (50 задач)
+
+1. [x] Начат finance ops/mobile visual polish slice для city context chips.
+2. [x] Добавлен общий CSS class `finance-city-scope-badge`.
+3. [x] Badge получил pill layout.
+4. [x] Badge получил border для визуального отделения.
+5. [x] Badge получил soft yellow background.
+6. [x] Badge получил контрастный текст.
+7. [x] Badge получил compact font size.
+8. [x] Badge получил bold label.
+9. [x] Badge получил `::before` city marker.
+10. [x] Badge marker использует city emoji для быстрого сканирования.
+11. [x] Добавлен общий wrapper class `finance-city-scope-muted`.
+12. [x] Wrapper получил muted text style.
+13. [x] Wrapper получил compact spacing.
+14. [x] Добавлен mobile media query для badge.
+15. [x] Mobile badge растягивается на доступную ширину.
+16. [x] Mobile badge центрирует содержимое.
+17. [x] Mobile wrapper центрирует текст.
+18. [x] Compensations `cityScopeSummary` получил `finance-city-scope-muted`.
+19. [x] Compensations получил helper `cityScopeBadgeHtml`.
+20. [x] Compensations helper экранирует scope label.
+21. [x] Compensations helper экранирует city filter.
+22. [x] Compensations city scope summary теперь рендерится как badge.
+23. [x] Consumables `data-city-scope-status` получил `finance-city-scope-muted`.
+24. [x] Consumables получил helper `cityScopeBadgeHtml`.
+25. [x] Consumables helper экранирует scope label.
+26. [x] Consumables helper экранирует city filter.
+27. [x] Consumables city scope status теперь рендерится как badge.
+28. [x] Red-list `data-city-scope-status` получил `finance-city-scope-muted`.
+29. [x] Red-list получил helper `cityScopeBadgeHtml`.
+30. [x] Red-list helper экранирует scope label.
+31. [x] Red-list helper экранирует city filter.
+32. [x] Red-list city scope status теперь рендерится как badge.
+33. [x] Existing finance ops frontend city context test сохранён.
+34. [x] Existing compensations frontend smoke test сохранён.
+35. [x] Existing consumables frontend smoke test сохранён.
+36. [x] Existing red-list frontend smoke test сохранён.
+37. [x] Добавлен focused style regression test для finance ops city scope badge.
+38. [x] Style test проверяет общий badge class.
+39. [x] Style test проверяет badge icon marker.
+40. [x] Style test проверяет mobile badge media query.
+41. [x] Style test проверяет muted wrapper class.
+42. [x] Style test проверяет helper на compensations.
+43. [x] Style test проверяет helper на consumables.
+44. [x] Style test проверяет helper на red-list.
+45. [x] Style test проверяет escaped badge HTML render через `innerHTML`.
+46. [x] Общий `npm test` запускает finance ops city scope badge style regression после frontend city context test.
+47. [x] Operators see city context as scannable chip on compensations.
+48. [x] Operators see city context as scannable chip on consumables.
+49. [x] Operators see city context as scannable chip on red-list.
+50. [x] Следующий logical slice: city context for tasks frontend/export controls.
