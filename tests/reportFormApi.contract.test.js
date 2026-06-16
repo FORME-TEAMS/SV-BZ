@@ -121,7 +121,8 @@ async function requestText(baseUrl, route, options = {}) {
     assert.ok(res.data.cityOptions.includes('Москва'));
     assert.strictEqual(res.data.citySource, 'cityDirectory');
     assert.ok(res.data.cityDirectory.some((city) => city.key === 'moscow' && city.name === 'Москва'));
-    assert.deepStrictEqual(res.data.cityDiagnostics.unknownFioCities, ['Неизвестный город']);
+    assert.deepStrictEqual(res.data.cityDiagnostics.unknownFioCities, []);
+    assert.strictEqual(res.data.fioOptionsByCity['Неизвестный город'], undefined);
 
     let csv = await requestText(baseUrl, '/api/report-form/export.csv');
     assert.strictEqual(csv.status, 200);
@@ -164,6 +165,11 @@ async function requestText(baseUrl, route, options = {}) {
     res = await request(baseUrl, '/api/report-form/statuses');
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.statuses.map((item) => item.value), ['new', 'in_progress', 'done', 'rejected']);
+
+    res = await request(baseUrl, '/api/report-form/config');
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(res.data.cityDiagnostics.unknownFioCities, ['Неизвестный город']);
+    assert.deepStrictEqual(res.data.fioOptionsByCity['Неизвестный город'], ['Старый сотрудник']);
 
     res = await request(baseUrl, '/api/report-form/config', { method: 'PUT', body: { fioOptionsByCity: { 'Москва': ['Иван Иванов'], 'Санкт-Петербург': ['Петр Петров'], 'Сочи': [] }, categoryOptions: ['NRP'] } });
     assert.strictEqual(res.status, 200);

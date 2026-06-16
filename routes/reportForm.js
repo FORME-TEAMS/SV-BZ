@@ -216,6 +216,23 @@ function missingCityRows(rows = []) {
   return rows.filter((row) => !String(row.city || '').trim()).length;
 }
 
+
+function publicReportFormConfig(config = {}) {
+  const activeCities = reportFormCities();
+  const byCity = config.fioOptionsByCity && typeof config.fioOptionsByCity === 'object' ? config.fioOptionsByCity : {};
+  const fioOptionsByCity = Object.fromEntries(activeCities.map((city) => [city, Array.isArray(byCity[city]) ? byCity[city] : []]));
+  return {
+    ...config,
+    fioOptionsByCity,
+    fioOptions: flattenFioOptionsByCity(fioOptionsByCity),
+    cityOptions: activeCities,
+    cityDiagnostics: {
+      emptyFioCities: emptyFioCities({ ...config, fioOptionsByCity, cityOptions: activeCities }),
+      unknownFioCities: [],
+    },
+  };
+}
+
 function normalizeConfig(config){
   const fioOptionsByCity = normalizeFioOptionsByCity(config);
   const fioOptions = flattenFioOptionsByCity(fioOptionsByCity);
@@ -300,7 +317,7 @@ async function saveConfig(config) {
 
 router.get('/public/report-form/config', async (_req,res)=>{
   try {
-    res.json(await loadConfig());
+    res.json(publicReportFormConfig(await loadConfig()));
   } catch (error) {
     res.status(500).json({ error: 'Ошибка загрузки конфигурации' });
   }

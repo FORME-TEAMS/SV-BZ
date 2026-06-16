@@ -246,3 +246,27 @@
 18. [x] Regression tests legacy audit и city-audit подтверждают совместимость после рефакторинга.
 19. [x] Общий `npm test` запускает cityDiagnostics test перед city roadmap status test.
 20. [x] Рефакторинг уменьшает расхождение причин фильтрации между audit-инструментами.
+
+
+## Batch 14 — выполнено 2026-06-16
+
+1. [x] Публичный config report-form отделён от полного admin config.
+2. [x] Публичный config отдаёт `fioOptionsByCity` только для активных городов из cityDirectory.
+3. [x] Публичный config больше не отдаёт legacy unknown FIO city keys.
+4. [x] Публичный config пересобирает плоский `fioOptions` только из публичных активных городских списков.
+5. [x] Публичный config сохраняет `cityOptions` как список активных городов cityDirectory.
+6. [x] Публичный config сохраняет `emptyFioCities` только по активным городам.
+7. [x] Публичный config скрывает `unknownFioCities` от публичной формы.
+8. [x] Admin config продолжает видеть `unknownFioCities` для диагностики.
+9. [x] Admin config продолжает видеть legacy unknown FIO city keys для ручной миграции.
+10. [x] Public API contract проверяет, что unknown legacy FIO city key не попадает в публичный payload.
+11. [x] Admin API contract проверяет, что unknown legacy FIO city key доступен администратору.
+12. [x] Admin API contract проверяет, что admin diagnostics сохраняют `unknownFioCities`.
+13. [x] Добавлен smoke/static test для разделения public/admin report-form config.
+14. [x] Smoke test фиксирует вызов `publicReportFormConfig` в публичном endpoint.
+15. [x] Smoke test фиксирует, что admin endpoint остаётся отдельным.
+16. [x] Smoke test фиксирует пересборку `fioOptions` из публичного `fioOptionsByCity`.
+17. [x] Smoke test фиксирует скрытие `unknownFioCities` в публичной конфигурации.
+18. [x] Общий `npm test` запускает public config sanitization test перед report-form API contract.
+19. [x] Публичная форма защищена от отображения legacy-справочников городов вне cityDirectory.
+20. [x] Диагностика legacy-ключей сохранена в админском контуре без утечки в публичный контур.
