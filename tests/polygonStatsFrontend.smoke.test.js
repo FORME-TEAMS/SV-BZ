@@ -101,6 +101,7 @@ assert.ok(js.includes('sparklinePath'));
 assert.ok(js.includes('kpiSparkline'));
 assert.ok(css.includes('Polygon stats dashboard chart polish'));
 assert.ok(css.includes('.polygon-stats-dashboard-charts'));
+assert.ok(css.includes('.polygon-stats-source-note'));
 assert.ok(css.includes('.polygon-dashboard-chart'));
 assert.ok(css.includes('.polygon-kpi-spark'));
 assert.ok(js.includes('renderWorseningBlock'));

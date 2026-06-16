@@ -2671,3 +2671,5 @@ body[data-page="polygon-stats"] .polygon-stats-chart-tooltip{
   body[data-page="polygon-stats"] .polygon-stats-operator-grid{grid-template-columns:1fr;}
   body[data-page="polygon-stats"] .polygon-dashboard-chart{min-height:170px;}
 }
+body[data-page="polygon-stats"] .polygon-stats-source-note{margin-top:12px!important;padding:10px 12px;border:1px solid rgba(255,255,255,.22);border-radius:14px;background:rgba(255,255,255,.12);backdrop-filter:blur(10px)}
+body[data-page="polygon-stats"] .polygon-stats-source-note code{color:#fff;background:rgba(15,23,42,.22);border-radius:6px;padding:1px 5px}
