@@ -60,12 +60,12 @@ function resolveCityPolygonsDir(polygonsDir = DEFAULT_POLYGONS_DIR, dataDir = DE
   const cityDir = path.join(rootDir, code, 'polygons');
   const resolvedDataPolygonsDir = path.join(resolveCityDataDir(dataDir, city), 'polygons');
   const legacyCityDir = path.join(polygonsDir, code);
+  const resolvedDataIsRootPolygons = path.resolve(resolvedDataPolygonsDir) === path.resolve(polygonsDir);
   if (hasPolygonFiles(cityDir)) return cityDir;
-  if (hasPolygonFiles(resolvedDataPolygonsDir)) return resolvedDataPolygonsDir;
+  if (!resolvedDataIsRootPolygons && hasPolygonFiles(resolvedDataPolygonsDir)) return resolvedDataPolygonsDir;
   if (hasPolygonFiles(legacyCityDir)) return legacyCityDir;
-  if (isLegacyDefaultCity(city) && hasPolygonFiles(polygonsDir)) return polygonsDir;
   if (fs.existsSync(cityDir)) return cityDir;
-  if (fs.existsSync(resolvedDataPolygonsDir)) return resolvedDataPolygonsDir;
+  if (!resolvedDataIsRootPolygons && fs.existsSync(resolvedDataPolygonsDir)) return resolvedDataPolygonsDir;
   return fs.existsSync(legacyCityDir) ? legacyCityDir : cityDir;
 }
 

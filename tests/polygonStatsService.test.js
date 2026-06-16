@@ -68,13 +68,12 @@ fs.copyFileSync(path.join(polygonsDir, 'center.geojson'), path.join(legacyPolygo
 fs.copyFileSync(path.join(dir, 'vendings.csv'), path.join(legacyDir, 'vendings.csv'));
 assert.strictEqual(resolveCityDataDir(legacyDir, 'Москва'), legacyDir);
 assert.strictEqual(resolveCityDataDir(legacyDir, 'Санкт-Петербург'), path.join(legacyDir, 'spb'));
-assert.strictEqual(resolveCityPolygonsDir(legacyPolygonsDir, legacyDir, 'Москва'), legacyPolygonsDir);
-const legacyData = buildPolygonStats({ dataDir: legacyDir, polygonsDir: legacyPolygonsDir, city: 'Москва', polygon: 'center.geojson', includeMachines: false });
-assert.strictEqual(legacyData.vendingsFile, 'vendings.csv');
-assert.strictEqual(legacyData.stats.total, 3);
+assert.strictEqual(resolveCityPolygonsDir(legacyPolygonsDir, legacyDir, 'Москва'), path.join(legacyDir, 'msk', 'polygons'));
+assert.throws(() => buildPolygonStats({ dataDir: legacyDir, polygonsDir: legacyPolygonsDir, city: 'Москва', polygon: 'center.geojson', includeMachines: false }), /Полигон не найден/);
 fs.copyFileSync(path.join(polygonsDir, 'center.geojson'), path.join(legacyDir, 'msk', 'polygons', 'center.geojson'));
 assert.strictEqual(resolveCityPolygonsDir(legacyPolygonsDir, legacyDir, 'Москва'), path.join(legacyDir, 'msk', 'polygons'));
 const legacyCityPolygonsData = buildPolygonStats({ dataDir: legacyDir, polygonsDir: legacyPolygonsDir, city: 'Москва', polygon: 'center.geojson', includeMachines: false });
+assert.strictEqual(legacyCityPolygonsData.vendingsFile, 'vendings.csv');
 assert.strictEqual(legacyCityPolygonsData.stats.total, 3);
 
 const rows = parseVendingsForPolygonStats(path.join(dir, 'vendings.csv'));
