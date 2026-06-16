@@ -637,6 +637,7 @@
     if (sortMode !== 'displayNumber') params.set('sort', sortMode);
     if (problemOnly) params.set('problem', '1');
     if (activeQuickView) params.set('view', activeQuickView);
+    if (currentCity) params.set('city', currentCity);
     if (mapView !== 'problem') params.set('map', mapView);
     if (!cluster) params.set('cluster', '0');
     const next = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
@@ -649,6 +650,7 @@
       const el = byId(id);
       if (el && value !== null && value !== undefined) el.value = value;
     };
+    currentCity = params.get('city') || currentCity || '';
     setValue('polygonStatsSelect', params.get('polygon') || '');
     setValue('polygonStatsLimit', params.get('limit') || '30');
     setValue('polygonStatsSearch', params.get('q') || '');
@@ -871,7 +873,7 @@
     renderMachineMap();
     applyMachineFilters();
     const stats = currentSummary.stats || {};
-    setStatus(`Готово: ${fmt(stats.total)} аппаратов, город ${currentSummary.city || currentCity || '—'}, файл ${currentSummary.vendingsFile || '—'}, сохранённых срезов: ${fmt(currentHistory.length)}`, 'success');
+    setStatus(`Готово: ${fmt(stats.total)} аппаратов, город ${currentSummary.cityLabel || currentSummary.city || currentCity || 'Все доступные города'}, файл ${currentSummary.vendingsFile || '—'}, сохранённых срезов: ${fmt(currentHistory.length)}`, 'success');
   }
 
   function cityQuery() {
@@ -889,8 +891,9 @@
     const cityField = byId('polygonStatsCityField');
     if (citySelect && cityField) {
       cityField.hidden = availableCities.length <= 1;
-      citySelect.innerHTML = availableCities.map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(city)}</option>`).join('');
-      citySelect.value = currentCity;
+      citySelect.innerHTML = '<option value="">Все доступные города</option>' + availableCities.map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(city)}</option>`).join('');
+      citySelect.value = availableCities.includes(currentCity) ? currentCity : '';
+      currentCity = citySelect.value;
     }
     const current = select.value;
     select.innerHTML = '<option value="">Все полигоны</option>' + (data.polygons || []).map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(polygonLabel(name))}</option>`).join('');
