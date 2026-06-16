@@ -53,8 +53,11 @@ fs.utimesSync(path.join(dir, 'vendings_2026_06_01T15_00_00.csv'), olderVendingsD
 fs.utimesSync(path.join(dir, 'vendings (1).csv'), olderVendingsDate, olderVendingsDate);
 fs.copyFileSync(path.join(dir, 'vendings.csv'), path.join(mskDir, 'vendings.csv'));
 fs.copyFileSync(path.join(dir, 'vendings (1).csv'), path.join(mskDir, 'vendings (1).csv'));
+fs.copyFileSync(path.join(dir, 'vendings.csv'), path.join(mskDir, 'vendings (2).csv'));
+fs.writeFileSync(path.join(dir, 'vendings (3).csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent\n9999;Не брать из корня;8;4;ok;55.75;37.61;100\n');
 fs.utimesSync(path.join(mskDir, 'vendings.csv'), newestVendingsDate, newestVendingsDate);
 fs.utimesSync(path.join(mskDir, 'vendings (1).csv'), olderVendingsDate, olderVendingsDate);
+fs.utimesSync(path.join(mskDir, 'vendings (2).csv'), olderVendingsDate, olderVendingsDate);
 assert.strictEqual(resolveCityDataDir(mskDir, 'Санкт-Петербург'), path.join(dir, 'spb'));
 fs.writeFileSync(path.join(spbDir, 'vendings.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent\n3001;СПБ точка;8;4;ok;59.95;30.30;50\n');
 const siblingCityData = buildPolygonStats({ dataDir: mskDir, polygonsDir: mskPolygonsDir, city: 'Санкт-Петербург', polygon: 'spb.geojson', includeMachines: false });
@@ -70,7 +73,7 @@ fs.copyFileSync(path.join(dir, 'vendings.csv'), path.join(legacyDir, 'vendings.c
 assert.strictEqual(resolveCityDataDir(legacyDir, 'Москва'), path.join(legacyDir, 'msk'));
 assert.strictEqual(resolveCityDataDir(legacyDir, 'Санкт-Петербург'), path.join(legacyDir, 'spb'));
 assert.strictEqual(resolveCityPolygonsDir(legacyPolygonsDir, legacyDir, 'Москва'), path.join(legacyDir, 'msk', 'polygons'));
-assert.throws(() => buildPolygonStats({ dataDir: legacyDir, polygonsDir: legacyPolygonsDir, city: 'Москва', polygon: 'center.geojson', includeMachines: false }), /Файл vendings\.csv не найден/);
+assert.throws(() => buildPolygonStats({ dataDir: legacyDir, polygonsDir: legacyPolygonsDir, city: 'Москва', polygon: 'center.geojson', includeMachines: false }), /Файл vendings\*.csv не найден/);
 fs.copyFileSync(path.join(dir, 'vendings.csv'), path.join(legacyDir, 'msk', 'vendings.csv'));
 assert.throws(() => buildPolygonStats({ dataDir: legacyDir, polygonsDir: legacyPolygonsDir, city: 'Москва', polygon: 'center.geojson', includeMachines: false }), /Полигон не найден/);
 fs.copyFileSync(path.join(polygonsDir, 'center.geojson'), path.join(legacyDir, 'msk', 'polygons', 'center.geojson'));
@@ -91,7 +94,7 @@ assert.strictEqual(rows[1].dustPercent, 100);
 assert.strictEqual(rows[1].isFull, true);
 
 const data = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center.geojson', now: new Date('2026-06-03T12:00:00+03:00') });
-assert.strictEqual(data.vendingsFile, 'vendings.csv');
+assert.strictEqual(data.vendingsFile, 'vendings (2).csv');
 assert.strictEqual(data.selectedPolygon, 'center.geojson');
 assert.strictEqual(data.stats.total, 3);
 assert.strictEqual(data.stats.online, 2);

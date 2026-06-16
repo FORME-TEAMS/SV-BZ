@@ -3,7 +3,7 @@ const path = require('path');
 const { parseCsvFileCached } = require('./csvService');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
 const { getPool } = require('./db');
-const { BASE_VENDINGS_FILE } = require('./vendingsFileService');
+const { pickLatestVendingsFile } = require('./vendingsFileService');
 const { resolveCity, cityKey } = require('./cityDirectory');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
@@ -91,11 +91,7 @@ function calculateDustPercent(totalCells, freeCells, explicitValue = '') {
 }
 
 function pickVendingsFile(dataDir = DEFAULT_DATA_DIR) {
-  const name = BASE_VENDINGS_FILE;
-  const fullPath = path.join(dataDir, name);
-  if (!fs.existsSync(fullPath)) return null;
-  const stat = fs.statSync(fullPath);
-  return { name, fullPath, mtimeMs: stat.mtimeMs, sequence: 0 };
+  return pickLatestVendingsFile(dataDir);
 }
 
 function parseDateMs(value) {
@@ -273,7 +269,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   polygonsDir = resolveCityPolygonsDir(polygonsDir, dataDir, city);
   const resolvedCity = resolveCity(city || 'Москва');
   const vendings = pickVendingsFile(dataDir);
-  if (!vendings || !fs.existsSync(vendings.fullPath)) throw new Error('Файл vendings.csv не найден в /data');
+  if (!vendings || !fs.existsSync(vendings.fullPath)) throw new Error('Файл vendings*.csv не найден в /data');
   const selectedPolygon = readPolygon(polygon, polygonsDir);
   if (polygon && !selectedPolygon) throw new Error('Полигон не найден');
   const polygonNames = listPolygonFiles(polygonsDir);
