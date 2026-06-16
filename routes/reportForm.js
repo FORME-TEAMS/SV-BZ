@@ -219,9 +219,10 @@ async function saveConfig(config) {
   const normalized = normalizeConfig(config);
   if (await reportFormDb.isReady()) {
     await reportFormDb.saveConfig(normalized);
-    return;
+    return normalized;
   }
   writeJson(legacyConfigPath, normalized);
+  return normalized;
 }
 
 router.get('/public/report-form/config', async (_req,res)=>{
@@ -361,8 +362,8 @@ router.put('/report-form/config', async (req,res)=>{
       categoryOptions: submittedCategories && submittedCategories.length ? submittedCategories : (current.categoryOptions || ['NRP', 'Другое']),
     };
 
-    await saveConfig(c);
-    res.json({success:true, config: c});
+    const config = await saveConfig(c);
+    res.json({success:true, config});
   } catch (error) {
     res.status(500).json({ error: 'Ошибка сохранения конфигурации' });
   }

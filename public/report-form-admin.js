@@ -107,6 +107,37 @@ function statusLabel(value){
   return (SUBMISSION_STATUSES.find((item)=>item.value===value) || SUBMISSION_STATUSES[0]).label;
 }
 
+
+function listFromTextarea(textarea) {
+  return String(textarea?.value || '').split(/\n+/).map((item) => item.trim()).filter(Boolean);
+}
+
+function renderCityBadge(city) {
+  return `<span class="adm-city-badge" title="Город заявки">${esc(city || 'Город не указан')}</span>`;
+}
+
+function renderFioCityEditors(cityOptions = [], fioByCity = {}, legacyFio = []) {
+  const host = document.getElementById('fioCityEditors');
+  if (!host) return;
+  const cities = (Array.isArray(cityOptions) && cityOptions.length ? cityOptions : ['Москва', 'Санкт-Петербург'])
+    .map((city) => String(city || '').trim())
+    .filter(Boolean);
+  host.innerHTML = cities.map((city) => {
+    const values = Array.isArray(fioByCity[city]) ? fioByCity[city] : [];
+    const seededValues = values.length ? values : (city === 'Москва' ? legacyFio : []);
+    const emptyWarning = seededValues.length ? '' : '<div class="adm-city-fio-warning">Список пуст: публичная форма не даст выбрать ФИО для этого города.</div>';
+    return `<label class="adm-city-fio-editor"><span class="adm-city-fio-title">${esc(city)}</span><textarea data-fio-city="${esc(city)}" rows="8" placeholder="ФИО ${esc(city)}, по одному в строке">${esc(seededValues.join('\n'))}</textarea>${emptyWarning}</label>`;
+  }).join('');
+}
+
+function collectFioOptionsByCity() {
+  const result = {};
+  document.querySelectorAll('[data-fio-city]').forEach((textarea) => {
+    result[textarea.dataset.fioCity || ''] = listFromTextarea(textarea);
+  });
+  return result;
+}
+
 function statusOptions(selected){
   return SUBMISSION_STATUSES.map((item)=>`<option value="${item.value}" ${item.value===selected?'selected':''}>${esc(item.label)}</option>`).join('');
 }
@@ -134,10 +165,7 @@ async function loadCfg(){
   toggleConfigError('');
   cat.innerHTML='<option value="">Все категории</option>'+(data.categoryOptions||[]).map(v=>`<option>${esc(v)}</option>`).join('');
   const fioByCity = data.fioOptionsByCity || {};
-  const fioMsk = document.getElementById('fioMsk');
-  const fioSpb = document.getElementById('fioSpb');
-  if (fioMsk) fioMsk.value=(fioByCity['Москва'] || data.fioOptions || []).join('\n');
-  if (fioSpb) fioSpb.value=(fioByCity['Санкт-Петербург'] || []).join('\n');
+  renderFioCityEditors(data.cityOptions || [], fioByCity, data.fioOptions || []);
   cats.value=(data.categoryOptions||[]).join('\n');
   const citySelect = document.getElementById('cityFilter');
   if (citySelect) {
@@ -191,8 +219,8 @@ async function loadRows(){
     setRowsLoadingState(false);
     return loadRows();
   }
-  t.innerHTML='<tr><th>Дата</th><th>Статус</th><th>Город</th><th>ФИО</th><th>Аппарат</th><th>Категория</th><th>В сети</th><th>Описание</th><th>Фото</th><th></th></tr>'+(items.map(r=>`<tr><td>${esc(new Date(r.createdAt).toLocaleString('ru-RU'))}</td><td><select class="adm-select" data-status-id="${r.id}" data-previous-status="${r.status || 'new'}" aria-label="Статус заявки">${statusOptions(r.status || 'new')}</select></td><td>${esc(r.city)}</td><td>${esc(r.fio)}</td><td>${esc(r.machineNumber)}</td><td>${esc(r.category)}</td><td>${esc(r.online)}</td><td>${esc(r.description)}</td><td class="adm-photos">${(r.photos||[]).map(p=>`<a href="#" class="photo-link" data-photo="${encodeURIComponent(p)}">Фото</a>`).join('')}</td><td><button class="adm-btn adm-btn-danger" data-del="${r.id}" type="button">Удалить</button></td></tr>`).join(''));
-  if (!items.length) t.innerHTML += '<tr><td colspan="10"><div class="adm-empty">Нет данных по текущим фильтрам</div></td></tr>';
+  t.innerHTML='<tr><th>Дата</th><th>Статус</th><th>Город</th><th>ФИО</th><th>Аппарат</th><th>Категория</th><th>В сети</th><th>Описание</th><th>Фото</th><th></th></tr>'+(items.map(r=>`<tr><td>${esc(new Date(r.createdAt).toLocaleString('ru-RU'))}</td><td><select class="adm-select" data-status-id="${r.id}" data-previous-status="${r.status || 'new'}" aria-label="Статус заявки">${statusOptions(r.status || 'new')}</select></td><td>${renderCityBadge(r.city)}</td><td>${esc(r.fio)}</td><td>${esc(r.machineNumber)}</td><td>${esc(r.category)}</td><td>${esc(r.online)}</td><td>${esc(r.description)}</td><td class="adm-photos">${(r.photos||[]).map(p=>`<a href="#" class="photo-link" data-photo="${encodeURIComponent(p)}">Фото</a>`).join('')}</td><td><button class="adm-btn adm-btn-danger" data-del="${r.id}" type="button">Удалить</button></td></tr>`).join(''));
+  if (!items.length) t.innerHTML += `<tr><td colspan="10"><div class="adm-empty">${cityFilter ? `Нет данных по городу ${esc(cityFilter)} и текущим фильтрам` : 'Нет данных по доступным городам и текущим фильтрам'}</div></td></tr>`;
   renderCategoryStats(items);
   t.querySelectorAll('[data-del]').forEach(btn=>btn.addEventListener('click', ()=>deleteSubmission(btn.dataset.del)));
   t.querySelectorAll('[data-status-id]').forEach(select=>select.addEventListener('change', ()=>updateSubmissionStatus(select.dataset.statusId, select.value, select)));
@@ -288,14 +316,9 @@ saveCfg.addEventListener('click', async()=>{
   if (isSavingConfig) return;
   isSavingConfig = true;
   saveCfg.disabled = true;
-  const fioMsk = document.getElementById('fioMsk');
-  const fioSpb = document.getElementById('fioSpb');
   const payload={
-    fioOptionsByCity:{
-      'Москва': (fioMsk?.value || '').split(/\n+/).map(x=>x.trim()).filter(Boolean),
-      'Санкт-Петербург': (fioSpb?.value || '').split(/\n+/).map(x=>x.trim()).filter(Boolean)
-    },
-    categoryOptions:cats.value.split(/\n+/).map(x=>x.trim()).filter(Boolean)
+    fioOptionsByCity: collectFioOptionsByCity(),
+    categoryOptions: listFromTextarea(cats)
   };
   const { ok, data } = await ReportFormApi.requestJson('/api/report-form/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   if (!ok) {
