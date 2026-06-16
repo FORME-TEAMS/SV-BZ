@@ -243,12 +243,22 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   const { city = '', fio, machineNumber, category, description, online } = req.body || {};
   const normalizedCity = normalizeReportFormCity(city);
   const photos = (req.files || []).map(f => `/uploads/report-form/${path.basename(f.path)}`);
-  if (!fio || !machineNumber || !category || !online) {
+  if (!city || !fio || !machineNumber || !category || !online) {
     cleanupUploadedFiles(req.files || []);
     return res.status(400).json({ error:'Заполните обязательные поля' });
   }
   if (!photos.length) return res.status(400).json({ error:'Минимум 1 фото обязательно' });
-    const config = await loadConfig();
+  const config = await loadConfig();
+  const cityOptions = Array.isArray(config.cityOptions) ? config.cityOptions : [];
+  const fioOptionsForCity = Array.isArray(config.fioOptionsByCity?.[normalizedCity]) ? config.fioOptionsByCity[normalizedCity] : [];
+  if (cityOptions.length && !cityOptions.includes(normalizedCity)) {
+    cleanupUploadedFiles(req.files || []);
+    return res.status(400).json({ error:'Некорректный город' });
+  }
+  if (!fioOptionsForCity.includes(String(fio).trim())) {
+    cleanupUploadedFiles(req.files || []);
+    return res.status(400).json({ error:'Выбранное ФИО не относится к выбранному городу' });
+  }
   const formListsSnapshot = {
     fioOptions: Array.isArray(config.fioOptions) ? config.fioOptions : [],
     fioOptionsByCity: config.fioOptionsByCity || {},

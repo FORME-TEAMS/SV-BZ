@@ -27,6 +27,8 @@ assert.ok(js.includes('Можно прикрепить не больше'));
 assert.ok(js.includes('фото больше 10 МБ'));
 assert.ok(js.includes('ReportFormApi.requestJsonWithFallback(CONFIG_ENDPOINTS'));
 assert.ok(js.includes('updateFioOptionsForCity'));
+assert.ok(js.includes('const options = Array.isArray(fioOptionsByCity?.[city]) ? fioOptionsByCity[city] : []'));
+assert.ok(!js.includes('fallbackOptions'));
 assert.ok(js.includes("formData.append('city', selectedCity)"));
 assert.ok(js.includes("retryConfig.addEventListener('click', init)"));
 assert.ok(!js.includes('rf.onsubmit'));

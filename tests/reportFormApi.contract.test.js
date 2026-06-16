@@ -177,7 +177,19 @@ async function requestText(baseUrl, route, options = {}) {
     res = await request(baseUrl, '/api/report-form/submissions/1/status', { method: 'PATCH', body: { status: 'bad' } });
     assert.strictEqual(res.status, 400);
 
+    const wrongCityFioForm = new FormData();
+    wrongCityFioForm.append('city', 'Санкт-Петербург');
+    wrongCityFioForm.append('fio', 'Иван Иванов');
+    wrongCityFioForm.append('machineNumber', 'B-003');
+    wrongCityFioForm.append('category', 'NRP');
+    wrongCityFioForm.append('online', 'Да');
+    wrongCityFioForm.append('photos', new Blob(['fake png'], { type: 'image/png' }), 'photo.png');
+    res = await request(baseUrl, '/api/public/report-form/submit', { method: 'POST', body: wrongCityFioForm, headers: { 'x-forwarded-for': '198.51.100.2' } });
+    assert.strictEqual(res.status, 400);
+    assert.match(res.data.error, /ФИО не относится/);
+
     const invalidFileForm = new FormData();
+    invalidFileForm.append('city', 'Москва');
     invalidFileForm.append('fio', 'Иван Иванов');
     invalidFileForm.append('machineNumber', 'A-001');
     invalidFileForm.append('category', 'NRP');

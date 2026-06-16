@@ -62,19 +62,19 @@ function setListsReady(configData) {
 
     fillSelect(citySelect, 'Выберите город', cityOptions);
     citySelect.value = cityOptions.includes(citySelect.value) ? citySelect.value : cityOptions[0] || '';
-    updateFioOptionsForCity(fioOptionsByCity, configData.fioOptions || []);
+    updateFioOptionsForCity(fioOptionsByCity);
     fillSelect(category, 'Выберите категорию', categoryOptions);
     citySelect.disabled = false;
     fioSelect.disabled = false;
     category.disabled = false;
-    citySelect.onchange = () => updateFioOptionsForCity(fioOptionsByCity, configData.fioOptions || []);
+    citySelect.onchange = () => updateFioOptionsForCity(fioOptionsByCity);
     setHidden(retryConfig, true);
     setMessage('', '');
 }
 
-function updateFioOptionsForCity(fioOptionsByCity, fallbackOptions = []) {
+function updateFioOptionsForCity(fioOptionsByCity) {
     const city = citySelect.value || '';
-    const options = Array.isArray(fioOptionsByCity?.[city]) ? fioOptionsByCity[city] : fallbackOptions;
+    const options = Array.isArray(fioOptionsByCity?.[city]) ? fioOptionsByCity[city] : [];
     fillSelect(fioSelect, options.length ? `Выберите ФИО (${city || 'город не выбран'})` : `Список ФИО для города ${city || 'не выбран'} пуст`, options);
 }
 
