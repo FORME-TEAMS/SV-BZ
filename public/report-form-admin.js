@@ -112,6 +112,15 @@ function listFromTextarea(textarea) {
   return String(textarea?.value || '').split(/\n+/).map((item) => item.trim()).filter(Boolean);
 }
 
+
+function renderCityScopeInfo(data = {}) {
+  const el = document.getElementById('cityScopeInfo');
+  if (!el) return;
+  const scopeLabel = data.cityScopeLabel || (Array.isArray(data.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : 'Все города');
+  const cityFilter = data.cityFilter ? ` · фильтр: ${data.cityFilter}` : '';
+  el.textContent = `Применённый cityScope: ${scopeLabel}${cityFilter}`;
+}
+
 function renderCityBadge(city) {
   return `<span class="adm-city-badge" title="Город заявки">${esc(city || 'Город не указан')}</span>`;
 }
@@ -210,6 +219,7 @@ async function loadRows(){
   if (!ok) { setRowsLoadingState(false); throw new Error(d.error || `Ошибка загрузки заявок (${status})`); }
   const items = d.items || [];
   const total = Number(d.total || 0);
+  renderCityScopeInfo(d);
   const pageInfo = document.getElementById('pageInfo');
   const pageSizeSafe = Number(document.getElementById('pageSize')?.value || 20);
   const totalPages = Math.max(1, Math.ceil(total / pageSizeSafe));

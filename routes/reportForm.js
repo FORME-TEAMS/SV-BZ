@@ -46,6 +46,18 @@ function auditUser(req) {
   return req.authUser?.login || req.authUser?.username || '';
 }
 
+function cityScopeLabel(scope = []) {
+  return Array.isArray(scope) && scope.length ? scope.join(' | ') : 'Все города';
+}
+
+function reportFormCityMeta(filters = {}) {
+  return {
+    cityScope: Array.isArray(filters.cityScope) ? filters.cityScope : [],
+    cityScopeLabel: cityScopeLabel(filters.cityScope),
+    cityFilter: filters.city ? normalizeReportFormCity(filters.city) : '',
+  };
+}
+
 
 function readReportFormFilters(req, options = {}) {
   const statusFilter = readStatusFilter(req.query);
@@ -263,6 +275,7 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   const formListsSnapshot = {
     fioOptions: Array.isArray(config.fioOptions) ? config.fioOptions : [],
     fioOptionsByCity: config.fioOptionsByCity || {},
+    cityOptions: Array.isArray(config.cityOptions) ? config.cityOptions : [],
     categoryOptions: Array.isArray(config.categoryOptions) ? config.categoryOptions : [],
   };
   const createdAt = new Date().toISOString();
@@ -283,10 +296,10 @@ router.get('/report-form/statuses', (_req, res) => {
 });
 
 router.get('/report-form/submissions', async (req,res)=>{
-  const { rows, error, status } = await listReportFormRows(req, { includePaging: true });
+  const { rows, filters, error, status } = await listReportFormRows(req, { includePaging: true });
   if (error) return res.status(status || 400).json({ error });
   const items = rows.map((row) => ({ ...row, city: normalizeReportFormCity(row.city), status: normalizeSubmissionStatus(row.status) }));
-  res.json({ items, total: rows.length });
+  res.json({ items, total: rows.length, ...reportFormCityMeta(filters) });
 });
 
 
@@ -363,6 +376,7 @@ router.put('/report-form/config', async (req,res)=>{
     };
 
     const config = await saveConfig(c);
+    await logAudit({ entityType: 'report_form_config', entityId: 'config', action: 'update', createdBy: auditUser(req), before: current, after: config });
     res.json({success:true, config});
   } catch (error) {
     res.status(500).json({ error: 'Ошибка сохранения конфигурации' });
@@ -371,13 +385,16 @@ router.put('/report-form/config', async (req,res)=>{
 router.get('/report-form/export.csv', async (req,res)=>{
   const { rows, filters, error, status } = await listReportFormRows(req, { includePaging: false });
   if (error) return res.status(status || 400).json({ error });
-  await logAudit({ entityType: 'report_form_submission', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { includeDeleted: filters.includeDeleted, status: filters.status, city: filters.city, category: filters.category, from: filters.from, to: filters.to, q: filters.q, count: rows.length } });
+  const cityMeta = reportFormCityMeta(filters);
+  await logAudit({ entityType: 'report_form_submission', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { includeDeleted: filters.includeDeleted, status: filters.status, city: filters.city, cityScope: cityMeta.cityScope, cityScopeLabel: cityMeta.cityScopeLabel, category: filters.category, from: filters.from, to: filters.to, q: filters.q, count: rows.length } });
   const csv = buildCsv(
-    ['date','status','city','fio','machine_number','category','online','description','photos','fio_options_snapshot','category_options_snapshot'],
+    ['date','status','city','applied_city_scope','applied_city_filter','fio','machine_number','category','online','description','photos','fio_options_snapshot','city_options_snapshot','category_options_snapshot'],
     rows.map(r=>[
       r.createdAt,
       statusLabel(r.status),
       normalizeReportFormCity(r.city),
+      cityMeta.cityScopeLabel,
+      cityMeta.cityFilter,
       r.fio,
       r.machineNumber,
       r.category,
@@ -385,6 +402,7 @@ router.get('/report-form/export.csv', async (req,res)=>{
       r.description,
       (r.photos||[]).join(' | '),
       ((r.formListsSnapshot||{}).fioOptions||[]).join(' | '),
+      ((r.formListsSnapshot||{}).cityOptions||[]).join(' | '),
       ((r.formListsSnapshot||{}).categoryOptions||[]).join(' | '),
     ])
   );
