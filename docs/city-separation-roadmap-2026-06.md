@@ -152,3 +152,17 @@
 8. [x] CLI поддерживает `--json` для машинного отчёта миграции.
 9. [x] Добавлен regression test для dry-run/apply сценариев legacy city audit.
 10. [x] Общий `npm test` запускает legacy city audit regression test перед DB-config проверкой формы.
+
+
+## Batch 8 — выполнено 2026-06-16
+
+1. [x] Подготовлена SQL-миграция, закрывающая legacy `NULL` city в заявках report-form.
+2. [x] Миграция назначает пустым/NULL городам явный default city `Москва` перед ужесточением схемы.
+3. [x] Поле `report_form_submissions.city` переводится в `NOT NULL` на уровне MySQL.
+4. [x] Для `report_form_submissions.city` задаётся серверный default `Москва` как страховка для legacy insert-путей.
+5. [x] Добавлен индекс `idx_rf_city_created` для city-scope выборок и экспортов по дате.
+6. [x] Regression test проверяет, что migration сначала заполняет пустые city, а потом ужесточает колонку.
+7. [x] Regression test проверяет наличие city/date индекса для заявок.
+8. [x] Regression test фиксирует, что DB insert продолжает нормализовать city на сервере.
+9. [x] Regression test фиксирует, что публичная отправка требует явно выбранный city до записи.
+10. [x] Общий `npm test` запускает city migration regression test перед legacy city audit.
