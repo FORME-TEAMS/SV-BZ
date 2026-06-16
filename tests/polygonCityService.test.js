@@ -6,7 +6,8 @@ const {
   listPolygonCityAdmin,
   assignPolygonToCity,
   savePolygonForCity,
-  polygonCityCode
+  polygonCityCode,
+  resolveCityDataDir
 } = require('../services/polygonCityService');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-city-admin-'));
@@ -17,6 +18,7 @@ fs.writeFileSync(path.join(polygonsDir, 'center.geojson'), `${JSON.stringify(geo
 
 assert.strictEqual(polygonCityCode('Москва'), 'msk');
 assert.strictEqual(polygonCityCode('Питер'), 'spb');
+assert.strictEqual(resolveCityDataDir(path.join(dir, 'msk'), 'Санкт-Петербург'), path.join(dir, 'spb'));
 
 let view = listPolygonCityAdmin({ dataDir: dir, polygonsDir });
 assert.ok(view.unassignedPolygons.includes('center.geojson'));

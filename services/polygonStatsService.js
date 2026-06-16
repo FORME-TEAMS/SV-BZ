@@ -15,6 +15,7 @@ const CITY_DIR_ALIASES = new Map([
   ['санкт-петербург', 'spb'],
   ['сочи', 'sochi']
 ]);
+const KNOWN_CITY_DIR_CODES = new Set(CITY_DIR_ALIASES.values());
 const EXCLUDED_MACHINE_PREFIXES = ['ldx', 'nas_rus'];
 const EXCLUDED_MACHINE_PREFIX_LABEL = 'ldx/LDX/nas_rus';
 const EXCLUDED_VENDING_TYPES = ['ldx', 'nas_rus'];
@@ -29,7 +30,10 @@ function polygonStatsCityCode(city = '') {
 
 function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {
   const code = polygonStatsCityCode(city);
-  return path.basename(dataDir) === code ? dataDir : path.join(dataDir, code);
+  const baseName = path.basename(dataDir);
+  if (baseName === code) return dataDir;
+  const rootDir = KNOWN_CITY_DIR_CODES.has(baseName) ? path.dirname(dataDir) : dataDir;
+  return path.join(rootDir, code);
 }
 
 function resolveCityPolygonsDir(polygonsDir = DEFAULT_POLYGONS_DIR, dataDir = DEFAULT_DATA_DIR, city = '') {

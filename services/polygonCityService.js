@@ -9,6 +9,7 @@ const CITY_DIR_ALIASES = new Map([
   ['санкт-петербург', 'spb'],
   ['сочи', 'sochi']
 ]);
+const KNOWN_CITY_DIR_CODES = new Set(CITY_DIR_ALIASES.values());
 
 function polygonCityCode(city = '') {
   const resolved = resolveCity(city || 'Москва');
@@ -23,7 +24,10 @@ function normalizePolygonFileName(name = '') {
 
 function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {
   const code = polygonCityCode(city);
-  return path.basename(dataDir) === code ? dataDir : path.join(dataDir, code);
+  const baseName = path.basename(dataDir);
+  if (baseName === code) return dataDir;
+  const rootDir = KNOWN_CITY_DIR_CODES.has(baseName) ? path.dirname(dataDir) : dataDir;
+  return path.join(rootDir, code);
 }
 
 function cityScopedJsonPath(filePath, dataDir = DEFAULT_DATA_DIR, city = '') {
