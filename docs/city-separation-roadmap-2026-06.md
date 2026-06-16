@@ -89,6 +89,20 @@
 9. [x] Contract tests проверяют cityStats и новые CSV/audit поля.
 10. [x] Smoke tests проверяют UI-блок городской статистики.
 
+
+## Batch 4 — выполнено 2026-06-16
+
+1. [x] Публичная отправка нормализует и trim-ит город, ФИО, аппарат, категорию, описание и online.
+2. [x] Публичная отправка валидирует категорию по `categoryOptions`.
+3. [x] Ошибка обязательных полей пишет audit `report_form_public_submit/validation_error`.
+4. [x] Ошибка отсутствующего фото пишет audit `report_form_public_submit/validation_error`.
+5. [x] Некорректный город пишет audit с причиной `invalid_city`.
+6. [x] ФИО не из города пишет audit с причиной `fio_city_mismatch`.
+7. [x] Некорректная категория пишет audit с причиной `invalid_category`.
+8. [x] Успешная публичная отправка пишет audit `report_form_public_submit/accepted`.
+9. [x] Снапшот заявки сохраняет выбранные `selectedCity`, `selectedFio`, `selectedCategory`.
+10. [x] Contract tests покрывают invalid category, submit audit и trim/alias нормализацию.
+
 ## Критерии готовности
 
 1. Добавление нового города возможно через справочник, городские файлы и настройки пользователей без изменения frontend-кода.

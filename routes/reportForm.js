@@ -164,6 +164,10 @@ async function denyReportCity(req, res, city, submissionId = '') {
   return res.status(403).json({ error: 'Нет доступа к городу заявки' });
 }
 
+async function auditPublicSubmit(req, action, after = {}) {
+  await logAudit({ entityType: 'report_form_public_submit', entityId: action, action, createdBy: auditUser(req), after });
+}
+
 function normalizeFioOptions(values) {
   return Array.isArray(values) ? values.map((v)=>String(v||'').trim()).filter(Boolean) : [];
 }
@@ -282,26 +286,47 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
     return next();
   });
 }, async (req,res)=>timeAsyncOperation('report_form.upload_submit', async () => {
-  const { city = '', fio, machineNumber, category, description, online } = req.body || {};
-  const normalizedCity = normalizeReportFormCity(city);
+  const body = req.body || {};
+  const selectedCity = String(body.city || '').trim();
+  const selectedFio = String(body.fio || '').trim();
+  const machineNumberValue = String(body.machineNumber || '').trim();
+  const categoryValue = String(body.category || '').trim();
+  const descriptionValue = String(body.description || '').trim();
+  const onlineValue = String(body.online || '').trim();
+  const normalizedCity = normalizeReportFormCity(selectedCity);
   const photos = (req.files || []).map(f => `/uploads/report-form/${path.basename(f.path)}`);
-  if (!city || !fio || !machineNumber || !category || !online) {
+  if (!selectedCity || !selectedFio || !machineNumberValue || !categoryValue || !onlineValue) {
     cleanupUploadedFiles(req.files || []);
+    await auditPublicSubmit(req, 'validation_error', { reason: 'required_fields', city: normalizedCity });
     return res.status(400).json({ error:'Заполните обязательные поля' });
   }
-  if (!photos.length) return res.status(400).json({ error:'Минимум 1 фото обязательно' });
+  if (!photos.length) {
+    await auditPublicSubmit(req, 'validation_error', { reason: 'missing_photo', city: normalizedCity });
+    return res.status(400).json({ error:'Минимум 1 фото обязательно' });
+  }
   const config = await loadConfig();
   const cityOptions = Array.isArray(config.cityOptions) ? config.cityOptions : [];
+  const categoryOptions = Array.isArray(config.categoryOptions) ? config.categoryOptions : [];
   const fioOptionsForCity = Array.isArray(config.fioOptionsByCity?.[normalizedCity]) ? config.fioOptionsByCity[normalizedCity] : [];
   if (cityOptions.length && !cityOptions.includes(normalizedCity)) {
     cleanupUploadedFiles(req.files || []);
+    await auditPublicSubmit(req, 'validation_error', { reason: 'invalid_city', city: normalizedCity, cityOptions });
     return res.status(400).json({ error:'Некорректный город' });
   }
-  if (!fioOptionsForCity.includes(String(fio).trim())) {
+  if (!fioOptionsForCity.includes(selectedFio)) {
     cleanupUploadedFiles(req.files || []);
+    await auditPublicSubmit(req, 'validation_error', { reason: 'fio_city_mismatch', city: normalizedCity, fio: selectedFio });
     return res.status(400).json({ error:'Выбранное ФИО не относится к выбранному городу' });
   }
+  if (categoryOptions.length && !categoryOptions.includes(categoryValue)) {
+    cleanupUploadedFiles(req.files || []);
+    await auditPublicSubmit(req, 'validation_error', { reason: 'invalid_category', city: normalizedCity, category: categoryValue });
+    return res.status(400).json({ error:'Некорректная категория' });
+  }
   const formListsSnapshot = {
+    selectedCity: normalizedCity,
+    selectedFio,
+    selectedCategory: categoryValue,
     fioOptions: Array.isArray(config.fioOptions) ? config.fioOptions : [],
     fioOptionsByCity: config.fioOptionsByCity || {},
     cityOptions: Array.isArray(config.cityOptions) ? config.cityOptions : [],
@@ -310,14 +335,15 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   const createdAt = new Date().toISOString();
 
   if (await reportFormDb.isReady()) {
-    await reportFormDb.insertSubmission({ city: normalizedCity, fio, machineNumber, category, description, online, photos, formListsSnapshot, createdAt, status: 'new' });
+    await reportFormDb.insertSubmission({ city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: descriptionValue, online: onlineValue, photos, formListsSnapshot, createdAt, status: 'new' });
   } else {
     const rows = getSubmissions();
-    rows.unshift({ id: Date.now(), city: normalizedCity, fio, machineNumber, category, description, online, photos, formListsSnapshot, status: 'new', createdAt });
+    rows.unshift({ id: Date.now(), city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: descriptionValue, online: onlineValue, photos, formListsSnapshot, status: 'new', createdAt });
     writeJson(submissionsPath, rows);
   }
 
-  res.json({ success:true });
+  await auditPublicSubmit(req, 'accepted', { city: normalizedCity, fio: selectedFio, category: categoryValue, machineNumber: machineNumberValue, photos: photos.length });
+  res.json({ success:true, city: normalizedCity });
 }, { requestId: req.requestId, files: (req.files || []).length, bytes: (req.files || []).reduce((sum, file) => sum + Number(file.size || 0), 0) }));
 
 router.get('/report-form/statuses', (_req, res) => {

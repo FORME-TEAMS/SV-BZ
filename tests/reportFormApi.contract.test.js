@@ -199,6 +199,33 @@ async function requestText(baseUrl, route, options = {}) {
     res = await request(baseUrl, '/api/public/report-form/submit', { method: 'POST', body: wrongCityFioForm, headers: { 'x-forwarded-for': '198.51.100.2' } });
     assert.strictEqual(res.status, 400);
     assert.match(res.data.error, /ФИО не относится/);
+    assert.ok(auditLogs.some((log) => log.entityType === 'report_form_public_submit' && log.action === 'validation_error' && log.after.reason === 'fio_city_mismatch'));
+
+    const invalidCategoryForm = new FormData();
+    invalidCategoryForm.append('city', 'Москва');
+    invalidCategoryForm.append('fio', 'Иван Иванов');
+    invalidCategoryForm.append('machineNumber', 'A-002');
+    invalidCategoryForm.append('category', 'Чужая категория');
+    invalidCategoryForm.append('online', 'Да');
+    invalidCategoryForm.append('photos', new Blob(['fake png'], { type: 'image/png' }), 'photo.png');
+    res = await request(baseUrl, '/api/public/report-form/submit', { method: 'POST', body: invalidCategoryForm, headers: { 'x-forwarded-for': '198.51.100.3' } });
+    assert.strictEqual(res.status, 400);
+    assert.match(res.data.error, /Некорректная категория/);
+    assert.ok(auditLogs.some((log) => log.entityType === 'report_form_public_submit' && log.action === 'validation_error' && log.after.reason === 'invalid_category'));
+
+    const validSubmitForm = new FormData();
+    validSubmitForm.append('city', ' мск ');
+    validSubmitForm.append('fio', ' Иван Иванов ');
+    validSubmitForm.append('machineNumber', ' A-099 ');
+    validSubmitForm.append('category', ' NRP ');
+    validSubmitForm.append('online', 'Да');
+    validSubmitForm.append('description', ' trim check ');
+    validSubmitForm.append('photos', new Blob(['fake png'], { type: 'image/png' }), 'photo.png');
+    res = await request(baseUrl, '/api/public/report-form/submit', { method: 'POST', body: validSubmitForm, headers: { 'x-forwarded-for': '198.51.100.4' } });
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.city, 'Москва');
+    assert.ok(auditLogs.some((log) => log.entityType === 'report_form_public_submit' && log.action === 'accepted' && log.after.city === 'Москва' && log.after.machineNumber === 'A-099'));
+    assert.ok(submissions.some((item) => item.machineNumber === 'A-099' && item.formListsSnapshot.selectedCity === 'Москва' && item.formListsSnapshot.selectedCategory === 'NRP'));
 
     const invalidFileForm = new FormData();
     invalidFileForm.append('city', 'Москва');
