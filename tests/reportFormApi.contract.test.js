@@ -42,7 +42,7 @@ const submissions = [{
   photos: ['/uploads/report-form/c.png'],
   formListsSnapshot: { fioOptions: ['Legacy Blank City'], categoryOptions: ['NRP'] },
 }];
-const config = { fioOptionsByCity: { 'Москва': ['Иван Иванов'], 'Санкт-Петербург': ['Петр Петров'] }, categoryOptions: ['NRP', 'Другое'] };
+const config = { fioOptionsByCity: { 'Москва': ['Иван Иванов'], 'Санкт-Петербург': ['Петр Петров'], 'Неизвестный город': ['Старый сотрудник'] }, categoryOptions: ['NRP', 'Другое'] };
 const defaultCity = 'Москва';
 const reportCity = (city) => city || defaultCity;
 
@@ -119,14 +119,17 @@ async function requestText(baseUrl, route, options = {}) {
     assert.deepStrictEqual(res.data.fioOptionsByCity['Санкт-Петербург'], ['Петр Петров']);
     assert.deepStrictEqual(res.data.categoryOptions, config.categoryOptions);
     assert.ok(res.data.cityOptions.includes('Москва'));
+    assert.strictEqual(res.data.citySource, 'cityDirectory');
+    assert.ok(res.data.cityDirectory.some((city) => city.key === 'moscow' && city.name === 'Москва'));
+    assert.deepStrictEqual(res.data.cityDiagnostics.unknownFioCities, ['Неизвестный город']);
 
     let csv = await requestText(baseUrl, '/api/report-form/export.csv');
     assert.strictEqual(csv.status, 200);
-    assert.match(csv.text, /date;status;city;applied_city_scope;applied_city_filter;visible_city_counts;fio;machine_number;category/);
-    assert.match(csv.text, /Москва;Москва;;Москва: 2;Иван Иванов/);
+    assert.match(csv.text, /date;status;city;applied_city_scope;applied_city_filter;visible_city_counts;missing_city_rows;unknown_fio_cities;applied_city_directory;fio;machine_number;category/);
+    assert.match(csv.text, /Москва;Москва;;Москва: 2;1;Неизвестный город;Москва | Санкт-Петербург | Сочи;Иван Иванов/);
     assert.match(csv.text, /Иван Иванов/);
     assert.match(csv.text, /Legacy Blank City/);
-    assert.match(csv.text, /Москва;Москва;;Москва: 2;Legacy Blank City/);
+    assert.match(csv.text, /Москва;Москва;;Москва: 2;1;Неизвестный город;Москва | Санкт-Петербург | Сочи;Legacy Blank City/);
     assert.doesNotMatch(csv.text, /Петр Петров/);
     assert.ok(auditLogs.some((log) => log.entityType === 'report_form_submission' && log.action === 'export_csv' && log.after.cityScopeLabel === 'Москва' && log.after.cityStats.visibleRowsByCity['Москва'] === 2));
 
@@ -144,6 +147,8 @@ async function requestText(baseUrl, route, options = {}) {
     assert.strictEqual(res.data.cityStats.totalVisibleRows, 1);
     assert.deepStrictEqual(res.data.cityStats.visibleRowsByCity, { 'Москва': 1 });
     assert.deepStrictEqual(res.data.cityStats.emptyFioCities, ['Сочи']);
+    assert.deepStrictEqual(res.data.cityStats.unknownFioCities, ['Неизвестный город']);
+    assert.strictEqual(res.data.cityStats.missingCityRows, 0);
     assert.deepStrictEqual(res.data.items.map((item) => item.fio), ['Иван Иванов']);
     csv = await requestText(baseUrl, '/api/report-form/export.csv?from=2026-05-15&to=2026-05-15&category=NRP&q=проверка');
     assert.strictEqual(csv.status, 200);

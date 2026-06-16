@@ -7,7 +7,7 @@ const { timeAsyncOperation, recordCityScopeDenied } = require('../services/obser
 const { logAudit } = require('../services/auditService');
 const reportFormDb = require('../services/reportFormDb');
 const { canAccessCity, cityScopeForQuery, filterRowsByUserCity } = require('../services/authService');
-const { DEFAULT_CITY_SCOPE, listCities, normalizeCityName } = require('../services/cityDirectory');
+const { DEFAULT_CITY_SCOPE, listCities, normalizeCityName, cityKey } = require('../services/cityDirectory');
 
 const router = express.Router();
 const dataDir = path.join(process.cwd(), 'data');
@@ -77,6 +77,8 @@ function reportFormCityStats(rows = [], config = {}) {
     totalVisibleRows: rows.length,
     visibleRowsByCity: visibleRowsByCity(rows),
     emptyFioCities: emptyFioCities(config),
+    unknownFioCities: unknownFioCities(config),
+    missingCityRows: missingCityRows(rows),
   };
 }
 
@@ -176,9 +178,12 @@ function normalizeFioOptionsByCity(config = {}) {
   const hasCityLists = Object.prototype.hasOwnProperty.call(config || {}, 'fioOptionsByCity');
   const byCity = config && typeof config.fioOptionsByCity === 'object' && !Array.isArray(config.fioOptionsByCity) ? config.fioOptionsByCity : {};
   const normalized = {};
-  const entries = hasCityLists ? reportFormCities().map((city) => [city, byCity[city] || []]) : Object.entries(byCity);
+  const entries = hasCityLists
+    ? [...reportFormCities().map((city) => [city, byCity[city] || []]), ...Object.entries(byCity).filter(([city]) => !reportFormCities().some((knownCity) => cityKey(knownCity) === cityKey(city)))]
+    : Object.entries(byCity);
   entries.forEach(([city, values]) => {
-    normalized[normalizeReportFormCity(city)] = [...new Set(normalizeFioOptions(values))];
+    const normalizedCity = normalizeReportFormCity(city);
+    normalized[normalizedCity] = [...new Set(normalizeFioOptions(values))];
   });
   const legacy = normalizeFioOptions(config?.fioOptions);
   if (!hasCityLists && legacy.length && !normalized[DEFAULT_CITY_SCOPE[0]]) normalized[DEFAULT_CITY_SCOPE[0]] = [...new Set(legacy)];
@@ -189,8 +194,26 @@ function flattenFioOptionsByCity(fioOptionsByCity = {}) {
   return [...new Set(Object.values(fioOptionsByCity).flat().map((v)=>String(v||'').trim()).filter(Boolean))];
 }
 
+function reportFormCityRecords() {
+  return listCities().filter((city) => city.isActive !== false);
+}
+
 function reportFormCities() {
-  return listCities().filter((city) => city.isActive !== false).map((city) => city.name);
+  return reportFormCityRecords().map((city) => city.name);
+}
+
+function reportFormCityDirectorySnapshot() {
+  return reportFormCityRecords().map((city) => ({ key: city.key, name: city.name, aliases: Array.isArray(city.aliases) ? [...city.aliases] : [] }));
+}
+
+function unknownFioCities(config = {}) {
+  const byCity = config.fioOptionsByCity && typeof config.fioOptionsByCity === 'object' ? config.fioOptionsByCity : {};
+  const knownKeys = new Set(reportFormCities().map((city) => cityKey(city)));
+  return Object.keys(byCity).filter((city) => city && !knownKeys.has(cityKey(city)));
+}
+
+function missingCityRows(rows = []) {
+  return rows.filter((row) => !String(row.city || '').trim()).length;
 }
 
 function normalizeConfig(config){
@@ -203,7 +226,12 @@ function normalizeConfig(config){
     cityOptions: reportFormCities(),
     categoryOptions: categoryOptions.length ? [...new Set(categoryOptions)] : ['NRP', 'Другое'],
   };
-  normalized.cityDiagnostics = { emptyFioCities: emptyFioCities(normalized) };
+  normalized.citySource = 'cityDirectory';
+  normalized.cityDirectory = reportFormCityDirectorySnapshot();
+  normalized.cityDiagnostics = {
+    emptyFioCities: emptyFioCities(normalized),
+    unknownFioCities: unknownFioCities(normalized),
+  };
   return normalized;
 }
 fs.mkdirSync(uploadsDir, { recursive: true });
@@ -330,6 +358,8 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
     fioOptions: Array.isArray(config.fioOptions) ? config.fioOptions : [],
     fioOptionsByCity: config.fioOptionsByCity || {},
     cityOptions: Array.isArray(config.cityOptions) ? config.cityOptions : [],
+    cityDirectory: Array.isArray(config.cityDirectory) ? config.cityDirectory : [],
+    citySource: config.citySource || 'cityDirectory',
     categoryOptions: Array.isArray(config.categoryOptions) ? config.categoryOptions : [],
   };
   const createdAt = new Date().toISOString();
@@ -445,9 +475,10 @@ router.get('/report-form/export.csv', async (req,res)=>{
   const config = await loadConfig();
   const cityStats = reportFormCityStats(rows, config);
   const visibleCityCounts = formatCityCounts(cityStats.visibleRowsByCity);
+  const appliedCityDirectory = Array.isArray(config.cityDirectory) ? config.cityDirectory.map((city) => city.name).join(' | ') : '';
   await logAudit({ entityType: 'report_form_submission', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { includeDeleted: filters.includeDeleted, status: filters.status, city: filters.city, cityScope: cityMeta.cityScope, cityScopeLabel: cityMeta.cityScopeLabel, cityStats, category: filters.category, from: filters.from, to: filters.to, q: filters.q, count: rows.length } });
   const csv = buildCsv(
-    ['date','status','city','applied_city_scope','applied_city_filter','visible_city_counts','fio','machine_number','category','online','description','photos','fio_options_snapshot','city_options_snapshot','category_options_snapshot'],
+    ['date','status','city','applied_city_scope','applied_city_filter','visible_city_counts','missing_city_rows','unknown_fio_cities','applied_city_directory','fio','machine_number','category','online','description','photos','fio_options_snapshot','city_options_snapshot','category_options_snapshot'],
     rows.map(r=>[
       r.createdAt,
       statusLabel(r.status),
@@ -455,6 +486,9 @@ router.get('/report-form/export.csv', async (req,res)=>{
       cityMeta.cityScopeLabel,
       cityMeta.cityFilter,
       visibleCityCounts,
+      cityStats.missingCityRows,
+      cityStats.unknownFioCities.join(' | '),
+      appliedCityDirectory,
       r.fio,
       r.machineNumber,
       r.category,
