@@ -551,3 +551,56 @@
 48. [x] Изменение не ломает существующий array response `/api/consumables`.
 49. [x] Изменение не требует frontend migration для списка расходников.
 50. [x] Следующий logical slice: red-list/tasks export/list meta по аналогии.
+
+## Batch 23 — выполнено 2026-06-16 (50 задач)
+
+1. [x] Начат следующий 50-task target с модуля red-list.
+2. [x] Red-list получил helper `cityScopeLabel`.
+3. [x] Red-list получил helper `redListCityMeta`.
+4. [x] Red-list meta endpoint возвращает `cityScope`.
+5. [x] Red-list meta endpoint возвращает `cityScopeLabel`.
+6. [x] Red-list meta endpoint возвращает `cityFilter`.
+7. [x] Red-list export вычисляет city meta один раз перед audit/CSV.
+8. [x] Audit export red-list сохраняет `cityScope`.
+9. [x] Audit export red-list сохраняет `cityScopeLabel`.
+10. [x] Audit export red-list сохраняет `cityFilter`.
+11. [x] CSV export red-list получил колонку `applied_city_scope`.
+12. [x] CSV export red-list получил колонку `applied_city_filter`.
+13. [x] CSV export red-list заполняет applied scope для каждой строки.
+14. [x] CSV export red-list заполняет applied city filter для каждой строки.
+15. [x] CSV business columns red-list сохранены после applied city columns.
+16. [x] Existing cityScope SQL filters red-list сохранены для list.
+17. [x] Existing cityScope SQL filters red-list сохранены для export.
+18. [x] Existing requested city 403 red-list сохранён для чужого города.
+19. [x] Existing mutation city access check red-list сохранён для create.
+20. [x] Existing mutation city access check red-list сохранён для update.
+21. [x] Existing mutation city access check red-list сохранён для indicator change.
+22. [x] Existing mutation city access check red-list сохранён для delete.
+23. [x] Contract test проверяет cityScope в red-list meta.
+24. [x] Contract test проверяет cityScopeLabel в red-list meta.
+25. [x] Contract test проверяет cityFilter в red-list meta.
+26. [x] Contract test проверяет CSV header `applied_city_scope`.
+27. [x] Contract test проверяет CSV header `applied_city_filter`.
+28. [x] Contract test проверяет applied scope value в CSV строке.
+29. [x] Contract test сохраняет проверку Москва-only выдачи manager scope.
+30. [x] Contract test сохраняет проверку all-cities admin выдачи.
+31. [x] Contract test сохраняет 403 при чужом city filter.
+32. [x] Contract test сохраняет create flow после city meta изменений.
+33. [x] Contract test сохраняет indicator flow после city meta изменений.
+34. [x] Добавлен focused smoke/static test для red-list city meta wiring.
+35. [x] Focused test проверяет helper `redListCityMeta`.
+36. [x] Focused test проверяет helper `cityScopeLabel`.
+37. [x] Focused test проверяет meta endpoint wiring.
+38. [x] Focused test проверяет `cityFilter` wiring.
+39. [x] Focused test проверяет CSV applied scope columns.
+40. [x] Focused test проверяет CSV row applied city values.
+41. [x] Focused test проверяет audit export_csv с cityMeta.
+42. [x] Общий `npm test` запускает red-list city scope meta test перед finance ops roadmap coverage.
+43. [x] Module coverage matrix target продолжен реальным red-list module work.
+44. [x] Red-list export теперь нельзя перепутать между городскими scope.
+45. [x] Red-list meta теперь сообщает доступный city scope.
+46. [x] Red-list audit теперь содержит применённый город/набор городов.
+47. [x] Red-list CSV сохраняет city context на уровне каждой строки.
+48. [x] Изменение не ломает существующий array response `/api/red-list`.
+49. [x] Изменение не требует frontend migration для списка red-list.
+50. [x] Следующий logical slice: tasks export/list meta по аналогии.

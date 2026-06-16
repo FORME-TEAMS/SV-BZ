@@ -223,9 +223,16 @@ async function request(baseUrl, route, options = {}) {
 
     res = await request(baseUrl, '/api/red-list/export.csv?indicator=warning');
     assert.strictEqual(res.status, 200);
-    assert.match(res.data, /ФИО;Город;Специализация;Причина;Категория/);
+    assert.match(res.data, /applied_city_scope;applied_city_filter;ФИО;Город;Специализация;Причина;Категория/);
+    assert.match(res.data, /Москва;;Петр Петров;Москва;Курьер;Срыв смены;warning/);
     assert.match(res.headers.get('content-disposition'), /red-list\.csv/);
     assert.ok(auditLogs.some((log) => log.entityType === 'red_list' && log.action === 'export_csv'));
+
+    res = await request(baseUrl, '/api/red-list/meta');
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(res.data.cityScope, ['Москва']);
+    assert.strictEqual(res.data.cityScopeLabel, 'Москва');
+    assert.strictEqual(res.data.cityFilter, '');
 
     res = await request(baseUrl, '/api/red-list', { method: 'POST', body: { fio: 'Опасный', reason: 'Грубость', city: 'Москва', specialization: 'Курьер', indicator: 'critical' } });
     assert.strictEqual(res.status, 200);

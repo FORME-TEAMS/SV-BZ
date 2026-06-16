@@ -44,6 +44,20 @@ function normalizeRedListCity(value, fallback = 'Москва') {
   return normalizeCityName(value) || fallback;
 }
 
+function cityScopeLabel(scope) {
+  return scope.length ? scope.join(', ') : 'Все города';
+}
+
+function redListCityMeta(req, query = {}) {
+  const scope = cityScopeForQuery(req.authUser);
+  const cityFilter = normalizeText(query.city || '');
+  return {
+    cityScope: scope,
+    cityScopeLabel: cityScopeLabel(scope),
+    cityFilter: cityFilter ? normalizeRedListCity(cityFilter) : ''
+  };
+}
+
 function addCityScopeWhere(req, conditions, params, query = {}) {
   const requestedCity = normalizeText(query.city || '');
   if (requestedCity) {
@@ -179,7 +193,7 @@ async function getRedListById(pool, id) {
 }
 
 router.get('/meta', (req, res) => {
-  res.json({ specializations: SPECIALIZATIONS, indicators: INDICATORS, cities: allowedCities(req) });
+  res.json({ specializations: SPECIALIZATIONS, indicators: INDICATORS, cities: allowedCities(req), ...redListCityMeta(req, req.query) });
 });
 
 router.get('/', async (req, res) => {
@@ -212,10 +226,11 @@ router.get('/export.csv', async (req, res) => {
        ORDER BY created_at DESC, id DESC`,
       params
     );
-    await logAudit({ entityType: 'red_list', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { filters: req.query, count: rows.length } });
+    const cityMeta = redListCityMeta(req, req.query);
+    await logAudit({ entityType: 'red_list', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { filters: req.query, count: rows.length, ...cityMeta } });
     const csv = buildCsv(
-      ['ФИО', 'Город', 'Специализация', 'Причина', 'Категория'],
-      rows.map((row) => [row.fio, normalizeRedListCity(row.city), row.specialization, row.reason, row.indicator])
+      ['applied_city_scope', 'applied_city_filter', 'ФИО', 'Город', 'Специализация', 'Причина', 'Категория'],
+      rows.map((row) => [cityMeta.cityScopeLabel, cityMeta.cityFilter, row.fio, normalizeRedListCity(row.city), row.specialization, row.reason, row.indicator])
     );
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="red-list.csv"');
