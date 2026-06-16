@@ -55,12 +55,18 @@ function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {
 
 function resolveCityPolygonsDir(polygonsDir = DEFAULT_POLYGONS_DIR, dataDir = DEFAULT_DATA_DIR, city = '') {
   const code = polygonStatsCityCode(city);
-  const cityDir = path.join(resolveCityDataDir(dataDir, city), 'polygons');
+  const baseName = path.basename(dataDir);
+  const rootDir = KNOWN_CITY_DIR_CODES.has(baseName) ? path.dirname(dataDir) : dataDir;
+  const cityDir = path.join(rootDir, code, 'polygons');
+  const resolvedDataPolygonsDir = path.join(resolveCityDataDir(dataDir, city), 'polygons');
   const legacyCityDir = path.join(polygonsDir, code);
   if (hasPolygonFiles(cityDir)) return cityDir;
+  if (hasPolygonFiles(resolvedDataPolygonsDir)) return resolvedDataPolygonsDir;
   if (hasPolygonFiles(legacyCityDir)) return legacyCityDir;
   if (isLegacyDefaultCity(city) && hasPolygonFiles(polygonsDir)) return polygonsDir;
-  return fs.existsSync(cityDir) ? cityDir : (fs.existsSync(legacyCityDir) ? legacyCityDir : cityDir);
+  if (fs.existsSync(cityDir)) return cityDir;
+  if (fs.existsSync(resolvedDataPolygonsDir)) return resolvedDataPolygonsDir;
+  return fs.existsSync(legacyCityDir) ? legacyCityDir : cityDir;
 }
 
 function resolveCityJsonPath(filePath, dataDir = DEFAULT_DATA_DIR, city = '') {

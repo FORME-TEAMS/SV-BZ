@@ -72,6 +72,10 @@ assert.strictEqual(resolveCityPolygonsDir(legacyPolygonsDir, legacyDir, 'Мос�
 const legacyData = buildPolygonStats({ dataDir: legacyDir, polygonsDir: legacyPolygonsDir, city: 'Москва', polygon: 'center.geojson', includeMachines: false });
 assert.strictEqual(legacyData.vendingsFile, 'vendings.csv');
 assert.strictEqual(legacyData.stats.total, 3);
+fs.copyFileSync(path.join(polygonsDir, 'center.geojson'), path.join(legacyDir, 'msk', 'polygons', 'center.geojson'));
+assert.strictEqual(resolveCityPolygonsDir(legacyPolygonsDir, legacyDir, 'Москва'), path.join(legacyDir, 'msk', 'polygons'));
+const legacyCityPolygonsData = buildPolygonStats({ dataDir: legacyDir, polygonsDir: legacyPolygonsDir, city: 'Москва', polygon: 'center.geojson', includeMachines: false });
+assert.strictEqual(legacyCityPolygonsData.stats.total, 3);
 
 const rows = parseVendingsForPolygonStats(path.join(dir, 'vendings.csv'));
 assert.strictEqual(rows.length, 14);
