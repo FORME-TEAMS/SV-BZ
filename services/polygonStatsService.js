@@ -28,12 +28,22 @@ function polygonStatsCityCode(city = '') {
   return CITY_DIR_ALIASES.get(cityKey(resolved)) || cityKey(resolved).replace(/[^a-zа-я0-9]+/gi, '-');
 }
 
+function hasVendingsFile(dataDir = DEFAULT_DATA_DIR) {
+  if (!fs.existsSync(dataDir)) return false;
+  return fs.readdirSync(dataDir).some((name) => /^vendings.*\.csv$/i.test(name));
+}
+
 function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {
   const code = polygonStatsCityCode(city);
   const baseName = path.basename(dataDir);
   if (baseName === code) return dataDir;
   const rootDir = KNOWN_CITY_DIR_CODES.has(baseName) ? path.dirname(dataDir) : dataDir;
-  return path.join(rootDir, code);
+  const cityDir = path.join(rootDir, code);
+  if (fs.existsSync(cityDir)) return cityDir;
+  const resolvedCity = resolveCity(city || 'Москва');
+  const isLegacyDefaultCity = cityKey(resolvedCity) === cityKey('Москва');
+  if (isLegacyDefaultCity && hasVendingsFile(rootDir)) return rootDir;
+  return cityDir;
 }
 
 function resolveCityPolygonsDir(polygonsDir = DEFAULT_POLYGONS_DIR, dataDir = DEFAULT_DATA_DIR, city = '') {

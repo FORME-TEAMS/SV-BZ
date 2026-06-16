@@ -60,6 +60,15 @@ fs.writeFileSync(path.join(spbDir, 'vendings.csv'), 'DisplayNumber;PlaceName;Cel
 const siblingCityData = buildPolygonStats({ dataDir: mskDir, polygonsDir: mskPolygonsDir, city: 'Санкт-Петербург', polygon: 'spb.geojson', includeMachines: false });
 assert.strictEqual(siblingCityData.city, 'Санкт-Петербург');
 assert.strictEqual(siblingCityData.stats.total, 1);
+const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-stats-legacy-'));
+const legacyPolygonsDir = path.join(legacyDir, 'polygons');
+fs.mkdirSync(legacyPolygonsDir, { recursive: true });
+fs.copyFileSync(path.join(polygonsDir, 'center.geojson'), path.join(legacyPolygonsDir, 'center.geojson'));
+fs.copyFileSync(path.join(dir, 'vendings.csv'), path.join(legacyDir, 'vendings.csv'));
+assert.strictEqual(resolveCityDataDir(legacyDir, 'Москва'), legacyDir);
+const legacyData = buildPolygonStats({ dataDir: legacyDir, polygonsDir: legacyPolygonsDir, city: 'Москва', polygon: 'center.geojson', includeMachines: false });
+assert.strictEqual(legacyData.vendingsFile, 'vendings.csv');
+assert.strictEqual(legacyData.stats.total, 3);
 
 const rows = parseVendingsForPolygonStats(path.join(dir, 'vendings.csv'));
 assert.strictEqual(rows.length, 14);
