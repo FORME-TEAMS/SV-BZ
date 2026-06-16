@@ -390,3 +390,57 @@
 18. [x] Runbook добавил smoke-check `debugCity=1` reason-счётчиков.
 19. [x] Добавлен docs coverage test для runbook добавления города.
 20. [x] Общий `npm test` запускает add-city runbook coverage перед rollback-plan docs test.
+
+
+## Batch 20 — выполнено 2026-06-16 (50 задач)
+
+1. [x] Добавлена матрица покрытия city separation по модулям.
+2. [x] Матрица фиксирует статус report-form public/admin.
+3. [x] Матрица фиксирует статус settings users.
+4. [x] Матрица фиксирует статус salary.
+5. [x] Матрица фиксирует статус NRP.
+6. [x] Матрица фиксирует статус compensations.
+7. [x] Матрица фиксирует статус consumables.
+8. [x] Матрица фиксирует статус tasks.
+9. [x] Матрица фиксирует статус daily-check.
+10. [x] Матрица фиксирует статус polygon stats.
+11. [x] Матрица фиксирует статус heatmap.
+12. [x] Матрица фиксирует статус availability map.
+13. [x] Матрица фиксирует статус location bookings.
+14. [x] Матрица разделяет статусы `done`, `partial`, `todo`.
+15. [x] Матрица отдельно оценивает city source по модулю.
+16. [x] Матрица отдельно оценивает required city on write.
+17. [x] Матрица отдельно оценивает read cityScope.
+18. [x] Матрица отдельно оценивает mutations cityScope.
+19. [x] Матрица отдельно оценивает export/import diagnostics.
+20. [x] Матрица отдельно оценивает UI city indicator.
+21. [x] Матрица отдельно оценивает contract coverage.
+22. [x] Матрица поясняет, почему top-level roadmap пункты остаются открытыми.
+23. [x] Матрица фиксирует остаток P0: 6 open.
+24. [x] Матрица фиксирует остаток P1: 6 open.
+25. [x] Матрица фиксирует остаток P2: 5 open.
+26. [x] Матрица фиксирует остаток P3: 5 open.
+27. [x] Матрица задаёт следующий 50-task target по module family.
+28. [x] Следующий target выбирает `compensations` как часть module family.
+29. [x] Следующий target выбирает `consumables` как часть module family.
+30. [x] Следующий target выбирает `tasks` как часть module family.
+31. [x] Следующий target требует server-side city normalization.
+32. [x] Следующий target требует cityScope checks for lists.
+33. [x] Следующий target требует cityScope checks for exports.
+34. [x] Следующий target требует cityScope checks for mutations.
+35. [x] Следующий target требует city badges in tables.
+36. [x] Следующий target требует city-aware empty-states.
+37. [x] Следующий target требует contract tests for Москва read denial.
+38. [x] Следующий target требует contract tests for Санкт-Петербург read denial.
+39. [x] Следующий target требует mutation denial tests.
+40. [x] Следующий target требует CSV applied city scope fields.
+41. [x] Добавлен docs regression test для module coverage matrix.
+42. [x] Regression test проверяет наличие report-form в матрице.
+43. [x] Regression test проверяет наличие settings users в матрице.
+44. [x] Regression test проверяет наличие salary/NRP в матрице.
+45. [x] Regression test проверяет наличие compensations/consumables/tasks в матрице.
+46. [x] Regression test проверяет P0/P1/P2/P3 остаток.
+47. [x] Regression test проверяет следующий 50-task target.
+48. [x] Regression test проверяет сценарий Москва vs Санкт-Петербург.
+49. [x] Общий `npm test` запускает city module coverage matrix test перед roadmap status test.
+50. [x] Команда получила явный ответ, много ли осталось: 22 top-level пункта открыты, но scope уточнён по модулям.
