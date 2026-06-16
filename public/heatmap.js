@@ -170,6 +170,7 @@ function buildPolygonObjects(geometry) {
 }
 
 async function initHeatmap(){
+  const citySel=document.getElementById('heatmapCitySelect');
   const fileSel=document.getElementById('fileSelect');
   const modeSel=document.getElementById('modeSelect');
   const polygonSel=document.getElementById('polygonSelect');
@@ -188,6 +189,25 @@ async function initHeatmap(){
   let lastSuccessData = null;
   let renderToken = 0;
 
+  function cityQueryParams(params = new URLSearchParams()) {
+    if (citySel?.value) params.set('city', citySel.value);
+    return params;
+  }
+
+  async function loadCities() {
+    if (!citySel) return;
+    try {
+      const data = await apiJson('/api/polygon-stats/polygons');
+      const cities = Array.isArray(data.cities) && data.cities.length ? data.cities : [data.city || 'Москва'];
+      const saved = window.AppStorage?.get('heatmap:city', null) ?? localStorage.getItem('heatmap:city') ?? data.city ?? '';
+      citySel.replaceChildren();
+      cities.forEach((name) => { const option = document.createElement('option'); option.value = name; option.textContent = name; citySel.appendChild(option); });
+      if (saved && cities.includes(saved)) citySel.value = saved;
+    } catch (_) {
+      citySel.innerHTML = '<option value="Москва">Москва</option>';
+    }
+  }
+
   function saveMapView() {
     if (!map) return;
     const view = { center: map.getCenter(), zoom: map.getZoom() };
@@ -203,14 +223,16 @@ async function initHeatmap(){
     setControlsDisabled(true, [fileSel, modeSel, polygonSel, minCountSel, taskFilterSel, saveBtn, geoJsonBtn]);
     setStatus(meta, 'Загрузка списка файлов...', 'loading');
     try {
-      const filesResp=await apiJson('/api/heatmap/files');
+      const filesParams = cityQueryParams();
+      const filesResp=await apiJson(`/api/heatmap/files${filesParams.toString() ? `?${filesParams.toString()}` : ''}`);
       const filesMeta=filesResp.meta||[];
       fillFileOptions(fileSel, filesMeta);
       const savedFile = (window.AppStorage?.get('heatmap:file', null) ?? localStorage.getItem('heatmap:file'));
       if (savedFile && filesMeta.some((file) => file.name === savedFile)) fileSel.value = savedFile;
       const savedMode = (window.AppStorage?.get('heatmap:mode', null) ?? localStorage.getItem('heatmap:mode'));
       if (savedMode) modeSel.value = savedMode;
-      const polygonsResp = await apiJson('/api/heatmap/polygons');
+      const polygonParams = cityQueryParams();
+      const polygonsResp = await apiJson(`/api/heatmap/polygons${polygonParams.toString() ? `?${polygonParams.toString()}` : ''}`);
       const polygons = polygonsResp.polygons || [];
       if (polygonSel) {
         polygonSel.replaceChildren();
@@ -246,13 +268,14 @@ async function initHeatmap(){
     setControlsDisabled(true, [fileSel, modeSel, polygonSel, minCountSel, taskFilterSel, saveBtn, geoJsonBtn]);
     setStatus(meta, 'Загрузка данных...', 'loading');
     try {
-      const params = new URLSearchParams();
+      const params = cityQueryParams(new URLSearchParams());
       if (fileSel.value) params.set('file', fileSel.value);
       if (polygonSel?.value) params.set('polygon', polygonSel.value);
       const q = params.toString() ? `?${params.toString()}` : '';
       const token = ++renderToken;
       const data=await apiJson(`/api/heatmap/operations${q}`);
       if (token !== renderToken) return;
+      if (window.AppStorage) window.AppStorage.set('heatmap:city', citySel?.value || ''); else localStorage.setItem('heatmap:city', citySel?.value || '');
       if (window.AppStorage) window.AppStorage.set('heatmap:file', fileSel.value || ''); else localStorage.setItem('heatmap:file', fileSel.value || '');
       if (window.AppStorage) window.AppStorage.set('heatmap:mode', modeSel.value || 'points'); else localStorage.setItem('heatmap:mode', modeSel.value || 'points');
       if (window.AppStorage) window.AppStorage.set('heatmap:polygon', polygonSel?.value || ''); else localStorage.setItem('heatmap:polygon', polygonSel?.value || '');
@@ -331,7 +354,7 @@ async function initHeatmap(){
     if (!fileSel.value) return;
     const restoreLoading = window.AppUI?.setLoading ? window.AppUI.setLoading(saveBtn, 'Готовим скрин...') : () => {};
     try {
-      const data=await withApiAction(() => apiJson(`/api/heatmap/operations?file=${encodeURIComponent(fileSel.value)}`), { button: saveBtn, loadingText: 'Готовим скрин...' });
+      const data=await withApiAction(() => apiJson(`/api/heatmap/operations?${cityQueryParams(new URLSearchParams({ file: fileSel.value })).toString()}`), { button: saveBtn, loadingText: 'Готовим скрин...' });
       const canvas=document.createElement('canvas'); canvas.width=1200; canvas.height=800; const ctx=canvas.getContext('2d');
       ctx.fillStyle='#fff'; ctx.fillRect(0,0,1200,800);
       const lats=data.points.map(p=>p.lat), lons=data.points.map(p=>p.lon);
@@ -399,6 +422,7 @@ async function initHeatmap(){
   modeSel.addEventListener('change', render);
   minCountSel?.addEventListener('change', render);
   taskFilterSel?.addEventListener('change', render);
+  citySel?.addEventListener('change', async () => { await loadFiles(); });
   polygonSel?.addEventListener('change', render);
   if (saveBtn) saveBtn.addEventListener('click', saveMapSnapshot);
   if (geoJsonBtn) geoJsonBtn.addEventListener('click', downloadGeoJson);
@@ -415,6 +439,7 @@ async function initHeatmap(){
           const form = new FormData();
           if (operationsFile) form.append('operations', operationsFile);
           if (vendingsFile) form.append('vendings', vendingsFile);
+          if (citySel?.value) form.append('city', citySel.value);
           await apiJson('/api/heatmap/upload', { method: 'POST', body: form });
           notify('✅ Файлы обновлены', 'success');
           if (operationsUploadInput) operationsUploadInput.value = '';
@@ -436,6 +461,7 @@ async function initHeatmap(){
     notify('✅ Фильтры тепловой карты сброшены', 'success');
   });
   if (retryBtn) retryBtn.addEventListener('click', () => withApiAction(() => loadFiles(), { button: retryBtn, loadingText: 'Повторяем...' }));
+  await loadCities();
   await loadFiles();
 }
 

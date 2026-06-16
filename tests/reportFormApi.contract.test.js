@@ -31,7 +31,7 @@ const submissions = [{
   formListsSnapshot: { fioOptions: ['Петр Петров'], categoryOptions: ['NRP'] },
 }, {
   id: 3,
-  createdAt: '2026-05-15T12:00:00.000Z',
+  createdAt: '2026-05-14T12:00:00.000Z',
   status: 'new',
   city: '',
   fio: 'Legacy Blank City',
@@ -42,7 +42,7 @@ const submissions = [{
   photos: ['/uploads/report-form/c.png'],
   formListsSnapshot: { fioOptions: ['Legacy Blank City'], categoryOptions: ['NRP'] },
 }];
-const config = { fioOptions: ['Иван Иванов'], categoryOptions: ['NRP', 'Другое'] };
+const config = { fioOptionsByCity: { 'Москва': ['Иван Иванов'], 'Санкт-Петербург': ['Петр Петров'] }, categoryOptions: ['NRP', 'Другое'] };
 const defaultCity = 'Москва';
 const reportCity = (city) => city || defaultCity;
 
@@ -60,6 +60,10 @@ require.cache[reportFormDbPath] = {
       if (Array.isArray(filters.cityScope) && filters.cityScope.length && !filters.cityScope.includes(city)) return false;
       if (filters.city && city !== reportCity(filters.city)) return false;
       if (filters.status && item.status !== filters.status) return false;
+      if (filters.category && item.category !== filters.category) return false;
+      if (filters.from && String(item.createdAt).slice(0, 10) < filters.from) return false;
+      if (filters.to && String(item.createdAt).slice(0, 10) > filters.to) return false;
+      if (filters.q && !`${city} ${item.fio} ${item.machineNumber} ${item.category} ${item.description} ${item.online}`.toLowerCase().includes(String(filters.q).toLowerCase())) return false;
       return true;
     }),
     getSubmissionById: async (id) => submissions.find((item) => Number(item.id) === Number(id)) || null,
@@ -111,7 +115,10 @@ async function requestText(baseUrl, route, options = {}) {
   try {
     let res = await request(baseUrl, '/api/public/report-form/config');
     assert.strictEqual(res.status, 200);
-    assert.deepStrictEqual(res.data, config);
+    assert.deepStrictEqual(res.data.fioOptionsByCity['Москва'], ['Иван Иванов']);
+    assert.deepStrictEqual(res.data.fioOptionsByCity['Санкт-Петербург'], ['Петр Петров']);
+    assert.deepStrictEqual(res.data.categoryOptions, config.categoryOptions);
+    assert.ok(res.data.cityOptions.includes('Москва'));
 
     let csv = await requestText(baseUrl, '/api/report-form/export.csv');
     assert.strictEqual(csv.status, 200);
@@ -121,6 +128,21 @@ async function requestText(baseUrl, route, options = {}) {
     assert.match(csv.text, /Москва;Legacy Blank City/);
     assert.doesNotMatch(csv.text, /Петр Петров/);
     assert.ok(auditLogs.some((log) => log.entityType === 'report_form_submission' && log.action === 'export_csv'));
+
+    csv = await requestText(baseUrl, '/api/report-form/export.csv?from=2026-05-15&to=2026-05-15');
+    assert.strictEqual(csv.status, 200);
+    assert.match(csv.text, /Иван Иванов/);
+    assert.doesNotMatch(csv.text, /Legacy Blank City/);
+    assert.doesNotMatch(csv.text, /Петр Петров/);
+
+    res = await request(baseUrl, '/api/report-form/submissions?from=2026-05-15&to=2026-05-15&category=NRP&q=проверка');
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(res.data.items.map((item) => item.fio), ['Иван Иванов']);
+    csv = await requestText(baseUrl, '/api/report-form/export.csv?from=2026-05-15&to=2026-05-15&category=NRP&q=проверка');
+    assert.strictEqual(csv.status, 200);
+    assert.match(csv.text, /Иван Иванов/);
+    assert.doesNotMatch(csv.text, /Legacy Blank City/);
+    assert.doesNotMatch(csv.text, /Петр Петров/);
 
     res = await request(baseUrl, '/api/report-form/submissions');
     assert.strictEqual(res.status, 200);

@@ -191,19 +191,19 @@
 5. [ ] Проверить визуальную консистентность чекбоксов прав на разных mobile viewport.
 6. [ ] Обновить bug matrix датами и owner для каждого P1/P2 пункта.
 7. [x] Подготовить action-list для post-release наблюдения mobile/settings.
-8. [x] Добавить regression тест для sharedUserTopBar отсутствия на mobile.
+8. [x] Добавить regression тест для верхней панели пользователя отсутствия на mobile.
 9. [x] Свести единый release checklist (settings+schedule+auth).
 10. [x] Подготовить отчёт итерации 10 и следующую десятку.
 
 - Добавлен `docs/mobile-postrelease-observability-2026-05-26.md`.
-- Добавлен `tests/sharedUserTopBarMobileGuard.test.js`.
+- Добавлен `tests/sharedUserBoxOnly.test.js`.
 
 - Добавлен `tests/mobileReleaseChecklistCoverage.test.js` для контроля release docs coverage.
 
 
 ### Факт по итерации 10 (реальная разработка)
 1. [x] Убрать выезд schedule mobile за границы экрана.
-2. [x] Убрать mobile `sharedUserTopBar`.
+2. [x] Убрать отдельную верхнюю панель пользователя на mobile.
 3. [x] Убрать mobile sidebar footer c user-info.
 4. [x] Улучшить визуал чекбоксов прав в settings mobile.
 5. [x] Добавить bulk-actions для прав: `Все права`/`Снять всё`.

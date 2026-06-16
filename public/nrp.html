@@ -35,8 +35,9 @@
         }
         .action-btn svg { width: 16px; height: 16px; }
         .actions-wrap { position: relative; display: inline-block; }
+        .actions-wrap.menu-open { z-index: 20000; }
         .actions-menu {
-            display: none; position: absolute; right: 0; top: 36px; min-width: 170px; z-index: 30;
+            display: none; position: fixed; left: var(--nrp-menu-left, 0); top: var(--nrp-menu-top, 0); right: auto; min-width: 170px; max-height: var(--nrp-menu-max-height, calc(100vh - 24px)); overflow-y: auto; z-index: 20001;
             background: #fff; border: 1px solid var(--border-color); border-radius: 10px; box-shadow: var(--shadow-md);
             padding: 6px;
         }
@@ -395,7 +396,7 @@
         </div>
         <div class="nrp-card app-mobile-card nrp-search-card">
             <label>Поиск по всем спискам:</label>
-            <input id="searchDisplayMobile" placeholder="Поиск по номеру, названию, адресу, трекеру, причине" class="nrp-search-mobile app-mobile-input"><select id="nrpCityFilterMobile" class="nrp-search-mobile app-mobile-select"><option value="">Все доступные города</option></select>
+            <input id="searchDisplayMobile" placeholder="Поиск по номеру, названию, адресу, трекеру, причине" class="nrp-search-mobile app-mobile-input"><select id="nrpCityFilterMobile" class="nrp-search-mobile app-mobile-select"><option value="">Все доступные города</option></select><select id="nrpUserFilterMobile" class="nrp-search-mobile app-mobile-select"><option value="">Все пользователи</option></select>
         </div>
     </div>
 </div>
@@ -414,7 +415,7 @@
                 <div class="nrp-card app-mobile-card nrp-card-head">
                     <h3 class="nrp-h3-reset">Файлы NRP</h3>
                     <div class="nrp-head-actions">
-                        <button class="nrp-btn app-mobile-action" id="checkOnlineBtnDesktop" type="button">Проверить онлайн по vendings.csv</button>
+                        <button class="nrp-btn app-mobile-action" id="checkOnlineBtnDesktop" type="button">Проверить онлайн по свежему vendings*.csv</button>
                         <button class="nrp-btn app-mobile-action" id="downloadBtnDesktop">Скачать CSV</button><span id="nrpSourceBadgeDesktop" class="nrp-template-link" class="nrp-source-badge">Источник: ...</span>
                     </div>
                 </div>

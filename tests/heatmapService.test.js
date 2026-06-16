@@ -21,6 +21,10 @@ fs.writeFileSync(path.join(polygonsDir, 'zone.geojson'), JSON.stringify({
   type: 'FeatureCollection',
   features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37.60,55.74],[37.60,55.755],[37.615,55.755],[37.615,55.74],[37.60,55.74]]] }, properties: {} }]
 }));
+fs.writeFileSync(path.join(polygonsDir, 'zone-swapped.geojson'), JSON.stringify({
+  type: 'FeatureCollection',
+  features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[55.74,37.60],[55.755,37.60],[55.755,37.615],[55.74,37.615],[55.74,37.60]]] }, properties: {} }]
+}));
 
 const files = listOperationsFiles(dir);
 assert.strictEqual(files.length, 1);
@@ -49,4 +53,7 @@ assert.strictEqual(polygonData.visibleOperations, 3);
 assert.strictEqual(polygonData.totalAvailablePoints, 2);
 assert.ok(polygonData.selectedPolygonGeometry);
 assert.strictEqual(polygonData.points[0].displayNumber, '1001');
+const swappedPolygonData = buildOperationsHeatmap('', { dataDir: dir, polygonsDir, polygon: 'zone-swapped.geojson' });
+assert.strictEqual(swappedPolygonData.matchedPoints, 1);
+assert.strictEqual(swappedPolygonData.points[0].displayNumber, '1001');
 console.log('heatmapService tests passed');

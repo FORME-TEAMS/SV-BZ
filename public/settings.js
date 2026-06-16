@@ -30,19 +30,21 @@ function collectPermissions(root) {
 }
 
 function selectedCityScope(select) {
-  return [...(select?.selectedOptions || [])].map((option) => option.value).filter(Boolean);
+  const values = [...(select?.selectedOptions || [])].map((option) => option.value).filter(Boolean);
+  return values.includes('__all') ? [] : values;
 }
 
-function ensureRoleCityScope(role, cities = []) {
-  if (role === "manager" && cities.length !== 1) {
-    throw new Error('Для менеджера выберите ровно один город');
-  }
+function ensureRoleCityScope(_role, _cities = []) {
+  return true;
 }
 
 
 function cityOptionsHtml(selected = []) {
-  const chosen = new Set(Array.isArray(selected) ? selected : []);
-  return cityOptions.map((city) => `<option value="${escapeHtml(city.name)}" ${chosen.has(city.name) ? 'selected' : ''}>${escapeHtml(city.name)}</option>`).join('');
+  const selectedList = Array.isArray(selected) ? selected.filter(Boolean) : [];
+  const chosen = new Set(selectedList);
+  const allSelected = selectedList.length === 0;
+  const allOption = `<option value="__all" ${allSelected ? 'selected' : ''}>Все города</option>`;
+  return allOption + cityOptions.map((city) => `<option value="${escapeHtml(city.name)}" ${!allSelected && chosen.has(city.name) ? 'selected' : ''}>${escapeHtml(city.name)}</option>`).join('');
 }
 
 function singleCityOptionsHtml(selected = '', includeAll = false) {
@@ -52,7 +54,7 @@ function singleCityOptionsHtml(selected = '', includeAll = false) {
 
 function formatCityScope(cities = [], role = '') {
   if (Array.isArray(cities) && cities.length) return cities.join(', ');
-  return role === 'admin' ? 'Все города' : 'Москва';
+  return 'Все города';
 }
 
 function setMessage(text, type = '') {
@@ -80,7 +82,7 @@ async function loadUsers() {
     rolePermissions = data.rolePermissions || rolePermissions;
     cityOptions = (data.cities || cityOptions).filter((city) => city.isActive !== false);
     document.getElementById('newRole').innerHTML = roleOptions('manager');
-    document.getElementById('newCityScope').innerHTML = cityOptionsHtml(['Москва']);
+    document.getElementById('newCityScope').innerHTML = cityOptionsHtml([]);
     const zoneCity = document.getElementById('zoneCity');
     if (zoneCity) zoneCity.innerHTML = singleCityOptionsHtml('Москва');
     const zoneFilterCity = document.getElementById('zoneFilterCity');
@@ -142,7 +144,7 @@ byId('createUserForm')?.addEventListener('submit', async (event) => {
     }), { button: event.submitter, loadingText: 'Добавляем...' });
     event.target.reset();
     byId('newRole').value = 'manager';
-    byId('newCityScope').innerHTML = cityOptionsHtml(['Москва']);
+    byId('newCityScope').innerHTML = cityOptionsHtml([]);
     setMessage('Пользователь добавлен', 'ok');
     await loadUsers();
     await loadAudit();
@@ -156,9 +158,8 @@ byId('newRole')?.addEventListener('change', () => {
   const citySelect = byId('newCityScope');
   if (!citySelect) return;
   citySelect.disabled = role === 'admin';
-  if (role === 'manager') {
-    const first = citySelect.options[0]?.value || '';
-    citySelect.innerHTML = cityOptionsHtml(first ? [first] : []);
+  if (role === 'manager' && !citySelect.options.length) {
+    citySelect.innerHTML = cityOptionsHtml([]);
   }
 });
 
@@ -208,6 +209,83 @@ byId('changePasswordForm')?.addEventListener('submit', async (event) => {
     setMessage('Пароль изменен', 'ok');
   } catch (error) {
     setMessage(error.message, 'error');
+  }
+});
+
+
+function setPolygonCitiesMessage(text, type = '') {
+  const el = byId('polygonCitiesMessage');
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = `settings-message ${type}`.trim();
+}
+
+function renderPolygonCityOptions(select, selected = 'Москва') {
+  if (!select) return;
+  select.innerHTML = singleCityOptionsHtml(selected);
+}
+
+async function loadPolygonCities() {
+  const body = byId('polygonCitiesBody');
+  if (!body) return;
+  try {
+    const data = await apiJson('/api/settings/polygon-cities');
+    const assignSelect = byId('polygonAssignName');
+    if (assignSelect) {
+      const names = data.rootPolygons || [];
+      assignSelect.innerHTML = names.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+      assignSelect.disabled = !names.length;
+    }
+    renderPolygonCityOptions(byId('polygonAssignCity'), 'Москва');
+    renderPolygonCityOptions(byId('polygonCreateCity'), 'Москва');
+    const rows = (data.cities || []).map((city) => `
+      <tr>
+        <td><b>${escapeHtml(city.name)}</b><br><span class="settings-subtitle">${escapeHtml(city.code || '')}</span></td>
+        <td><code>${escapeHtml(city.polygonsDir || '')}</code></td>
+        <td>${(city.polygons || []).length ? city.polygons.map((name) => `<span class="role-pill">${escapeHtml(name)}</span>`).join(' ') : '<span class="settings-subtitle">Пока нет полигонов</span>'}</td>
+      </tr>`).join('');
+    body.innerHTML = rows || '<tr><td colspan="3">Нет городов для полигонов</td></tr>';
+    const unassigned = data.unassignedPolygons || [];
+    setPolygonCitiesMessage(unassigned.length ? `Не привязаны к городам: ${unassigned.join(', ')}` : 'Все общие полигоны привязаны или находятся в городских папках', unassigned.length ? '' : 'ok');
+  } catch (error) {
+    body.innerHTML = `<tr><td colspan="3">${escapeHtml(error.message)}</td></tr>`;
+    setPolygonCitiesMessage(error.message, 'error');
+  }
+}
+
+byId('polygonAssignForm')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  setPolygonCitiesMessage('');
+  try {
+    await withApiAction(() => apiJson('/api/settings/polygon-cities/assign', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ polygon: byId('polygonAssignName').value, city: byId('polygonAssignCity').value })
+    }), { button: event.submitter, loadingText: 'Привязываем...' });
+    setPolygonCitiesMessage('Полигон привязан к городу', 'ok');
+    await loadPolygonCities();
+    await loadAudit();
+  } catch (error) {
+    setPolygonCitiesMessage(error.message, 'error');
+  }
+});
+
+byId('polygonCreateForm')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  setPolygonCitiesMessage('');
+  try {
+    await withApiAction(() => apiJson('/api/settings/polygon-cities', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: byId('polygonCreateName').value, city: byId('polygonCreateCity').value, geojson: byId('polygonCreateGeojson').value })
+    }), { button: event.submitter, loadingText: 'Добавляем...' });
+    byId('polygonCreateName').value = '';
+    byId('polygonCreateGeojson').value = '';
+    setPolygonCitiesMessage('Полигон добавлен в городскую папку', 'ok');
+    await loadPolygonCities();
+    await loadAudit();
+  } catch (error) {
+    setPolygonCitiesMessage(error.message, 'error');
   }
 });
 
@@ -345,9 +423,8 @@ byId('usersBody')?.addEventListener('change', (event) => {
   if (!cityScopeSelect) return;
   const role = roleSelect.value;
   cityScopeSelect.disabled = role === 'admin';
-  if (role === 'manager') {
-    const first = cityScopeSelect.options[0]?.value || '';
-    cityScopeSelect.innerHTML = cityOptionsHtml(first ? [first] : []);
+  if (role === 'manager' && !cityScopeSelect.options.length) {
+    cityScopeSelect.innerHTML = cityOptionsHtml([]);
   }
 });
 
@@ -369,6 +446,7 @@ async function initSettingsPage() {
   }
   setAccessMessage('');
   await loadUsers();
+  await loadPolygonCities();
   await loadSalarySettings();
   await loadZones();
   await loadAudit();

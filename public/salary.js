@@ -88,6 +88,7 @@
                                 ${day.engineeringCount > 0 ? `<div class="daily-stat engineering">🔧 ИНЖ: ${day.engineeringCount}</div>` : ''}
                                 ${day.moverCount > 0 ? `<div class="daily-stat mover">📦 МУВ: ${day.moverCount}</div>` : ''}
                                 ${day.iotCount > 0 ? `<div class="daily-stat iot">🌐 IoT: ${day.iotCount}</div>` : ''}
+                                ${day.removedPointsCount > 0 ? `<div class="daily-stat removed">🗑️ Удалено по таймингу: ${day.removedPointsCount}</div>` : ''}
                             </div>
                             <div class="daily-sum">
                                 Итого за день: ${day.sum.toLocaleString()} ₽
@@ -99,7 +100,7 @@
         `;
     }
 
-    async function calculateSalary(interval, fileType, calculateBtn, statsContainer, resultsContainer, isMobile = false) {
+    async function calculateSalary(interval, fileType, city, calculateBtn, statsContainer, resultsContainer, isMobile = false) {
         if (!salaryState.currentFile) return;
         
         const validation = window.SalaryEvents.validateSalaryFile(salaryState.currentFile);
@@ -112,7 +113,7 @@
         resultsContainer.innerHTML = '<div class="loading-state">⏳ Рассчитываем зарплату...</div>';
         
         try {
-            const uploadAction = () => window.SalaryApi.uploadSalaryFile({ file: salaryState.currentFile, interval, fileType });
+            const uploadAction = () => window.SalaryApi.uploadSalaryFile({ file: salaryState.currentFile, interval, fileType, city });
             const data = window.AppRuntime?.withApiAction
                 ? await window.AppRuntime.withApiAction(uploadAction, { button: calculateBtn, loadingText: 'Рассчитываем...' })
                 : await uploadAction();
@@ -135,7 +136,9 @@
         const scope = Array.isArray(data?.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : 'Все города';
         const filtered = Number(cityStats.filteredByCity || 0);
         const unknown = Number(cityStats.unknownCity || 0);
-        return `<div class="salary-source-info">Города: ${escapeHtml(scope)}${filtered ? ` · пропущено по другим городам: ${filtered}` : ''}${unknown ? ` · без города: ${unknown}` : ''}</div>`;
+        const duplicates = Number(cityStats.duplicateSkipped || 0);
+        const duplicateWindow = Number(cityStats.duplicateWindowMinutes || 0);
+        return `<div class="salary-source-info">Города: ${escapeHtml(scope)}${filtered ? ` · пропущено по другим городам: ${filtered}` : ''}${unknown ? ` · без города: ${unknown}` : ''}${duplicates ? ` · удалено по таймингу ≤ ${duplicateWindow} мин: ${duplicates}` : ''}</div>`;
     }
 
     function displayStats(stats, container) {
@@ -199,6 +202,7 @@
                                 <th>МУВ</th>
                                 <th>КУРЬЕР</th>
                                 <th>IoT</th>
+                                <th>Удалено дублей</th>
                                 <th>Время</th>
                                 <th>Сумма</th>
                             </tr>
@@ -233,6 +237,7 @@
                     <td>${emp.moverOps}</td>
                     <td>${emp.courierOps || 0}</td>
                     <td>${emp.iotOps || 0}</td>
+                    <td>${emp.removedPointsCount || 0}</td>
                     <td>${timeStr}</td>
                     <td><strong>${emp.totalSum.toLocaleString()} ₽</strong></td>
                 </tr>
@@ -241,7 +246,7 @@
             if (isExpanded && emp.dailyData && emp.dailyData.length > 0) {
                 employeesHtml += `
                     <tr class="details-row">
-                        <td colspan="11" class="details-cell">
+                        <td colspan="12" class="details-cell">
                             ${getDailyDetailsHtml(emp)}
                         </td>
                     </tr>
@@ -282,13 +287,14 @@
     const resultsContainerDesktop = document.getElementById('resultsContainerDesktop');
     const intervalDesktop = document.getElementById('intervalDesktop');
     const fileTypeDesktop = document.getElementById('fileTypeDesktop');
+    const cityDesktop = document.getElementById('cityDesktop');
 
     window.SalaryEvents.bindSalaryUploadArea(uploadAreaDesktop, fileInputDesktop, (file) => handleFile(file, calculateBtnDesktop, uploadAreaDesktop));
 
     if (calculateBtnDesktop) {
         calculateBtnDesktop.addEventListener('click', () => {
             const fileType = fileTypeDesktop.value;
-            calculateSalary(intervalDesktop.value, fileType, calculateBtnDesktop, statsContainerDesktop, resultsContainerDesktop, false);
+            calculateSalary(intervalDesktop.value, fileType, cityDesktop?.value || '', calculateBtnDesktop, statsContainerDesktop, resultsContainerDesktop, false);
         });
     }
 
@@ -300,13 +306,14 @@
     const resultsContainerMobile = document.getElementById('resultsContainerMobile');
     const intervalMobile = document.getElementById('intervalMobile');
     const fileTypeMobile = document.getElementById('fileTypeMobile');
+    const cityMobile = document.getElementById('cityMobile');
 
     window.SalaryEvents.bindSalaryUploadArea(uploadAreaMobile, fileInputMobile, (file) => handleFile(file, calculateBtnMobile, uploadAreaMobile));
 
     if (calculateBtnMobile) {
         calculateBtnMobile.addEventListener('click', () => {
             const fileType = fileTypeMobile.value;
-            calculateSalary(intervalMobile.value, fileType, calculateBtnMobile, statsContainerMobile, resultsContainerMobile, true);
+            calculateSalary(intervalMobile.value, fileType, cityMobile?.value || '', calculateBtnMobile, statsContainerMobile, resultsContainerMobile, true);
         });
     }
 

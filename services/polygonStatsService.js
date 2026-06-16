@@ -1,18 +1,48 @@
 const fs = require('fs');
 const path = require('path');
-const { decodeCsvBuffer, parseCsvText } = require('./csvService');
+const { parseCsvFileCached } = require('./csvService');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
 const { getPool } = require('./db');
+const { pickLatestVendingsFile } = require('./vendingsFileService');
+const { resolveCity, cityKey } = require('./cityDirectory');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
 const DEFAULT_HISTORY_PATH = path.join(DEFAULT_DATA_DIR, 'polygon-stats-history.json');
 const DEFAULT_MONTHLY_AVERAGES_PATH = path.join(DEFAULT_DATA_DIR, 'polygon-stats-monthly-averages.json');
+const CITY_DIR_ALIASES = new Map([
+  ['москва', 'msk'],
+  ['санкт-петербург', 'spb'],
+  ['сочи', 'sochi']
+]);
+const KNOWN_CITY_DIR_CODES = new Set(CITY_DIR_ALIASES.values());
 const EXCLUDED_MACHINE_PREFIXES = ['ldx', 'nas_rus'];
 const EXCLUDED_MACHINE_PREFIX_LABEL = 'ldx/LDX/nas_rus';
 const EXCLUDED_VENDING_TYPES = ['ldx', 'nas_rus'];
 const EXCLUDED_TAXI_KEYWORDS = ['такси', 'taxi'];
 const EXCLUDED_AVAILABILITY_KEYWORDS = ['вэб арена', 'veb arena', 'web arena'];
+
+
+function polygonStatsCityCode(city = '') {
+  const resolved = resolveCity(city || 'Москва');
+  return CITY_DIR_ALIASES.get(cityKey(resolved)) || cityKey(resolved).replace(/[^a-zа-я0-9]+/gi, '-');
+}
+
+function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {
+  const code = polygonStatsCityCode(city);
+  const baseName = path.basename(dataDir);
+  if (baseName === code) return dataDir;
+  const rootDir = KNOWN_CITY_DIR_CODES.has(baseName) ? path.dirname(dataDir) : dataDir;
+  return path.join(rootDir, code);
+}
+
+function resolveCityPolygonsDir(polygonsDir = DEFAULT_POLYGONS_DIR, dataDir = DEFAULT_DATA_DIR, city = '') {
+  return path.join(resolveCityDataDir(dataDir, city), 'polygons');
+}
+
+function resolveCityJsonPath(filePath, dataDir = DEFAULT_DATA_DIR, city = '') {
+  return path.join(resolveCityDataDir(dataDir, city), path.basename(filePath));
+}
 
 function normalizeText(value) {
   return String(value || '').trim();
@@ -44,8 +74,52 @@ function calculateDustPercent(totalCells, freeCells, explicitValue = '') {
 }
 
 function pickVendingsFile(dataDir = DEFAULT_DATA_DIR) {
-  const fullPath = path.join(dataDir, 'vendings.csv');
-  return fs.existsSync(fullPath) ? { name: 'vendings.csv', fullPath } : null;
+  return pickLatestVendingsFile(dataDir);
+}
+
+function parseDateMs(value) {
+  const text = normalizeText(value);
+  if (!text) return Number.NaN;
+  const parsed = Date.parse(text);
+  return Number.isFinite(parsed) ? parsed : Number.NaN;
+}
+
+function parseDisconnections(value) {
+  const text = normalizeText(value);
+  if (!text) return [];
+  try {
+    const parsed = JSON.parse(text);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    return [];
+  }
+}
+
+function currentDisconnectionMs(value) {
+  const disconnections = parseDisconnections(value);
+  const openEvents = disconnections
+    .filter((item) => item && item.disconnection_time && !item.connection_time)
+    .map((item) => parseDateMs(item.disconnection_time))
+    .filter(Number.isFinite);
+  if (!openEvents.length) return Number.NaN;
+  return Math.max(...openEvents);
+}
+
+function offlineInfo(status, disconnectionsValue, now = new Date()) {
+  if (normalizeText(status).toLowerCase() !== 'not_responding') {
+    return { offlineSince: '', offlineHours: null, isOfflineOver24h: false };
+  }
+  const sinceMs = currentDisconnectionMs(disconnectionsValue);
+  const nowMs = now instanceof Date ? now.getTime() : Date.now();
+  if (!Number.isFinite(sinceMs) || !Number.isFinite(nowMs) || nowMs < sinceMs) {
+    return { offlineSince: '', offlineHours: null, isOfflineOver24h: false };
+  }
+  const offlineHours = Math.round(((nowMs - sinceMs) / (60 * 60 * 1000)) * 10) / 10;
+  return {
+    offlineSince: new Date(sinceMs).toISOString(),
+    offlineHours,
+    isOfflineOver24h: offlineHours > 24
+  };
 }
 
 function findHeaderIndex(headers, patterns, fallback = -1) {
@@ -127,9 +201,8 @@ function isHiddenLocation(placeName) {
   return normalizeText(placeName).startsWith('@');
 }
 
-function parseVendingsForPolygonStats(filePath) {
-  const text = decodeCsvBuffer(fs.readFileSync(filePath));
-  const parsed = parseCsvText(text, { headers: true });
+function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
+  const parsed = parseCsvFileCached(filePath, { headers: true });
   const headers = parsed.headers || [];
   const rows = parsed.rows || [];
   const displayIdx = findHeaderIndex(headers, [/displaynumber/, /display_number/, /номер.*аппарат/, /^id.*вендинг/, /^machine/], 2);
@@ -143,11 +216,14 @@ function parseVendingsForPolygonStats(filePath) {
   const totalIdx = findHeaderIndex(headers, [/cellstotal/, /cells total/, /всего.*ячеек/, /total.*cell/], 4);
   const freeIdx = findHeaderIndex(headers, [/freecellscount/, /free cells count/, /пуст.*ячеек/, /свободн.*ячеек/, /free.*cell/], 5);
   const dustIdx = findHeaderIndex(headers, [/запыл/, /dust/, /fill.*percent/, /filled.*percent/, /occupancy.*percent/, /процент.*заполн/], -1);
+  const disconnectionsIdx = findHeaderIndex(headers, [/^disconnections$/, /отключ/, /disconnect/], -1);
 
   return rows.map((row) => {
     const cells = row.values || [];
     const totalCells = normalizeNumber(cells[totalIdx]);
     const freeCells = normalizeNumber(cells[freeIdx]);
+    const status = normalizeText(cells[statusIdx]).toLowerCase();
+    const offline = offlineInfo(status, disconnectionsIdx >= 0 ? cells[disconnectionsIdx] : '', now);
     const dustPercent = calculateDustPercent(totalCells, freeCells, dustIdx >= 0 ? cells[dustIdx] : '');
     return {
       rawText: cells.map(normalizeText).join(' '),
@@ -156,27 +232,44 @@ function parseVendingsForPolygonStats(filePath) {
       address: addressIdx >= 0 ? normalizeText(cells[addressIdx]) : '',
       name: nameIdx >= 0 && nameIdx !== placeIdx ? normalizeText(cells[nameIdx]) : '',
       vendingType: vendingTypeIdx >= 0 ? normalizeText(cells[vendingTypeIdx]) : '',
-      status: normalizeText(cells[statusIdx]).toLowerCase(),
+      status,
       lat: normalizeNumber(cells[latIdx]),
       lon: normalizeNumber(cells[lonIdx]),
       totalCells,
       freeCells,
       dustPercent: Number.isFinite(dustPercent) ? dustPercent : null,
       isEmpty: Number.isFinite(dustPercent) && dustPercent === 0,
-      isFull: Number.isFinite(dustPercent) && dustPercent === 100
+      isFull: Number.isFinite(dustPercent) && dustPercent === 100,
+      offlineSince: offline.offlineSince,
+      offlineHours: offline.offlineHours,
+      isOfflineOver24h: offline.isOfflineOver24h
     };
   });
 }
 
-function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, includeMachines = true } = {}) {
+function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', includeMachines = true, now = new Date(), machinesLimit = 1000 } = {}) {
+  dataDir = resolveCityDataDir(dataDir, city);
+  polygonsDir = resolveCityPolygonsDir(polygonsDir, dataDir, city);
+  const resolvedCity = resolveCity(city || 'Москва');
   const vendings = pickVendingsFile(dataDir);
-  if (!vendings || !fs.existsSync(vendings.fullPath)) throw new Error('Файл vendings.csv не найден в /data');
+  if (!vendings || !fs.existsSync(vendings.fullPath)) throw new Error('Файл vendings*.csv не найден в /data');
   const selectedPolygon = readPolygon(polygon, polygonsDir);
   if (polygon && !selectedPolygon) throw new Error('Полигон не найден');
-  const rows = parseVendingsForPolygonStats(vendings.fullPath);
+  const polygonNames = listPolygonFiles(polygonsDir);
+  const allPolygons = polygonNames.map((name) => readPolygon(name, polygonsDir)).filter(Boolean);
+  const rows = parseVendingsForPolygonStats(vendings.fullPath, { now });
   const excluded = { vendingType: 0, machinePrefix: 0, taxi: 0, webArena: 0, notResponding: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
   const availabilityMachines = [];
   const machines = [];
+  const viewMachines = [];
+  const polygonBuckets = new Map(allPolygons.map((item) => [item.name, { polygon: item.name, availabilityMachines: [], machines: [] }]));
+  const addToPolygonBucket = (row) => {
+    const matched = allPolygons.find((item) => pointInPolygonGeometry(row.lon, row.lat, item.geometry));
+    if (!matched) return;
+    const bucket = polygonBuckets.get(matched.name);
+    if (!isAvailabilityExcludedLocation(row)) bucket.availabilityMachines.push(row);
+    if (!isExcludedStatus(row.status)) bucket.machines.push(row);
+  };
 
   rows.forEach((row) => {
     if (!row.displayNumber) return;
@@ -185,7 +278,9 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
     if (isTaxiMachine(row)) { excluded.taxi += 1; return; }
     if (isHiddenLocation(row.placeName)) { excluded.hiddenLocation += 1; return; }
     if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) { excluded.invalidCoordinates += 1; return; }
+    addToPolygonBucket(row);
     if (selectedPolygon && !pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry)) { excluded.outsidePolygon += 1; return; }
+    viewMachines.push(row);
     if (isAvailabilityExcludedLocation(row)) excluded.webArena += 1; else availabilityMachines.push(row);
     if (isExcludedStatus(row.status)) { excluded.notResponding += 1; return; }
     machines.push(row);
@@ -198,18 +293,48 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   const empty = machines.filter((row) => row.isEmpty).length;
   const full = machines.filter((row) => row.isFull).length;
   const hasSelectedPolygon = Boolean(selectedPolygon);
-  const machineListLimit = hasSelectedPolygon ? machines.length : 500;
-  const responseMachines = hasSelectedPolygon ? machines : machines.slice(0, machineListLimit);
+  const configuredLimit = Number(machinesLimit);
+  const machineListLimit = hasSelectedPolygon || configuredLimit <= 0 ? viewMachines.length : configuredLimit;
+  const responseMachines = viewMachines.slice(0, machineListLimit);
+  const polygonBreakdown = Array.from(polygonBuckets.values()).map((bucket) => {
+    const bucketTotal = bucket.machines.length;
+    const bucketAvailabilityTotal = bucket.availabilityMachines.length;
+    const bucketOnline = bucket.availabilityMachines.filter((row) => row.status === 'ok').length;
+    const bucketNotResponding = bucket.availabilityMachines.filter((row) => row.status === 'not_responding').length;
+    const bucketEmpty = bucket.machines.filter((row) => row.isEmpty).length;
+    const bucketFull = bucket.machines.filter((row) => row.isFull).length;
+    return {
+      polygon: bucket.polygon,
+      label: bucket.polygon,
+      stats: {
+        total: bucketTotal,
+        online: bucketOnline,
+        notResponding: bucketNotResponding,
+        availabilityTotal: bucketAvailabilityTotal,
+        availabilityPercent: percent(bucketOnline, bucketAvailabilityTotal),
+        empty: bucketEmpty,
+        emptyPercent: percent(bucketEmpty, bucketTotal),
+        full: bucketFull,
+        fullPercent: percent(bucketFull, bucketTotal),
+        critical: bucketEmpty + bucketFull + bucketNotResponding
+      }
+    };
+  }).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru'));
+
   const result = {
+    city: resolvedCity,
+    cityCode: polygonStatsCityCode(resolvedCity),
     vendingsFile: vendings.name,
     selectedPolygon: selectedPolygon?.name || '',
-    polygons: listPolygonFiles(polygonsDir),
+    polygons: polygonNames,
+    polygonBreakdown,
+    mapPolygons: (selectedPolygon ? [selectedPolygon] : allPolygons).map((item) => ({ name: item.name, geometry: item.geometry })),
     generatedAt: new Date().toISOString(),
     listLimit: {
-      applied: !hasSelectedPolygon && machines.length > machineListLimit,
+      applied: !hasSelectedPolygon && viewMachines.length > machineListLimit,
       limit: machineListLimit,
       returned: responseMachines.length,
-      total
+      total: viewMachines.length
     },
     stats: {
       total,
@@ -237,6 +362,9 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
       dustPercent: Number.isFinite(row.dustPercent) ? row.dustPercent : null,
       isEmpty: row.isEmpty,
       isFull: row.isFull,
+      offlineSince: row.offlineSince,
+      offlineHours: row.offlineHours,
+      isOfflineOver24h: row.isOfflineOver24h,
       lat: row.lat,
       lon: row.lon
     }));
@@ -325,7 +453,8 @@ function writePolygonStatsMonthlyAverages(data, monthlyPath = DEFAULT_MONTHLY_AV
   return normalized;
 }
 
-function buildPolygonStatsMonthlyAverageFromJson({ month = '', historyPath = DEFAULT_HISTORY_PATH, generatedAt = new Date() } = {}) {
+function buildPolygonStatsMonthlyAverageFromJson({ month = '', historyPath = DEFAULT_HISTORY_PATH, dataDir = DEFAULT_DATA_DIR, city = '', generatedAt = new Date() } = {}) {
+  historyPath = resolveCityJsonPath(historyPath, dataDir, city);
   const targetMonth = month || previousMonthKey(generatedAt);
   const { start, end } = monthBounds(targetMonth);
   const history = readPolygonStatsHistory(historyPath);
@@ -334,11 +463,14 @@ function buildPolygonStatsMonthlyAverageFromJson({ month = '', historyPath = DEF
     if (String(snapshot.snapshotDate || '') < start || String(snapshot.snapshotDate || '') >= end) return;
     (snapshot.polygons || []).forEach((item) => rows.push({ polygon: item.polygon || '', label: item.label || item.polygon || 'Все полигоны', stats: item.stats }));
   });
-  return buildMonthlyAverageFromRows(rows, targetMonth, generatedAt);
+  const average = buildMonthlyAverageFromRows(rows, targetMonth, generatedAt);
+  average.city = resolveCity(city || 'Москва');
+  average.cityCode = polygonStatsCityCode(average.city);
+  return average;
 }
 
 function recordPolygonStatsMonthlyAverage(options = {}) {
-  const monthlyPath = options.monthlyPath || DEFAULT_MONTHLY_AVERAGES_PATH;
+  const monthlyPath = resolveCityJsonPath(options.monthlyPath || DEFAULT_MONTHLY_AVERAGES_PATH, options.dataDir || DEFAULT_DATA_DIR, options.city || '');
   const average = options.average || buildPolygonStatsMonthlyAverageFromJson(options);
   const data = readPolygonStatsMonthlyAverages(monthlyPath);
   const next = data.averages.filter((item) => item.month !== average.month);
@@ -347,7 +479,8 @@ function recordPolygonStatsMonthlyAverage(options = {}) {
   return { average, monthlyAverages: saved };
 }
 
-function buildPolygonStatsMonthlyAverageView({ polygon = '', month = '', monthlyPath = DEFAULT_MONTHLY_AVERAGES_PATH } = {}) {
+function buildPolygonStatsMonthlyAverageView({ polygon = '', month = '', monthlyPath = DEFAULT_MONTHLY_AVERAGES_PATH, dataDir = DEFAULT_DATA_DIR, city = '' } = {}) {
+  monthlyPath = resolveCityJsonPath(monthlyPath, dataDir, city);
   const data = readPolygonStatsMonthlyAverages(monthlyPath);
   const matches = data.averages
     .filter((item) => !month || item.month === month)
@@ -389,16 +522,21 @@ function cloneStatsOnly(stats) {
   };
 }
 
-function buildPolygonStatsSnapshot({ dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, capturedAt = new Date() } = {}) {
+function buildPolygonStatsSnapshot({ dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', capturedAt = new Date() } = {}) {
+  dataDir = resolveCityDataDir(dataDir, city);
+  polygonsDir = resolveCityPolygonsDir(polygonsDir, dataDir, city);
+  const resolvedCity = resolveCity(city || 'Москва');
   const captureDate = capturedAt instanceof Date ? capturedAt : new Date(capturedAt);
   const polygonFiles = listPolygonFiles(polygonsDir);
-  const aggregate = buildPolygonStats({ dataDir, polygonsDir, includeMachines: false });
+  const aggregate = buildPolygonStats({ dataDir, polygonsDir, city: resolvedCity, includeMachines: false });
   const polygons = [{ polygon: '', label: 'Все полигоны', stats: cloneStatsOnly(aggregate.stats) }];
   polygonFiles.forEach((polygon) => {
-    const data = buildPolygonStats({ polygon, dataDir, polygonsDir, includeMachines: false });
+    const data = buildPolygonStats({ polygon, dataDir, polygonsDir, city: resolvedCity, includeMachines: false });
     polygons.push({ polygon, label: polygon, stats: cloneStatsOnly(data.stats) });
   });
   return {
+    city: resolvedCity,
+    cityCode: polygonStatsCityCode(resolvedCity),
     snapshotDate: dateKey(captureDate),
     capturedAt: captureDate.toISOString(),
     vendingsFile: aggregate.vendingsFile,
@@ -430,7 +568,7 @@ function writePolygonStatsHistory(history, historyPath = DEFAULT_HISTORY_PATH) {
 }
 
 function recordPolygonStatsSnapshot(options = {}) {
-  const historyPath = options.historyPath || DEFAULT_HISTORY_PATH;
+  const historyPath = resolveCityJsonPath(options.historyPath || DEFAULT_HISTORY_PATH, options.dataDir || DEFAULT_DATA_DIR, options.city || '');
   const snapshot = options.snapshot || buildPolygonStatsSnapshot(options);
   const history = readPolygonStatsHistory(historyPath);
   const nextSnapshots = history.snapshots.filter((item) => item.snapshotDate !== snapshot.snapshotDate);
@@ -439,7 +577,8 @@ function recordPolygonStatsSnapshot(options = {}) {
   return { snapshot, history: saved };
 }
 
-function buildPolygonStatsHistoryView({ polygon = '', historyPath = DEFAULT_HISTORY_PATH, limit = 30 } = {}) {
+function buildPolygonStatsHistoryView({ polygon = '', historyPath = DEFAULT_HISTORY_PATH, dataDir = DEFAULT_DATA_DIR, city = '', limit = 30 } = {}) {
+  historyPath = resolveCityJsonPath(historyPath, dataDir, city);
   const history = readPolygonStatsHistory(historyPath);
   const rows = [];
   history.snapshots.forEach((snapshot) => {
@@ -471,9 +610,12 @@ async function ensurePolygonStatsSnapshotsTable(pool) {
     stats_json JSON NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uniq_polygon_stats_snapshot (snapshot_date, polygon),
-    INDEX idx_polygon_stats_polygon_date (polygon, snapshot_date)
+    city VARCHAR(255) NOT NULL DEFAULT 'Москва',
+    UNIQUE KEY uniq_polygon_stats_snapshot_city (city, snapshot_date, polygon),
+    INDEX idx_polygon_stats_city_polygon_date (city, polygon, snapshot_date)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`);
+  const [cityColumns] = await pool.query("SHOW COLUMNS FROM polygon_stats_snapshots LIKE 'city'");
+  if (!cityColumns.length) await pool.query("ALTER TABLE polygon_stats_snapshots ADD COLUMN city VARCHAR(255) NOT NULL DEFAULT 'Москва' AFTER id");
 }
 
 async function writePolygonStatsSnapshotToDb(snapshot) {
@@ -483,13 +625,14 @@ async function writePolygonStatsSnapshotToDb(snapshot) {
   const rows = Array.isArray(snapshot.polygons) ? snapshot.polygons : [];
   for (const item of rows) {
     await pool.query(`INSERT INTO polygon_stats_snapshots
-      (snapshot_date, polygon, label, captured_at, vendings_file, stats_json)
-      VALUES (?, ?, ?, ?, ?, ?)
+      (city, snapshot_date, polygon, label, captured_at, vendings_file, stats_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE
         label = VALUES(label),
         captured_at = VALUES(captured_at),
         vendings_file = VALUES(vendings_file),
         stats_json = VALUES(stats_json)`, [
+      snapshot.city || 'Москва',
       snapshot.snapshotDate,
       item.polygon || '',
       item.label || item.polygon || 'Все полигоны',
@@ -501,16 +644,16 @@ async function writePolygonStatsSnapshotToDb(snapshot) {
   return true;
 }
 
-async function readPolygonStatsHistoryFromDb({ polygon = '', limit = 30 } = {}) {
+async function readPolygonStatsHistoryFromDb({ polygon = '', city = '', limit = 30 } = {}) {
   const pool = await getPool();
   if (!pool) return null;
   await ensurePolygonStatsSnapshotsTable(pool);
   const safeLimit = Math.max(1, Math.min(365, Number(limit) || 30));
   const [rows] = await pool.query(`SELECT snapshot_date, polygon, label, captured_at, vendings_file, stats_json
     FROM polygon_stats_snapshots
-    WHERE polygon = ?
+    WHERE city = ? AND polygon = ?
     ORDER BY snapshot_date DESC
-    LIMIT ?`, [String(polygon || ''), safeLimit]);
+    LIMIT ?`, [resolveCity(city || 'Москва'), String(polygon || ''), safeLimit]);
   const history = rows.reverse().map((row) => ({
     snapshotDate: row.snapshot_date,
     capturedAt: row.captured_at,
@@ -555,12 +698,15 @@ async function ensurePolygonStatsMonthlyAveragesTable(pool) {
     stats_json JSON NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uniq_polygon_stats_monthly_average (month_key, polygon),
-    INDEX idx_polygon_stats_monthly_polygon (polygon, month_key)
+    city VARCHAR(255) NOT NULL DEFAULT 'Москва',
+    UNIQUE KEY uniq_polygon_stats_monthly_average_city (city, month_key, polygon),
+    INDEX idx_polygon_stats_monthly_city_polygon (city, polygon, month_key)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`);
+  const [cityColumns] = await pool.query("SHOW COLUMNS FROM polygon_stats_monthly_averages LIKE 'city'");
+  if (!cityColumns.length) await pool.query("ALTER TABLE polygon_stats_monthly_averages ADD COLUMN city VARCHAR(255) NOT NULL DEFAULT 'Москва' AFTER id");
 }
 
-async function buildPolygonStatsMonthlyAverageFromDb({ month = '', generatedAt = new Date() } = {}) {
+async function buildPolygonStatsMonthlyAverageFromDb({ month = '', city = '', generatedAt = new Date() } = {}) {
   const pool = await getPool();
   if (!pool) return null;
   await ensurePolygonStatsSnapshotsTable(pool);
@@ -568,14 +714,17 @@ async function buildPolygonStatsMonthlyAverageFromDb({ month = '', generatedAt =
   const { start, end } = monthBounds(targetMonth);
   const [rows] = await pool.query(`SELECT polygon, label, stats_json
     FROM polygon_stats_snapshots
-    WHERE snapshot_date >= ? AND snapshot_date < ?
-    ORDER BY snapshot_date ASC, polygon ASC`, [start, end]);
+    WHERE city = ? AND snapshot_date >= ? AND snapshot_date < ?
+    ORDER BY snapshot_date ASC, polygon ASC`, [resolveCity(city || 'Москва'), start, end]);
   const normalizedRows = rows.map((row) => ({
     polygon: row.polygon || '',
     label: row.label || row.polygon || 'Все полигоны',
     stats: typeof row.stats_json === 'string' ? JSON.parse(row.stats_json) : row.stats_json
   }));
-  return buildMonthlyAverageFromRows(normalizedRows, targetMonth, generatedAt);
+  const average = buildMonthlyAverageFromRows(normalizedRows, targetMonth, generatedAt);
+  average.city = resolveCity(city || 'Москва');
+  average.cityCode = polygonStatsCityCode(average.city);
+  return average;
 }
 
 async function writePolygonStatsMonthlyAverageToDb(average) {
@@ -585,13 +734,14 @@ async function writePolygonStatsMonthlyAverageToDb(average) {
   const rows = Array.isArray(average.polygons) ? average.polygons : [];
   for (const item of rows) {
     await pool.query(`INSERT INTO polygon_stats_monthly_averages
-      (month_key, polygon, label, generated_at, sample_count, stats_json)
-      VALUES (?, ?, ?, ?, ?, ?)
+      (city, month_key, polygon, label, generated_at, sample_count, stats_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE
         label = VALUES(label),
         generated_at = VALUES(generated_at),
         sample_count = VALUES(sample_count),
         stats_json = VALUES(stats_json)`, [
+      average.city || 'Москва',
       average.month,
       item.polygon || '',
       item.label || item.polygon || 'Все полигоны',
@@ -603,12 +753,12 @@ async function writePolygonStatsMonthlyAverageToDb(average) {
   return true;
 }
 
-async function readPolygonStatsMonthlyAverageFromDb({ polygon = '', month = '' } = {}) {
+async function readPolygonStatsMonthlyAverageFromDb({ polygon = '', month = '', city = '' } = {}) {
   const pool = await getPool();
   if (!pool) return null;
   await ensurePolygonStatsMonthlyAveragesTable(pool);
-  const params = [String(polygon || '')];
-  let where = 'polygon = ?';
+  const params = [resolveCity(city || 'Москва'), String(polygon || '')];
+  let where = 'city = ? AND polygon = ?';
   if (month) { where += ' AND month_key = ?'; params.push(month); }
   const [rows] = await pool.query(`SELECT month_key, polygon, label, generated_at, sample_count, stats_json
     FROM polygon_stats_monthly_averages
@@ -680,5 +830,9 @@ module.exports = {
   readPolygonStatsMonthlyAverageFromDb,
 
   parseVendingsForPolygonStats,
-  listPolygonFiles: (polygonsDir = DEFAULT_POLYGONS_DIR) => listPolygonFiles(polygonsDir)
+  offlineInfo,
+  polygonStatsCityCode,
+  resolveCityDataDir,
+  resolveCityPolygonsDir,
+  listPolygonFiles: (polygonsDir = DEFAULT_POLYGONS_DIR, dataDir = DEFAULT_DATA_DIR, city = '') => listPolygonFiles(resolveCityPolygonsDir(polygonsDir, dataDir, city))
 };

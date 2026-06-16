@@ -60,13 +60,14 @@
 <template id="consumablesTemplate">
   <div class="task-card app-mobile-card"><div class="task-header"><div class="task-title-wrap"><h2>Расходники</h2><button class="task-plus" data-open-modal type="button">+</button></div><button class="task-btn app-mobile-action" data-export type="button">CSV выгрузка</button></div></div>
   <div class="task-card app-mobile-card"><div class="legend"><span class="legend-item"><span class="status-dot-round status-issued"></span>Выдано</span><span class="legend-item"><span class="status-dot-round status-not-returned"></span>Не вернул</span></div></div>
-  <div class="task-card app-mobile-card"><h3>Фильтры и поиск</h3><div class="task-filter app-mobile-filter-grid"><input data-q placeholder="Поиск по ФИО, расходнику или статусу" class="app-mobile-input"><select data-status-filter class="app-mobile-select"></select><select data-sort class="app-mobile-select"><option value="new">Сначала новые</option><option value="old">Сначала старые</option><option value="fio">По ФИО</option></select></div><div class="task-toolbar app-toolbar-spaced app-mobile-actions"><button class="task-btn app-mobile-action" data-reset type="button">Сбросить фильтры</button><button class="task-btn app-mobile-action" data-retry type="button">Повторить загрузку</button></div></div>
+  <div class="task-card app-mobile-card"><h3>Фильтры и поиск</h3><div class="task-filter app-mobile-filter-grid"><input data-q placeholder="Поиск по ФИО, расходнику или статусу" class="app-mobile-input"><select data-city-filter class="app-mobile-select"></select><select data-status-filter class="app-mobile-select"></select><select data-sort class="app-mobile-select"><option value="new">Сначала новые</option><option value="old">Сначала старые</option><option value="fio">По ФИО</option></select></div><div class="task-toolbar app-toolbar-spaced app-mobile-actions"><button class="task-btn app-mobile-action" data-reset type="button">Сбросить фильтры</button><button class="task-btn app-mobile-action" data-retry type="button">Повторить загрузку</button></div></div>
   <div class="task-card app-mobile-card"><div class="task-info" data-table-status role="status" aria-live="polite"></div><table class="task-table finance-mobile-table" data-table></table></div>
   <div class="task-modal-overlay" data-modal-overlay>
     <div class="task-modal">
       <div class="task-modal-head"><h3 data-modal-title>Добавить расходник</h3><button class="task-close" data-close-modal type="button">✕</button></div>
       <div class="task-grid app-mobile-filter-grid">
         <input data-fio placeholder="ФИО">
+        <select data-city></select>
         <input data-quantity type="number" min="0" step="0.01" placeholder="Количество">
         <input data-item placeholder="Что выдано" class="app-grid-full">
         <select data-status class="app-grid-full"></select>
@@ -83,6 +84,7 @@
 <script src="/shared-search.js"></script>
 <script src="/url-state.js"></script>
 <script>
+const DEFAULT_CITIES = ['Москва'];
 const STATUSES = [
   { value: 'issued', label: 'Выдано', className: 'status-issued' },
   { value: 'not_returned', label: 'Не вернул', className: 'status-not-returned' }
@@ -98,14 +100,15 @@ const apiJson = (url, options = {}) => AppRuntime.apiJson(url, options);
 const withApiAction = (action, options = {}) => AppRuntime.withApiAction(action, options);
 
 function readConsumablesState(ctx){
-  const state = window.UrlState?.read(['cq','cs','cso']) || {};
+  const state = window.UrlState?.read(['cq','cc','cs','cso']) || {};
   if (state.cq !== undefined) ctx.els.q.value = state.cq;
+  if (state.cc !== undefined) ctx.els.cityFilter.value = state.cc;
   if (state.cs !== undefined) ctx.els.statusFilter.value = state.cs;
   if (state.cso !== undefined) ctx.els.sort.value = state.cso;
 }
 
 function writeConsumablesState(ctx){
-  const values = { cq: ctx.els.q.value, cs: ctx.els.statusFilter.value, cso: ctx.els.sort.value };
+  const values = { cq: ctx.els.q.value, cc: ctx.els.cityFilter.value, cs: ctx.els.statusFilter.value, cso: ctx.els.sort.value };
   if (window.UrlState?.write) return window.UrlState.write(values);
   const params = new URLSearchParams(window.location.search);
   Object.entries(values).forEach(([key,value])=>{ if (value) params.set(key,value); else params.delete(key); });
@@ -114,6 +117,30 @@ function writeConsumablesState(ctx){
 }
 
 
+function statusOptionsFrom(items, selected){return items.map(item=>`<option value="${item.value}" ${item.value===selected?'selected':''}>${escapeHtml(item.label)}</option>`).join('');}
+function applyConsumablesMeta(ctx, meta = {}){
+  const statuses = Array.isArray(meta.statuses) && meta.statuses.length ? meta.statuses : STATUSES;
+  ctx.cities = Array.isArray(meta.cities) && meta.cities.length ? meta.cities : DEFAULT_CITIES;
+  const currentFilterCity = ctx.els.cityFilter.value;
+  const currentCity = ctx.els.city.value;
+  ctx.els.cityFilter.innerHTML = '<option value="">Все доступные города</option>' + ctx.cities.map(city=>`<option>${escapeHtml(city)}</option>`).join('');
+  ctx.els.cityFilter.value = ctx.cities.includes(currentFilterCity) ? currentFilterCity : '';
+  ctx.els.city.innerHTML = '<option value="">Город</option>' + ctx.cities.map(city=>`<option>${escapeHtml(city)}</option>`).join('');
+  ctx.els.city.value = ctx.cities.includes(currentCity) ? currentCity : (ctx.cities[0] || '');
+  ctx.els.statusFilter.innerHTML = '<option value="">Все статусы</option>' + statusOptionsFrom(statuses, '');
+  ctx.els.status.innerHTML = statusOptionsFrom(statuses, 'issued');
+}
+async function loadMetaAndRows(ctx){
+  try {
+    const meta = await apiJson('/api/consumables/meta');
+    applyConsumablesMeta(ctx, meta);
+    readConsumablesState(ctx);
+  } catch (error) {
+    AppUI.notify(error.message || 'Не удалось загрузить настройки расходников','error');
+  }
+  await loadRows(ctx);
+}
+
 function layoutHost(host){
   if(!host || mountedHosts.has(host)) return;
   mountedHosts.add(host);
@@ -121,16 +148,19 @@ function layoutHost(host){
   const ctx = {
     host,
     rows: [],
+    cities: DEFAULT_CITIES,
     editingId: null,
     lastTrigger: null,
     els: {
       q: host.querySelector('[data-q]'),
+      cityFilter: host.querySelector('[data-city-filter]'),
       statusFilter: host.querySelector('[data-status-filter]'),
       sort: host.querySelector('[data-sort]'),
       table: host.querySelector('[data-table]'),
       overlay: host.querySelector('[data-modal-overlay]'),
       modalTitle: host.querySelector('[data-modal-title]'),
       fio: host.querySelector('[data-fio]'),
+      city: host.querySelector('[data-city]'),
       quantity: host.querySelector('[data-quantity]'),
       item: host.querySelector('[data-item]'),
       status: host.querySelector('[data-status]'),
@@ -139,8 +169,7 @@ function layoutHost(host){
       tableStatus: host.querySelector('[data-table-status]')
     }
   };
-  ctx.els.statusFilter.innerHTML = '<option value="">Все статусы</option>' + statusOptions('');
-  ctx.els.status.innerHTML = statusOptions('issued');
+  applyConsumablesMeta(ctx, { statuses: STATUSES, cities: DEFAULT_CITIES });
   host.querySelector('[data-open-modal]').addEventListener('click', (event) => openModal(ctx, event.currentTarget));
   host.querySelector('[data-close-modal]').addEventListener('click', () => closeModal(ctx));
   host.querySelector('[data-export]').addEventListener('click', () => exportConsumablesCsv(ctx));
@@ -158,6 +187,7 @@ function layoutHost(host){
   });
   host.querySelector('[data-reset]')?.addEventListener('click', () => {
     ctx.els.q.value = '';
+    ctx.els.cityFilter.value = '';
     ctx.els.statusFilter.value = '';
     ctx.els.sort.value = 'new';
     writeConsumablesState(ctx);
@@ -167,21 +197,21 @@ function layoutHost(host){
   host.addEventListener('keydown', (event)=>{ if (event.key === 'Escape' && ctx.els.overlay.classList.contains('open')) closeModal(ctx); });
   const debouncedRender = (()=>{ let t; return ()=>{ clearTimeout(t); t=setTimeout(()=>render(ctx), 250); }; })();
   ctx.els.q.addEventListener('input', debouncedRender);
-  [ctx.els.statusFilter, ctx.els.sort].forEach(el => el.addEventListener('input', () => render(ctx)));
+  [ctx.els.cityFilter, ctx.els.statusFilter, ctx.els.sort].forEach(el => el.addEventListener('input', () => render(ctx)));
   readConsumablesState(ctx);
-  loadRows(ctx);
+  loadMetaAndRows(ctx);
 }
 
 async function loadRows(ctx){
   try {
-    ctx.els.table.innerHTML = '<tr><td colspan="7">Загрузка...</td></tr>';
+    ctx.els.table.innerHTML = '<tr><td colspan="8">Загрузка...</td></tr>';
     if (ctx.els.tableStatus) ctx.els.tableStatus.textContent = 'Загрузка списка расходников...';
     const data = await apiJson('/api/consumables');
     ctx.rows = Array.isArray(data) ? data : [];
     if (ctx.els.tableStatus) ctx.els.tableStatus.textContent = `Записей: ${ctx.rows.length}`;
     render(ctx);
   } catch (e) {
-    ctx.els.table.innerHTML = '<tr><td colspan="7">Ошибка загрузки расходников. Нажмите «Повторить загрузку».</td></tr>';
+    ctx.els.table.innerHTML = '<tr><td colspan="8">Ошибка загрузки расходников. Нажмите «Повторить загрузку».</td></tr>';
     if (ctx.els.tableStatus) ctx.els.tableStatus.textContent = 'Ошибка загрузки расходников.';
     AppUI.notify('Ошибка загрузки расходников','error');
   }
@@ -191,6 +221,7 @@ function consumablesExportUrl(ctx){
   const params = new URLSearchParams();
   const query = ctx.els.q.value.trim();
   if(query) params.set('q', query);
+  if(ctx.els.cityFilter.value) params.set('city', ctx.els.cityFilter.value);
   if(ctx.els.statusFilter.value) params.set('status', ctx.els.statusFilter.value);
   const suffix = params.toString();
   return `/api/consumables/export.csv${suffix ? `?${suffix}` : ''}`;
@@ -203,7 +234,8 @@ function exportConsumablesCsv(ctx){
 function filteredRows(ctx){
   const q = window.SharedSearch?.normalizeSearchText(ctx.els.q.value) || ctx.els.q.value.toLowerCase().trim();
   let rows = ctx.rows.filter(row => {
-    if(q && !(window.SharedSearch?.matchesAnyField(q, [row.fio, row.itemName, row.status]) || `${row.fio} ${row.itemName} ${row.status}`.toLowerCase().includes(q))) return false;
+    if(q && !(window.SharedSearch?.matchesAnyField(q, [row.fio, row.itemName, row.status, row.city]) || `${row.fio} ${row.itemName} ${row.status} ${row.city}`.toLowerCase().includes(q))) return false;
+    if(ctx.els.cityFilter.value && row.city !== ctx.els.cityFilter.value) return false;
     if(ctx.els.statusFilter.value && row.status !== ctx.els.statusFilter.value) return false;
     return true;
   });
@@ -216,12 +248,12 @@ function filteredRows(ctx){
 function render(ctx){
   writeConsumablesState(ctx);
   const rows = filteredRows(ctx);
-  ctx.els.table.innerHTML = '<thead><tr><th></th><th>ФИО</th><th>Количество</th><th>Что выдано</th><th>Статус</th><th>Дата</th><th></th></tr></thead><tbody>' + rows.map(row => {
+  ctx.els.table.innerHTML = '<thead><tr><th></th><th>ФИО</th><th>Город</th><th>Количество</th><th>Что выдано</th><th>Статус</th><th>Дата</th><th></th></tr></thead><tbody>' + rows.map(row => {
     const meta = statusMeta(row.status);
-    return `<tr><td data-label="Статус"><span class="status-dot-round ${meta.className}" title="${escapeHtml(meta.label)}"></span></td><td data-label="ФИО"><strong>${escapeHtml(row.fio)}</strong></td><td data-label="Количество">${escapeHtml(row.quantity)}</td><td data-label="Что выдано">${escapeHtml(row.itemName)}</td><td data-label="Статус"><select class="status-select app-mobile-select" data-status-id="${row.id}">${statusOptions(row.status)}</select></td><td data-label="Дата">${escapeHtml(formatDate(row.createdAt))}</td><td data-label="Действия" data-actions><button class="edit-btn" data-edit="${row.id}" title="Редактировать">✎</button> <button class="delete-btn" data-delete="${row.id}" title="Удалить">🗑</button></td></tr>`;
+    return `<tr><td data-label="Статус"><span class="status-dot-round ${meta.className}" title="${escapeHtml(meta.label)}"></span></td><td data-label="ФИО"><strong>${escapeHtml(row.fio)}</strong></td><td data-label="Город">${escapeHtml(row.city || 'Москва')}</td><td data-label="Количество">${escapeHtml(row.quantity)}</td><td data-label="Что выдано">${escapeHtml(row.itemName)}</td><td data-label="Статус"><select class="status-select app-mobile-select" data-status-id="${row.id}">${statusOptions(row.status)}</select></td><td data-label="Дата">${escapeHtml(formatDate(row.createdAt))}</td><td data-label="Действия" data-actions><button class="edit-btn" data-edit="${row.id}" title="Редактировать">✎</button> <button class="delete-btn" data-delete="${row.id}" title="Удалить">🗑</button></td></tr>`;
   }).join('') + '</tbody>';
   if(!rows.length) {
-    ctx.els.table.querySelector('tbody').innerHTML = '<tr class="finance-empty-row"><td colspan="7">Нет данных</td></tr>';
+    ctx.els.table.querySelector('tbody').innerHTML = '<tr class="finance-empty-row"><td colspan="8">Нет данных</td></tr>';
     if (ctx.els.tableStatus) ctx.els.tableStatus.textContent = 'Нет данных по текущим фильтрам';
   } else if (ctx.els.tableStatus) {
     ctx.els.tableStatus.textContent = `Показано записей: ${rows.length}`;
@@ -234,6 +266,7 @@ function openModal(ctx, triggerEl){
   ctx.els.modalTitle.textContent = 'Добавить расходник';
   ctx.els.save.textContent = 'Добавить';
   ctx.els.fio.value = '';
+  ctx.els.city.value = ctx.cities[0] || '';
   ctx.els.quantity.value = '';
   ctx.els.item.value = '';
   ctx.els.status.value = 'issued';
@@ -248,13 +281,14 @@ function startEdit(ctx,id){
   ctx.els.modalTitle.textContent = 'Редактировать расходник';
   ctx.els.save.textContent = 'Сохранить';
   ctx.els.fio.value = row.fio || '';
+  ctx.els.city.value = row.city || ctx.cities[0] || '';
   ctx.els.quantity.value = row.quantity || '';
   ctx.els.item.value = row.itemName || '';
   ctx.els.status.value = row.status || 'issued';
   ctx.els.message.textContent = '';
   ctx.els.overlay.classList.add('open');
 }
-function payload(ctx){return {fio: ctx.els.fio.value, quantity: ctx.els.quantity.value, itemName: ctx.els.item.value, status: ctx.els.status.value};}
+function payload(ctx){return {fio: ctx.els.fio.value, city: ctx.els.city.value, quantity: ctx.els.quantity.value, itemName: ctx.els.item.value, status: ctx.els.status.value};}
 async function saveRecord(ctx){
   ctx.els.message.textContent = '';
   const url = ctx.editingId ? `/api/consumables/${ctx.editingId}` : '/api/consumables';

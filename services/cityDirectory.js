@@ -1,11 +1,9 @@
 const DEFAULT_CITY_SCOPE = ['Москва'];
 
 const DEFAULT_CITIES = [
-  { key: 'moscow', name: 'Москва', aliases: ['москва', 'мск', 'moscow', 'msk', 'москва г.'], isActive: true },
+  { key: 'moscow', name: 'Москва', aliases: ['москва', 'мск', 'moscow', 'msk', 'москва г.', 'московская область', 'мо', 'moscow region'], isActive: true },
   { key: 'saint-petersburg', name: 'Санкт-Петербург', aliases: ['санкт-петербург', 'санкт петербург', 'спб', 'питер', 'st petersburg', 'saint petersburg', 'spb'], isActive: true },
-  { key: 'kazan', name: 'Казань', aliases: ['казань', 'kazan'], isActive: true },
-  { key: 'yekaterinburg', name: 'Екатеринбург', aliases: ['екатеринбург', 'екб', 'yekaterinburg', 'ekaterinburg', 'ekb'], isActive: true },
-  { key: 'novosibirsk', name: 'Новосибирск', aliases: ['новосибирск', 'novosibirsk', 'нск'], isActive: true },
+  { key: 'sochi', name: 'Сочи', aliases: ['сочи', 'sochi'], isActive: true },
 ];
 
 function baseCityKey(value) {
@@ -32,15 +30,15 @@ function cityKey(city) {
 }
 
 function normalizeCityScope(cities = null, role = 'viewer') {
-  if (role === 'admin' && (cities === null || cities === undefined || cities === '')) return [];
+  const hasExplicitScope = !(cities === null || cities === undefined || cities === '');
+  if (role === 'admin' && !hasExplicitScope) return [];
+  if (!hasExplicitScope) return [...DEFAULT_CITY_SCOPE];
   let parsed = cities;
   if (typeof cities === 'string') {
     try { parsed = JSON.parse(cities); } catch (e) { parsed = cities.split(','); }
   }
   const values = Array.isArray(parsed) ? parsed : [];
-  const unique = [...new Set(values.map(normalizeCityName).filter(Boolean))];
-  if (!unique.length && role !== 'admin') return [...DEFAULT_CITY_SCOPE];
-  return unique;
+  return [...new Set(values.map(normalizeCityName).filter(Boolean))];
 }
 
 module.exports = {

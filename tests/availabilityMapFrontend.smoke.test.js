@@ -27,6 +27,8 @@ assert.ok(js.includes('Нет SLA-данных по выбранному гор�
 assert.ok(js.includes('/api/settings/cities'));
 assert.ok(js.includes("form.append('city', city)"));
 assert.ok(html.includes('id="availabilityCitySelect"'));
+assert.ok(js.includes("select.disabled = true"));
+assert.ok(js.includes("data.allCities ? 'Все доступные города'"));
 assert.ok(js.includes('debug: ${Object.entries'));
 assert.ok(js.includes("form.append('debug', 'true')"));
 assert.ok(html.includes('id="availabilityDebug"'));

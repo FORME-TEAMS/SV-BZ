@@ -9,9 +9,12 @@ const { initDb, hasConfig } = require('./services/db');
 const { logAudit } = require('./services/auditService');
 const { recordPolygonStatsMonthlyAverageAsync, recordPolygonStatsSnapshotAsync } = require('./services/polygonStatsService');
 const { collectDailyCheck } = require('./services/dailyCheckService');
+const { listCities } = require('./services/cityDirectory');
+const { resolveCityDataDir, cityPolygonDir, cityScopedJsonPath } = require('./services/polygonCityService');
 const { requestIdMiddleware, recordLoginFailure: recordFailedLoginMetric, recordLoginRateLimited } = require('./services/observability');
 const { sendHealth, sendReady } = require('./services/healthService');
 const { findActiveUser, verifyCredentials, seedAuthUsersFromConfig, changeOwnPassword, canManageUsers, canMutateData, canAccessModule, canExportCsv, canDeleteRecords } = require('./services/authService');
+const { isPublicPageAsset, isPublicApiPath, isActionAuthBypassPath, moduleForPath } = require('./config/accessRoutes');
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '443', 10);
@@ -161,18 +164,6 @@ async function hasSessionAuth(req) {
 }
 
 
-function moduleForPath(pathname) {
-    if (pathname.startsWith('/uploads/report-form')) return 'reportForms';
-    if (pathname.startsWith('/api/nrp') || pathname === '/nrp' || pathname === '/nrp.html') return 'nrp';
-    if (pathname.startsWith('/api/heatmap') || pathname === '/heatmap' || pathname === '/heatmap.html' || pathname.startsWith('/api/availability-map') || pathname === '/availability-map' || pathname === '/availability-map.html' || pathname.startsWith('/api/polygon-stats') || pathname === '/polygon-stats' || pathname === '/polygon-stats.html' || pathname.startsWith('/api/daily-check') || pathname === '/daily-check' || pathname === '/daily-check.html') return 'heatmap';
-    if (pathname.startsWith('/api/bookings') || pathname === '/' || pathname === '/index.html' || pathname === '/schedule' || pathname === '/schedule.html') return 'slots';
-    if (pathname.startsWith('/api/salary') || pathname === '/salary' || pathname === '/salary.html') return 'salary';
-    if (pathname.startsWith('/api/compensations') || pathname === '/compensations' || pathname === '/compensations.html') return 'compensations';
-    if (pathname.startsWith('/api/consumables') || pathname === '/consumables' || pathname === '/consumables.html') return 'consumables';
-    if (pathname.startsWith('/api/red-list') || pathname === '/red-list' || pathname === '/red-list.html') return 'redList';
-    if (pathname.startsWith('/api/report-form') || pathname === '/report-form-admin' || pathname === '/report-form-admin.html') return 'reportForms';
-    return '';
-}
 
 function isCsvExportPath(pathname) {
     return /download|export/.test(pathname) || pathname.endsWith('.csv');
@@ -205,21 +196,10 @@ function sendAccessDenied(req, res, message, status = 403) {
     return res.status(status).send(message);
 }
 
-function isPublicReportFormAsset(pathname) {
-    return [
-        '/report-form',
-        '/report-form.html',
-        '/report-form-api.js',
-        '/apiClient.js',
-        '/report-form.js',
-        '/style.css',
-    ].includes(pathname);
-}
-
 async function requirePageAuth(req, res, next) {
     const openPaths = ['/login', '/api/login'];
-    if (req.path.startsWith('/api/public/report-form')) return next();
-    if (openPaths.includes(req.path) || isPublicReportFormAsset(req.path)) return next();
+    if (isPublicApiPath(req.path)) return next();
+    if (openPaths.includes(req.path) || isPublicPageAsset(req.path)) return next();
     if (req.path.startsWith('/api/')) return next();
     try {
         const user = await getSessionUser(req);
@@ -260,7 +240,7 @@ async function getValidBasicAuthUser(req) {
 }
 
 async function requireAuthForActions(req, res, next) {
-    if (req.path === '/login' || req.path === '/logout' || req.path.startsWith('/public/report-form') || req.path.startsWith('/api/public/report-form')) return next();
+    if (isActionAuthBypassPath(req.path)) return next();
     const isReadOnlyMethod = req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS';
 
     try {
@@ -325,6 +305,8 @@ app.locals.dailyCheckDataDir = process.env.DAILY_CHECK_DATA_DIR || path.join(__d
 app.locals.dailyCheckPolygonsDir = process.env.DAILY_CHECK_POLYGONS_DIR || path.join(app.locals.dailyCheckDataDir, 'polygons');
 app.locals.dailyCheckStatePath = process.env.DAILY_CHECK_STATE_PATH || path.join(app.locals.dailyCheckDataDir, 'daily-check-state.json');
 app.locals.dailyCheckConfigPath = process.env.DAILY_CHECK_CONFIG_PATH || path.join(app.locals.dailyCheckDataDir, 'daily-check-config.json');
+app.locals.polygonMachineFilterDataDir = process.env.POLYGON_MACHINE_FILTER_DATA_DIR || path.join(__dirname, 'data');
+app.locals.polygonMachineFilterPolygonsDir = process.env.POLYGON_MACHINE_FILTER_POLYGONS_DIR || path.join(app.locals.polygonMachineFilterDataDir, 'polygons');
 
 
 function millisecondsUntilNextDailyRun(timeValue = process.env.POLYGON_STATS_DAILY_TIME || '15:00', now = new Date()) {
@@ -368,24 +350,41 @@ function millisecondsUntilNextDailyCheckRun(now = new Date()) {
     return next.getTime() - now.getTime();
 }
 
-async function captureDailyCheckForApp(targetApp = app) {
+async function captureDailyCheckForApp(targetApp = app, city = 'Москва') {
+    const dataDir = resolveCityDataDir(targetApp.locals.dailyCheckDataDir, city);
     return await collectDailyCheck({
-        dataDir: targetApp.locals.dailyCheckDataDir,
-        polygonsDir: targetApp.locals.dailyCheckPolygonsDir,
-        statePath: targetApp.locals.dailyCheckStatePath,
-        configPath: targetApp.locals.dailyCheckConfigPath
+        city,
+        dataDir,
+        polygonsDir: cityPolygonDir(targetApp.locals.dailyCheckDataDir, targetApp.locals.dailyCheckPolygonsDir, city),
+        statePath: cityScopedJsonPath(targetApp.locals.dailyCheckStatePath, targetApp.locals.dailyCheckDataDir, city),
+        configPath: cityScopedJsonPath(targetApp.locals.dailyCheckConfigPath, targetApp.locals.dailyCheckDataDir, city)
     });
+}
+
+async function captureDailyCheckForAllCities(targetApp = app) {
+    const cities = listCities().filter((city) => city.isActive !== false && ['Москва', 'Санкт-Петербург'].includes(city.name));
+    const results = [];
+    for (const city of cities) {
+        try {
+            results.push(await captureDailyCheckForApp(targetApp, city.name));
+        } catch (error) {
+            console.error(`⚠️ Ошибка чекинга дня (${city.name}):`, error.message);
+        }
+    }
+    return results;
 }
 
 function scheduleDailyCheckCollection(targetApp = app) {
     const run = async () => {
         try {
-            const result = await captureDailyCheckForApp(targetApp);
-            const stats = result.stats || {};
-            console.log(`🕘 Чекинг дня обновлён: ${result.date}, ожидают проверки: ${stats.pending || 0}, удалены по операциям: ${stats.removedByOperations || 0}, storage: ${result.storage || 'json'}`);
-            if (new Date().getHours() >= 21) {
-                console.log(`📋 Итог чекинга дня на 21:00: не трогали ${stats.pending || 0} аппаратов`);
-            }
+            const results = await captureDailyCheckForAllCities(targetApp);
+            results.forEach((result) => {
+                const stats = result.stats || {};
+                console.log(`🕘 Чекинг дня обновлён: ${result.city || 'Москва'} ${result.date}, ожидают проверки: ${stats.pending || 0}, удалены по операциям: ${stats.removedByOperations || 0}, storage: ${result.storage || 'json'}`);
+                if (new Date().getHours() >= 21) {
+                    console.log(`📋 Итог чекинга дня на 21:00 (${result.city || 'Москва'}): не трогали ${stats.pending || 0} аппаратов`);
+                }
+            });
         } catch (error) {
             console.error('⚠️ Ошибка чекинга дня:', error.message);
         } finally {
@@ -395,19 +394,33 @@ function scheduleDailyCheckCollection(targetApp = app) {
     return setManagedTimeout(targetApp, 'dailyCheckTimer', run, millisecondsUntilNextDailyCheckRun());
 }
 
-async function capturePolygonStatsForApp(targetApp = app) {
+async function capturePolygonStatsForApp(targetApp = app, city = 'Москва') {
     return await recordPolygonStatsSnapshotAsync({
+        city,
         dataDir: targetApp.locals.polygonStatsDataDir,
         polygonsDir: targetApp.locals.polygonStatsPolygonsDir,
         historyPath: targetApp.locals.polygonStatsHistoryPath
     });
 }
 
+async function capturePolygonStatsForAllCities(targetApp = app) {
+    const cities = listCities().filter((city) => city.isActive !== false && ['Москва', 'Санкт-Петербург'].includes(city.name));
+    const results = [];
+    for (const city of cities) {
+        try {
+            results.push(await capturePolygonStatsForApp(targetApp, city.name));
+        } catch (error) {
+            console.error(`⚠️ Ошибка записи статистики полигонов (${city.name}):`, error.message);
+        }
+    }
+    return results;
+}
+
 function scheduleDailyPolygonStatsCapture(targetApp = app) {
     const run = async () => {
         try {
-            const result = await capturePolygonStatsForApp(targetApp);
-            console.log(`📈 Статистика полигонов записана: ${result.snapshot.snapshotDate}, полигонов: ${result.snapshot.polygons.length}, storage: ${result.storage}`);
+            const results = await capturePolygonStatsForAllCities(targetApp);
+            results.forEach((result) => console.log(`📈 Статистика полигонов записана: ${result.snapshot.city || 'Москва'} ${result.snapshot.snapshotDate}, полигонов: ${result.snapshot.polygons.length}, storage: ${result.storage}`));
         } catch (error) {
             console.error('⚠️ Ошибка записи статистики полигонов:', error.message);
         } finally {
@@ -418,18 +431,33 @@ function scheduleDailyPolygonStatsCapture(targetApp = app) {
 }
 
 
-async function capturePolygonStatsMonthlyAverageForApp(targetApp = app) {
+async function capturePolygonStatsMonthlyAverageForApp(targetApp = app, city = 'Москва') {
     return await recordPolygonStatsMonthlyAverageAsync({
+        city,
+        dataDir: targetApp.locals.polygonStatsDataDir,
         historyPath: targetApp.locals.polygonStatsHistoryPath,
         monthlyPath: targetApp.locals.polygonStatsMonthlyAveragesPath
     });
 }
 
+async function capturePolygonStatsMonthlyAverageForAllCities(targetApp = app) {
+    const cities = listCities().filter((city) => city.isActive !== false && ['Москва', 'Санкт-Петербург'].includes(city.name));
+    const results = [];
+    for (const city of cities) {
+        try {
+            results.push(await capturePolygonStatsMonthlyAverageForApp(targetApp, city.name));
+        } catch (error) {
+            console.error(`⚠️ Ошибка средней статистики полигонов (${city.name}):`, error.message);
+        }
+    }
+    return results;
+}
+
 function scheduleMonthlyPolygonStatsAverage(targetApp = app) {
     const run = async () => {
         try {
-            const result = await capturePolygonStatsMonthlyAverageForApp(targetApp);
-            console.log(`📊 Средняя статистика полигонов за месяц записана: ${result.average.month}, полигонов: ${result.average.polygons.length}, storage: ${result.storage}`);
+            const results = await capturePolygonStatsMonthlyAverageForAllCities(targetApp);
+            results.forEach((result) => console.log(`📊 Средняя статистика полигонов за месяц записана: ${result.average.city || 'Москва'} ${result.average.month}, полигонов: ${result.average.polygons.length}, storage: ${result.storage}`));
         } catch (error) {
             console.error('⚠️ Ошибка записи средней статистики полигонов за месяц:', error.message);
         } finally {
@@ -527,6 +555,10 @@ app.get('/schedule', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'schedule.html'));
 });
 
+app.get('/supervisor-schedule', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'supervisor-schedule.html'));
+});
+
 app.get('/compensations', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'compensations.html'));
 });
@@ -555,12 +587,28 @@ app.get('/polygon-stats', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'polygon-stats.html'));
 });
 
+app.get('/polygon-stats-map', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'polygon-stats-map.html'));
+});
+
 app.get('/daily-check', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'daily-check.html'));
 });
 
+app.get('/polygon-machine-filter', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'polygon-machine-filter.html'));
+});
+
 app.get('/report-form', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'report-form.html'));
+});
+
+app.get('/location-booking', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'location-booking.html'));
+});
+
+app.get('/location-booking-admin', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'location-booking-admin.html'));
 });
 
 app.get('/report-form-admin', (req, res) => {
