@@ -7,8 +7,7 @@ assert.strictEqual(validateUserPayload({ role: 'viewer', cityScope: ['Москв
 assert.strictEqual(validateUserPayload({ cityScope: { city: 'Москва' } }, false).valid, false);
 console.log('requestValidation tests passed');
 
-const managerNoCity = validateUserPayload({ role: 'manager', cityScope: [] }, false);
-assert.strictEqual(managerNoCity.valid, false);
-assert.ok(managerNoCity.errors.some((e) => e.includes('ровно один город')));
-const managerOneCity = validateUserPayload({ role: 'manager', cityScope: ['Москва'] }, false);
-assert.strictEqual(managerOneCity.valid, true);
+const managerAllCities = validateUserPayload({ role: 'manager', cityScope: [] }, false);
+assert.strictEqual(managerAllCities.valid, true);
+const managerMultiCity = validateUserPayload({ role: 'manager', cityScope: ['Москва', 'Санкт-Петербург'] }, false);
+assert.strictEqual(managerMultiCity.valid, true);

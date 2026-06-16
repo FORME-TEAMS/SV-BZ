@@ -30,19 +30,21 @@ function collectPermissions(root) {
 }
 
 function selectedCityScope(select) {
-  return [...(select?.selectedOptions || [])].map((option) => option.value).filter(Boolean);
+  const values = [...(select?.selectedOptions || [])].map((option) => option.value).filter(Boolean);
+  return values.includes('__all') ? [] : values;
 }
 
-function ensureRoleCityScope(role, cities = []) {
-  if (role === "manager" && cities.length !== 1) {
-    throw new Error('Для менеджера выберите ровно один город');
-  }
+function ensureRoleCityScope(_role, _cities = []) {
+  return true;
 }
 
 
 function cityOptionsHtml(selected = []) {
-  const chosen = new Set(Array.isArray(selected) ? selected : []);
-  return cityOptions.map((city) => `<option value="${escapeHtml(city.name)}" ${chosen.has(city.name) ? 'selected' : ''}>${escapeHtml(city.name)}</option>`).join('');
+  const selectedList = Array.isArray(selected) ? selected.filter(Boolean) : [];
+  const chosen = new Set(selectedList);
+  const allSelected = selectedList.length === 0;
+  const allOption = `<option value="__all" ${allSelected ? 'selected' : ''}>Все города</option>`;
+  return allOption + cityOptions.map((city) => `<option value="${escapeHtml(city.name)}" ${!allSelected && chosen.has(city.name) ? 'selected' : ''}>${escapeHtml(city.name)}</option>`).join('');
 }
 
 function singleCityOptionsHtml(selected = '', includeAll = false) {
@@ -52,7 +54,7 @@ function singleCityOptionsHtml(selected = '', includeAll = false) {
 
 function formatCityScope(cities = [], role = '') {
   if (Array.isArray(cities) && cities.length) return cities.join(', ');
-  return role === 'admin' ? 'Все города' : 'Москва';
+  return 'Все города';
 }
 
 function setMessage(text, type = '') {
@@ -80,7 +82,7 @@ async function loadUsers() {
     rolePermissions = data.rolePermissions || rolePermissions;
     cityOptions = (data.cities || cityOptions).filter((city) => city.isActive !== false);
     document.getElementById('newRole').innerHTML = roleOptions('manager');
-    document.getElementById('newCityScope').innerHTML = cityOptionsHtml(['Москва']);
+    document.getElementById('newCityScope').innerHTML = cityOptionsHtml([]);
     const zoneCity = document.getElementById('zoneCity');
     if (zoneCity) zoneCity.innerHTML = singleCityOptionsHtml('Москва');
     const zoneFilterCity = document.getElementById('zoneFilterCity');
@@ -142,7 +144,7 @@ byId('createUserForm')?.addEventListener('submit', async (event) => {
     }), { button: event.submitter, loadingText: 'Добавляем...' });
     event.target.reset();
     byId('newRole').value = 'manager';
-    byId('newCityScope').innerHTML = cityOptionsHtml(['Москва']);
+    byId('newCityScope').innerHTML = cityOptionsHtml([]);
     setMessage('Пользователь добавлен', 'ok');
     await loadUsers();
     await loadAudit();
@@ -156,9 +158,8 @@ byId('newRole')?.addEventListener('change', () => {
   const citySelect = byId('newCityScope');
   if (!citySelect) return;
   citySelect.disabled = role === 'admin';
-  if (role === 'manager') {
-    const first = citySelect.options[0]?.value || '';
-    citySelect.innerHTML = cityOptionsHtml(first ? [first] : []);
+  if (role === 'manager' && !citySelect.options.length) {
+    citySelect.innerHTML = cityOptionsHtml([]);
   }
 });
 
@@ -422,9 +423,8 @@ byId('usersBody')?.addEventListener('change', (event) => {
   if (!cityScopeSelect) return;
   const role = roleSelect.value;
   cityScopeSelect.disabled = role === 'admin';
-  if (role === 'manager') {
-    const first = cityScopeSelect.options[0]?.value || '';
-    cityScopeSelect.innerHTML = cityOptionsHtml(first ? [first] : []);
+  if (role === 'manager' && !cityScopeSelect.options.length) {
+    cityScopeSelect.innerHTML = cityOptionsHtml([]);
   }
 });
 
