@@ -444,3 +444,110 @@
 48. [x] Regression test проверяет сценарий Москва vs Санкт-Петербург.
 49. [x] Общий `npm test` запускает city module coverage matrix test перед roadmap status test.
 50. [x] Команда получила явный ответ, много ли осталось: 22 top-level пункта открыты, но scope уточнён по модулям.
+
+
+## Batch 21 — выполнено 2026-06-16 (50 задач)
+
+1. [x] Начат следующий 50-task target с модуля compensations.
+2. [x] Compensations получил helper `cityScopeLabel`.
+3. [x] Compensations получил helper `compensationCityMeta`.
+4. [x] Meta endpoint compensations возвращает `cityScope`.
+5. [x] Meta endpoint compensations возвращает `cityScopeLabel`.
+6. [x] Meta endpoint compensations возвращает `cityFilter`.
+7. [x] Stats endpoint compensations возвращает `cityScope`.
+8. [x] Stats endpoint compensations возвращает `cityScopeLabel`.
+9. [x] Stats endpoint compensations возвращает `cityFilter`.
+10. [x] Download/export compensations вычисляет city meta один раз перед audit/CSV.
+11. [x] Audit export compensations сохраняет `cityScope`.
+12. [x] Audit export compensations сохраняет `cityScopeLabel`.
+13. [x] Audit export compensations сохраняет `cityFilter`.
+14. [x] CSV export compensations получил колонку `applied_city_scope`.
+15. [x] CSV export compensations получил колонку `applied_city_filter`.
+16. [x] CSV export compensations заполняет applied scope для каждой строки сотрудника.
+17. [x] CSV export compensations заполняет applied city filter для каждой строки сотрудника.
+18. [x] CSV export compensations заполняет applied scope в итоговой строке.
+19. [x] CSV export compensations заполняет applied city filter в итоговой строке.
+20. [x] Existing cityScope SQL filters compensations сохранены для stats.
+21. [x] Existing cityScope SQL filters compensations сохранены для download.
+22. [x] Existing cityScope SQL filters compensations сохранены для people search.
+23. [x] Existing mutation city access check compensations сохранён для create.
+24. [x] Existing mutation city access check compensations сохранён для delete.
+25. [x] Contract test проверяет cityScope в compensations meta.
+26. [x] Contract test проверяет cityScopeLabel в compensations meta.
+27. [x] Contract test проверяет cityScope в compensations stats.
+28. [x] Contract test проверяет cityScopeLabel в compensations stats.
+29. [x] Contract test проверяет cityFilter в compensations stats.
+30. [x] Contract test проверяет CSV header `applied_city_scope`.
+31. [x] Contract test проверяет CSV header `applied_city_filter`.
+32. [x] Contract test проверяет applied scope value в CSV строке.
+33. [x] Contract test сохраняет проверку Москва-only выдачи manager scope.
+34. [x] Contract test сохраняет проверку all-cities admin выдачи.
+35. [x] Contract test сохраняет 403 при чужом city filter.
+36. [x] Добавлен focused smoke/static test для compensations city meta wiring.
+37. [x] Focused test проверяет helper `compensationCityMeta`.
+38. [x] Focused test проверяет `cityScopeLabel` wiring.
+39. [x] Focused test проверяет `cityFilter` wiring.
+40. [x] Focused test проверяет CSV applied scope columns.
+41. [x] Focused test проверяет передачу cityMeta в CSV builder.
+42. [x] Focused test проверяет audit export_csv с cityMeta.
+43. [x] Общий `npm test` запускает compensations city scope meta test перед finance ops roadmap coverage.
+44. [x] Module coverage matrix next target начал закрываться реальным module work.
+45. [x] Compensations export теперь нельзя перепутать между городскими scope.
+46. [x] Compensations API stats теперь сообщает применённый city scope.
+47. [x] Compensations meta теперь сообщает доступный city scope.
+48. [x] Compensations audit теперь содержит применённый город/набор городов.
+49. [x] Compensations CSV сохраняет city context на уровне строк и итога.
+50. [x] Следующий logical slice: consumables export/list meta по аналогии.
+
+## Batch 22 — выполнено 2026-06-16 (50 задач)
+
+1. [x] Начат следующий 50-task target с модуля consumables.
+2. [x] Consumables получил helper `cityScopeLabel`.
+3. [x] Consumables получил helper `consumablesCityMeta`.
+4. [x] Consumables meta endpoint возвращает `cityScope`.
+5. [x] Consumables meta endpoint возвращает `cityScopeLabel`.
+6. [x] Consumables meta endpoint возвращает `cityFilter`.
+7. [x] Consumables export вычисляет city meta один раз перед audit/CSV.
+8. [x] Audit export consumables сохраняет `cityScope`.
+9. [x] Audit export consumables сохраняет `cityScopeLabel`.
+10. [x] Audit export consumables сохраняет `cityFilter`.
+11. [x] CSV export consumables получил колонку `applied_city_scope`.
+12. [x] CSV export consumables получил колонку `applied_city_filter`.
+13. [x] CSV export consumables заполняет applied scope для каждой строки.
+14. [x] CSV export consumables заполняет applied city filter для каждой строки.
+15. [x] CSV business columns consumables сохранены после applied city columns.
+16. [x] Existing cityScope SQL filters consumables сохранены для list.
+17. [x] Existing cityScope SQL filters consumables сохранены для export.
+18. [x] Existing requested city 403 consumables сохранён для чужого города.
+19. [x] Existing mutation city access check consumables сохранён для create.
+20. [x] Existing mutation city access check consumables сохранён для update.
+21. [x] Existing mutation city access check consumables сохранён для status change.
+22. [x] Existing mutation city access check consumables сохранён для delete.
+23. [x] Contract test проверяет cityScope в consumables meta.
+24. [x] Contract test проверяет cityScopeLabel в consumables meta.
+25. [x] Contract test проверяет cityFilter в consumables meta.
+26. [x] Contract test проверяет CSV header `applied_city_scope`.
+27. [x] Contract test проверяет CSV header `applied_city_filter`.
+28. [x] Contract test проверяет applied scope value в CSV строке.
+29. [x] Contract test сохраняет проверку Москва-only выдачи manager scope.
+30. [x] Contract test сохраняет проверку all-cities admin выдачи.
+31. [x] Contract test сохраняет 403 при чужом city filter.
+32. [x] Contract test сохраняет create flow после city meta изменений.
+33. [x] Contract test сохраняет status flow после city meta изменений.
+34. [x] Добавлен focused smoke/static test для consumables city meta wiring.
+35. [x] Focused test проверяет helper `consumablesCityMeta`.
+36. [x] Focused test проверяет helper `cityScopeLabel`.
+37. [x] Focused test проверяет meta endpoint wiring.
+38. [x] Focused test проверяет `cityFilter` wiring.
+39. [x] Focused test проверяет CSV applied scope columns.
+40. [x] Focused test проверяет CSV row applied city values.
+41. [x] Focused test проверяет audit export_csv с cityMeta.
+42. [x] Общий `npm test` запускает consumables city scope meta test перед finance ops roadmap coverage.
+43. [x] Module coverage matrix target продолжен реальным consumables module work.
+44. [x] Consumables export теперь нельзя перепутать между городскими scope.
+45. [x] Consumables meta теперь сообщает доступный city scope.
+46. [x] Consumables audit теперь содержит применённый город/набор городов.
+47. [x] Consumables CSV сохраняет city context на уровне каждой строки.
+48. [x] Изменение не ломает существующий array response `/api/consumables`.
+49. [x] Изменение не требует frontend migration для списка расходников.
+50. [x] Следующий logical slice: red-list/tasks export/list meta по аналогии.
