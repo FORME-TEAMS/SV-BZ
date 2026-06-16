@@ -318,3 +318,27 @@
 18. [x] Contract test проверяет sample строки debug diagnostics.
 19. [x] Добавлен smoke/static test для wiring report-form city debug режима.
 20. [x] Общий `npm test` запускает city debug test перед CSV city metrics test.
+
+
+## Batch 17 — выполнено 2026-06-16
+
+1. [x] Настройки пользователей показывают cityScope не только текстом, но и chips.
+2. [x] Для пустого cityScope показывается chip «Все города».
+3. [x] Для конкретных городов показываются отдельные city chips.
+4. [x] Chips переиспользуют список городов из выбранного cityScope пользователя.
+5. [x] Chips экранируют названия городов через `escapeHtml`.
+6. [x] Fallback renderer пользователей получил поддержку city chips.
+7. [x] Вынесенный renderer пользователей получил поддержку city chips.
+8. [x] Context renderer теперь передаёт `renderCityScopeChips`.
+9. [x] City chips получили отдельный контейнер `settings-city-chips`.
+10. [x] City chips получили aria-label `Активный cityScope`.
+11. [x] Chip «Все города» получил отдельный modifier class.
+12. [x] Для chips добавлены стили компактных pill badges.
+13. [x] Chips не заменяют multi-select, а дополняют его визуальным summary.
+14. [x] Существующий текстовый summary cityScope сохранён для обратной совместимости.
+15. [x] Settings smoke test проверяет наличие `renderCityScopeChips`.
+16. [x] Settings smoke test проверяет styles/classes city chips.
+17. [x] Settings smoke test проверяет передачу `renderCityScopeChips` в renderer context.
+18. [x] Settings smoke test проверяет вынесенный renderer `settings-users-renderer.js`.
+19. [x] Settings smoke test проверяет aria-label активного cityScope.
+20. [x] UX настроек пользователей приблизился к требованию multi-select/chips из справочника.
