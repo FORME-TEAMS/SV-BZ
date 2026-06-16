@@ -35,9 +35,6 @@ function validateUserPayload(body = {}, isCreate = true) {
   if (body.role && !['admin', 'manager', 'viewer'].includes(String(body.role))) errors.push('role некорректен');
   if (body.cityScope !== undefined && !Array.isArray(body.cityScope) && typeof body.cityScope !== 'string') errors.push('cityScope некорректен');
 
-  const role = String(body.role || '');
-  const scope = normalizeCityScopeInput(body.cityScope);
-  if (role === 'manager' && scope.length !== 1) errors.push('Для менеджера должен быть выбран ровно один город');
   return { valid: errors.length === 0, errors };
 }
 

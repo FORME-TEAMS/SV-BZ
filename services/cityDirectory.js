@@ -30,15 +30,15 @@ function cityKey(city) {
 }
 
 function normalizeCityScope(cities = null, role = 'viewer') {
-  if (role === 'admin' && (cities === null || cities === undefined || cities === '')) return [];
+  const hasExplicitScope = !(cities === null || cities === undefined || cities === '');
+  if (role === 'admin' && !hasExplicitScope) return [];
+  if (!hasExplicitScope) return [...DEFAULT_CITY_SCOPE];
   let parsed = cities;
   if (typeof cities === 'string') {
     try { parsed = JSON.parse(cities); } catch (e) { parsed = cities.split(','); }
   }
   const values = Array.isArray(parsed) ? parsed : [];
-  const unique = [...new Set(values.map(normalizeCityName).filter(Boolean))];
-  if (!unique.length && role !== 'admin') return [...DEFAULT_CITY_SCOPE];
-  return unique;
+  return [...new Set(values.map(normalizeCityName).filter(Boolean))];
 }
 
 module.exports = {

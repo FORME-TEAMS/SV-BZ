@@ -11,6 +11,7 @@ assert.strictEqual(normalizeCityName('Московская область'), 'М
 assert.strictEqual(normalizeCityName('SPB'), 'Санкт-Петербург');
 assert.deepStrictEqual(normalizeCityScope('', 'manager'), ['Москва']);
 assert.deepStrictEqual(normalizeCityScope('', 'admin'), []);
+assert.deepStrictEqual(normalizeCityScope([], 'manager'), []);
 assert.deepStrictEqual(normalizeCityScope(['мск', 'Москва', 'Питер'], 'manager'), ['Москва', 'Санкт-Петербург']);
 assert.strictEqual(cityKey('Москва г.'), cityKey('Москва'));
 assert.strictEqual(cityKey('Московская область'), cityKey('Москва'));
