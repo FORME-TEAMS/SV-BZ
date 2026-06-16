@@ -166,3 +166,17 @@
 8. [x] Regression test фиксирует, что DB insert продолжает нормализовать city на сервере.
 9. [x] Regression test фиксирует, что публичная отправка требует явно выбранный city до записи.
 10. [x] Общий `npm test` запускает city migration regression test перед legacy city audit.
+
+
+## Batch 9 — выполнено 2026-06-16
+
+1. [x] Подготовлен регулярный CLI-отчёт `city-audit` для эксплуатационной диагностики.
+2. [x] City-audit выводит активные города из единого `cityDirectory`.
+3. [x] City-audit находит неадминских пользователей без городского scope.
+4. [x] City-audit находит заявки report-form без города.
+5. [x] City-audit находит заявки report-form с неизвестным городом.
+6. [x] City-audit находит города с пустыми списками ФИО в report-form config.
+7. [x] City-audit находит legacy FIO city keys вне городского справочника.
+8. [x] City-audit поддерживает `--json` для регулярного машинного отчёта.
+9. [x] Добавлены npm-команды `audit:cities` и `audit:cities:json`.
+10. [x] Regression test покрывает пользователей без city, missing/unknown city rows и diagnostics ФИО.
