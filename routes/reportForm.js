@@ -58,6 +58,33 @@ function reportFormCityMeta(filters = {}) {
   };
 }
 
+function emptyFioCities(config = {}) {
+  const byCity = config.fioOptionsByCity && typeof config.fioOptionsByCity === 'object' ? config.fioOptionsByCity : {};
+  const cities = Array.isArray(config.cityOptions) ? config.cityOptions : reportFormCities();
+  return cities.filter((city) => !Array.isArray(byCity[city]) || byCity[city].length === 0);
+}
+
+function visibleRowsByCity(rows = []) {
+  return rows.reduce((acc, row) => {
+    const city = normalizeReportFormCity(row.city);
+    acc[city] = (acc[city] || 0) + 1;
+    return acc;
+  }, {});
+}
+
+function reportFormCityStats(rows = [], config = {}) {
+  return {
+    totalVisibleRows: rows.length,
+    visibleRowsByCity: visibleRowsByCity(rows),
+    emptyFioCities: emptyFioCities(config),
+  };
+}
+
+function formatCityCounts(counts = {}) {
+  const entries = Object.entries(counts);
+  return entries.length ? entries.map(([city, count]) => `${city}: ${count}`).join(' | ') : 'Нет строк';
+}
+
 
 function readReportFormFilters(req, options = {}) {
   const statusFilter = readStatusFilter(req.query);
@@ -166,12 +193,14 @@ function normalizeConfig(config){
   const fioOptionsByCity = normalizeFioOptionsByCity(config);
   const fioOptions = flattenFioOptionsByCity(fioOptionsByCity);
   const categoryOptions = Array.isArray(config?.categoryOptions) ? config.categoryOptions.map((v)=>String(v||'').trim()).filter(Boolean) : [];
-  return {
+  const normalized = {
     fioOptions,
     fioOptionsByCity,
     cityOptions: reportFormCities(),
     categoryOptions: categoryOptions.length ? [...new Set(categoryOptions)] : ['NRP', 'Другое'],
   };
+  normalized.cityDiagnostics = { emptyFioCities: emptyFioCities(normalized) };
+  return normalized;
 }
 fs.mkdirSync(uploadsDir, { recursive: true });
 
@@ -298,8 +327,9 @@ router.get('/report-form/statuses', (_req, res) => {
 router.get('/report-form/submissions', async (req,res)=>{
   const { rows, filters, error, status } = await listReportFormRows(req, { includePaging: true });
   if (error) return res.status(status || 400).json({ error });
+  const config = await loadConfig();
   const items = rows.map((row) => ({ ...row, city: normalizeReportFormCity(row.city), status: normalizeSubmissionStatus(row.status) }));
-  res.json({ items, total: rows.length, ...reportFormCityMeta(filters) });
+  res.json({ items, total: rows.length, ...reportFormCityMeta(filters), cityStats: reportFormCityStats(rows, config) });
 });
 
 
@@ -386,15 +416,19 @@ router.get('/report-form/export.csv', async (req,res)=>{
   const { rows, filters, error, status } = await listReportFormRows(req, { includePaging: false });
   if (error) return res.status(status || 400).json({ error });
   const cityMeta = reportFormCityMeta(filters);
-  await logAudit({ entityType: 'report_form_submission', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { includeDeleted: filters.includeDeleted, status: filters.status, city: filters.city, cityScope: cityMeta.cityScope, cityScopeLabel: cityMeta.cityScopeLabel, category: filters.category, from: filters.from, to: filters.to, q: filters.q, count: rows.length } });
+  const config = await loadConfig();
+  const cityStats = reportFormCityStats(rows, config);
+  const visibleCityCounts = formatCityCounts(cityStats.visibleRowsByCity);
+  await logAudit({ entityType: 'report_form_submission', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { includeDeleted: filters.includeDeleted, status: filters.status, city: filters.city, cityScope: cityMeta.cityScope, cityScopeLabel: cityMeta.cityScopeLabel, cityStats, category: filters.category, from: filters.from, to: filters.to, q: filters.q, count: rows.length } });
   const csv = buildCsv(
-    ['date','status','city','applied_city_scope','applied_city_filter','fio','machine_number','category','online','description','photos','fio_options_snapshot','city_options_snapshot','category_options_snapshot'],
+    ['date','status','city','applied_city_scope','applied_city_filter','visible_city_counts','fio','machine_number','category','online','description','photos','fio_options_snapshot','city_options_snapshot','category_options_snapshot'],
     rows.map(r=>[
       r.createdAt,
       statusLabel(r.status),
       normalizeReportFormCity(r.city),
       cityMeta.cityScopeLabel,
       cityMeta.cityFilter,
+      visibleCityCounts,
       r.fio,
       r.machineNumber,
       r.category,

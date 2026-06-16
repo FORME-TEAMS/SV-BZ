@@ -122,13 +122,13 @@ async function requestText(baseUrl, route, options = {}) {
 
     let csv = await requestText(baseUrl, '/api/report-form/export.csv');
     assert.strictEqual(csv.status, 200);
-    assert.match(csv.text, /date;status;city;applied_city_scope;applied_city_filter;fio;machine_number;category/);
-    assert.match(csv.text, /Москва;Москва;;Иван Иванов/);
+    assert.match(csv.text, /date;status;city;applied_city_scope;applied_city_filter;visible_city_counts;fio;machine_number;category/);
+    assert.match(csv.text, /Москва;Москва;;Москва: 2;Иван Иванов/);
     assert.match(csv.text, /Иван Иванов/);
     assert.match(csv.text, /Legacy Blank City/);
-    assert.match(csv.text, /Москва;Москва;;Legacy Blank City/);
+    assert.match(csv.text, /Москва;Москва;;Москва: 2;Legacy Blank City/);
     assert.doesNotMatch(csv.text, /Петр Петров/);
-    assert.ok(auditLogs.some((log) => log.entityType === 'report_form_submission' && log.action === 'export_csv' && log.after.cityScopeLabel === 'Москва'));
+    assert.ok(auditLogs.some((log) => log.entityType === 'report_form_submission' && log.action === 'export_csv' && log.after.cityScopeLabel === 'Москва' && log.after.cityStats.visibleRowsByCity['Москва'] === 2));
 
     csv = await requestText(baseUrl, '/api/report-form/export.csv?from=2026-05-15&to=2026-05-15');
     assert.strictEqual(csv.status, 200);
@@ -141,6 +141,9 @@ async function requestText(baseUrl, route, options = {}) {
     assert.deepStrictEqual(res.data.cityScope, ['Москва']);
     assert.strictEqual(res.data.cityScopeLabel, 'Москва');
     assert.strictEqual(res.data.cityFilter, '');
+    assert.strictEqual(res.data.cityStats.totalVisibleRows, 1);
+    assert.deepStrictEqual(res.data.cityStats.visibleRowsByCity, { 'Москва': 1 });
+    assert.deepStrictEqual(res.data.cityStats.emptyFioCities, ['Сочи']);
     assert.deepStrictEqual(res.data.items.map((item) => item.fio), ['Иван Иванов']);
     csv = await requestText(baseUrl, '/api/report-form/export.csv?from=2026-05-15&to=2026-05-15&category=NRP&q=проверка');
     assert.strictEqual(csv.status, 200);

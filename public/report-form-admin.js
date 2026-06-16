@@ -113,6 +113,18 @@ function listFromTextarea(textarea) {
 }
 
 
+
+function renderCityStatsInfo(cityStats = {}) {
+  const el = document.getElementById('cityStatsInfo');
+  if (!el) return;
+  const counts = cityStats.visibleRowsByCity || {};
+  const countItems = Object.entries(counts).map(([city, count]) => `<span class="adm-city-stat-chip">${esc(city)}: ${Number(count || 0)}</span>`).join('');
+  const emptyFio = Array.isArray(cityStats.emptyFioCities) && cityStats.emptyFioCities.length
+    ? `<span class="adm-city-stat-warning">Пустые ФИО: ${esc(cityStats.emptyFioCities.join(', '))}</span>`
+    : '<span class="adm-city-stat-ok">ФИО заполнены по всем городам</span>';
+  el.innerHTML = `<div class="adm-city-stat-line"><strong>Города в текущей выдаче:</strong> ${countItems || '<span class="adm-city-stat-chip">нет строк</span>'}</div><div class="adm-city-stat-line">${emptyFio}</div>`;
+}
+
 function renderCityScopeInfo(data = {}) {
   const el = document.getElementById('cityScopeInfo');
   if (!el) return;
@@ -220,6 +232,7 @@ async function loadRows(){
   const items = d.items || [];
   const total = Number(d.total || 0);
   renderCityScopeInfo(d);
+  renderCityStatsInfo(d.cityStats || {});
   const pageInfo = document.getElementById('pageInfo');
   const pageSizeSafe = Number(document.getElementById('pageSize')?.value || 20);
   const totalPages = Math.max(1, Math.ceil(total / pageSizeSafe));

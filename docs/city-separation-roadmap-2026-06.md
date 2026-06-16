@@ -75,6 +75,20 @@
 9. [x] Снапшот справочников заявки сохраняет `cityOptions`.
 10. [x] Contract/smoke тесты покрывают city-scope meta, audit config update и city-scope UI.
 
+
+## Batch 3 — выполнено 2026-06-16
+
+1. [x] Конфигурация формы содержит диагностику `cityDiagnostics.emptyFioCities`.
+2. [x] API списка заявок возвращает `cityStats.totalVisibleRows`.
+3. [x] API списка заявок возвращает `cityStats.visibleRowsByCity`.
+4. [x] API списка заявок возвращает `cityStats.emptyFioCities`.
+5. [x] Админка заявок показывает счётчики видимых строк по городам.
+6. [x] Админка заявок показывает предупреждение по городам с пустыми ФИО.
+7. [x] CSV-экспорт заявок содержит колонку `visible_city_counts`.
+8. [x] Audit события CSV-экспорта сохраняют `cityStats`.
+9. [x] Contract tests проверяют cityStats и новые CSV/audit поля.
+10. [x] Smoke tests проверяют UI-блок городской статистики.
+
 ## Критерии готовности
 
 1. Добавление нового города возможно через справочник, городские файлы и настройки пользователей без изменения frontend-кода.
