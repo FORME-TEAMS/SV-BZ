@@ -2,14 +2,30 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { buildPolygonStats, buildPolygonStatsHistoryView, buildPolygonStatsMonthlyAverageView, buildPolygonStatsSnapshot, parseVendingsForPolygonStats, recordPolygonStatsMonthlyAverage, recordPolygonStatsSnapshot } = require('../services/polygonStatsService');
+const { buildPolygonStats, buildPolygonStatsHistoryView, buildPolygonStatsMonthlyAverageView, buildPolygonStatsSnapshot, parseVendingsForPolygonStats, recordPolygonStatsMonthlyAverage, recordPolygonStatsSnapshot, resolveCityDataDir, resolveCityPolygonsDir } = require('../services/polygonStatsService');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-stats-'));
 const polygonsDir = path.join(dir, 'polygons');
+const mskDir = path.join(dir, 'msk');
+const mskPolygonsDir = path.join(mskDir, 'polygons');
+const spbDir = path.join(dir, 'spb');
+const spbPolygonsDir = path.join(spbDir, 'polygons');
 fs.mkdirSync(polygonsDir, { recursive: true });
-fs.writeFileSync(path.join(polygonsDir, 'center.geojson'), JSON.stringify({
+fs.mkdirSync(mskPolygonsDir, { recursive: true });
+fs.mkdirSync(spbPolygonsDir, { recursive: true });
+const centerGeoJson = JSON.stringify({
   type: 'FeatureCollection',
   features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[37.60, 55.70], [37.60, 55.80], [37.70, 55.80], [37.70, 55.70], [37.60, 55.70]]] } }]
+});
+fs.writeFileSync(path.join(polygonsDir, 'center.geojson'), centerGeoJson);
+fs.writeFileSync(path.join(mskPolygonsDir, 'center.geojson'), centerGeoJson);
+fs.writeFileSync(path.join(mskPolygonsDir, 'center-swapped.geojson'), JSON.stringify({
+  type: 'FeatureCollection',
+  features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[55.70, 37.60], [55.80, 37.60], [55.80, 37.70], [55.70, 37.70], [55.70, 37.60]]] } }]
+}));
+fs.writeFileSync(path.join(spbPolygonsDir, 'spb.geojson'), JSON.stringify({
+  type: 'FeatureCollection',
+  features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[30.20, 59.90], [30.20, 60.00], [30.40, 60.00], [30.40, 59.90], [30.20, 59.90]]] } }]
 }));
 fs.writeFileSync(path.join(dir, 'vendings.csv'), [
   'DisplayNumber;PlaceName;Address;Name;VendingType;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections',
@@ -35,6 +51,30 @@ const olderVendingsDate = new Date('2026-06-01T15:00:00Z');
 fs.utimesSync(path.join(dir, 'vendings.csv'), newestVendingsDate, newestVendingsDate);
 fs.utimesSync(path.join(dir, 'vendings_2026_06_01T15_00_00.csv'), olderVendingsDate, olderVendingsDate);
 fs.utimesSync(path.join(dir, 'vendings (1).csv'), olderVendingsDate, olderVendingsDate);
+fs.copyFileSync(path.join(dir, 'vendings.csv'), path.join(mskDir, 'vendings.csv'));
+fs.copyFileSync(path.join(dir, 'vendings (1).csv'), path.join(mskDir, 'vendings (1).csv'));
+fs.utimesSync(path.join(mskDir, 'vendings.csv'), newestVendingsDate, newestVendingsDate);
+fs.utimesSync(path.join(mskDir, 'vendings (1).csv'), olderVendingsDate, olderVendingsDate);
+assert.strictEqual(resolveCityDataDir(mskDir, 'Санкт-Петербург'), path.join(dir, 'spb'));
+fs.writeFileSync(path.join(spbDir, 'vendings.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent\n3001;СПБ точка;8;4;ok;59.95;30.30;50\n');
+const siblingCityData = buildPolygonStats({ dataDir: mskDir, polygonsDir: mskPolygonsDir, city: 'Санкт-Петербург', polygon: 'spb.geojson', includeMachines: false });
+assert.strictEqual(siblingCityData.city, 'Санкт-Петербург');
+assert.strictEqual(siblingCityData.stats.total, 1);
+const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-stats-legacy-'));
+const legacyPolygonsDir = path.join(legacyDir, 'polygons');
+fs.mkdirSync(legacyPolygonsDir, { recursive: true });
+fs.mkdirSync(path.join(legacyDir, 'msk', 'polygons'), { recursive: true });
+fs.copyFileSync(path.join(polygonsDir, 'center.geojson'), path.join(legacyPolygonsDir, 'center.geojson'));
+fs.copyFileSync(path.join(dir, 'vendings.csv'), path.join(legacyDir, 'vendings.csv'));
+assert.strictEqual(resolveCityDataDir(legacyDir, 'Москва'), legacyDir);
+assert.strictEqual(resolveCityDataDir(legacyDir, 'Санкт-Петербург'), path.join(legacyDir, 'spb'));
+assert.strictEqual(resolveCityPolygonsDir(legacyPolygonsDir, legacyDir, 'Москва'), path.join(legacyDir, 'msk', 'polygons'));
+assert.throws(() => buildPolygonStats({ dataDir: legacyDir, polygonsDir: legacyPolygonsDir, city: 'Москва', polygon: 'center.geojson', includeMachines: false }), /Полигон не найден/);
+fs.copyFileSync(path.join(polygonsDir, 'center.geojson'), path.join(legacyDir, 'msk', 'polygons', 'center.geojson'));
+assert.strictEqual(resolveCityPolygonsDir(legacyPolygonsDir, legacyDir, 'Москва'), path.join(legacyDir, 'msk', 'polygons'));
+const legacyCityPolygonsData = buildPolygonStats({ dataDir: legacyDir, polygonsDir: legacyPolygonsDir, city: 'Москва', polygon: 'center.geojson', includeMachines: false });
+assert.strictEqual(legacyCityPolygonsData.vendingsFile, 'vendings.csv');
+assert.strictEqual(legacyCityPolygonsData.stats.total, 3);
 
 const rows = parseVendingsForPolygonStats(path.join(dir, 'vendings.csv'));
 assert.strictEqual(rows.length, 14);
@@ -60,9 +100,13 @@ assert.strictEqual(data.stats.emptyPercent, 33.33);
 assert.strictEqual(data.stats.full, 1);
 assert.strictEqual(data.stats.fullPercent, 33.33);
 assert.deepStrictEqual(data.stats.excluded, { vendingType: 2, machinePrefix: 5, taxi: 1, webArena: 1, notResponding: 1, hiddenLocation: 1, invalidCoordinates: 0, outsidePolygon: 1 });
+const swappedPolygonStats = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center-swapped.geojson', includeMachines: false });
+assert.strictEqual(swappedPolygonStats.stats.total, 3);
+assert.strictEqual(swappedPolygonStats.stats.excluded.outsidePolygon, 1);
 assert.ok(Array.isArray(data.polygonBreakdown));
-assert.strictEqual(data.polygonBreakdown.find((item) => item.polygon === 'center.geojson').stats.critical, 3);
-assert.strictEqual(data.polygonBreakdown.find((item) => item.polygon === 'center.geojson').stats.total, 3);
+const matchedCenterBucket = data.polygonBreakdown.find((item) => item.stats.total === 3);
+assert.ok(['center.geojson', 'center-swapped.geojson'].includes(matchedCenterBucket.polygon));
+assert.strictEqual(matchedCenterBucket.stats.critical, 3);
 assert.strictEqual(data.listLimit.total, 4);
 assert.ok(data.machines.every((item) => !/^ldx/i.test(String(item.displayNumber))));
 assert.ok(data.machines.every((item) => !/^nas[\s_-]?rus/i.test(String(item.displayNumber))));
@@ -81,24 +125,24 @@ const statsOnly = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'cente
 assert.strictEqual(statsOnly.machines, undefined);
 const snapshot = buildPolygonStatsSnapshot({ dataDir: dir, polygonsDir, capturedAt: new Date('2026-06-01T15:00:00.000Z') });
 assert.strictEqual(snapshot.snapshotDate, '2026-06-01');
-assert.strictEqual(snapshot.polygons.length, 2);
-assert.strictEqual(snapshot.polygons[1].polygon, 'center.geojson');
-assert.strictEqual(snapshot.polygons[1].stats.total, 3);
-const historyPath = path.join(dir, 'polygon-stats-history.json');
-recordPolygonStatsSnapshot({ historyPath, snapshot });
+assert.strictEqual(snapshot.polygons.length, 3);
+assert.strictEqual(snapshot.polygons.find((item) => item.stats.total === 3).stats.total, 3);
+const historyPath = path.join(mskDir, 'polygon-stats-history.json');
+recordPolygonStatsSnapshot({ dataDir: dir, historyPath, snapshot });
 recordPolygonStatsSnapshot({ dataDir: dir, polygonsDir, historyPath, capturedAt: new Date('2026-06-02T15:00:00.000Z') });
-const historyView = buildPolygonStatsHistoryView({ historyPath, polygon: 'center.geojson', limit: 10 });
+const historyView = buildPolygonStatsHistoryView({ dataDir: dir, historyPath, polygon: 'center.geojson', limit: 10 });
 assert.strictEqual(historyView.history.length, 2);
 assert.strictEqual(historyView.history[0].stats.fullPercent, 33.33);
-const monthlyPath = path.join(dir, 'polygon-stats-monthly-averages.json');
-const monthlyResult = recordPolygonStatsMonthlyAverage({ historyPath, monthlyPath, month: '2026-06', generatedAt: new Date('2026-07-01T15:30:00.000Z') });
+const monthlyPath = path.join(mskDir, 'polygon-stats-monthly-averages.json');
+const monthlyResult = recordPolygonStatsMonthlyAverage({ dataDir: dir, historyPath, monthlyPath, month: '2026-06', generatedAt: new Date('2026-07-01T15:30:00.000Z') });
 assert.strictEqual(monthlyResult.average.month, '2026-06');
 assert.strictEqual(monthlyResult.average.polygons.find((item) => item.polygon === 'center.geojson').sampleCount, 2);
-const monthlyView = buildPolygonStatsMonthlyAverageView({ monthlyPath, polygon: 'center.geojson' });
+const monthlyView = buildPolygonStatsMonthlyAverageView({ dataDir: dir, monthlyPath, polygon: 'center.geojson' });
 assert.strictEqual(monthlyView.average.stats.fullPercent, 33.33);
 
 const largeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-stats-large-'));
-const largePolygonsDir = path.join(largeDir, 'polygons');
+const largeMskDir = path.join(largeDir, 'msk');
+const largePolygonsDir = path.join(largeMskDir, 'polygons');
 fs.mkdirSync(largePolygonsDir, { recursive: true });
 fs.writeFileSync(path.join(largePolygonsDir, 'all.geojson'), JSON.stringify({
   type: 'FeatureCollection',
@@ -108,7 +152,7 @@ const largeRows = ['DisplayNumber;PlaceName;Address;Name;VendingType;CellsTotal;
 for (let i = 0; i < 1005; i += 1) {
   largeRows.push(`${90000 + i};Точка ${i};Адрес ${i};Название ${i};relink;10;5;ok;55.75;37.61;50`);
 }
-fs.writeFileSync(path.join(largeDir, 'vendings.csv'), largeRows.join('\n'));
+fs.writeFileSync(path.join(largeMskDir, 'vendings.csv'), largeRows.join('\n'));
 const allPolygonsData = buildPolygonStats({ dataDir: largeDir, polygonsDir: largePolygonsDir, polygon: 'all.geojson' });
 assert.strictEqual(allPolygonsData.stats.total, 1005);
 assert.strictEqual(allPolygonsData.machines.length, 1005);

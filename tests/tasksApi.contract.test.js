@@ -13,8 +13,8 @@ const fakePool = {
     if (/SHOW COLUMNS FROM audit_logs/i.test(sql)) return [[{ Field: 'changes_json' }], []];
     if (/INSERT INTO audit_logs/i.test(sql)) { auditLogs.push({ entity_type: params[0], entity_id: params[1], action: params[2] }); return [{ affectedRows: 1, insertId: auditLogs.length }]; }
     if (/SELECT id, name FROM task_categories/i.test(sql)) return [[{ id: 7, name: 'Ремонт' }]];
-    if (/SELECT id, display_number, status FROM tasks WHERE category_id = \?/i.test(sql)) return [[{ id: 11, display_number: 'A-001', status: 'Новая' }]];
-    if (/DELETE FROM tasks WHERE id IN/i.test(sql)) return [{ affectedRows: params.length }];
+    if (/SELECT id, display_number, status FROM tasks WHERE category_id = \?/i.test(sql)) return [[{ id: 11, display_number: 'A-001', status: 'Новая', city: params[1] || 'Москва' }]];
+    if (/DELETE FROM tasks WHERE id IN/i.test(sql)) return [{ affectedRows: params.filter((value) => Number.isInteger(value)).length }];
     if (/FROM tasks t/i.test(sql)) {
       return [[{
         id: 11,
@@ -24,6 +24,7 @@ const fakePool = {
         status: 'Новая',
         category_id: 7,
         category_name: 'Ремонт',
+        city: 'Москва',
         created_at: '2026-05-15T00:00:00.000Z',
         updated_at: '2026-05-15T00:00:00.000Z'
       }]];
@@ -72,9 +73,14 @@ async function request(baseUrl, path, options = {}) {
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data, [{ id: 7, name: 'Ремонт' }]);
 
+    res = await request(baseUrl, '/api/tasks/meta');
+    assert.strictEqual(res.status, 200);
+    assert.ok(res.data.cities.includes('Москва'));
+
     res = await request(baseUrl, '/api/tasks');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data[0].display_number, 'A-001');
+    assert.strictEqual(res.data[0].city, 'Москва');
 
     res = await request(baseUrl, '/api/tasks', { method: 'POST', body: { displayNumber: '', placeName: 'Точка', status: 'Новая', categoryId: 7 } });
     assert.strictEqual(res.status, 400);
@@ -84,22 +90,23 @@ async function request(baseUrl, path, options = {}) {
     assert.strictEqual(res.status, 400);
     assert.match(res.data.error, /status должен быть одним из/);
 
-    res = await request(baseUrl, '/api/tasks', { method: 'POST', body: { displayNumber: 'A-002', placeName: 'Точка 2', address: 'Адрес 2', status: 'Новая', categoryId: 7 } });
+    res = await request(baseUrl, '/api/tasks', { method: 'POST', body: { displayNumber: 'A-002', placeName: 'Точка 2', address: 'Адрес 2', status: 'Новая', categoryId: 7, city: 'Москва' } });
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.success, true);
     assert.ok(res.data.id);
-    assert.ok(queries.some((q) => /INSERT INTO tasks/i.test(q.sql) && q.params.includes('A-002')));
+    assert.ok(queries.some((q) => /INSERT INTO tasks/i.test(q.sql) && q.params.includes('A-002') && q.params.includes('Москва')));
     assert.ok(auditLogs.some((log) => log.action === 'create'));
 
-    res = await request(baseUrl, '/api/tasks/11', { method: 'PUT', body: { displayNumber: 'A-011', placeName: 'Точка 11', address: 'Адрес 11', status: 'В работе', categoryId: 7 } });
+    res = await request(baseUrl, '/api/tasks/11', { method: 'PUT', body: { displayNumber: 'A-011', placeName: 'Точка 11', address: 'Адрес 11', status: 'В работе', categoryId: 7, city: 'Москва' } });
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data, { success: true });
     assert.ok(queries.some((q) => /UPDATE tasks SET/i.test(q.sql) && q.params.includes(11)));
     assert.ok(auditLogs.some((log) => log.action === 'update'));
 
-    res = await request(baseUrl, '/api/tasks/sync/by-category', { method: 'POST', body: { categoryId: 7 } });
+    res = await request(baseUrl, '/api/tasks/sync/by-category', { method: 'POST', body: { categoryId: 7, city: 'Москва' } });
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.checked, 1);
+    assert.strictEqual(res.data.city, 'Москва');
     assert.ok(auditLogs.some((log) => log.action === 'sync_by_category'));
 
     res = await request(baseUrl, '/api/tasks/bulk', { method: 'DELETE', body: { ids: [] } });

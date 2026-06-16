@@ -40,7 +40,7 @@
     .task-header{display:flex;align-items:center;justify-content:space-between}
     .task-title-wrap{display:flex;align-items:center;gap:10px}
     .task-plus{width:38px;height:38px;border-radius:12px;border:0;background:var(--yellow);font-size:28px;line-height:1;cursor:pointer}
-    .task-filter{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:10px}
+    .task-filter{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr;gap:10px}
     .task-filter select,.task-filter input{min-height:44px}
     .task-toolbar-spaced{margin-top:10px}
 
@@ -108,9 +108,9 @@ const withTaskAction = (action, button, loadingText) => AppRuntime.withApiAction
 
 function readTasksStateFromUrl(){
   const state = (window.UrlState && typeof window.UrlState.read === 'function')
-    ? window.UrlState.read(['q','fStatus','fCategory','sort'])
+    ? window.UrlState.read(['q','fStatus','fCategory','fCity','sort'])
     : {};
-  ['q','fStatus','fCategory','sort'].forEach((id)=>{
+  ['q','fStatus','fCategory','fCity','sort'].forEach((id)=>{
     const target = (window.el && window.el[id]) || document.getElementById(id);
     if (target && state[id] !== undefined) target.value = state[id];
   });
@@ -118,7 +118,7 @@ function readTasksStateFromUrl(){
 
 function writeTasksStateToUrl(){
   const values = {};
-  ['q','fStatus','fCategory','sort'].forEach((id)=>{
+  ['q','fStatus','fCategory','fCity','sort'].forEach((id)=>{
     const target = (window.el && window.el[id]) || document.getElementById(id);
     values[id] = target ? target.value : '';
   });
@@ -138,7 +138,7 @@ mobileScheduleTasks.addEventListener('click', ()=>go('/schedule'));
 mobileSalaryTasks.addEventListener('click', ()=>go('/salary'));
 mobileNrpTasks.addEventListener('click', ()=>go('/nrp'));
 
-let tasks=[], categories=[], taskStatuses=['Новая','В работе','Ожидание','Завершена']; let tasksLoading = false; const selectedTaskIds = new Set();
+let tasks=[], categories=[], taskCities=[], taskStatuses=['Новая','В работе','Ожидание','Завершена']; let tasksLoading = false; const selectedTaskIds = new Set();
 function layout(){return `
 <div class="task-card app-mobile-card"><div class="task-header"><div class="task-title-wrap"><h2>Управление задачами</h2><button class="task-plus" id="openTaskModal" type="button">+</button></div></div></div>
 <div class="task-card app-mobile-card">
@@ -150,17 +150,17 @@ function layout(){return `
   <div class="task-import-grid app-mobile-filter-grid">
     <div class="task-file-control"><label class="task-file-label"><input class="task-file-input" id="csvFile" type="file" accept=".csv,.txt"><span class="task-file-icon">📎</span><span class="task-file-text"><span class="task-file-title">Прикрепить файл</span><span class="task-file-name" id="csvFileName">CSV или TXT до загрузки</span></span></label></div>
     <select id="importStatus"><option value="">Статус для импорта</option><option>Новая</option><option>В работе</option><option>Ожидание</option><option>Завершена</option></select>
-    <select id="importCategory"></select>
+    <select id="importCategory"></select><select id="importCity"></select>
   </div>
   <div class="task-import-actions app-mobile-actions"><button class="task-btn app-mobile-action" id="importTasksBtn" type="button">Загрузить CSV</button><a class="task-btn app-mobile-action" href="/api/tasks/template.csv">Скачать шаблон</a><span class="task-info" id="importInfo" role="status" aria-live="polite"></span></div>
 </div>
-  <div class="task-card app-mobile-card"><h3>Фильтры и поиск</h3><div class="task-filter app-mobile-filter-grid"><input id="q" placeholder="Поиск по номеру, заведению, адресу, статусу и категории"><select id="fStatus"><option value="">Все статусы</option><option>Новая</option><option>В работе</option><option>Ожидание</option><option>Завершена</option></select><select id="fCategory"><option value="">Все категории</option></select><select id="sort"><option value="new">Сначала новые</option><option value="old">Сначала старые</option><option value="status">По статусу</option></select></div><div class="task-toolbar task-toolbar-spaced app-mobile-actions"><button class="task-btn app-mobile-action" id="exportFilteredCsvBtn">CSV по фильтру</button><button class="task-btn app-mobile-action" id="bulkDeleteTasksBtn" type="button" disabled>Удалить выбранные</button><button class="task-btn app-mobile-action" id="resetTasksFiltersBtn" type="button">Сбросить фильтры</button><select id="syncCategory" class="app-mobile-select"><option value="">Категория для синхронизации</option></select><button class="task-btn app-mobile-action" id="syncByCategoryBtn" type="button">Синхронизировать со свежим vendings*.csv</button><button class="task-btn app-mobile-action" id="retryTasksBtn" type="button">Повторить загрузку</button><span class="task-info" id="syncInfo" role="status" aria-live="polite"></span></div></div>
+  <div class="task-card app-mobile-card"><h3>Фильтры и поиск</h3><div class="task-filter app-mobile-filter-grid"><input id="q" placeholder="Поиск по номеру, заведению, адресу, статусу и категории"><select id="fStatus"><option value="">Все статусы</option><option>Новая</option><option>В работе</option><option>Ожидание</option><option>Завершена</option></select><select id="fCategory"><option value="">Все категории</option></select><select id="fCity"><option value="">Все города</option></select><select id="sort"><option value="new">Сначала новые</option><option value="old">Сначала старые</option><option value="status">По статусу</option></select></div><div class="task-toolbar task-toolbar-spaced app-mobile-actions"><button class="task-btn app-mobile-action" id="exportFilteredCsvBtn">CSV по фильтру</button><button class="task-btn app-mobile-action" id="bulkDeleteTasksBtn" type="button" disabled>Удалить выбранные</button><button class="task-btn app-mobile-action" id="resetTasksFiltersBtn" type="button">Сбросить фильтры</button><select id="syncCategory" class="app-mobile-select"><option value="">Категория для синхронизации</option></select><button class="task-btn app-mobile-action" id="syncByCategoryBtn" type="button">Синхронизировать со свежим vendings*.csv</button><button class="task-btn app-mobile-action" id="retryTasksBtn" type="button">Повторить загрузку</button><span class="task-info" id="syncInfo" role="status" aria-live="polite"></span></div></div>
 <div class="task-card app-mobile-card"><div class="task-info" id="taskTableStatus" role="status" aria-live="polite"></div><table class="task-table" id="table"></table></div>
 
 <div class="task-modal-overlay" id="taskModalOverlay">
   <div class="task-modal">
     <div class="task-modal-head"><h3 id="taskModalTitle">Создание задачи</h3><button class="task-close" id="closeTaskModal" type="button">✕</button></div>
-    <div class="task-grid app-mobile-filter-grid"><input id="displayNumber" placeholder="Номер"><input id="placeName" placeholder="Заведение"><input id="address" placeholder="Адрес"><select id="status"><option value="">Статус</option><option>Новая</option><option>В работе</option><option>Ожидание</option><option>Завершена</option></select><select id="category" class="app-grid-full"></select></div>
+    <div class="task-grid app-mobile-filter-grid"><input id="displayNumber" placeholder="Номер"><input id="placeName" placeholder="Заведение"><input id="address" placeholder="Адрес"><select id="status"><option value="">Статус</option><option>Новая</option><option>В работе</option><option>Ожидание</option><option>Завершена</option></select><select id="category"></select><select id="city" class="app-grid-full"></select></div>
     <div class="app-modal-footer"><button class="task-btn app-btn-primary-wide" id="addTask">Добавить задачу</button></div>
   </div>
 </div>`;}
@@ -168,20 +168,22 @@ function layout(){return `
 document.getElementById('tasksContentMobile').innerHTML = layout();
 document.getElementById('tasksContentDesktop').innerHTML = layout();
 const root = document.getElementById(window.matchMedia('(max-width: 768px)').matches ? 'tasksContentMobile' : 'tasksContentDesktop');
-const ids=['newCategory','addCategory','displayNumber','placeName','address','status','category','addTask','q','fStatus','fCategory','sort','table','taskTableStatus','openTaskModal','taskModalOverlay','closeTaskModal','csvFile','csvFileName','importStatus','importCategory','importTasksBtn','importInfo','taskModalTitle','exportFilteredCsvBtn','syncCategory','syncByCategoryBtn','syncInfo','resetTasksFiltersBtn','retryTasksBtn','bulkDeleteTasksBtn'];
+const ids=['newCategory','addCategory','displayNumber','placeName','address','status','category','city','addTask','q','fStatus','fCategory','fCity','sort','table','taskTableStatus','openTaskModal','taskModalOverlay','closeTaskModal','csvFile','csvFileName','importStatus','importCategory','importCity','importTasksBtn','importInfo','taskModalTitle','exportFilteredCsvBtn','syncCategory','syncByCategoryBtn','syncInfo','resetTasksFiltersBtn','retryTasksBtn','bulkDeleteTasksBtn'];
 const el={}; ids.forEach(id=>el[id]=root.querySelector('#'+id)); window.el = el;
 let editingTaskId = null;
 let lastTaskModalTrigger = null;
 
 function applyTaskStatusOptions(){const itemOptions=taskStatuses.map((status)=>`<option>${escapeHtml(status)}</option>`).join('');el.status.innerHTML='<option value="">Статус</option>'+itemOptions;el.importStatus.innerHTML='<option value="">Статус для импорта</option>'+itemOptions;el.fStatus.innerHTML='<option value="">Все статусы</option>'+itemOptions;}
 async function loadTaskStatuses(){try{const json=await requestJson('/api/tasks/statuses');taskStatuses=json.statuses||taskStatuses;applyTaskStatusOptions();}catch(e){applyTaskStatusOptions();AppUI.notify('Ошибка загрузки статусов задач','warning');}}
+function applyTaskCityOptions(){const opts=(taskCities.length?taskCities:['Москва']).map((city)=>`<option value="${escapeHtml(city)}">${escapeHtml(city)}</option>`).join('');if(el.city)el.city.innerHTML=opts;if(el.importCity)el.importCity.innerHTML=opts;if(el.fCity)el.fCity.innerHTML='<option value="">Все города</option>'+opts;}
+async function loadTaskMeta(){try{const json=await requestJson('/api/tasks/meta');taskCities=Array.isArray(json.cities)?json.cities.filter(Boolean):[];}catch(e){taskCities=['Москва'];}applyTaskCityOptions();}
 async function loadCategories(){try{categories=await requestJson('/api/tasks/categories');const opts='<option value="">Категория</option>'+categories.map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');el.category.innerHTML=opts;el.importCategory.innerHTML=opts;el.fCategory.innerHTML='<option value="">Все категории</option>'+categories.map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');if(el.syncCategory)el.syncCategory.innerHTML='<option value="">Категория для синхронизации</option>'+categories.map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');}catch(e){AppUI.notify('Ошибка загрузки категорий','error');}}
-async function loadTasks(){if(tasksLoading)return;tasksLoading=true;if(el.taskTableStatus)el.taskTableStatus.textContent='Загрузка задач...';el.table.innerHTML='<tr><td colspan="9">Загрузка...</td></tr>';try{tasks=await requestJson('/api/tasks');const existing=new Set(tasks.map(t=>String(t.id)));[...selectedTaskIds].forEach(id=>{if(!existing.has(String(id)))selectedTaskIds.delete(id);});render();}catch(e){el.table.innerHTML='<tr><td colspan="9">Ошибка загрузки задач. Нажмите «Повторить загрузку».</td></tr>';if(el.taskTableStatus)el.taskTableStatus.textContent='Ошибка загрузки задач';AppUI.notify('Ошибка загрузки задач','error');}finally{tasksLoading=false;}}
+async function loadTasks(){if(tasksLoading)return;tasksLoading=true;if(el.taskTableStatus)el.taskTableStatus.textContent='Загрузка задач...';el.table.innerHTML='<tr><td colspan="10">Загрузка...</td></tr>';try{const params=new URLSearchParams();if(el.fCity?.value)params.set('city',el.fCity.value);tasks=await requestJson('/api/tasks'+(params.toString()?`?${params.toString()}`:''));const existing=new Set(tasks.map(t=>String(t.id)));[...selectedTaskIds].forEach(id=>{if(!existing.has(String(id)))selectedTaskIds.delete(id);});render();}catch(e){el.table.innerHTML='<tr><td colspan="10">Ошибка загрузки задач. Нажмите «Повторить загрузку».</td></tr>';if(el.taskTableStatus)el.taskTableStatus.textContent='Ошибка загрузки задач';AppUI.notify('Ошибка загрузки задач','error');}finally{tasksLoading=false;}}
 function getStatusDotClass(status){if(status==='Новая')return 'status-new';if(status==='В работе')return 'status-progress';if(status==='Ожидание')return 'status-wait';return 'status-done';}
-function getFilteredTasks(){let arr=[...tasks];const qv=(window.SharedSearch?.normalizeSearchText(el.q.value)||el.q.value.toLowerCase().trim());if(qv)arr=arr.filter(t=>window.SharedSearch?.matchesAnyField(qv,[t.display_number,t.place_name,t.address,t.status,t.category_name])||`${t.display_number} ${t.place_name} ${t.address} ${t.status} ${t.category_name||''}`.toLowerCase().includes(qv));if(el.fStatus.value)arr=arr.filter(t=>t.status===el.fStatus.value);if(el.fCategory.value)arr=arr.filter(t=>String(t.category_id)===el.fCategory.value);if(el.sort.value==='new')arr.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));if(el.sort.value==='old')arr.sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));if(el.sort.value==='status')arr.sort((a,b)=>a.status.localeCompare(b.status,'ru'));return arr;}
+function getFilteredTasks(){let arr=[...tasks];const qv=(window.SharedSearch?.normalizeSearchText(el.q.value)||el.q.value.toLowerCase().trim());if(qv)arr=arr.filter(t=>window.SharedSearch?.matchesAnyField(qv,[t.display_number,t.place_name,t.address,t.status,t.category_name,t.city])||`${t.display_number} ${t.place_name} ${t.address} ${t.status} ${t.category_name||''} ${t.city||''}`.toLowerCase().includes(qv));if(el.fStatus.value)arr=arr.filter(t=>t.status===el.fStatus.value);if(el.fCategory.value)arr=arr.filter(t=>String(t.category_id)===el.fCategory.value);if(el.fCity?.value)arr=arr.filter(t=>(t.city||'Москва')===el.fCity.value);if(el.sort.value==='new')arr.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));if(el.sort.value==='old')arr.sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));if(el.sort.value==='status')arr.sort((a,b)=>a.status.localeCompare(b.status,'ru'));return arr;}
 function updateBulkDeleteState(arr=getFilteredTasks()){const visibleIds=arr.map(t=>String(t.id));const visibleSelected=visibleIds.filter(id=>selectedTaskIds.has(id));if(el.bulkDeleteTasksBtn){el.bulkDeleteTasksBtn.disabled=visibleSelected.length===0;el.bulkDeleteTasksBtn.textContent=visibleSelected.length?`Удалить выбранные: ${visibleSelected.length}`:'Удалить выбранные';}const selectAll=el.table?.querySelector('#selectAllTasks');if(selectAll){selectAll.checked=visibleIds.length>0&&visibleSelected.length===visibleIds.length;selectAll.indeterminate=visibleSelected.length>0&&visibleSelected.length<visibleIds.length;}}
-function render(){writeTasksStateToUrl();const arr=getFilteredTasks();el.table.innerHTML='<tr><th><input type="checkbox" id="selectAllTasks" aria-label="Выбрать все задачи по фильтру"></th><th>Заявка</th><th>ID</th><th>Номер</th><th>Заведение</th><th>Адрес</th><th>Статус</th><th>Категория</th><th></th></tr>'+arr.map(t=>`<tr><td><input type="checkbox" class="task-row-checkbox" data-task-select="${escapeHtml(t.id)}" aria-label="Выбрать задачу ${escapeHtml(t.display_number)}" ${selectedTaskIds.has(String(t.id))?'checked':''}></td><td><span class="status-dot-round ${getStatusDotClass(t.status)}"></span></td><td>${escapeHtml(t.id)}</td><td>${escapeHtml(t.display_number)}</td><td>${escapeHtml(t.place_name)}</td><td>${escapeHtml(t.address||'')}</td><td>${escapeHtml(t.status)}</td><td>${escapeHtml(t.category_name)}</td><td><button class="edit-btn" data-edit-id="${escapeHtml(t.id)}" title="Редактировать">✎</button> <button class="delete-btn" data-delete-id="${escapeHtml(t.id)}" title="Удалить">🗑</button></td></tr>`).join('');
-  if(!arr.length) el.table.innerHTML += '<tr><td colspan="9">Нет задач по текущим фильтрам</td></tr>';
+function render(){writeTasksStateToUrl();const arr=getFilteredTasks();el.table.innerHTML='<tr><th><input type="checkbox" id="selectAllTasks" aria-label="Выбрать все задачи по фильтру"></th><th>Заявка</th><th>ID</th><th>Номер</th><th>Заведение</th><th>Адрес</th><th>Статус</th><th>Категория</th><th>Город</th><th></th></tr>'+arr.map(t=>`<tr><td><input type="checkbox" class="task-row-checkbox" data-task-select="${escapeHtml(t.id)}" aria-label="Выбрать задачу ${escapeHtml(t.display_number)}" ${selectedTaskIds.has(String(t.id))?'checked':''}></td><td><span class="status-dot-round ${getStatusDotClass(t.status)}"></span></td><td>${escapeHtml(t.id)}</td><td>${escapeHtml(t.display_number)}</td><td>${escapeHtml(t.place_name)}</td><td>${escapeHtml(t.address||'')}</td><td>${escapeHtml(t.status)}</td><td>${escapeHtml(t.category_name)}</td><td>${escapeHtml(t.city||'Москва')}</td><td><button class="edit-btn" data-edit-id="${escapeHtml(t.id)}" title="Редактировать">✎</button> <button class="delete-btn" data-delete-id="${escapeHtml(t.id)}" title="Удалить">🗑</button></td></tr>`).join('');
+  if(!arr.length) el.table.innerHTML += '<tr><td colspan="10">Нет задач по текущим фильтрам</td></tr>';
   if(el.taskTableStatus) el.taskTableStatus.textContent = arr.length ? `Показано задач: ${arr.length}` : 'Нет задач по текущим фильтрам';
   updateBulkDeleteState(arr);
 }
@@ -259,8 +261,8 @@ async function updateImportPreview(){
   el.importInfo.textContent = `Preview: найдено строк ${rows.length}. Пример: ${sample}`;
 }
 
-function openCreate(triggerEl){lastTaskModalTrigger = triggerEl || document.activeElement; editingTaskId=null;el.taskModalTitle.textContent='Создание задачи';el.addTask.textContent='Добавить задачу';el.displayNumber.value='';el.placeName.value='';el.address.value='';el.status.value='';el.category.value='';el.taskModalOverlay.classList.add('open');}
-function startEdit(id){const t=tasks.find(x=>x.id===id);if(!t)return;lastTaskModalTrigger=document.activeElement;editingTaskId=id;el.taskModalTitle.textContent='Редактирование заявки';el.addTask.textContent='Сохранить';el.displayNumber.value=t.display_number||'';el.placeName.value=t.place_name||'';el.address.value=t.address||'';el.status.value=t.status||'';el.category.value=String(t.category_id||'');el.taskModalOverlay.classList.add('open');}
+function openCreate(triggerEl){lastTaskModalTrigger = triggerEl || document.activeElement; editingTaskId=null;el.taskModalTitle.textContent='Создание задачи';el.addTask.textContent='Добавить задачу';el.displayNumber.value='';el.placeName.value='';el.address.value='';el.status.value='';el.category.value='';if(el.city&&taskCities.length)el.city.value=taskCities[0];el.taskModalOverlay.classList.add('open');}
+function startEdit(id){const t=tasks.find(x=>x.id===id);if(!t)return;lastTaskModalTrigger=document.activeElement;editingTaskId=id;el.taskModalTitle.textContent='Редактирование заявки';el.addTask.textContent='Сохранить';el.displayNumber.value=t.display_number||'';el.placeName.value=t.place_name||'';el.address.value=t.address||'';el.status.value=t.status||'';el.category.value=String(t.category_id||'');if(el.city)el.city.value=t.city||taskCities[0]||'Москва';el.taskModalOverlay.classList.add('open');}
 async function deleteTask(id, button){if(!(await AppUI.confirmDanger('Удалить задачу?')))return;await withTaskAction(async()=>{await requestJson('/api/tasks/'+id,{method:'DELETE'});await loadTasks();}, button, 'Удаляем...');}
 el.openTaskModal.addEventListener('click', (e)=>openCreate(e.currentTarget));
 el.closeTaskModal.addEventListener('click', ()=>closeTaskModal());
@@ -280,7 +282,7 @@ el.table.addEventListener('change', (event)=>{
 });
 
 el.addCategory.addEventListener('click', ()=>withTaskAction(async()=>{if(!el.newCategory.value.trim())return;await requestJson('/api/tasks/categories',{method:'POST',body:{name:el.newCategory.value}});el.newCategory.value='';await loadCategories();}, el.addCategory, 'Добавляем...'));
-el.addTask.addEventListener('click', ()=>withTaskAction(async()=>{const payload={displayNumber:el.displayNumber.value,placeName:el.placeName.value,address:el.address.value,status:el.status.value,categoryId:el.category.value};if(editingTaskId){await requestJson('/api/tasks/'+editingTaskId,{method:'PUT',body:payload});}else{await requestJson('/api/tasks',{method:'POST',body:payload});}closeTaskModal();await loadTasks();}, el.addTask, editingTaskId ? 'Сохраняем...' : 'Добавляем...'));
+el.addTask.addEventListener('click', ()=>withTaskAction(async()=>{const payload={displayNumber:el.displayNumber.value,placeName:el.placeName.value,address:el.address.value,status:el.status.value,categoryId:el.category.value,city:el.city?.value||''};if(editingTaskId){await requestJson('/api/tasks/'+editingTaskId,{method:'PUT',body:payload});}else{await requestJson('/api/tasks',{method:'POST',body:payload});}closeTaskModal();await loadTasks();}, el.addTask, editingTaskId ? 'Сохраняем...' : 'Добавляем...'));
 el.csvFile.addEventListener('change',()=>updateImportPreview());
 if (el.retryTasksBtn) el.retryTasksBtn.addEventListener('click', ()=>loadTasks());
 if (el.resetTasksFiltersBtn) el.resetTasksFiltersBtn.addEventListener('click', ()=>{
@@ -296,7 +298,7 @@ el.importTasksBtn.addEventListener('click', ()=>withTaskAction(async()=>{
   const file = el.csvFile.files[0];
   if(!file){el.importInfo.textContent='Выберите CSV/TXT файл.'; return;}
   if(!isAllowedImportFile(file)){el.importInfo.textContent='Поддерживаются только CSV/TXT файлы.'; return;}
-  if(!el.importStatus.value || !el.importCategory.value){el.importInfo.textContent='Выберите статус и категорию для импорта.'; return;}
+  if(!el.importStatus.value || !el.importCategory.value || !el.importCity.value){el.importInfo.textContent='Выберите статус, категорию и город для импорта.'; return;}
   try{
     el.importInfo.textContent = `Файл "${file.name}" загружен. Начинаем импорт...`;
     const text = await file.text();
@@ -308,7 +310,7 @@ el.importTasksBtn.addEventListener('click', ()=>withTaskAction(async()=>{
     let ok=0;
     for (let i=0; i<rows.length; i++){
       const row = rows[i];
-      await requestJson('/api/tasks',{method:'POST',body:{displayNumber:row.displayNumber,placeName:row.placeName,address:row.address,status:el.importStatus.value,categoryId:el.importCategory.value}});
+      await requestJson('/api/tasks',{method:'POST',body:{displayNumber:row.displayNumber,placeName:row.placeName,address:row.address,status:el.importStatus.value,categoryId:el.importCategory.value,city:el.importCity.value}});
       ok++;
       el.importInfo.textContent = `Импорт: ${i+1}/${rows.length}. Успешно: ${ok}.`;
     }
@@ -323,16 +325,16 @@ el.importTasksBtn.addEventListener('click', ()=>withTaskAction(async()=>{
   }
 }, el.importTasksBtn, 'Загрузка...'));
 
-el.syncByCategoryBtn.addEventListener('click', ()=>withTaskAction(async()=>{const categoryId=Number(el.syncCategory.value||0);if(!categoryId){AppUI.notify('Выберите категорию для синхронизации','warning');return;}el.syncInfo.textContent='Синхронизация...';const json=await requestJson('/api/tasks/sync/by-category',{method:'POST',body:{categoryId}});el.syncInfo.textContent=`Проверено: ${json.checked}, завершено: ${json.completed}`;AppUI.notify(`Синхронизация завершена. Завершено задач: ${json.completed}`,'success');await loadTasks();}, el.syncByCategoryBtn, 'Синхронизируем...'));
+el.syncByCategoryBtn.addEventListener('click', ()=>withTaskAction(async()=>{const categoryId=Number(el.syncCategory.value||0);if(!categoryId){AppUI.notify('Выберите категорию для синхронизации','warning');return;}el.syncInfo.textContent='Синхронизация...';const json=await requestJson('/api/tasks/sync/by-category',{method:'POST',body:{categoryId,city:el.fCity?.value||''}});el.syncInfo.textContent=`Проверено: ${json.checked}, завершено: ${json.completed}`;AppUI.notify(`Синхронизация завершена. Завершено задач: ${json.completed}`,'success');await loadTasks();}, el.syncByCategoryBtn, 'Синхронизируем...'));
 el.bulkDeleteTasksBtn.addEventListener('click', ()=>withTaskAction(async()=>{const ids=[...selectedTaskIds].map(Number).filter(Boolean);if(!ids.length){AppUI.notify('Выберите задачи для удаления','warning');return;}if(!(await AppUI.confirmDanger(`Удалить выбранные задачи: ${ids.length}?`)))return;const json=await requestJson('/api/tasks/bulk',{method:'DELETE',body:{ids}});selectedTaskIds.clear();AppUI.notify(`Удалено задач: ${json.deleted}`,'success');await loadTasks();}, el.bulkDeleteTasksBtn, 'Удаляем...'));
 el.exportFilteredCsvBtn.addEventListener('click', ()=>{
-  const params = new URLSearchParams({ q: el.q.value || '', status: el.fStatus.value || '', categoryId: el.fCategory.value || '' });
+  const params = new URLSearchParams({ q: el.q.value || '', status: el.fStatus.value || '', categoryId: el.fCategory.value || '', city: el.fCity?.value || '' });
   window.open('/api/tasks/export/filtered.csv?' + params.toString(), '_blank');
 });
 const debouncedRender = (()=>{ let t; return ()=>{ clearTimeout(t); t=setTimeout(render, 250); }; })();
 el.q.addEventListener('input', debouncedRender);
-[el.fStatus,el.fCategory,el.sort].forEach(x=>x.addEventListener('input',render));
-(async()=>{await loadTaskStatuses(); await loadCategories(); readTasksStateFromUrl(); await loadTasks();})();
+[el.fStatus,el.fCategory,el.fCity,el.sort].forEach(x=>x.addEventListener('input',render));
+(async()=>{await loadTaskStatuses(); await loadTaskMeta(); await loadCategories(); readTasksStateFromUrl(); await loadTasks();})();
 </script>
 <script src="/shared-mobile-menu.js"></script>
 </body></html>

@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { decodeCsvBuffer, parseCsvText } = require('./csvService');
+const { parseCsvFileCached } = require('./csvService');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
 const { getPool } = require('./db');
 const { pickLatestVendingsFile } = require('./vendingsFileService');
@@ -12,8 +12,10 @@ const DEFAULT_HISTORY_PATH = path.join(DEFAULT_DATA_DIR, 'polygon-stats-history.
 const DEFAULT_MONTHLY_AVERAGES_PATH = path.join(DEFAULT_DATA_DIR, 'polygon-stats-monthly-averages.json');
 const CITY_DIR_ALIASES = new Map([
   ['москва', 'msk'],
-  ['санкт-петербург', 'spb']
+  ['санкт-петербург', 'spb'],
+  ['сочи', 'sochi']
 ]);
+const KNOWN_CITY_DIR_CODES = new Set(CITY_DIR_ALIASES.values());
 const EXCLUDED_MACHINE_PREFIXES = ['ldx', 'nas_rus'];
 const EXCLUDED_MACHINE_PREFIX_LABEL = 'ldx/LDX/nas_rus';
 const EXCLUDED_VENDING_TYPES = ['ldx', 'nas_rus'];
@@ -26,26 +28,49 @@ function polygonStatsCityCode(city = '') {
   return CITY_DIR_ALIASES.get(cityKey(resolved)) || cityKey(resolved).replace(/[^a-zа-я0-9]+/gi, '-');
 }
 
+function hasVendingsFile(dataDir = DEFAULT_DATA_DIR) {
+  if (!fs.existsSync(dataDir)) return false;
+  return fs.readdirSync(dataDir).some((name) => /^vendings.*\.csv$/i.test(name));
+}
+
+function hasPolygonFiles(polygonsDir = DEFAULT_POLYGONS_DIR) {
+  if (!fs.existsSync(polygonsDir)) return false;
+  return fs.readdirSync(polygonsDir).some((name) => /\.geojson$/i.test(name));
+}
+
+function isLegacyDefaultCity(city = '') {
+  return cityKey(resolveCity(city || 'Москва')) === cityKey('Москва');
+}
+
 function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {
   const code = polygonStatsCityCode(city);
-  const nested = path.join(dataDir, code);
-  return fs.existsSync(nested) ? nested : dataDir;
+  const baseName = path.basename(dataDir);
+  if (baseName === code) return dataDir;
+  const rootDir = KNOWN_CITY_DIR_CODES.has(baseName) ? path.dirname(dataDir) : dataDir;
+  const cityDir = path.join(rootDir, code);
+  if (hasVendingsFile(cityDir)) return cityDir;
+  if (isLegacyDefaultCity(city) && hasVendingsFile(rootDir)) return rootDir;
+  return cityDir;
 }
 
 function resolveCityPolygonsDir(polygonsDir = DEFAULT_POLYGONS_DIR, dataDir = DEFAULT_DATA_DIR, city = '') {
   const code = polygonStatsCityCode(city);
-  const candidates = [
-    path.join(resolveCityDataDir(dataDir, city), 'polygons'),
-    path.join(polygonsDir, code),
-    polygonsDir
-  ];
-  return candidates.find((candidate) => fs.existsSync(candidate)) || candidates[0];
+  const baseName = path.basename(dataDir);
+  const rootDir = KNOWN_CITY_DIR_CODES.has(baseName) ? path.dirname(dataDir) : dataDir;
+  const cityDir = path.join(rootDir, code, 'polygons');
+  const resolvedDataPolygonsDir = path.join(resolveCityDataDir(dataDir, city), 'polygons');
+  const legacyCityDir = path.join(polygonsDir, code);
+  const resolvedDataIsRootPolygons = path.resolve(resolvedDataPolygonsDir) === path.resolve(polygonsDir);
+  if (hasPolygonFiles(cityDir)) return cityDir;
+  if (!resolvedDataIsRootPolygons && hasPolygonFiles(resolvedDataPolygonsDir)) return resolvedDataPolygonsDir;
+  if (hasPolygonFiles(legacyCityDir)) return legacyCityDir;
+  if (fs.existsSync(cityDir)) return cityDir;
+  if (!resolvedDataIsRootPolygons && fs.existsSync(resolvedDataPolygonsDir)) return resolvedDataPolygonsDir;
+  return fs.existsSync(legacyCityDir) ? legacyCityDir : cityDir;
 }
 
 function resolveCityJsonPath(filePath, dataDir = DEFAULT_DATA_DIR, city = '') {
-  const cityDir = resolveCityDataDir(dataDir, city);
-  if (cityDir !== dataDir) return path.join(cityDir, path.basename(filePath));
-  return filePath;
+  return path.join(resolveCityDataDir(dataDir, city), path.basename(filePath));
 }
 
 function normalizeText(value) {
@@ -206,8 +231,7 @@ function isHiddenLocation(placeName) {
 }
 
 function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
-  const text = decodeCsvBuffer(fs.readFileSync(filePath));
-  const parsed = parseCsvText(text, { headers: true });
+  const parsed = parseCsvFileCached(filePath, { headers: true });
   const headers = parsed.headers || [];
   const rows = parsed.rows || [];
   const displayIdx = findHeaderIndex(headers, [/displaynumber/, /display_number/, /номер.*аппарат/, /^id.*вендинг/, /^machine/], 2);

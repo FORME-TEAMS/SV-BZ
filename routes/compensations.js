@@ -2,6 +2,10 @@ const express = require('express');
 const { getPool } = require('../services/db');
 const { buildCsv } = require('../services/csvService');
 const { logAudit } = require('../services/auditService');
+const authService = require('../services/authService');
+const cityScopeForQuery = authService.cityScopeForQuery || (() => []);
+const canAccessCity = authService.canAccessCity || (() => true);
+const { listCities, normalizeCityName } = require('../services/cityDirectory');
 
 const router = express.Router();
 
@@ -42,6 +46,43 @@ function normalizeName(value) {
   return (value || '').trim().replace(/\s+/g, ' ');
 }
 
+function activeCities() {
+  return listCities().filter((city) => city.isActive !== false).map((city) => city.name);
+}
+
+function allowedCities(req) {
+  const scope = cityScopeForQuery(req.authUser);
+  return scope.length ? scope : activeCities();
+}
+
+function defaultCity(req) {
+  return allowedCities(req)[0] || 'Москва';
+}
+
+function normalizeCompensationCity(value, fallback = 'Москва') {
+  return normalizeCityName(value) || fallback;
+}
+
+function addCityScopeWhere(req, conditions, params, query = {}) {
+  const requestedCity = normalizeName(query.city || '');
+  if (requestedCity) {
+    const city = normalizeCompensationCity(requestedCity);
+    if (!canAccessCity(req.authUser, city)) {
+      const error = new Error('Нет доступа к городу компенсаций');
+      error.status = 403;
+      throw error;
+    }
+    conditions.push('city = ?');
+    params.push(city);
+    return;
+  }
+  const scope = cityScopeForQuery(req.authUser);
+  if (scope.length) {
+    conditions.push(`city IN (${scope.map(() => '?').join(', ')})`);
+    params.push(...scope);
+  }
+}
+
 function normalizeMoney(value) {
   const num = Number(String(value || '').replace(',', '.'));
   return Number.isFinite(num) ? Math.round(num * 100) / 100 : NaN;
@@ -60,10 +101,12 @@ async function ensureCompensationsTable() {
         reason VARCHAR(128) NOT NULL,
         specialization VARCHAR(128) NOT NULL,
         amount DECIMAL(12,2) NOT NULL,
+        city VARCHAR(128) NOT NULL DEFAULT 'Москва',
         created_by VARCHAR(128) NOT NULL DEFAULT '',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         INDEX idx_compensations_date (compensation_date),
+        INDEX idx_compensations_city_date (city, compensation_date),
         INDEX idx_compensations_fio (fio),
         INDEX idx_compensations_date_fio_reason (compensation_date, fio, reason)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`);
@@ -75,6 +118,10 @@ async function ensureCompensationsTable() {
       const indexes = Array.isArray(indexesRaw) ? indexesRaw : [];
       if (!indexes.length) {
         await pool.query('CREATE INDEX idx_compensations_date_fio_reason ON compensations (compensation_date, fio, reason)');
+      }
+      const [cityColumns] = await pool.query("SHOW COLUMNS FROM compensations LIKE 'city'");
+      if (!cityColumns.length) {
+        await pool.query("ALTER TABLE compensations ADD COLUMN city VARCHAR(128) NOT NULL DEFAULT 'Москва' AFTER amount");
       }
       // created_by is expected to exist in modern schema; skip runtime migration check
     })().catch((error) => {
@@ -89,7 +136,7 @@ async function ensureCompensationsTable() {
 
 async function getCompensationById(pool, id) {
   const [rows] = await pool.query(
-    `SELECT id, compensation_date, fio, reason, specialization, amount, created_at, updated_at
+    `SELECT id, compensation_date, fio, reason, specialization, amount, city, created_at, updated_at
      FROM compensations
      WHERE id = ?`,
     [id]
@@ -105,6 +152,7 @@ function mapRecord(row) {
     reason: row.reason,
     specialization: row.specialization,
     amount: Number(row.amount || 0),
+    city: normalizeCompensationCity(row.city),
     createdBy: row.created_by || '',
     createdAt: row.created_at,
     updatedAt: row.updated_at
@@ -116,10 +164,11 @@ function buildEmployeeCategorySummary(records) {
   const employeesMap = new Map();
 
   for (const record of records) {
-    const employeeKey = `${record.fio}|||${record.specialization}`;
+    const employeeKey = `${record.city}|||${record.fio}|||${record.specialization}`;
     if (!employeesMap.has(employeeKey)) {
       employeesMap.set(employeeKey, {
         fio: record.fio,
+        city: record.city,
         specialization: record.specialization,
         categories: Object.fromEntries(REASONS.map(reason => [reason, 0])),
         totalAmount: 0,
@@ -143,7 +192,7 @@ function formatCsvMoney(value) {
 }
 
 function buildCompensationsCsv(employees) {
-  const headers = ['ФИО', 'Роль', ...REASONS, 'Итого'];
+  const headers = ['ФИО', 'Город', 'Роль', ...REASONS, 'Итого'];
   const totals = Object.fromEntries(REASONS.map(reason => [reason, 0]));
   let grandTotal = 0;
   const rows = [];
@@ -155,6 +204,7 @@ function buildCompensationsCsv(employees) {
     grandTotal += employee.totalAmount;
     rows.push([
       employee.fio,
+      employee.city || 'Москва',
       employee.specialization,
       ...REASONS.map(reason => formatCsvMoney(employee.categories[reason] || 0)),
       formatCsvMoney(employee.totalAmount)
@@ -163,6 +213,7 @@ function buildCompensationsCsv(employees) {
 
   rows.push([
     'Итого',
+    '',
     '',
     ...REASONS.map(reason => formatCsvMoney(totals[reason] || 0)),
     formatCsvMoney(grandTotal)
@@ -173,7 +224,7 @@ function buildCompensationsCsv(employees) {
 
 
 router.get('/meta', (req, res) => {
-  res.json({ reasons: REASONS, specializations: SPECIALIZATIONS });
+  res.json({ reasons: REASONS, specializations: SPECIALIZATIONS, cities: allowedCities(req) });
 });
 
 router.get('/people', async (req, res) => {
@@ -183,23 +234,27 @@ router.get('/people', async (req, res) => {
 
     const pool = await ensureCompensationsTable();
     const query = `%${search}%`;
+    const conditions = ['fio LIKE ?'];
+    const params = [query];
+    addCityScopeWhere(req, conditions, params, req.query);
     const [rows] = await pool.query(
-      `SELECT fio, specialization, SUM(amount) AS total_amount, MAX(compensation_date) AS last_date
+      `SELECT fio, specialization, city, SUM(amount) AS total_amount, MAX(compensation_date) AS last_date
        FROM compensations
-       WHERE fio LIKE ?
-       GROUP BY fio, specialization
+       WHERE ${conditions.join(' AND ')}
+       GROUP BY fio, specialization, city
        ORDER BY last_date DESC, fio ASC
        LIMIT 20`,
-      [query]
+      params
     );
     res.json(rows.map(row => ({
       fio: row.fio,
       specialization: row.specialization,
+      city: normalizeCompensationCity(row.city),
       totalAmount: Number(row.total_amount || 0),
       lastDate: formatDbDate(row.last_date)
     })));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 
@@ -210,8 +265,11 @@ router.get('/stats', async (req, res) => {
     const { from, to } = range;
 
     const pool = await ensureCompensationsTable();
+    const conditions = ['compensation_date BETWEEN ? AND ?'];
+    const params = [from, to];
+    addCityScopeWhere(req, conditions, params, req.query);
     const [rows] = await pool.query(
-      `SELECT c.id, c.compensation_date, c.fio, c.reason, c.specialization, c.amount,
+      `SELECT c.id, c.compensation_date, c.fio, c.reason, c.specialization, c.amount, c.city,
               c.created_at, c.updated_at,
               COALESCE(NULLIF(c.created_by, ''), (
                 SELECT al.created_by
@@ -220,9 +278,9 @@ router.get('/stats', async (req, res) => {
                 ORDER BY al.created_at DESC, al.id DESC LIMIT 1
               ), '') AS created_by
        FROM compensations c
-       WHERE compensation_date BETWEEN ? AND ?
+       WHERE ${conditions.join(' AND ')}
        ORDER BY compensation_date DESC, created_at DESC, id DESC`,
-      [from, to]
+      params
     );
 
     const records = rows.map(mapRecord);
@@ -263,7 +321,7 @@ router.get('/stats', async (req, res) => {
       reasons
     });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 
@@ -275,12 +333,15 @@ router.get('/download', async (req, res) => {
     const { from, to } = range;
 
     const pool = await ensureCompensationsTable();
+    const conditions = ['compensation_date BETWEEN ? AND ?'];
+    const params = [from, to];
+    addCityScopeWhere(req, conditions, params, req.query);
     const [rows] = await pool.query(
-      `SELECT id, compensation_date, fio, reason, specialization, amount, created_at, updated_at
+      `SELECT id, compensation_date, fio, reason, specialization, amount, city, created_at, updated_at
        FROM compensations
-       WHERE compensation_date BETWEEN ? AND ?
+       WHERE ${conditions.join(' AND ')}
        ORDER BY fio ASC, specialization ASC, reason ASC`,
-      [from, to]
+      params
     );
 
     const records = rows.map(mapRecord);
@@ -293,7 +354,7 @@ router.get('/download', async (req, res) => {
     res.setHeader('Content-Disposition', `attachment; filename="compensations_${suffix}.csv"`);
     res.send(csv);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 
@@ -305,6 +366,7 @@ router.post('/', async (req, res) => {
     const reason = (payload.reason || '').trim();
     const specialization = (payload.specialization || '').trim();
     const amount = normalizeMoney(payload.amount);
+    const city = normalizeCompensationCity(payload.city, defaultCity(req));
 
     if (!date || !fio || !reason || !specialization || !Number.isFinite(amount) || amount <= 0) {
       return res.status(400).json({ error: 'Дата, ФИО, сумма, причина и специализация обязательны' });
@@ -312,14 +374,16 @@ router.post('/', async (req, res) => {
     if (!REASONS.includes(reason)) return res.status(400).json({ error: 'Некорректная причина компенсации' });
     if (!SPECIALIZATIONS.includes(specialization)) return res.status(400).json({ error: 'Некорректная специализация' });
 
+    if (!canAccessCity(req.authUser, city)) return res.status(403).json({ error: 'Нет доступа к городу компенсаций' });
+
     const pool = await ensureCompensationsTable();
     const [result] = await pool.query(
-      'INSERT INTO compensations (compensation_date, fio, reason, specialization, amount, created_by) VALUES (?, ?, ?, ?, ?, ?)',
-      [date, fio, reason, specialization, amount, auditUser(req)]
+      'INSERT INTO compensations (compensation_date, fio, reason, specialization, amount, city, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [date, fio, reason, specialization, amount, city, auditUser(req)]
     );
 
     const [rows] = await pool.query(
-      'SELECT id, compensation_date, fio, reason, specialization, amount, created_at, updated_at FROM compensations WHERE id = ?',
+      'SELECT id, compensation_date, fio, reason, specialization, amount, city, created_at, updated_at FROM compensations WHERE id = ?',
       [result.insertId]
     );
     const record = mapRecord(rows[0]);
@@ -338,6 +402,7 @@ router.delete('/:id', async (req, res) => {
     const pool = await ensureCompensationsTable();
     const before = await getCompensationById(pool, id);
     if (!before) return res.status(404).json({ error: 'Компенсация не найдена' });
+    if (!canAccessCity(req.authUser, before.city)) return res.status(403).json({ error: 'Нет доступа к городу компенсаций' });
     const [result] = await pool.query('DELETE FROM compensations WHERE id = ?', [id]);
     if (!result.affectedRows) return res.status(404).json({ error: 'Компенсация не найдена' });
     await logAudit({ entityType: 'compensation', entityId: id, action: 'delete', createdBy: auditUser(req), before });

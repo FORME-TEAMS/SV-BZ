@@ -14,7 +14,7 @@
       <div>
         <p class="daily-check-kicker">Vendings map · Operations · 09:00—21:00</p>
         <h1>Чекинг дня по полигонам</h1>
-        <p>Каждый час с 09:00 до 21:00 модуль берёт файл <b>vendings_map_export_ru.csv</b>, оставляет только аппараты, которые требуют пополнения и отвечают, сверяет их с самым свежим <b>operations_export_*.csv</b> и показывает те, по которым за день не было взаимодействий.</p>
+        <p>Каждый час с 09:00 до 21:00 модуль берёт <b>vendings_map_export_ru.csv</b> из папки выбранного города, оставляет только аппараты, которые требуют пополнения и отвечают, сверяет их с самым свежим <b>operations_export_*.csv</b> и показывает те, по которым за день не было взаимодействий. Полигоны читаются из <b>polygons/*.geojson</b> этого же города.</p>
       </div>
       <button id="dailyCheckRefreshBtn" class="nrp-btn app-mobile-action" type="button">Обновить</button>
     </div>

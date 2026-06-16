@@ -2,6 +2,10 @@ const express = require('express');
 const { getPool } = require('../services/db');
 const { buildCsv } = require('../services/csvService');
 const { logAudit } = require('../services/auditService');
+const authService = require('../services/authService');
+const cityScopeForQuery = authService.cityScopeForQuery || (() => []);
+const canAccessCity = authService.canAccessCity || (() => true);
+const { listCities, normalizeCityName } = require('../services/cityDirectory');
 
 const router = express.Router();
 
@@ -23,6 +27,43 @@ function normalizeText(value) {
   return String(value || '').trim().replace(/\s+/g, ' ');
 }
 
+function activeCities() {
+  return listCities().filter((city) => city.isActive !== false).map((city) => city.name);
+}
+
+function allowedCities(req) {
+  const scope = cityScopeForQuery(req.authUser);
+  return scope.length ? scope : activeCities();
+}
+
+function defaultCity(req) {
+  return allowedCities(req)[0] || 'Москва';
+}
+
+function normalizeRedListCity(value, fallback = 'Москва') {
+  return normalizeCityName(value) || fallback;
+}
+
+function addCityScopeWhere(req, conditions, params, query = {}) {
+  const requestedCity = normalizeText(query.city || '');
+  if (requestedCity) {
+    const city = normalizeRedListCity(requestedCity);
+    if (!canAccessCity(req.authUser, city)) {
+      const error = new Error('Нет доступа к городу красного списка');
+      error.status = 403;
+      throw error;
+    }
+    conditions.push('city = ?');
+    params.push(city);
+    return;
+  }
+  const scope = cityScopeForQuery(req.authUser);
+  if (scope.length) {
+    conditions.push(`city IN (${scope.map(() => '?').join(', ')})`);
+    params.push(...scope);
+  }
+}
+
 async function ensureRedListTable() {
   const pool = await getPool();
   if (!pool) throw new Error('DB not connected');
@@ -34,9 +75,11 @@ async function ensureRedListTable() {
       reason TEXT NOT NULL,
       specialization VARCHAR(128) NOT NULL,
       indicator VARCHAR(32) NOT NULL,
+      city VARCHAR(128) NOT NULL DEFAULT 'Москва',
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       INDEX idx_red_list_indicator (indicator),
+      INDEX idx_red_list_city_indicator (city, indicator),
       INDEX idx_red_list_specialization (specialization),
       INDEX idx_red_list_fio (fio)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`).catch((error) => {
@@ -46,6 +89,10 @@ async function ensureRedListTable() {
   }
 
   await redListTablePromise;
+  const [cityColumns] = await pool.query("SHOW COLUMNS FROM red_list_performers LIKE 'city'");
+  if (!cityColumns.length) {
+    await pool.query("ALTER TABLE red_list_performers ADD COLUMN city VARCHAR(128) NOT NULL DEFAULT 'Москва' AFTER indicator");
+  }
   return pool;
 }
 
@@ -56,12 +103,13 @@ function mapRecord(row) {
     reason: row.reason,
     specialization: row.specialization,
     indicator: row.indicator,
+    city: normalizeRedListCity(row.city),
     createdAt: row.created_at,
     updatedAt: row.updated_at
   };
 }
 
-function validatePayload(payload, partial = false) {
+function validatePayload(payload, partial = false, fallbackCity = 'Москва') {
   const result = {};
 
   if (!partial || Object.prototype.hasOwnProperty.call(payload, 'fio')) {
@@ -82,6 +130,10 @@ function validatePayload(payload, partial = false) {
   if (!partial || Object.prototype.hasOwnProperty.call(payload, 'indicator')) {
     result.indicator = normalizeText(payload.indicator);
     if (!INDICATOR_VALUES.includes(result.indicator)) return { error: 'Некорректная категория индикатора' };
+  }
+
+  if (!partial || Object.prototype.hasOwnProperty.call(payload, 'city')) {
+    result.city = normalizeRedListCity(payload.city, fallbackCity);
   }
 
   return { value: result };
@@ -108,27 +160,34 @@ function buildRedListWhere(query = {}) {
     params.push(indicator);
   }
 
+  return { conditions, params };
+}
+
+function redListWhere(req) {
+  const { conditions, params } = buildRedListWhere(req.query);
+  addCityScopeWhere(req, conditions, params, req.query);
   return { whereSql: conditions.join(' AND '), params };
 }
 
+
 async function getRedListById(pool, id) {
   const [rows] = await pool.query(
-    'SELECT id, fio, reason, specialization, indicator, created_at, updated_at FROM red_list_performers WHERE id = ?',
+    'SELECT id, fio, reason, specialization, indicator, city, created_at, updated_at FROM red_list_performers WHERE id = ?',
     [id]
   );
   return rows[0] ? mapRecord(rows[0]) : null;
 }
 
 router.get('/meta', (req, res) => {
-  res.json({ specializations: SPECIALIZATIONS, indicators: INDICATORS });
+  res.json({ specializations: SPECIALIZATIONS, indicators: INDICATORS, cities: allowedCities(req) });
 });
 
 router.get('/', async (req, res) => {
   try {
     const pool = await ensureRedListTable();
-    const { whereSql, params } = buildRedListWhere(req.query);
+    const { whereSql, params } = redListWhere(req);
 
-    let sql = `SELECT id, fio, reason, specialization, indicator, created_at, updated_at
+    let sql = `SELECT id, fio, reason, specialization, indicator, city, created_at, updated_at
       FROM red_list_performers
       WHERE ${whereSql}`;
 
@@ -137,7 +196,7 @@ router.get('/', async (req, res) => {
     const [rows] = await pool.query(sql, params);
     res.json(rows.map(mapRecord));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 
@@ -145,9 +204,9 @@ router.get('/', async (req, res) => {
 router.get('/export.csv', async (req, res) => {
   try {
     const pool = await ensureRedListTable();
-    const { whereSql, params } = buildRedListWhere(req.query);
+    const { whereSql, params } = redListWhere(req);
     const [rows] = await pool.query(
-      `SELECT id, fio, reason, specialization, indicator, created_at, updated_at
+      `SELECT id, fio, reason, specialization, indicator, city, created_at, updated_at
        FROM red_list_performers
        WHERE ${whereSql}
        ORDER BY created_at DESC, id DESC`,
@@ -155,30 +214,31 @@ router.get('/export.csv', async (req, res) => {
     );
     await logAudit({ entityType: 'red_list', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { filters: req.query, count: rows.length } });
     const csv = buildCsv(
-      ['ФИО', 'Специализация', 'Причина', 'Категория'],
-      rows.map((row) => [row.fio, row.specialization, row.reason, row.indicator])
+      ['ФИО', 'Город', 'Специализация', 'Причина', 'Категория'],
+      rows.map((row) => [row.fio, normalizeRedListCity(row.city), row.specialization, row.reason, row.indicator])
     );
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="red-list.csv"');
     res.send(csv);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 
 router.post('/', async (req, res) => {
   try {
-    const validation = validatePayload(req.body || {});
+    const validation = validatePayload(req.body || {}, false, defaultCity(req));
     if (validation.error) return res.status(400).json({ error: validation.error });
 
     const pool = await ensureRedListTable();
-    const { fio, reason, specialization, indicator } = validation.value;
+    const { fio, reason, specialization, indicator, city } = validation.value;
+    if (!canAccessCity(req.authUser, city)) return res.status(403).json({ error: 'Нет доступа к городу красного списка' });
     const [result] = await pool.query(
-      'INSERT INTO red_list_performers (fio, reason, specialization, indicator) VALUES (?, ?, ?, ?)',
-      [fio, reason, specialization, indicator]
+      'INSERT INTO red_list_performers (fio, reason, specialization, indicator, city) VALUES (?, ?, ?, ?, ?)',
+      [fio, reason, specialization, indicator, city]
     );
     const [rows] = await pool.query(
-      'SELECT id, fio, reason, specialization, indicator, created_at, updated_at FROM red_list_performers WHERE id = ?',
+      'SELECT id, fio, reason, specialization, indicator, city, created_at, updated_at FROM red_list_performers WHERE id = ?',
       [result.insertId]
     );
 
@@ -195,16 +255,18 @@ router.put('/:id', async (req, res) => {
     const id = Number(req.params.id);
     if (!id) return res.status(400).json({ error: 'id обязателен' });
 
-    const validation = validatePayload(req.body || {});
+    const validation = validatePayload(req.body || {}, false, defaultCity(req));
     if (validation.error) return res.status(400).json({ error: validation.error });
 
     const pool = await ensureRedListTable();
-    const { fio, reason, specialization, indicator } = validation.value;
+    const { fio, reason, specialization, indicator, city } = validation.value;
+    if (!canAccessCity(req.authUser, city)) return res.status(403).json({ error: 'Нет доступа к городу красного списка' });
     const before = await getRedListById(pool, id);
     if (!before) return res.status(404).json({ error: 'Запись красного списка не найдена' });
+    if (!canAccessCity(req.authUser, before.city)) return res.status(403).json({ error: 'Нет доступа к городу красного списка' });
     const [result] = await pool.query(
-      'UPDATE red_list_performers SET fio = ?, reason = ?, specialization = ?, indicator = ? WHERE id = ?',
-      [fio, reason, specialization, indicator, id]
+      'UPDATE red_list_performers SET fio = ?, reason = ?, specialization = ?, indicator = ?, city = ? WHERE id = ?',
+      [fio, reason, specialization, indicator, city, id]
     );
     if (!result.affectedRows) return res.status(404).json({ error: 'Запись красного списка не найдена' });
     const after = await getRedListById(pool, id);
@@ -220,13 +282,14 @@ router.patch('/:id/indicator', async (req, res) => {
     const id = Number(req.params.id);
     if (!id) return res.status(400).json({ error: 'id обязателен' });
 
-    const validation = validatePayload(req.body || {}, true);
+    const validation = validatePayload(req.body || {}, true, defaultCity(req));
     if (validation.error) return res.status(400).json({ error: validation.error });
     if (!validation.value.indicator) return res.status(400).json({ error: 'Категория индикатора обязательна' });
 
     const pool = await ensureRedListTable();
     const before = await getRedListById(pool, id);
     if (!before) return res.status(404).json({ error: 'Запись красного списка не найдена' });
+    if (!canAccessCity(req.authUser, before.city)) return res.status(403).json({ error: 'Нет доступа к городу красного списка' });
     const [result] = await pool.query('UPDATE red_list_performers SET indicator = ? WHERE id = ?', [validation.value.indicator, id]);
     if (!result.affectedRows) return res.status(404).json({ error: 'Запись красного списка не найдена' });
     const after = await getRedListById(pool, id);
@@ -244,6 +307,7 @@ router.delete('/:id', async (req, res) => {
     const pool = await ensureRedListTable();
     const before = await getRedListById(pool, id);
     if (!before) return res.status(404).json({ error: 'Запись красного списка не найдена' });
+    if (!canAccessCity(req.authUser, before.city)) return res.status(403).json({ error: 'Нет доступа к городу красного списка' });
     const [result] = await pool.query('DELETE FROM red_list_performers WHERE id = ?', [id]);
     if (!result.affectedRows) return res.status(404).json({ error: 'Запись красного списка не найдена' });
     await logAudit({ entityType: 'red_list', entityId: id, action: 'delete', createdBy: auditUser(req), before });

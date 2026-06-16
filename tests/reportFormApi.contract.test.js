@@ -42,7 +42,7 @@ const submissions = [{
   photos: ['/uploads/report-form/c.png'],
   formListsSnapshot: { fioOptions: ['Legacy Blank City'], categoryOptions: ['NRP'] },
 }];
-const config = { fioOptions: ['Иван Иванов'], categoryOptions: ['NRP', 'Другое'] };
+const config = { fioOptionsByCity: { 'Москва': ['Иван Иванов'], 'Санкт-Петербург': ['Петр Петров'] }, categoryOptions: ['NRP', 'Другое'] };
 const defaultCity = 'Москва';
 const reportCity = (city) => city || defaultCity;
 
@@ -115,7 +115,10 @@ async function requestText(baseUrl, route, options = {}) {
   try {
     let res = await request(baseUrl, '/api/public/report-form/config');
     assert.strictEqual(res.status, 200);
-    assert.deepStrictEqual(res.data, config);
+    assert.deepStrictEqual(res.data.fioOptionsByCity['Москва'], ['Иван Иванов']);
+    assert.deepStrictEqual(res.data.fioOptionsByCity['Санкт-Петербург'], ['Петр Петров']);
+    assert.deepStrictEqual(res.data.categoryOptions, config.categoryOptions);
+    assert.ok(res.data.cityOptions.includes('Москва'));
 
     let csv = await requestText(baseUrl, '/api/report-form/export.csv');
     assert.strictEqual(csv.status, 200);

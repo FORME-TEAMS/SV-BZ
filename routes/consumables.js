@@ -2,6 +2,10 @@ const express = require('express');
 const { getPool } = require('../services/db');
 const { buildCsv } = require('../services/csvService');
 const { logAudit } = require('../services/auditService');
+const authService = require('../services/authService');
+const cityScopeForQuery = authService.cityScopeForQuery || (() => []);
+const canAccessCity = authService.canAccessCity || (() => true);
+const { listCities, normalizeCityName } = require('../services/cityDirectory');
 
 const router = express.Router();
 
@@ -15,6 +19,43 @@ let consumablesTablePromise = null;
 
 function normalizeText(value) {
   return String(value || '').trim().replace(/\s+/g, ' ');
+}
+
+function activeCities() {
+  return listCities().filter((city) => city.isActive !== false).map((city) => city.name);
+}
+
+function allowedCities(req) {
+  const scope = cityScopeForQuery(req.authUser);
+  return scope.length ? scope : activeCities();
+}
+
+function defaultCity(req) {
+  return allowedCities(req)[0] || 'Москва';
+}
+
+function normalizeConsumablesCity(value, fallback = 'Москва') {
+  return normalizeCityName(value) || fallback;
+}
+
+function addCityScopeWhere(req, conditions, params, query = {}) {
+  const requestedCity = normalizeText(query.city || '');
+  if (requestedCity) {
+    const city = normalizeConsumablesCity(requestedCity);
+    if (!canAccessCity(req.authUser, city)) {
+      const error = new Error('Нет доступа к городу расходников');
+      error.status = 403;
+      throw error;
+    }
+    conditions.push('city = ?');
+    params.push(city);
+    return;
+  }
+  const scope = cityScopeForQuery(req.authUser);
+  if (scope.length) {
+    conditions.push(`city IN (${scope.map(() => '?').join(', ')})`);
+    params.push(...scope);
+  }
 }
 
 function normalizeQuantity(value) {
@@ -53,9 +94,11 @@ async function ensureConsumablesTable() {
       item_name VARCHAR(255) NOT NULL,
       quantity DECIMAL(12,2) NOT NULL,
       status VARCHAR(32) NOT NULL DEFAULT 'issued',
+      city VARCHAR(128) NOT NULL DEFAULT 'Москва',
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       INDEX idx_consumables_status (status),
+      INDEX idx_consumables_city_status (city, status),
       INDEX idx_consumables_fio (fio),
       INDEX idx_consumables_item_name (item_name)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`).catch((error) => {
@@ -65,6 +108,10 @@ async function ensureConsumablesTable() {
   }
 
   await consumablesTablePromise;
+  const [cityColumns] = await pool.query("SHOW COLUMNS FROM consumables_records LIKE 'city'");
+  if (!cityColumns.length) {
+    await pool.query("ALTER TABLE consumables_records ADD COLUMN city VARCHAR(128) NOT NULL DEFAULT 'Москва' AFTER status");
+  }
   return pool;
 }
 
@@ -75,12 +122,13 @@ function mapRecord(row) {
     itemName: row.item_name,
     quantity: Number(row.quantity || 0),
     status: row.status,
+    city: normalizeConsumablesCity(row.city),
     createdAt: row.created_at,
     updatedAt: row.updated_at
   };
 }
 
-function validatePayload(payload, partial = false) {
+function validatePayload(payload, partial = false, fallbackCity = 'Москва') {
   const result = {};
 
   if (!partial || Object.prototype.hasOwnProperty.call(payload, 'fio')) {
@@ -103,11 +151,15 @@ function validatePayload(payload, partial = false) {
     if (!STATUS_VALUES.includes(result.status)) return { error: 'Некорректный статус' };
   }
 
+  if (!partial || Object.prototype.hasOwnProperty.call(payload, 'city')) {
+    result.city = normalizeConsumablesCity(payload.city, fallbackCity);
+  }
+
   return { value: result };
 }
 
 router.get('/meta', (req, res) => {
-  res.json({ statuses: STATUSES });
+  res.json({ statuses: STATUSES, cities: allowedCities(req) });
 });
 
 function buildConsumablesWhere(query = {}) {
@@ -125,12 +177,18 @@ function buildConsumablesWhere(query = {}) {
     params.push(status);
   }
 
+  return { conditions, params };
+}
+
+function consumablesWhere(req) {
+  const { conditions, params } = buildConsumablesWhere(req.query);
+  addCityScopeWhere(req, conditions, params, req.query);
   return { whereSql: conditions.join(' AND '), params };
 }
 
 async function getConsumableById(pool, id) {
   const [rows] = await pool.query(
-    'SELECT id, fio, item_name, quantity, status, created_at, updated_at FROM consumables_records WHERE id = ?',
+    'SELECT id, fio, item_name, quantity, status, city, created_at, updated_at FROM consumables_records WHERE id = ?',
     [id]
   );
   return rows[0] ? mapRecord(rows[0]) : null;
@@ -139,9 +197,9 @@ async function getConsumableById(pool, id) {
 router.get('/', async (req, res) => {
   try {
     const pool = await ensureConsumablesTable();
-    const { whereSql, params } = buildConsumablesWhere(req.query);
+    const { whereSql, params } = consumablesWhere(req);
 
-    let sql = `SELECT id, fio, item_name, quantity, status, created_at, updated_at
+    let sql = `SELECT id, fio, item_name, quantity, status, city, created_at, updated_at
       FROM consumables_records
       WHERE ${whereSql}`;
 
@@ -149,23 +207,24 @@ router.get('/', async (req, res) => {
     const [rows] = await pool.query(sql, params);
     res.json(rows.map(mapRecord));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 
 router.post('/', async (req, res) => {
   try {
-    const validation = validatePayload(req.body || {});
+    const validation = validatePayload(req.body || {}, false, defaultCity(req));
     if (validation.error) return res.status(400).json({ error: validation.error });
 
     const pool = await ensureConsumablesTable();
-    const { fio, itemName, quantity, status } = validation.value;
+    const { fio, itemName, quantity, status, city } = validation.value;
+    if (!canAccessCity(req.authUser, city)) return res.status(403).json({ error: 'Нет доступа к городу расходников' });
     const [result] = await pool.query(
-      'INSERT INTO consumables_records (fio, item_name, quantity, status) VALUES (?, ?, ?, ?)',
-      [fio, itemName, quantity, status]
+      'INSERT INTO consumables_records (fio, item_name, quantity, status, city) VALUES (?, ?, ?, ?, ?)',
+      [fio, itemName, quantity, status, city]
     );
     const [rows] = await pool.query(
-      'SELECT id, fio, item_name, quantity, status, created_at, updated_at FROM consumables_records WHERE id = ?',
+      'SELECT id, fio, item_name, quantity, status, city, created_at, updated_at FROM consumables_records WHERE id = ?',
       [result.insertId]
     );
 
@@ -182,16 +241,18 @@ router.put('/:id', async (req, res) => {
     const id = Number(req.params.id);
     if (!id) return res.status(400).json({ error: 'id обязателен' });
 
-    const validation = validatePayload(req.body || {});
+    const validation = validatePayload(req.body || {}, false, defaultCity(req));
     if (validation.error) return res.status(400).json({ error: validation.error });
 
     const pool = await ensureConsumablesTable();
-    const { fio, itemName, quantity, status } = validation.value;
+    const { fio, itemName, quantity, status, city } = validation.value;
+    if (!canAccessCity(req.authUser, city)) return res.status(403).json({ error: 'Нет доступа к городу расходников' });
     const before = await getConsumableById(pool, id);
     if (!before) return res.status(404).json({ error: 'Запись о расходнике не найдена' });
+    if (!canAccessCity(req.authUser, before.city)) return res.status(403).json({ error: 'Нет доступа к городу расходников' });
     const [result] = await pool.query(
-      'UPDATE consumables_records SET fio = ?, item_name = ?, quantity = ?, status = ? WHERE id = ?',
-      [fio, itemName, quantity, status, id]
+      'UPDATE consumables_records SET fio = ?, item_name = ?, quantity = ?, status = ?, city = ? WHERE id = ?',
+      [fio, itemName, quantity, status, city, id]
     );
     if (!result.affectedRows) return res.status(404).json({ error: 'Запись о расходнике не найдена' });
     const after = await getConsumableById(pool, id);
@@ -207,13 +268,14 @@ router.patch('/:id/status', async (req, res) => {
     const id = Number(req.params.id);
     if (!id) return res.status(400).json({ error: 'id обязателен' });
 
-    const validation = validatePayload(req.body || {}, true);
+    const validation = validatePayload(req.body || {}, true, defaultCity(req));
     if (validation.error) return res.status(400).json({ error: validation.error });
     if (!validation.value.status) return res.status(400).json({ error: 'Статус обязателен' });
 
     const pool = await ensureConsumablesTable();
     const before = await getConsumableById(pool, id);
     if (!before) return res.status(404).json({ error: 'Запись о расходнике не найдена' });
+    if (!canAccessCity(req.authUser, before.city)) return res.status(403).json({ error: 'Нет доступа к городу расходников' });
     const [result] = await pool.query('UPDATE consumables_records SET status = ? WHERE id = ?', [validation.value.status, id]);
     if (!result.affectedRows) return res.status(404).json({ error: 'Запись о расходнике не найдена' });
     const after = await getConsumableById(pool, id);
@@ -231,6 +293,7 @@ router.delete('/:id', async (req, res) => {
     const pool = await ensureConsumablesTable();
     const before = await getConsumableById(pool, id);
     if (!before) return res.status(404).json({ error: 'Запись о расходнике не найдена' });
+    if (!canAccessCity(req.authUser, before.city)) return res.status(403).json({ error: 'Нет доступа к городу расходников' });
     const [result] = await pool.query('DELETE FROM consumables_records WHERE id = ?', [id]);
     if (!result.affectedRows) return res.status(404).json({ error: 'Запись о расходнике не найдена' });
     await logAudit({ entityType: 'consumable', entityId: id, action: 'delete', createdBy: auditUser(req), before });
@@ -243,9 +306,9 @@ router.delete('/:id', async (req, res) => {
 router.get('/export.csv', async (req, res) => {
   try {
     const pool = await ensureConsumablesTable();
-    const { whereSql, params } = buildConsumablesWhere(req.query);
+    const { whereSql, params } = consumablesWhere(req);
     const [rows] = await pool.query(
-      `SELECT id, fio, item_name, quantity, status, created_at, updated_at
+      `SELECT id, fio, item_name, quantity, status, city, created_at, updated_at
        FROM consumables_records
        WHERE ${whereSql}
        ORDER BY created_at DESC, id DESC`,
@@ -255,9 +318,10 @@ router.get('/export.csv', async (req, res) => {
     await logAudit({ entityType: 'consumable', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { filters: req.query, count: rows.length } });
 
     const csv = buildCsv(
-      ['ФИО', 'Количество', 'Что выдано', 'Статус', 'Дата выдачи'],
+      ['ФИО', 'Город', 'Количество', 'Что выдано', 'Статус', 'Дата выдачи'],
       rows.map((row) => [
         row.fio,
+        normalizeConsumablesCity(row.city),
         Number(row.quantity || 0).toString().replace('.', ','),
         row.item_name,
         statusLabel(row.status),
@@ -269,7 +333,7 @@ router.get('/export.csv', async (req, res) => {
     res.setHeader('Content-Disposition', 'attachment; filename="consumables.csv"');
     res.send(csv);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 

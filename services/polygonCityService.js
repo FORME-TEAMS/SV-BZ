@@ -6,8 +6,10 @@ const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
 const CITY_DIR_ALIASES = new Map([
   ['москва', 'msk'],
-  ['санкт-петербург', 'spb']
+  ['санкт-петербург', 'spb'],
+  ['сочи', 'sochi']
 ]);
+const KNOWN_CITY_DIR_CODES = new Set(CITY_DIR_ALIASES.values());
 
 function polygonCityCode(city = '') {
   const resolved = resolveCity(city || 'Москва');
@@ -21,27 +23,28 @@ function normalizePolygonFileName(name = '') {
 }
 
 function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {
-  const nested = path.join(dataDir, polygonCityCode(city));
-  return fs.existsSync(nested) ? nested : dataDir;
+  const code = polygonCityCode(city);
+  const baseName = path.basename(dataDir);
+  if (baseName === code) return dataDir;
+  const rootDir = KNOWN_CITY_DIR_CODES.has(baseName) ? path.dirname(dataDir) : dataDir;
+  return path.join(rootDir, code);
 }
 
 function cityScopedJsonPath(filePath, dataDir = DEFAULT_DATA_DIR, city = '') {
-  const cityDir = resolveCityDataDir(dataDir, city);
-  return cityDir !== dataDir ? path.join(cityDir, path.basename(filePath)) : filePath;
+  return path.join(resolveCityDataDir(dataDir, city), path.basename(filePath));
 }
 
 function ensureCityPolygonDir(dataDir = DEFAULT_DATA_DIR, city = '') {
-  const dir = path.join(dataDir, polygonCityCode(city), 'polygons');
+  const dir = path.join(resolveCityDataDir(dataDir, city), 'polygons');
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
 
 function cityPolygonDir(dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '') {
-  const nested = path.join(dataDir, polygonCityCode(city), 'polygons');
+  const nested = path.join(resolveCityDataDir(dataDir, city), 'polygons');
   if (fs.existsSync(nested)) return nested;
   const legacyNested = path.join(polygonsDir, polygonCityCode(city));
   if (fs.existsSync(legacyNested)) return legacyNested;
-  if (fs.existsSync(polygonsDir)) return polygonsDir;
   return nested;
 }
 
@@ -60,7 +63,7 @@ function parseGeoJson(raw) {
 }
 
 function adminCityPolygonDir(dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '') {
-  const nested = path.join(dataDir, polygonCityCode(city), 'polygons');
+  const nested = path.join(resolveCityDataDir(dataDir, city), 'polygons');
   const legacyNested = path.join(polygonsDir, polygonCityCode(city));
   return fs.existsSync(nested) ? nested : (fs.existsSync(legacyNested) ? legacyNested : nested);
 }

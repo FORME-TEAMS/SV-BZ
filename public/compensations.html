@@ -109,6 +109,7 @@
     </div>
     <form class="comp-modal-form" id="compForm">
       <div class="field"><label>Дата внесения</label><input type="date" id="date" required></div>
+      <div class="field"><label>Город</label><select id="city" required></select></div>
       <div class="field"><label>ФИО</label><input type="text" id="fio" list="peopleList" placeholder="Иванов Иван" autocomplete="off" required><datalist id="peopleList"></datalist></div>
       <div class="field"><label>Сумма</label><input type="number" id="amount" min="0" step="0.01" placeholder="0" required></div>
       <div class="field"><label>За что</label><select id="reason" required></select></div>
@@ -126,6 +127,7 @@
     <form class="comp-form app-mobile-filter-grid" id="statsForm">
       <div class="field span-3"><label>С даты</label><input type="date" id="dateFrom" required></div>
       <div class="field span-3"><label>По дату</label><input type="date" id="dateTo" required></div>
+      <div class="field span-2"><label>Город</label><select id="cityFilter"></select></div>
       <button class="btn-primary app-mobile-action span-2" id="statsBtn" type="submit">Получить статистику</button>
       <button class="btn-secondary app-mobile-action span-2" id="todayBtn" type="button">Сегодня</button>
       <button class="btn-secondary app-mobile-action span-2" id="downloadCsvBtn" type="button">Скачать CSV</button>
@@ -140,6 +142,7 @@
 <script>
   const REASONS = ['NRP', 'Почасовая оплата', 'Чеки', 'Стажировка', 'Аренда', 'Переклейка', 'Модульный ремонт', 'Обновление ПО', 'QR', 'Добавление ПБ', 'Воблер'];
   const SPECIALIZATIONS = ['Мувер МСК', 'Инженер МСК', 'Инженер IOT', 'Супервайзер МСК', 'Курьер'];
+  const DEFAULT_CITIES = ['Москва'];
   const today = new Date().toISOString().slice(0, 10);
 
   function money(value) { return Number(value || 0).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽'; }
@@ -185,10 +188,7 @@
     const clone = document.getElementById('pageTemplate').content.cloneNode(true);
     host.appendChild(clone);
     const root = host;
-    const reason = root.querySelector('#reason');
-    const specialization = root.querySelector('#specialization');
-    reason.innerHTML = REASONS.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
-    specialization.innerHTML = SPECIALIZATIONS.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
+    applyCompMeta(root, { reasons: REASONS, specializations: SPECIALIZATIONS, cities: DEFAULT_CITIES });
     root.querySelector('#date').value = today;
     root.querySelector('#dateFrom').value = today;
     root.querySelector('#dateTo').value = today;
@@ -204,8 +204,40 @@
     root.querySelector('#compModalOverlay').addEventListener('click', () => closeCompModal(root));
     root.querySelector('#statsForm').addEventListener('submit', (event) => loadStats(event, root));
     root.querySelector('#todayBtn').addEventListener('click', () => { root.querySelector('#dateFrom').value = today; root.querySelector('#dateTo').value = today; loadStats(null, root); });
+    root.querySelector('#cityFilter').addEventListener('change', () => loadStats(null, root));
     root.querySelector('#downloadCsvBtn').addEventListener('click', () => downloadCsv(root));
-    loadStats(null, root);
+    loadMetaAndStats(root);
+  }
+
+  function applyCompMeta(root, meta = {}) {
+    const reasons = Array.isArray(meta.reasons) && meta.reasons.length ? meta.reasons : REASONS;
+    const specs = Array.isArray(meta.specializations) && meta.specializations.length ? meta.specializations : SPECIALIZATIONS;
+    const cities = Array.isArray(meta.cities) && meta.cities.length ? meta.cities : DEFAULT_CITIES;
+    root.dataset.cities = JSON.stringify(cities);
+    const city = root.querySelector('#city');
+    const cityFilter = root.querySelector('#cityFilter');
+    const currentCity = city?.value || '';
+    const currentFilter = cityFilter?.value || '';
+    if (city) {
+      city.innerHTML = cities.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
+      city.value = cities.includes(currentCity) ? currentCity : (cities[0] || '');
+    }
+    if (cityFilter) {
+      cityFilter.innerHTML = '<option value="">Все доступные города</option>' + cities.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
+      cityFilter.value = cities.includes(currentFilter) ? currentFilter : '';
+    }
+    root.querySelector('#reason').innerHTML = reasons.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
+    root.querySelector('#specialization').innerHTML = specs.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
+  }
+
+  async function loadMetaAndStats(root) {
+    try {
+      const meta = await apiJson('/api/compensations/meta');
+      applyCompMeta(root, meta);
+    } catch (error) {
+      showMessage(root, error.message || 'Не удалось загрузить настройки компенсаций', 'error');
+    }
+    await loadStats(null, root);
   }
 
   function showMessage(root, text, type) {
@@ -219,13 +251,17 @@
     const list = root.querySelector('#existingList');
     const datalist = root.querySelector('#peopleList');
     if (q.length < 2) { box.classList.remove('show'); list.innerHTML = ''; datalist.innerHTML = ''; return; }
-    const people = await apiJson(`/api/compensations/people?q=${encodeURIComponent(q)}`);
+    const city = root.querySelector('#city')?.value || '';
+    const peopleParams = new URLSearchParams({ q });
+    if (city) peopleParams.set('city', city);
+    const people = await apiJson(`/api/compensations/people?${peopleParams.toString()}`);
     datalist.innerHTML = people.map(p => `<option value="${escapeHtml(p.fio)}"></option>`).join('');
     if (!people.length) { box.classList.remove('show'); list.innerHTML = ''; return; }
-    list.innerHTML = people.map(p => `<div class="existing-item" data-fio="${escapeHtml(p.fio)}" data-spec="${escapeHtml(p.specialization)}"><span><strong>${escapeHtml(p.fio)}</strong><br><small>${escapeHtml(p.specialization)}</small></span><span><strong>${money(p.totalAmount)}</strong><br><small>всего</small></span></div>`).join('');
+    list.innerHTML = people.map(p => `<div class="existing-item" data-fio="${escapeHtml(p.fio)}" data-spec="${escapeHtml(p.specialization)}" data-city="${escapeHtml(p.city || 'Москва')}"><span><strong>${escapeHtml(p.fio)}</strong><br><small>${escapeHtml(p.city || 'Москва')} · ${escapeHtml(p.specialization)}</small></span><span><strong>${money(p.totalAmount)}</strong><br><small>всего</small></span></div>`).join('');
     list.querySelectorAll('.existing-item').forEach(item => item.addEventListener('click', () => {
       root.querySelector('#fio').value = item.dataset.fio;
       root.querySelector('#specialization').value = item.dataset.spec;
+      root.querySelector('#city').value = item.dataset.city || root.querySelector('#city').value;
       box.classList.remove('show');
     }));
     box.classList.add('show');
@@ -237,6 +273,7 @@
       date: root.querySelector('#date').value,
       fio: root.querySelector('#fio').value,
       amount: root.querySelector('#amount').value,
+      city: root.querySelector('#city').value,
       reason: root.querySelector('#reason').value,
       specialization: root.querySelector('#specialization').value
     };
@@ -260,7 +297,10 @@
       showMessage(root, 'Выберите период для скачивания CSV', 'error');
       return;
     }
-    window.location.href = `/api/compensations/download?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+    const params = new URLSearchParams({ from, to });
+    const city = root.querySelector('#cityFilter')?.value || '';
+    if (city) params.set('city', city);
+    window.location.href = `/api/compensations/download?${params.toString()}`;
   }
 
   async function loadStats(event, root) {
@@ -270,7 +310,10 @@
     const results = root.querySelector('#resultsContainer');
     results.innerHTML = '<div class="comp-card app-mobile-card">⏳ Загружаем статистику...</div>';
     try {
-      const data = await withApiAction(() => apiJson(`/api/compensations/stats?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`), { button: event?.submitter || root.querySelector('#statsBtn'), loadingText: 'Загружаем...' });
+      const params = new URLSearchParams({ from, to });
+      const city = root.querySelector('#cityFilter')?.value || '';
+      if (city) params.set('city', city);
+      const data = await withApiAction(() => apiJson(`/api/compensations/stats?${params.toString()}`), { button: event?.submitter || root.querySelector('#statsBtn'), loadingText: 'Загружаем...' });
       if (!data.success) throw new Error(data.error || 'Ошибка загрузки');
       renderStats(root, data);
       renderResults(root, data);
@@ -289,15 +332,15 @@
   }
 
   function renderResults(root, data) {
-    const dayCards = data.days.map(day => `<div class="daily-card"><div class="daily-date"><span>📅 ${formatDate(day.date)}</span><span>${money(day.totalAmount)}</span></div><div class="daily-stats">${day.records.map(item => `<div class="daily-stat"><span><strong>${escapeHtml(item.fio)}</strong><br>${escapeHtml(item.specialization)} · ${escapeHtml(item.reason)}<br>Внес: ${escapeHtml(item.createdBy || '—')}</span><span>${money(item.amount)}</span></div>`).join('')}</div></div>`).join('');
+    const dayCards = data.days.map(day => `<div class="daily-card"><div class="daily-date"><span>📅 ${formatDate(day.date)}</span><span>${money(day.totalAmount)}</span></div><div class="daily-stats">${day.records.map(item => `<div class="daily-stat"><span><strong>${escapeHtml(item.fio)}</strong><br>${escapeHtml(item.city || 'Москва')} · ${escapeHtml(item.specialization)} · ${escapeHtml(item.reason)}<br>Внес: ${escapeHtml(item.createdBy || '—')}</span><span>${money(item.amount)}</span></div>`).join('')}</div></div>`).join('');
     const categoryHeaders = REASONS.map(reason => `<th>${escapeHtml(reason)}</th>`).join('');
     const employees = data.employees.map(item => {
       const categoryCells = REASONS.map(reason => `<td data-label="${escapeHtml(reason)}">${money((item.categories && item.categories[reason]) || 0)}</td>`).join('');
-      return `<tr><td data-label="ФИО"><strong>${escapeHtml(item.fio)}</strong></td><td data-label="Роль">${escapeHtml(item.specialization)}</td>${categoryCells}<td data-label="Итого"><strong>${money(item.totalAmount)}</strong></td></tr>`;
+      return `<tr><td data-label="ФИО"><strong>${escapeHtml(item.fio)}</strong></td><td data-label="Город">${escapeHtml(item.city || 'Москва')}</td><td data-label="Роль">${escapeHtml(item.specialization)}</td>${categoryCells}<td data-label="Итого"><strong>${money(item.totalAmount)}</strong></td></tr>`;
     }).join('');
     const reasons = data.reasons.map(item => `<tr><td data-label="За что">${escapeHtml(item.reason)}</td><td data-label="Начислений">${item.count}</td><td data-label="Сумма"><strong>${money(item.totalAmount)}</strong></td></tr>`).join('');
     root.querySelector('#resultsContainer').innerHTML = `<div class="table-salary-container"><div class="daily-details"><div class="daily-title">Детализация по дням</div><div class="daily-grid">${dayCards || '<div class="daily-card">Нет компенсаций за выбранный период</div>'}</div></div></div>
-      <br><div class="table-salary-container"><div class="table-salary-wrapper"><table class="salary-table finance-mobile-table"><thead><tr><th>ФИО</th><th>Роль</th>${categoryHeaders}<th>Итого</th></tr></thead><tbody>${employees || `<tr class="finance-empty-row"><td colspan="${REASONS.length + 3}">Нет данных</td></tr>`}</tbody></table></div></div>
+      <br><div class="table-salary-container"><div class="table-salary-wrapper"><table class="salary-table finance-mobile-table"><thead><tr><th>ФИО</th><th>Город</th><th>Роль</th>${categoryHeaders}<th>Итого</th></tr></thead><tbody>${employees || `<tr class="finance-empty-row"><td colspan="${REASONS.length + 4}">Нет данных</td></tr>`}</tbody></table></div></div>
       <br><div class="table-salary-container"><div class="table-salary-wrapper"><table class="salary-table finance-mobile-table"><thead><tr><th>За что</th><th>Начислений</th><th>Сумма</th></tr></thead><tbody>${reasons || '<tr class="finance-empty-row"><td colspan="3">Нет данных</td></tr>'}</tbody></table></div></div>`;
   }
 
