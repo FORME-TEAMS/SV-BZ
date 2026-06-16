@@ -294,3 +294,27 @@
 18. [x] Smoke test фиксирует запись `cityValueDiagnostics` в audit payload.
 19. [x] Общий `npm test` запускает CSV city metrics test перед public config sanitization test.
 20. [x] Экспорт report-form теперь явно сообщает и диагностирует неизвестные города отдельно от неизвестных ФИО-списков.
+
+
+## Batch 16 — выполнено 2026-06-16
+
+1. [x] API списка report-form заявок получил opt-in debug-режим city diagnostics.
+2. [x] Debug-режим включается только через `debugCity=1`.
+3. [x] Обычный ответ списка заявок не раздувается debug-полями.
+4. [x] Debug-ответ содержит `cityDebug.enabled`.
+5. [x] Debug-ответ содержит применённый `cityScope`.
+6. [x] Debug-ответ содержит применённый `cityFilter`.
+7. [x] Debug-ответ содержит общий `buildCityValueDiagnostics` по строкам ответа.
+8. [x] Debug diagnostics содержит reason-счётчики `missing_city`.
+9. [x] Debug diagnostics содержит reason-счётчики `city_alias`.
+10. [x] Debug diagnostics содержит reason-счётчики `unknown_city`.
+11. [x] Debug diagnostics содержит reason-счётчики `valid_city`.
+12. [x] Debug diagnostics содержит samples для ручного разбора missing city.
+13. [x] Debug diagnostics переиспользует общий city diagnostics service.
+14. [x] Contract test проверяет включение `debugCity=1`.
+15. [x] Contract test проверяет применённый scope в debug-ответе.
+16. [x] Contract test проверяет применённый filter в debug-ответе.
+17. [x] Contract test проверяет reason-счётчики debug diagnostics.
+18. [x] Contract test проверяет sample строки debug diagnostics.
+19. [x] Добавлен smoke/static test для wiring report-form city debug режима.
+20. [x] Общий `npm test` запускает city debug test перед CSV city metrics test.

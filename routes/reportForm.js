@@ -403,7 +403,16 @@ router.get('/report-form/submissions', async (req,res)=>{
   if (error) return res.status(status || 400).json({ error });
   const config = await loadConfig();
   const items = rows.map((row) => ({ ...row, city: normalizeReportFormCity(row.city), status: normalizeSubmissionStatus(row.status) }));
-  res.json({ items, total: rows.length, ...reportFormCityMeta(filters), cityStats: reportFormCityStats(rows, config) });
+  const response = { items, total: rows.length, ...reportFormCityMeta(filters), cityStats: reportFormCityStats(rows, config) };
+  if (String(req.query.debugCity || '') === '1') {
+    response.cityDebug = {
+      enabled: true,
+      scope: response.cityScope,
+      filter: response.cityFilter,
+      diagnostics: buildCityValueDiagnostics(rows, (row) => row.city),
+    };
+  }
+  res.json(response);
 });
 
 

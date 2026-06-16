@@ -162,6 +162,15 @@ async function requestText(baseUrl, route, options = {}) {
     assert.deepStrictEqual(res.data.items.map((item) => item.fio).sort(), ['Иван Иванов', 'Legacy Blank City'].sort());
     assert.ok(res.data.items.every((item) => item.city === 'Москва'));
 
+    res = await request(baseUrl, '/api/report-form/submissions?debugCity=1');
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.cityDebug.enabled, true);
+    assert.deepStrictEqual(res.data.cityDebug.scope, ['Москва']);
+    assert.strictEqual(res.data.cityDebug.filter, '');
+    assert.strictEqual(res.data.cityDebug.diagnostics.reasons.missing_city, 1);
+    assert.strictEqual(res.data.cityDebug.diagnostics.reasons.valid_city, 1);
+    assert.deepStrictEqual(res.data.cityDebug.diagnostics.samples.missing_city[0].fio, 'Legacy Blank City');
+
     res = await request(baseUrl, '/api/report-form/statuses');
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.statuses.map((item) => item.value), ['new', 'in_progress', 'done', 'rejected']);
