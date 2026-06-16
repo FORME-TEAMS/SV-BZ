@@ -657,3 +657,56 @@
 48. [x] Tasks meta теперь сообщает доступный city scope.
 49. [x] Tasks audit теперь содержит применённый город/набор городов для filtered export.
 50. [x] Следующий logical slice: frontend отображение applied city context/empty states для finance ops.
+
+## Batch 25 — выполнено 2026-06-16 (50 задач)
+
+1. [x] Начат frontend applied city context slice для finance ops.
+2. [x] Compensations получил видимый `cityScopeSummary` region.
+3. [x] Compensations `cityScopeSummary` имеет `role="status"`.
+4. [x] Compensations `cityScopeSummary` имеет `aria-live="polite"`.
+5. [x] Compensations meta response теперь отображает `cityScopeLabel` на странице.
+6. [x] Compensations meta response теперь отображает `cityFilter` на странице.
+7. [x] Compensations stats cards отображают применённый `cityScopeLabel` из API.
+8. [x] Compensations stats cards отображают применённый `cityFilter` из API.
+9. [x] Compensations empty day state теперь упоминает city context.
+10. [x] Compensations download flow сохраняет прежний filter param behavior.
+11. [x] Compensations smoke coverage расширен через finance ops frontend city context test.
+12. [x] Consumables получил видимый `data-city-scope-status` region.
+13. [x] Consumables city scope region имеет `role="status"`.
+14. [x] Consumables city scope region имеет `aria-live="polite"`.
+15. [x] Consumables meta response теперь отображает `cityScopeLabel` на странице.
+16. [x] Consumables meta response теперь отображает `cityFilter` на странице.
+17. [x] Consumables JS context получил `cityScopeStatus` element.
+18. [x] Consumables empty table status теперь упоминает city context.
+19. [x] Consumables export URL flow сохраняет прежний filter param behavior.
+20. [x] Consumables smoke coverage расширен через finance ops frontend city context test.
+21. [x] Red-list получил видимый `data-city-scope-status` region.
+22. [x] Red-list city scope region имеет `role="status"`.
+23. [x] Red-list city scope region имеет `aria-live="polite"`.
+24. [x] Red-list meta response теперь отображает `cityScopeLabel` на странице.
+25. [x] Red-list meta response теперь отображает `cityFilter` на странице.
+26. [x] Red-list JS context получил `cityScopeStatus` element.
+27. [x] Red-list empty table status теперь упоминает city context.
+28. [x] Red-list export URL flow сохраняет прежний filter param behavior.
+29. [x] Red-list smoke coverage расширен через finance ops frontend city context test.
+30. [x] Новый frontend regression test проверяет applied city scope во всех трёх finance ops страницах.
+31. [x] Regression test проверяет consumption of `cityScopeLabel`.
+32. [x] Regression test проверяет consumption of `cityFilter`.
+33. [x] Regression test проверяет compensations summary region.
+34. [x] Regression test проверяет compensations stats scope card.
+35. [x] Regression test проверяет compensations empty city-aware state.
+36. [x] Regression test проверяет consumables city status region.
+37. [x] Regression test проверяет consumables JS element wiring.
+38. [x] Regression test проверяет consumables city-aware empty status.
+39. [x] Regression test проверяет red-list city status region.
+40. [x] Regression test проверяет red-list JS element wiring.
+41. [x] Regression test проверяет red-list city-aware empty status.
+42. [x] Общий `npm test` запускает finance ops frontend city context regression после consumables smoke.
+43. [x] Existing compensations frontend smoke test сохранён.
+44. [x] Existing consumables frontend smoke test сохранён.
+45. [x] Existing red-list frontend smoke test сохранён.
+46. [x] Frontend now mirrors backend applied-city export metadata.
+47. [x] Operators can see applied scope before export on compensations.
+48. [x] Operators can see applied scope before export on consumables.
+49. [x] Operators can see applied scope before export on red-list.
+50. [x] Следующий logical slice: finance ops/mobile visual polish for city context chips.
