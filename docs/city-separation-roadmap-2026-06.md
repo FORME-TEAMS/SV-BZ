@@ -366,3 +366,27 @@
 18. [x] Существующий reportFormAdmin smoke test расширен новыми diagnostics строками.
 19. [x] Общий `npm test` запускает city stats focused test перед reportFormAdmin smoke test.
 20. [x] Админский UI теперь подсвечивает больше причин city-проблем без открытия CSV или audit JSON.
+
+
+## Batch 19 — выполнено 2026-06-16
+
+1. [x] Runbook добавления города обновлён под текущие city tooling команды.
+2. [x] Runbook требует запуск `validate:city-directory:json` после правки справочника.
+3. [x] Runbook требует подготовку `/data/<city-code>/` и городских файлов.
+4. [x] Runbook описывает назначение города пользователям через Settings multi-select.
+5. [x] Runbook требует проверить chips активного `cityScope`.
+6. [x] Runbook описывает настройку report-form ФИО для нового города.
+7. [x] Runbook сохраняет проверку CSV-шаблонов на `city`/`Город`/`Регион`.
+8. [x] Runbook сохраняет import preview/upload проверку unknown city counters.
+9. [x] Runbook сохраняет негативный сценарий «Москва не видит новый город».
+10. [x] Runbook требует проверку CSV export applied city scope.
+11. [x] Runbook требует запуск `audit:cities:json` после добавления города.
+12. [x] Runbook требует запуск `audit:report-form-cities:json` до любых apply операций.
+13. [x] Runbook ссылается на rollback-plan для ошибочного города.
+14. [x] Runbook расширил минимальные проверки city validator и city audit tests.
+15. [x] Runbook добавил smoke-check header/sidebar/mobile cityScope.
+16. [x] Runbook добавил smoke-check Settings chips.
+17. [x] Runbook добавил smoke-check report-form public config по новому городу.
+18. [x] Runbook добавил smoke-check `debugCity=1` reason-счётчиков.
+19. [x] Добавлен docs coverage test для runbook добавления города.
+20. [x] Общий `npm test` запускает add-city runbook coverage перед rollback-plan docs test.
