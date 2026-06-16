@@ -13,6 +13,7 @@ const machine = document.getElementById('machine');
 const comment = document.getElementById('comment');
 const category = document.getElementById('category');
 const fioSelect = document.getElementById('fioSelect');
+const citySelect = document.getElementById('citySelect');
 const photos = document.getElementById('photos');
 const fileName = document.getElementById('fileName');
 const retryConfig = document.getElementById('retryConfig');
@@ -44,8 +45,10 @@ function fillSelect(select, placeholder, options) {
 }
 
 function setListsLoading() {
+    fillSelect(citySelect, 'Загрузка городов...', []);
     fillSelect(fioSelect, 'Загрузка списка ФИО...', []);
     fillSelect(category, 'Загрузка категорий...', []);
+    citySelect.disabled = true;
     fioSelect.disabled = true;
     category.disabled = true;
     setHidden(retryConfig, true);
@@ -53,21 +56,34 @@ function setListsLoading() {
 }
 
 function setListsReady(configData) {
-    const fioOptions = (configData.fioOptions && configData.fioOptions.length) ? configData.fioOptions : [];
+    const cityOptions = (configData.cityOptions && configData.cityOptions.length) ? configData.cityOptions : ['Москва', 'Санкт-Петербург'];
+    const fioOptionsByCity = configData.fioOptionsByCity && typeof configData.fioOptionsByCity === 'object' ? configData.fioOptionsByCity : {};
     const categoryOptions = (configData.categoryOptions && configData.categoryOptions.length) ? configData.categoryOptions : ['NRP', 'Другое'];
 
-    fillSelect(fioSelect, fioOptions.length ? 'Выберите ФИО' : 'Список ФИО пуст', fioOptions);
+    fillSelect(citySelect, 'Выберите город', cityOptions);
+    citySelect.value = cityOptions.includes(citySelect.value) ? citySelect.value : cityOptions[0] || '';
+    updateFioOptionsForCity(fioOptionsByCity, configData.fioOptions || []);
     fillSelect(category, 'Выберите категорию', categoryOptions);
+    citySelect.disabled = false;
     fioSelect.disabled = false;
     category.disabled = false;
+    citySelect.onchange = () => updateFioOptionsForCity(fioOptionsByCity, configData.fioOptions || []);
     setHidden(retryConfig, true);
     setMessage('', '');
 }
 
+function updateFioOptionsForCity(fioOptionsByCity, fallbackOptions = []) {
+    const city = citySelect.value || '';
+    const options = Array.isArray(fioOptionsByCity?.[city]) ? fioOptionsByCity[city] : fallbackOptions;
+    fillSelect(fioSelect, options.length ? `Выберите ФИО (${city || 'город не выбран'})` : `Список ФИО для города ${city || 'не выбран'} пуст`, options);
+}
+
 function setListsFallback(error) {
     console.error('Ошибка загрузки конфигурации:', error);
+    fillSelect(citySelect, 'Выберите город', ['Москва', 'Санкт-Петербург']);
     fillSelect(fioSelect, 'Список ФИО недоступен', []);
     fillSelect(category, 'Выберите категорию', ['NRP', 'Другое']);
+    citySelect.disabled = false;
     fioSelect.disabled = false;
     category.disabled = false;
     setHidden(retryConfig, false);
@@ -135,11 +151,17 @@ async function submitReportForm(e) {
     setMessage('', '');
 
     const selectedFio = fioSelect.value.trim();
+    const selectedCity = citySelect.value.trim();
     const online = document.querySelector('input[name="online"]:checked');
     const photoValidation = validatePhotos(photos.files);
     const files = photoValidation.files;
     const machineNumber = machine.value.trim();
     const categoryValue = category.value;
+
+    if (!selectedCity) {
+        showError(citySelect, '✗ Выберите город');
+        return;
+    }
 
     if (!selectedFio) {
         showError(fioSelect, '✗ Выберите ФИО');
@@ -172,6 +194,7 @@ async function submitReportForm(e) {
     }
 
     const formData = new FormData();
+    formData.append('city', selectedCity);
     formData.append('fio', selectedFio);
     formData.append('machineNumber', machineNumber);
     formData.append('category', categoryValue);

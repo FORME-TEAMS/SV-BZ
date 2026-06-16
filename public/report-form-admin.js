@@ -133,7 +133,11 @@ async function loadCfg(){
   if (!ok) throw new Error(data.error || `Ошибка загрузки конфигурации (${status})`);
   toggleConfigError('');
   cat.innerHTML='<option value="">Все категории</option>'+(data.categoryOptions||[]).map(v=>`<option>${esc(v)}</option>`).join('');
-  fio.value=(data.fioOptions||[]).join('\n');
+  const fioByCity = data.fioOptionsByCity || {};
+  const fioMsk = document.getElementById('fioMsk');
+  const fioSpb = document.getElementById('fioSpb');
+  if (fioMsk) fioMsk.value=(fioByCity['Москва'] || data.fioOptions || []).join('\n');
+  if (fioSpb) fioSpb.value=(fioByCity['Санкт-Петербург'] || []).join('\n');
   cats.value=(data.categoryOptions||[]).join('\n');
   const citySelect = document.getElementById('cityFilter');
   if (citySelect) {
@@ -284,8 +288,13 @@ saveCfg.addEventListener('click', async()=>{
   if (isSavingConfig) return;
   isSavingConfig = true;
   saveCfg.disabled = true;
+  const fioMsk = document.getElementById('fioMsk');
+  const fioSpb = document.getElementById('fioSpb');
   const payload={
-    fioOptions:fio.value.split(/\n+/).map(x=>x.trim()).filter(Boolean),
+    fioOptionsByCity:{
+      'Москва': (fioMsk?.value || '').split(/\n+/).map(x=>x.trim()).filter(Boolean),
+      'Санкт-Петербург': (fioSpb?.value || '').split(/\n+/).map(x=>x.trim()).filter(Boolean)
+    },
     categoryOptions:cats.value.split(/\n+/).map(x=>x.trim()).filter(Boolean)
   };
   const { ok, data } = await ReportFormApi.requestJson('/api/report-form/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
@@ -360,4 +369,3 @@ loadCfg().then(loadRows).catch((e)=>{
   const retryBtn = document.getElementById('retryLoad');
   if (retryBtn) retryBtn.hidden = false;
 });
-

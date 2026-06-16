@@ -7,7 +7,7 @@ const { timeAsyncOperation, recordCityScopeDenied } = require('../services/obser
 const { logAudit } = require('../services/auditService');
 const reportFormDb = require('../services/reportFormDb');
 const { canAccessCity, cityScopeForQuery, filterRowsByUserCity } = require('../services/authService');
-const { DEFAULT_CITY_SCOPE, normalizeCityName } = require('../services/cityDirectory');
+const { DEFAULT_CITY_SCOPE, listCities, normalizeCityName } = require('../services/cityDirectory');
 
 const router = express.Router();
 const dataDir = path.join(process.cwd(), 'data');
@@ -125,11 +125,39 @@ async function denyReportCity(req, res, city, submissionId = '') {
   return res.status(403).json({ error: 'Нет доступа к городу заявки' });
 }
 
+function normalizeFioOptions(values) {
+  return Array.isArray(values) ? values.map((v)=>String(v||'').trim()).filter(Boolean) : [];
+}
+
+function normalizeFioOptionsByCity(config = {}) {
+  const hasCityLists = Object.prototype.hasOwnProperty.call(config || {}, 'fioOptionsByCity');
+  const byCity = config && typeof config.fioOptionsByCity === 'object' && !Array.isArray(config.fioOptionsByCity) ? config.fioOptionsByCity : {};
+  const normalized = {};
+  const entries = hasCityLists ? reportFormCities().map((city) => [city, byCity[city] || []]) : Object.entries(byCity);
+  entries.forEach(([city, values]) => {
+    normalized[normalizeReportFormCity(city)] = [...new Set(normalizeFioOptions(values))];
+  });
+  const legacy = normalizeFioOptions(config?.fioOptions);
+  if (!hasCityLists && legacy.length && !normalized[DEFAULT_CITY_SCOPE[0]]) normalized[DEFAULT_CITY_SCOPE[0]] = [...new Set(legacy)];
+  return normalized;
+}
+
+function flattenFioOptionsByCity(fioOptionsByCity = {}) {
+  return [...new Set(Object.values(fioOptionsByCity).flat().map((v)=>String(v||'').trim()).filter(Boolean))];
+}
+
+function reportFormCities() {
+  return listCities().filter((city) => city.isActive !== false).map((city) => city.name);
+}
+
 function normalizeConfig(config){
-  const fioOptions = Array.isArray(config?.fioOptions) ? config.fioOptions.map((v)=>String(v||'').trim()).filter(Boolean) : [];
+  const fioOptionsByCity = normalizeFioOptionsByCity(config);
+  const fioOptions = flattenFioOptionsByCity(fioOptionsByCity);
   const categoryOptions = Array.isArray(config?.categoryOptions) ? config.categoryOptions.map((v)=>String(v||'').trim()).filter(Boolean) : [];
   return {
-    fioOptions: [...new Set(fioOptions)],
+    fioOptions,
+    fioOptionsByCity,
+    cityOptions: reportFormCities(),
     categoryOptions: categoryOptions.length ? [...new Set(categoryOptions)] : ['NRP', 'Другое'],
   };
 }
@@ -223,6 +251,7 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
     const config = await loadConfig();
   const formListsSnapshot = {
     fioOptions: Array.isArray(config.fioOptions) ? config.fioOptions : [],
+    fioOptionsByCity: config.fioOptionsByCity || {},
     categoryOptions: Array.isArray(config.categoryOptions) ? config.categoryOptions : [],
   };
   const createdAt = new Date().toISOString();
@@ -310,10 +339,14 @@ router.put('/report-form/config', async (req,res)=>{
   try {
     const current = await loadConfig();
 
+    const submittedFioByCity = req.body?.fioOptionsByCity && typeof req.body.fioOptionsByCity === 'object' && !Array.isArray(req.body.fioOptionsByCity)
+      ? Object.fromEntries(Object.entries(req.body.fioOptionsByCity).map(([city, values]) => [normalizeReportFormCity(city), normalizeFioOptions(values)]))
+      : null;
     const submittedFio = Array.isArray(req.body?.fioOptions) ? req.body.fioOptions.map(v => String(v || '').trim()).filter(Boolean) : null;
     const submittedCategories = Array.isArray(req.body?.categoryOptions) ? req.body.categoryOptions.map(v => String(v || '').trim()).filter(Boolean) : null;
 
     const c = {
+      fioOptionsByCity: submittedFioByCity || current.fioOptionsByCity || {},
       fioOptions: submittedFio && submittedFio.length ? submittedFio : (current.fioOptions || []),
       categoryOptions: submittedCategories && submittedCategories.length ? submittedCategories : (current.categoryOptions || ['NRP', 'Другое']),
     };
