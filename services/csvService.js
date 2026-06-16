@@ -3,6 +3,9 @@ const path = require('path');
 const { TextDecoder } = require('util');
 const { recordOperationDuration } = require('./observability');
 
+const CSV_FILE_CACHE_LIMIT = Number(process.env.CSV_FILE_CACHE_LIMIT || 8);
+const csvFileCache = new Map();
+
 function decodeCsvBuffer(buffer) {
   if (!buffer || !buffer.length) return '';
   if (buffer[0] === 0xff && buffer[1] === 0xfe) return new TextDecoder('utf-16le').decode(buffer.subarray(2));
@@ -85,6 +88,49 @@ function parseCsvFile(filePath, options = {}) {
   }
 }
 
+function csvCacheKey(filePath, options = {}) {
+  const stat = fs.statSync(filePath);
+  return JSON.stringify({
+    filePath: path.resolve(filePath),
+    size: stat.size,
+    mtimeMs: stat.mtimeMs,
+    ctimeMs: stat.ctimeMs,
+    delimiter: options.delimiter || null,
+    headers: options.headers !== false
+  });
+}
+
+function rememberCsvCacheEntry(key, value) {
+  csvFileCache.set(key, value);
+  while (csvFileCache.size > CSV_FILE_CACHE_LIMIT) {
+    const oldest = csvFileCache.keys().next().value;
+    csvFileCache.delete(oldest);
+  }
+  return value;
+}
+
+function parseCsvFileCached(filePath, options = {}) {
+  const startedAt = process.hrtime.bigint();
+  const key = csvCacheKey(filePath, options);
+  const fileName = filePath ? path.basename(String(filePath)) : '';
+  if (csvFileCache.has(key)) {
+    const cached = csvFileCache.get(key);
+    csvFileCache.delete(key);
+    csvFileCache.set(key, cached);
+    recordOperationDuration('csv.parse_file_cache_hit', startedAt, { fileName });
+    return cached;
+  }
+  try {
+    return rememberCsvCacheEntry(key, parseCsvBuffer(fs.readFileSync(filePath), options));
+  } finally {
+    recordOperationDuration('csv.parse_file_cached', startedAt, { fileName });
+  }
+}
+
+function clearCsvFileCache() {
+  csvFileCache.clear();
+}
+
 function csvEscape(value, delimiter = ';') {
   let str = String(value ?? '');
   if (/^[=+\-@]/.test(str)) str = `'${str}`;
@@ -124,6 +170,8 @@ module.exports = {
   parseCsvText,
   parseCsvBuffer,
   parseCsvFile,
+  parseCsvFileCached,
+  clearCsvFileCache,
   csvEscape,
   buildCsv,
   createImportError,

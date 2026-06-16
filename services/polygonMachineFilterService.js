@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { parseCsvText, decodeCsvBuffer, parseDelimitedLine, detectDelimiter } = require('./csvService');
+const { parseCsvFileCached, decodeCsvBuffer, parseDelimitedLine, detectDelimiter } = require('./csvService');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
 const { pickLatestVendingsFile } = require('./vendingsFileService');
 
@@ -109,8 +109,7 @@ function buildFilteredOriginalCsv(upload, matchedKeys) {
   return chunks.join('');
 }
 function parseVendings(filePath) {
-  const text = decodeCsvBuffer(fs.readFileSync(filePath));
-  const parsed = parseCsvText(text, { headers: true });
+  const parsed = parseCsvFileCached(filePath, { headers: true });
   const headers = parsed.headers || [];
   const displayIdx = findHeaderIndex(headers, [/displaynumber/, /display_number/, /номер.*аппарат/, /^id.*вендинг/, /^machine/], 2);
   const placeIdx = findHeaderIndex(headers, [/^placename$/, /place_name/, /location.*name/, /локац/, /назван/], -1);

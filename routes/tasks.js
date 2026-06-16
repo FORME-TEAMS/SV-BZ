@@ -2,7 +2,7 @@ const express = require('express');
 const { getPool } = require('../services/db');
 const fs = require('fs');
 const path = require('path');
-const { parseCsvFile, buildCsv, csvTemplate } = require('../services/csvService');
+const { parseCsvFileCached, buildCsv, csvTemplate } = require('../services/csvService');
 const { logAudit } = require('../services/auditService');
 const { pickLatestVendingsFile } = require('../services/vendingsFileService');
 
@@ -184,7 +184,7 @@ router.delete('/:id', async (req, res) => {
 });
 
 function buildCoordsMap(csvPath) {
-  const parsed = parseCsvFile(csvPath, { headers: false });
+  const parsed = parseCsvFileCached(csvPath, { headers: false });
   const map = new Map();
   for (const row of parsed.rows) {
     const cols = row.values;
@@ -198,7 +198,7 @@ function buildCoordsMap(csvPath) {
 
 
 function buildVendingStatusMap(csvPath) {
-  const parsed = parseCsvFile(csvPath, { headers: false });
+  const parsed = parseCsvFileCached(csvPath, { headers: false });
   const statusMap = new Map();
   for (const row of parsed.rows) {
     const cols = row.values;

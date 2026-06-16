@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { decodeCsvBuffer, parseCsvText } = require('./csvService');
+const { parseCsvFileCached } = require('./csvService');
 const { listVendingsFileNames, pickLatestVendingsFile } = require('./vendingsFileService');
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
@@ -47,14 +47,12 @@ function pickOperationsFile(fileName = '', dataDir = DEFAULT_DATA_DIR) {
 }
 
 function parseRows(filePath) {
-  const text = decodeCsvBuffer(fs.readFileSync(filePath));
-  return parseCsvText(text, { headers: false }).rows.map((r) => r.values || []);
+  return parseCsvFileCached(filePath, { headers: false }).rows.map((r) => r.values || []);
 }
 
 
 function parseRowsWithHeaders(filePath) {
-  const text = decodeCsvBuffer(fs.readFileSync(filePath));
-  const parsed = parseCsvText(text, { headers: true });
+  const parsed = parseCsvFileCached(filePath, { headers: true });
   return { headers: parsed.headers || [], rows: parsed.rows || [] };
 }
 
@@ -121,7 +119,6 @@ function buildOperationsHeatmap(fileName = '', options = {}) {
   if (cache.data && cache.key === cacheKey && Date.now() - cache.ts < 60_000) return cache.data;
 
   const operationsRows = parseRows(selected.fullPath);
-  const vendingRows = parseRows(vendingsSelected.fullPath);
   const header = operationsRows[0] || [];
 
   const machineIdx = findColumnIndex(header, [/номер.*аппарат/, /аппарат/, /machine/], 6);
@@ -182,6 +179,7 @@ function buildOperationsHeatmap(fileName = '', options = {}) {
       coords.set(n, { lat, lon, refillTouches, needsAttention, needsUnload: isNeedsUnload(totalCells, freeCells), totalCells, freeCells });
     });
   } else {
+    const vendingRows = parseRows(vendingsSelected.fullPath);
     vendingRows.forEach((cells) => {
       const n = String(cells[2] || '').trim();
       const status = String(cells[8] || '').trim().toLowerCase();

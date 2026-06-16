@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { decodeCsvBuffer, parseCsvText } = require('./csvService');
+const { parseCsvFileCached } = require('./csvService');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
 const { getPool } = require('./db');
 const { pickLatestVendingsFile } = require('./vendingsFileService');
@@ -206,8 +206,7 @@ function isHiddenLocation(placeName) {
 }
 
 function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
-  const text = decodeCsvBuffer(fs.readFileSync(filePath));
-  const parsed = parseCsvText(text, { headers: true });
+  const parsed = parseCsvFileCached(filePath, { headers: true });
   const headers = parsed.headers || [];
   const rows = parsed.rows || [];
   const displayIdx = findHeaderIndex(headers, [/displaynumber/, /display_number/, /номер.*аппарат/, /^id.*вендинг/, /^machine/], 2);
