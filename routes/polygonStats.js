@@ -9,6 +9,7 @@ const polygonStatsService = require('../services/polygonStatsService');
 const {
   buildPolygonStats,
   buildHiddenMachinesExport,
+  buildExcludedMachinesExport,
   buildPolygonStatsHistoryViewAsync,
   buildPolygonStatsMonthlyAverageViewAsync,
   listPolygonFiles,
@@ -289,22 +290,37 @@ router.get('/summary', (req, res) => {
 });
 
 
-function hiddenExportFileName(req) {
+function excludedExportFileName(req) {
   const city = req.query.city ? requestedCity(req) : 'all-cities';
   const polygon = String(req.query.polygon || 'all-polygons');
   const slug = `${city}-${polygon}`.toLowerCase().replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '') || 'all';
-  return `polygon-stats-hidden-machines-${slug}-${new Date().toISOString().slice(0, 10)}.csv`;
+  return `polygon-stats-excluded-machines-${slug}-${new Date().toISOString().slice(0, 10)}.csv`;
 }
+
+router.get('/excluded-machines/export.csv', (req, res) => {
+  try {
+    const polygon = String(req.query.polygon || '');
+    const exports = requestedCityConfigs(req).map((config) => buildExcludedMachinesExport({ polygon, ...config }));
+    const header = exports[0]?.headers || ['applied_city_scope', 'applied_city_filter', 'excluded_reason'];
+    const body = exports.flatMap((item) => item.csv.split(/\n/).slice(1));
+    const csv = [header.join(';'), ...body].join('\n');
+    res.setHeader('content-type', 'text/csv; charset=utf-8');
+    res.setHeader('content-disposition', `attachment; filename="${excludedExportFileName(req)}"`);
+    res.send(`﻿${csv}`);
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.message });
+  }
+});
 
 router.get('/hidden-machines/export.csv', (req, res) => {
   try {
     const polygon = String(req.query.polygon || '');
     const exports = requestedCityConfigs(req).map((config) => buildHiddenMachinesExport({ polygon, ...config }));
-    const header = exports[0]?.headers || ['applied_city_scope', 'applied_city_filter', 'hidden_reason'];
+    const header = exports[0]?.headers || ['applied_city_scope', 'applied_city_filter', 'excluded_reason'];
     const body = exports.flatMap((item) => item.csv.split(/\n/).slice(1));
     const csv = [header.join(';'), ...body].join('\n');
     res.setHeader('content-type', 'text/csv; charset=utf-8');
-    res.setHeader('content-disposition', `attachment; filename="${hiddenExportFileName(req)}"`);
+    res.setHeader('content-disposition', `attachment; filename="${excludedExportFileName(req).replace('excluded', 'hidden')}"`);
     res.send(`﻿${csv}`);
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message });

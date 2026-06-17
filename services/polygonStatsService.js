@@ -380,13 +380,25 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
 
 
 
-function hiddenMachineReason(row = {}) {
-  if (row.isHiddenInVendings) return 'Hidden=true';
-  if (isHiddenLocation(row.placeName)) return 'PlaceName starts with @';
-  return 'hidden';
+
+function excludedMachineEntries({ rows = [], selectedPolygon = null } = {}) {
+  const entries = [];
+  const inSelectedPolygon = (row) => !selectedPolygon || (Number.isFinite(row.lat) && Number.isFinite(row.lon) && pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry));
+  rows.forEach((row) => {
+    if (!row.displayNumber) return;
+    if (isExcludedVendingType(row.vendingType)) entries.push({ reason: 'VendingType', row });
+    else if (isExcludedMachine(row)) entries.push({ reason: EXCLUDED_MACHINE_PREFIX_LABEL, row });
+    else if (isTaxiMachine(row)) entries.push({ reason: 'Такси', row });
+    else if (isHiddenLocation(row.placeName) || row.isHiddenInVendings) entries.push({ reason: isHiddenLocation(row.placeName) ? '@' : 'Hidden=true', row });
+    else if (!inSelectedPolygon(row)) return;
+    if (!inSelectedPolygon(row)) return;
+    if (isAvailabilityExcludedLocation(row)) entries.push({ reason: 'ВЭБ Арена из доступности', row });
+    if (isExcludedStatus(row.status)) entries.push({ reason: 'not_responding', row });
+  });
+  return entries;
 }
 
-function buildHiddenMachinesExport({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', now = new Date() } = {}) {
+function buildExcludedMachinesExport({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', now = new Date() } = {}) {
   dataDir = resolveCityDataDir(dataDir, city);
   polygonsDir = resolveCityPolygonsDir(polygonsDir, dataDir, city);
   const resolvedCity = resolveCity(city || 'Москва');
@@ -396,22 +408,31 @@ function buildHiddenMachinesExport({ polygon = '', dataDir = DEFAULT_DATA_DIR, p
   if (polygon && !selectedPolygon) throw new Error('Полигон не найден');
   const parsed = parseCsvFileCached(vendings.fullPath, { headers: true });
   const sourceRows = parseVendingsForPolygonStats(vendings.fullPath, { now });
-  const rows = sourceRows.filter((row) => {
-    if (!(isHiddenLocation(row.placeName) || row.isHiddenInVendings)) return false;
-    if (!selectedPolygon) return true;
-    return Number.isFinite(row.lat) && Number.isFinite(row.lon) && pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry);
-  });
-  const headers = ['applied_city_scope', 'applied_city_filter', 'hidden_reason', ...parsed.headers];
-  const csvRows = [headers, ...rows.map((row) => [resolvedCity, resolvedCity, hiddenMachineReason(row), ...row.rawValues])];
+  const entries = excludedMachineEntries({ rows: sourceRows, selectedPolygon });
+  const headers = ['applied_city_scope', 'applied_city_filter', 'excluded_reason', ...parsed.headers];
+  const csvRows = [headers, ...entries.map((entry) => [resolvedCity, resolvedCity, entry.reason, ...entry.row.rawValues])];
   return {
     city: resolvedCity,
     vendingsFile: vendings.name,
     selectedPolygon: selectedPolygon?.name || '',
-    count: rows.length,
+    count: entries.length,
     headers,
-    rows: rows.map((row) => ({ reason: hiddenMachineReason(row), values: row.rawValues })),
+    rows: entries.map((entry) => ({ reason: entry.reason, values: entry.row.rawValues })),
     csv: csvRows.map((row) => row.map((cell) => csvEscape(cell, ';')).join(';')).join('\n')
   };
+}
+
+function buildHiddenMachinesExport(options = {}) {
+  const exportData = buildExcludedMachinesExport(options);
+  const header = exportData.headers;
+  const reasonIndex = header.indexOf('excluded_reason');
+  const hiddenRows = exportData.rows.filter((entry) => entry.reason === '@' || entry.reason === 'Hidden=true');
+  const csvRows = [header, ...hiddenRows.map((entry) => {
+    const row = [exportData.city, exportData.city, entry.reason, ...entry.values];
+    if (reasonIndex >= 0) row[reasonIndex] = entry.reason;
+    return row;
+  })];
+  return { ...exportData, count: hiddenRows.length, rows: hiddenRows, csv: csvRows.map((row) => row.map((cell) => csvEscape(cell, ';')).join(';')).join('\n') };
 }
 
 
@@ -856,6 +877,7 @@ module.exports = {
   EXCLUDED_AVAILABILITY_KEYWORDS,
   buildPolygonStats,
   buildHiddenMachinesExport,
+  buildExcludedMachinesExport,
   buildPolygonStatsSnapshot,
   buildPolygonStatsHistoryView,
   recordPolygonStatsSnapshot,

@@ -64,11 +64,12 @@ async function textRequest(baseUrl, route) {
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.stats.total, 1);
     assert.strictEqual(res.data.stats.fullPercent, 100);
-    const hiddenCsv = await textRequest(baseUrl, '/api/polygon-stats/hidden-machines/export.csv?city=Москва&polygon=zone.geojson');
-    assert.strictEqual(hiddenCsv.status, 200);
-    assert.match(hiddenCsv.headers.get('content-type') || '', /text\/csv/);
-    assert.ok(hiddenCsv.text.includes('hidden_reason;DisplayNumber;PlaceName'));
-    assert.ok(hiddenCsv.text.includes('2002;Скрытая точка'));
+    const excludedCsv = await textRequest(baseUrl, '/api/polygon-stats/excluded-machines/export.csv?city=Москва&polygon=zone.geojson');
+    assert.strictEqual(excludedCsv.status, 200);
+    assert.match(excludedCsv.headers.get('content-type') || '', /text\/csv/);
+    assert.ok(excludedCsv.text.includes('excluded_reason;DisplayNumber;PlaceName'));
+    assert.ok(excludedCsv.text.includes('2002;Скрытая точка'));
+    assert.ok(excludedCsv.text.includes('Hidden=true'));
     assert.strictEqual(res.data.machines, undefined);
     res = await request(baseUrl, '/api/polygon-stats/machines?polygon=zone.geojson');
     assert.strictEqual(res.status, 200);
