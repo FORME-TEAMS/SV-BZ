@@ -119,6 +119,17 @@ function publicMapPolygon(polygonsDir) {
     || PUBLIC_MAP_POLYGON;
 }
 
+
+async function activeNrpDisplayNumbers() {
+  try {
+    const records = await nrpRepository.listActiveRecords({ sorted: false });
+    return new Set((records || []).map((record) => String(record.displayNumber || '').trim()).filter(Boolean));
+  } catch (error) {
+    console.error('Polygon stats NRP lookup failed:', error.message);
+    return new Set();
+  }
+}
+
 function publicMachinePayload(item) {
   return {
     displayNumber: item.displayNumber,
@@ -179,15 +190,16 @@ function writePublicMapCache(key, payload, now = Date.now()) {
 
 async function buildPublicMapPayload(req, state) {
   const cityConfig = cityOptions(req);
+  const nrpNumbers = await activeNrpDisplayNumbers();
   const data = buildPolygonStats({
     polygon: publicMapPolygon(cityConfig.polygonsDir),
     city: cityConfig.city,
     dataDir: cityConfig.dataDir,
     polygonsDir: cityConfig.polygonsDir,
     includeMachines: true,
-    machinesLimit: 0
+    machinesLimit: 0,
+    nrpDisplayNumbers: nrpNumbers
   });
-  const nrpNumbers = new Set((await nrpRepository.listActiveRecords({ sorted: false })).map((record) => String(record.displayNumber || '').trim()).filter(Boolean));
   const machines = (data.machines || [])
     .filter((item) => Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lon)))
     .filter((item) => !nrpNumbers.has(String(item.displayNumber || '').trim()))
@@ -248,11 +260,12 @@ function combinePolygonStats(results) {
   };
 }
 
-function buildStatsForRequest(req, { includeMachines = false } = {}) {
+async function buildStatsForRequest(req, { includeMachines = false } = {}) {
+  const nrpDisplayNumbers = await activeNrpDisplayNumbers();
   const polygon = String(req.query.polygon || '');
   const results = requestedCityConfigs(req).map((config) => {
     try {
-      return buildPolygonStats({ polygon, ...config, includeMachines });
+      return buildPolygonStats({ polygon, ...config, includeMachines, nrpDisplayNumbers });
     } catch (error) {
       if (!req.query.city && /Файл vendings\*\.csv не найден/i.test(error.message)) return null;
       if (polygon && !req.query.city && /Полигон не найден/i.test(error.message)) return null;
@@ -281,9 +294,9 @@ router.get('/public-map', async (req, res) => {
   }
 });
 
-router.get('/summary', (req, res) => {
+router.get('/summary', async (req, res) => {
   try {
-    res.json({ ...buildStatsForRequest(req, { includeMachines: false }), ...polygonStatsCityMeta(req) });
+    res.json({ ...await buildStatsForRequest(req, { includeMachines: false }), ...polygonStatsCityMeta(req) });
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message });
   }
@@ -298,11 +311,12 @@ function excludedExportFileName(req) {
 }
 
 
-function buildExcludedExportsForRequest(req, builder) {
+async function buildExcludedExportsForRequest(req, builder) {
+  const nrpDisplayNumbers = await activeNrpDisplayNumbers();
   const polygon = String(req.query.polygon || '');
   const exports = requestedCityConfigs(req).map((config) => {
     try {
-      return builder({ polygon, ...config });
+      return builder({ polygon, ...config, nrpDisplayNumbers });
     } catch (error) {
       if (!req.query.city && /Файл vendings\*\.csv не найден/i.test(error.message)) return null;
       if (polygon && !req.query.city && /Полигон не найден/i.test(error.message)) return null;
@@ -317,9 +331,9 @@ function buildExcludedExportsForRequest(req, builder) {
   return exports;
 }
 
-router.get('/excluded-machines/export.csv', (req, res) => {
+router.get('/excluded-machines/export.csv', async (req, res) => {
   try {
-    const exports = buildExcludedExportsForRequest(req, buildExcludedMachinesExport);
+    const exports = await buildExcludedExportsForRequest(req, buildExcludedMachinesExport);
     const header = exports[0]?.headers || ['applied_city_scope', 'applied_city_filter', 'excluded_reason'];
     const body = exports.flatMap((item) => item.csv.split(/\n/).slice(1));
     const csv = [header.join(';'), ...body].join('\n');
@@ -331,9 +345,9 @@ router.get('/excluded-machines/export.csv', (req, res) => {
   }
 });
 
-router.get('/hidden-machines/export.csv', (req, res) => {
+router.get('/hidden-machines/export.csv', async (req, res) => {
   try {
-    const exports = buildExcludedExportsForRequest(req, buildHiddenMachinesExport);
+    const exports = await buildExcludedExportsForRequest(req, buildHiddenMachinesExport);
     const header = exports[0]?.headers || ['applied_city_scope', 'applied_city_filter', 'excluded_reason'];
     const body = exports.flatMap((item) => item.csv.split(/\n/).slice(1));
     const csv = [header.join(';'), ...body].join('\n');
@@ -345,9 +359,9 @@ router.get('/hidden-machines/export.csv', (req, res) => {
   }
 });
 
-router.get('/machines', (req, res) => {
+router.get('/machines', async (req, res) => {
   try {
-    res.json({ ...buildStatsForRequest(req, { includeMachines: true }), ...polygonStatsCityMeta(req) });
+    res.json({ ...await buildStatsForRequest(req, { includeMachines: true }), ...polygonStatsCityMeta(req) });
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message });
   }

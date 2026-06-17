@@ -154,6 +154,21 @@ function isExcludedStatus(value) {
   return normalizeText(value).toLowerCase() === 'not_responding';
 }
 
+function normalizeNrpDisplayNumbers(nrpDisplayNumbers) {
+  if (!nrpDisplayNumbers) return null;
+  const values = nrpDisplayNumbers instanceof Set ? Array.from(nrpDisplayNumbers) : Array.isArray(nrpDisplayNumbers) ? nrpDisplayNumbers : [];
+  return new Set(values.map((value) => normalizeText(value)).filter(Boolean));
+}
+
+function applyNrpNotRespondingScope(rows = [], nrpDisplayNumbers = null, now = new Date()) {
+  const nrpNumbers = normalizeNrpDisplayNumbers(nrpDisplayNumbers);
+  if (!nrpNumbers) return rows;
+  return rows.map((row) => {
+    if (!isExcludedStatus(row.status) || nrpNumbers.has(normalizeText(row.displayNumber))) return row;
+    return { ...row, originalStatus: row.status, status: 'ok', offlineSince: '', offlineHours: null, isOfflineOver24h: false };
+  });
+}
+
 function normalizeKeywordText(value) {
   return normalizeText(value)
     .toLowerCase()
@@ -254,7 +269,7 @@ function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
   });
 }
 
-function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', includeMachines = true, now = new Date(), machinesLimit = 1000 } = {}) {
+function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', includeMachines = true, now = new Date(), machinesLimit = 1000, nrpDisplayNumbers = null } = {}) {
   dataDir = resolveCityDataDir(dataDir, city);
   polygonsDir = resolveCityPolygonsDir(polygonsDir, dataDir, city);
   const resolvedCity = resolveCity(city || 'Москва');
@@ -264,7 +279,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   if (polygon && !selectedPolygon) throw new Error('Полигон не найден');
   const polygonNames = listPolygonFiles(polygonsDir);
   const allPolygons = polygonNames.map((name) => readPolygon(name, polygonsDir)).filter(Boolean);
-  const rows = parseVendingsForPolygonStats(vendings.fullPath, { now });
+  const rows = applyNrpNotRespondingScope(parseVendingsForPolygonStats(vendings.fullPath, { now }), nrpDisplayNumbers, now);
   const excluded = { vendingType: 0, machinePrefix: 0, taxi: 0, webArena: 0, notResponding: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
   const availabilityMachines = [];
   const machines = [];
@@ -399,7 +414,7 @@ function excludedMachineEntries({ rows = [], selectedPolygon = null } = {}) {
   return entries;
 }
 
-function buildExcludedMachinesExport({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', now = new Date() } = {}) {
+function buildExcludedMachinesExport({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', now = new Date(), nrpDisplayNumbers = null } = {}) {
   dataDir = resolveCityDataDir(dataDir, city);
   polygonsDir = resolveCityPolygonsDir(polygonsDir, dataDir, city);
   const resolvedCity = resolveCity(city || 'Москва');
@@ -408,7 +423,7 @@ function buildExcludedMachinesExport({ polygon = '', dataDir = DEFAULT_DATA_DIR,
   const selectedPolygon = readPolygon(polygon, polygonsDir);
   if (polygon && !selectedPolygon) throw new Error('Полигон не найден');
   const parsed = parseCsvFileCached(vendings.fullPath, { headers: true });
-  const sourceRows = parseVendingsForPolygonStats(vendings.fullPath, { now });
+  const sourceRows = applyNrpNotRespondingScope(parseVendingsForPolygonStats(vendings.fullPath, { now }), nrpDisplayNumbers, now);
   const entries = excludedMachineEntries({ rows: sourceRows, selectedPolygon });
   const headers = ['applied_city_scope', 'applied_city_filter', 'excluded_reason', ...parsed.headers];
   const csvRows = [headers, ...entries.map((entry) => [resolvedCity, resolvedCity, entry.reason, ...entry.row.rawValues])];
@@ -896,6 +911,7 @@ module.exports = {
   readPolygonStatsMonthlyAverageFromDb,
 
   parseVendingsForPolygonStats,
+  applyNrpNotRespondingScope,
   offlineInfo,
   polygonStatsCityCode,
   resolveCityDataDir,

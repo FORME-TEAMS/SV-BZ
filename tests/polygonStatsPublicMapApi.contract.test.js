@@ -48,21 +48,20 @@ async function request(baseUrl, route) {
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.vendingsFile, 'vendings (2).csv');
     assert.strictEqual(res.data.selectedPolygon, 'Корецкий.geojson');
-    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2001', '2003']);
+    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2001']);
     assert.strictEqual(res.data.excludedNrpCount, 1);
     assert.strictEqual(res.data.cache.hit, false);
     assert.strictEqual(res.data.cache.ttlSeconds, 60);
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=problem');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.cache.hit, true);
-    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2001', '2003']);
+    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2001']);
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=full');
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.machines, []);
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=offline');
     assert.strictEqual(res.status, 200);
-    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['2003']);
-    assert.strictEqual(res.data.machines[0].isOfflineOver24h, true);
+    assert.deepStrictEqual(res.data.machines, []);
   } finally { server.close(); }
   console.log('polygonStatsPublicMapApi.contract.test.js passed');
 })().catch((error) => { console.error(error); process.exit(1); });
