@@ -2,7 +2,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { buildPolygonStats, buildHiddenMachinesExport, buildExcludedMachinesExport, buildPolygonStatsHistoryView, buildPolygonStatsMonthlyAverageView, buildPolygonStatsSnapshot, parseVendingsForPolygonStats, recordPolygonStatsMonthlyAverage, recordPolygonStatsSnapshot, resolveCityDataDir, resolveCityPolygonsDir } = require('../services/polygonStatsService');
+const { buildPolygonStats, buildHiddenMachinesExport, buildExcludedMachinesExport, buildPolygonStatsHistoryView, buildPolygonStatsMonthlyAverageView, buildPolygonStatsSnapshot, parseVendingsForPolygonStats, applyNrpNotRespondingScope, recordPolygonStatsMonthlyAverage, recordPolygonStatsSnapshot, resolveCityDataDir, resolveCityPolygonsDir } = require('../services/polygonStatsService');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-stats-'));
 const polygonsDir = path.join(dir, 'polygons');
@@ -93,6 +93,23 @@ assert.strictEqual(rows[0].dustPercent, 0);
 assert.strictEqual(rows[0].isEmpty, true);
 assert.strictEqual(rows[1].dustPercent, 100);
 assert.strictEqual(rows[1].isFull, true);
+
+
+const scopedRows = applyNrpNotRespondingScope([
+  { displayNumber: '1003', status: 'not_responding', isOfflineOver24h: true },
+  { displayNumber: '1012', status: 'not_responding', isOfflineOver24h: true },
+  { displayNumber: '1013', status: 'not_responding', isOfflineOver24h: false },
+  { displayNumber: '1014', status: 'ok', isOfflineOver24h: false }
+], ['1003']);
+assert.strictEqual(scopedRows[0].isNrpNotResponding, true);
+assert.strictEqual(scopedRows[0].isTransientNotResponding, undefined);
+assert.strictEqual(scopedRows[1].isNrpNotResponding, undefined);
+assert.strictEqual(scopedRows[1].isTransientNotResponding, undefined);
+assert.strictEqual(scopedRows[2].isNrpNotResponding, undefined);
+assert.strictEqual(scopedRows[2].isTransientNotResponding, true);
+assert.strictEqual(scopedRows[2].originalStatus, 'not_responding');
+assert.strictEqual(scopedRows[3].nrpScopeApplied, true);
+assert.strictEqual(scopedRows[3].isNrpNotResponding, undefined);
 
 const data = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center.geojson', now: new Date('2026-06-03T12:00:00+03:00') });
 assert.strictEqual(data.vendingsFile, 'vendings (2).csv');
