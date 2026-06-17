@@ -20,6 +20,7 @@ function writeNrpStateToUrl(query){
 const nrpPageSize = 200;
 let nrpTotalPages = 1;
 let nrpUserContext = { login: '', role: '', editorsAndAdmins: [], cityScope: [] };
+let nrpCityMeta = { cityScopeLabel: 'Все города', cityFilter: '' };
 let nrpRecordsCache = [];
 const nrpSelectedForBulkDelete = new Set();
 let nrpDataSourceLabel = 'актуальные данные';
@@ -91,6 +92,18 @@ function escapeHtml(value) {
         '"': '&quot;',
         "'": '&#039;'
     }[m]));
+}
+
+function cityScopeBadgeHtml(scopeLabel, cityFilter = '') {
+    return `<span class="finance-city-scope-badge">Применённый cityScope: ${escapeHtml(scopeLabel)}${cityFilter ? ` · фильтр: ${escapeHtml(cityFilter)}` : ''}</span>`;
+}
+
+function renderNrpCityScopeStatus() {
+    const html = cityScopeBadgeHtml(nrpCityMeta.cityScopeLabel || 'Все города', nrpCityMeta.cityFilter || '');
+    ['nrpCityScopeStatusDesktop', 'nrpCityScopeStatusMobile'].forEach((id) => {
+        const element = document.getElementById(id);
+        if (element) element.innerHTML = html;
+    });
 }
 
 
@@ -381,6 +394,8 @@ async function renderTables() {
     if (categoryFilter) params.set('category', categoryFilter);
     const data = await apiJson(`/api/nrp?${params.toString()}`);
     nrpDataSourceLabel = data.source ? `источник: ${data.source}` : 'актуальные данные';
+    nrpCityMeta = { cityScope: Array.isArray(data.cityScope) ? data.cityScope : [], cityScopeLabel: data.cityScopeLabel || 'Все города', cityFilter: data.cityFilter || city };
+    renderNrpCityScopeStatus();
     nrpRecordsCache = data.items || [];
     nrpPage = data.page || nrpPage;
     nrpTotalPages = data.pages || 1;
@@ -441,7 +456,7 @@ async function renderTables() {
       const empty = '<tr><td colspan="9">Нет записей</td></tr>';
       if (t1) t1.innerHTML = empty;
       if (t2) t2.innerHTML = empty;
-      setTableStatus('По выбранным фильтрам записи не найдены');
+      setTableStatus(`По выбранным фильтрам записи не найдены для города: ${nrpCityMeta.cityFilter || 'все доступные города'}`);
       updateNrpPaginationInfo();
       updateBulkDeleteButtonVisibility();
       attachActionHandlers();
@@ -864,6 +879,7 @@ function downloadNrp() {
     if (userFilter) params.set('createdBy', userFilter);
     const categoryFilter = currentNrpCategoryFilter();
     if (categoryFilter) params.set('category', categoryFilter);
+    renderNrpCityScopeStatus();
     window.location.href = `/api/nrp/download?${params.toString()}`;
 }
 

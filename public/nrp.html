@@ -329,7 +329,7 @@
                 <input type="file" id="nrpFile" accept=".csv,.txt">
                 <button class="nrp-btn app-mobile-action" id="uploadBtnMobile">Загрузить файл</button>
                 <button class="nrp-btn app-mobile-action" id="downloadBtnMobile">Скачать CSV</button><button class="nrp-btn app-mobile-action" id="checkOnlineBtnMobile" type="button">Проверить онлайн</button><span id="nrpSourceBadgeMobile" class="nrp-template-link" class="nrp-source-badge">Источник: ...</span>
-                <span id="uploadInfo"></span>
+                <span id="nrpCityScopeStatusMobile" class="finance-city-scope-muted" role="status" aria-live="polite">Города: загружаем...</span><span id="uploadInfo"></span>
             </div>
         </div>
         <div class="nrp-card app-mobile-card nrp-manual-card">
@@ -411,7 +411,7 @@
                     <button class="ap-plus" type="button" id="openUploadModalBtn">+</button>
                     <input class="ap-search app-mobile-input" id="searchDisplayDesktop" placeholder="Поиск по номеру, названию, адресу, трекеру, причине"><select class="ap-search app-mobile-select" id="nrpCityFilterDesktop"><option value="">Все доступные города</option></select><select class="ap-search app-mobile-select" id="nrpUserFilterDesktop"><option value="">Все пользователи</option></select><select class="ap-search app-mobile-select" id="nrpCategoryFilterDesktop"><option value="">Все категории</option><option value="tracker">С трекером</option><option value="pending_tracker">Ждут трекер</option><option value="observed">Наблюдать</option><option value="important">Важные</option><option value="archived">Архив</option><option value="warehouse">На складе</option><option value="new">Новые</option></select><button class="chip-btn" id="nrpRetryBtn" type="button">Повторить</button><button class="chip-btn" id="nrpBulkWarehouseBtn" type="button" hidden>На склад</button><button class="chip-btn" id="nrpBulkNewBtn" type="button" hidden>В новые</button><button class="chip-btn" id="nrpBulkDeleteNewBtn" type="button" hidden>Удалить выбранные</button>
                 </div>
-                <div class="ap-stats" id="apStats"><span>Всего <b>0</b></span><span>С трекером <b>0</b></span><span>Без трекера <b>0</b></span></div>
+                <div id="nrpCityScopeStatusDesktop" class="finance-city-scope-muted" role="status" aria-live="polite">Города: загружаем...</div><div class="ap-stats" id="apStats"><span>Всего <b>0</b></span><span>С трекером <b>0</b></span><span>Без трекера <b>0</b></span></div>
                 <div class="nrp-card app-mobile-card nrp-card-head">
                     <h3 class="nrp-h3-reset">Файлы NRP</h3>
                     <div class="nrp-head-actions">

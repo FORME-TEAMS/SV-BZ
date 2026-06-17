@@ -430,10 +430,14 @@ function csvEscape(value) {
     return csvService.csvEscape(value, ';');
 }
 
-function toCsv(records) {
-    const lines = [CSV_HEADERS.map(([, title]) => csvEscape(title)).join(';')];
+function toCsv(records, cityMeta = null) {
+    const appliedHeaders = cityMeta ? [['appliedCityScope', 'applied_city_scope'], ['appliedCityFilter', 'applied_city_filter']] : [];
+    const headers = [...appliedHeaders, ...CSV_HEADERS];
+    const lines = [headers.map(([, title]) => csvEscape(title)).join(';')];
     records.map(normalizeRecord).forEach((record) => {
-        lines.push(CSV_HEADERS.map(([field]) => {
+        const appliedValues = cityMeta ? { appliedCityScope: cityMeta.cityScopeLabel || 'Все города', appliedCityFilter: cityMeta.cityFilter || '' } : {};
+        lines.push(headers.map(([field]) => {
+            if (Object.prototype.hasOwnProperty.call(appliedValues, field)) return csvEscape(appliedValues[field]);
             const value = typeof record[field] === 'boolean' ? (record[field] ? 'Да' : 'Нет') : record[field];
             return csvEscape(value);
         }).join(';'));

@@ -34,6 +34,19 @@ function sendNrpError(res, error, fileName = '') {
     res.status(status).json({ error: error.message, code: error.code, errors: [{ row: 0, column: 'file', value: fileName || '', reason: error.message }] });
 }
 
+function cityScopeLabel(scope = []) {
+    return Array.isArray(scope) && scope.length ? scope.join(', ') : 'Все города';
+}
+
+function nrpCityMeta(req, cityScope = [], query = {}) {
+    const cityFilter = String(query.city || '').trim();
+    return {
+        cityScope: Array.isArray(cityScope) ? cityScope : [],
+        cityScopeLabel: cityScopeLabel(cityScope),
+        cityFilter
+    };
+}
+
 
 function isNrpAdmin(req) {
     return req.authUser?.role === 'admin';
@@ -243,14 +256,14 @@ router.get('/', async (req, res) => {
             const base = await nrpRepository.listPage({ page: 1, size: 1, tab: 'all', cityScope, createdBy: req.query.createdBy });
             const onlineCount = await onlineCountForScope(cityScope, online.statuses, { createdBy: req.query.createdBy });
             res.setHeader('X-NRP-Data-Source', storage.source);
-            return res.json({ ...page, filters: nrpResponseFilters('online', req.query.q || req.query.search || '', { createdBy: req.query.createdBy, category: req.query.category }), counts: { ...(base.counts || {}), online: onlineCount }, source: storage.source, onlineSource: online.source });
+            return res.json({ ...page, filters: nrpResponseFilters('online', req.query.q || req.query.search || '', { createdBy: req.query.createdBy, category: req.query.category }), counts: { ...(base.counts || {}), online: onlineCount }, source: storage.source, onlineSource: online.source, ...nrpCityMeta(req, cityScope, req.query) });
         }
         const page = await nrpRepository.listPage({ page: req.query.page, size: req.query.size, tab: requestTab, query: req.query.q || req.query.search, cityScope, createdBy: req.query.createdBy, category: req.query.category });
         const online = readOnlineVendingStatuses();
         const onlineCount = await onlineCountForScope(cityScope, online.statuses, { createdBy: req.query.createdBy });
         res.setHeader('X-NRP-Data-Source', storage.source);
         console.log(`📤 GET /api/nrp: returning ${page.items.length}/${page.total} records from ${storage.source}`);
-        res.json({ ...page, counts: { ...(page.counts || {}), online: onlineCount }, source: storage.source, onlineSource: online.source });
+        res.json({ ...page, counts: { ...(page.counts || {}), online: onlineCount }, source: storage.source, onlineSource: online.source, ...nrpCityMeta(req, cityScope, req.query) });
     } catch (error) {
         console.error('❌ Error in GET /:', error.message);
         sendNrpError(res, error, req.file?.originalname);
@@ -497,8 +510,9 @@ router.get('/download', async (req, res) => {
         if (cityScope === null) return res.status(403).json({ error: 'Нет доступа к городу NRP' });
         let filtered = await nrpRepository.listForExport({ tab: requestTab === 'online' ? 'all' : requestTab, query: req.query.q || req.query.search, cityScope, createdBy: req.query.createdBy, category: req.query.category });
         if (requestTab === 'online') filtered = onlineOnly(filtered, readOnlineVendingStatuses().statuses);
-        await logAudit({ entityType: 'nrp', entityId: 'download', action: 'export_csv', createdBy: currentLogin(req), after: { tab: requestTab, query: req.query.q || req.query.search || '', count: filtered.length } });
-        const csv = toCsv(filtered);
+        const cityMeta = nrpCityMeta(req, cityScope, req.query);
+        await logAudit({ entityType: 'nrp', entityId: 'download', action: 'export_csv', createdBy: currentLogin(req), after: { tab: requestTab, query: req.query.q || req.query.search || '', count: filtered.length, ...cityMeta } });
+        const csv = toCsv(filtered, cityMeta);
         const suffix = new Date().toISOString().slice(0, 10);
         const tabName = ({ all: 'all', tracker: 'tracker', pending_tracker: 'pending_tracker', observed: 'observed', important: 'important', archived: 'archived', warehouse: 'warehouse', unprocessed: 'new', online: 'online' }[requestTab] || 'tracker');
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');

@@ -816,3 +816,56 @@
 48. [x] Tasks URL state behavior unchanged.
 49. [x] Frontend city context coverage now includes finance ops and tasks.
 50. [x] Следующий logical slice: salary/NRP frontend city context parity review.
+
+## Batch 28 — выполнено 2026-06-17 (50 задач, без учёта тестов)
+
+1. [x] Начат salary/NRP frontend city context parity review.
+2. [x] NRP получил server helper `cityScopeLabel`.
+3. [x] NRP получил server helper `nrpCityMeta`.
+4. [x] NRP list response для обычных вкладок возвращает `cityScope`.
+5. [x] NRP list response для обычных вкладок возвращает `cityScopeLabel`.
+6. [x] NRP list response для обычных вкладок возвращает `cityFilter`.
+7. [x] NRP list response для online вкладки возвращает `cityScope`.
+8. [x] NRP list response для online вкладки возвращает `cityScopeLabel`.
+9. [x] NRP list response для online вкладки возвращает `cityFilter`.
+10. [x] NRP download вычисляет `cityMeta` один раз перед audit/CSV.
+11. [x] NRP download audit сохраняет `cityScope`.
+12. [x] NRP download audit сохраняет `cityScopeLabel`.
+13. [x] NRP download audit сохраняет `cityFilter`.
+14. [x] NRP download передаёт city meta в CSV builder.
+15. [x] NRP CSV builder получил optional `cityMeta` argument.
+16. [x] NRP CSV builder сохраняет прежний формат без `cityMeta`.
+17. [x] NRP CSV builder добавляет `applied_city_scope` при наличии city meta.
+18. [x] NRP CSV builder добавляет `applied_city_filter` при наличии city meta.
+19. [x] NRP CSV строки заполняют applied city scope.
+20. [x] NRP CSV строки заполняют applied city filter.
+21. [x] NRP frontend получил `nrpCityMeta` state.
+22. [x] NRP frontend получил `cityScopeBadgeHtml` helper.
+23. [x] NRP frontend получил `renderNrpCityScopeStatus` helper.
+24. [x] NRP desktop получил `nrpCityScopeStatusDesktop` region.
+25. [x] NRP mobile получил `nrpCityScopeStatusMobile` region.
+26. [x] NRP city scope regions используют `finance-city-scope-muted`.
+27. [x] NRP city scope regions имеют `role="status"`.
+28. [x] NRP city scope regions имеют `aria-live="polite"`.
+29. [x] NRP frontend читает `cityScope` из list response.
+30. [x] NRP frontend читает `cityScopeLabel` из list response.
+31. [x] NRP frontend читает `cityFilter` из list response.
+32. [x] NRP frontend обновляет badge после загрузки списка.
+33. [x] NRP frontend refreshes badge перед download.
+34. [x] NRP empty state теперь упоминает city context.
+35. [x] NRP download сохраняет прежние tab/query/user/category params.
+36. [x] NRP city filter controls остаются прежними.
+37. [x] NRP creator filter controls остаются прежними.
+38. [x] NRP category filter controls остаются прежними.
+39. [x] Salary получил `cityScopeBadgeHtml` helper.
+40. [x] Salary city stats используют `finance-city-scope-badge`.
+41. [x] Salary city stats используют `finance-city-scope-muted` wrapper.
+42. [x] Salary сохраняет filtered-by-city diagnostics.
+43. [x] Salary сохраняет unknown-city diagnostics.
+44. [x] Salary сохраняет duplicate timing diagnostics.
+45. [x] Salary city scope display теперь визуально совпадает с finance ops/tasks badges.
+46. [x] NRP city scope display теперь визуально совпадает с finance ops/tasks badges.
+47. [x] Applied-city frontend parity расширен на NRP.
+48. [x] Applied-city frontend parity расширен на Salary.
+49. [x] Applied-city CSV parity расширен на NRP download.
+50. [x] Следующий logical slice: salary API/export applied-city metadata parity.
