@@ -48,7 +48,8 @@
         ['navHeatmapDesktop', 'heatmap', 'Тепловая карта', '/heatmap', 'heatmap', true],
         ['navAvailabilityMapDesktop', 'availability-map', 'Карта SLA', '/availability-map', 'availability', false],
         ['navPolygonStatsDesktop', 'polygon-stats', 'Статистика полигонов', '/polygon-stats', 'stats', false],
-        ['navDailyCheckDesktop', 'daily-check', 'Чекинг дня', '/daily-check', 'availability', false]
+        ['navDailyCheckDesktop', 'daily-check', 'Чекинг дня', '/daily-check', 'availability', false],
+        ['navStreetWorkersDesktop', 'street-workers', 'Уличники', '/street-workers', 'availability', false]
       ]},
       { title: 'Администрирование', items: [
         ['navFormAdminDesktop', 'form-admin', 'Формы', '/report-form-admin', 'forms', false]

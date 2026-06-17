@@ -1,0 +1,44 @@
+process.env.DB_ENABLED = 'false';
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const express = require('express');
+const router = require('../routes/streetWorkers');
+
+function listen(app) { return new Promise((resolve) => { const server = app.listen(0, '127.0.0.1', () => resolve(server)); }); }
+async function request(baseUrl, route, options = {}) {
+  const response = await fetch(`${baseUrl}${route}`, options);
+  const data = await response.json().catch(() => ({}));
+  return { status: response.status, data };
+}
+
+(async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'street-workers-api-'));
+  const mskDir = path.join(dir, 'msk');
+  fs.mkdirSync(mskDir, { recursive: true });
+  fs.writeFileSync(path.join(mskDir, 'vendings.csv'), [
+    'DisplayNumber;PlaceName;Address;Status;LocationLatitude;LocationLongitude;CellsTotal;FreeCellsCount',
+    '97896;Парк Горького;Москва;ok;55.729;37.603;48;12',
+    '91428;ВДНХ;Москва;not_responding;55.829;37.633;24;0'
+  ].join('\n'));
+  const app = express();
+  app.use(express.json());
+  app.locals.streetWorkersDataDir = dir;
+  app.use('/api/street-workers', router);
+  const server = await listen(app);
+  try {
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+    let res = await request(baseUrl, '/api/street-workers/machines?city=Москва');
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.cityScopeLabel, 'Москва');
+    assert.strictEqual(res.data.cityFilter, 'Москва');
+    assert.strictEqual(res.data.stats.total, 21);
+    assert.ok(res.data.machines.some((machine) => machine.displayNumber === '97896' && machine.statusKind === 'online'));
+    assert.ok(res.data.machines.some((machine) => machine.displayNumber === '91428' && machine.statusKind === 'offline'));
+    res = await request(baseUrl, '/api/street-workers/machines', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ city: 'Москва', displayNumber: '12345' }) });
+    assert.strictEqual(res.status, 400);
+    assert.match(res.data.error, /База данных недоступна/);
+  } finally { server.close(); }
+  console.log('streetWorkersApi.contract.test.js passed');
+})().catch((error) => { console.error(error); process.exit(1); });

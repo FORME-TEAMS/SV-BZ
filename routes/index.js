@@ -25,6 +25,7 @@ const dailyCheckRouter = require('./dailyCheck');
 const polygonMachineFilterRouter = require('./polygonMachineFilter');
 const reportFormRouter = require('./reportForm');
 const locationBookingsRouter = require('./locationBookings');
+const streetWorkersRouter = require('./streetWorkers');
 const { canAccessModule } = require('../services/authService');
 
 router.use('/api/bookings', requireModule('slots'), bookingsRouter);
@@ -41,6 +42,7 @@ router.use('/api/availability-map', requireModule('heatmap'), availabilityMapRou
 router.use('/api/polygon-stats', requireModule('heatmap'), polygonStatsRouter);
 router.use('/api/daily-check', requireModule('heatmap'), dailyCheckRouter);
 router.use('/api/polygon-machine-filter', requireModule('heatmap'), polygonMachineFilterRouter);
+router.use('/api/street-workers', requireModule('heatmap'), streetWorkersRouter);
 router.use('/api', reportFormRouter);
 
 router._private = { isPublicApiRoute: isPublicApiRequest };
