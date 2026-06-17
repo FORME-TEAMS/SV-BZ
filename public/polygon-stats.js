@@ -255,6 +255,7 @@
     const onlineInDbNumbers = Array.isArray(nrpInfo.onlineInDbNumbers) ? nrpInfo.onlineInDbNumbers : [];
     const nrpHint = `В базе на полигоне: ${fmt(nrpInfo.inDbOnPolygon ?? nrpScope.matchedSelectedPolygon ?? 0)}, >24ч: ${fmt(nrpInfo.offlineOver24h ?? nrpSources.over24WithoutNrp ?? 0)}, <24ч: ${fmt(nrpInfo.offlineUnder24h ?? nrpSources.hiddenUnder24WithoutNrp ?? 0)}`;
     const cards = byId('polygonStatsCards');
+    const infoCards = byId('polygonStatsInfoCards');
     if (!cards) return;
     cards.innerHTML = [
       statCard('total', 'Всего аппаратов', fmt(stats.total), data.selectedPolygon ? polygonLabel(data.selectedPolygon) : 'Все полигоны'),
@@ -262,7 +263,10 @@
       statCard('emptyPercent', 'Пустые', pct(stats.emptyPercent), metricHint('emptyPercent', `${fmt(stats.empty)} с запыленностью 0%`), metricTone('emptyPercent', stats.emptyPercent)),
       statCard('fullPercent', 'Полные', pct(stats.fullPercent), metricHint('fullPercent', `${fmt(stats.full)} с запыленностью 100%`), metricTone('fullPercent', stats.fullPercent)),
       statCard('excluded', 'Исключено', fmt((excluded.vendingType || 0) + (excluded.notResponding || 0) + (excluded.machinePrefix || 0) + (excluded.taxi || 0) + (excluded.webArena || 0) + (excluded.hiddenLocation || 0)), `VendingType: ${fmt(excluded.vendingType)}, not_responding: ${fmt(excluded.notResponding)}, ldx/LDX/nas_rus: ${fmt(excluded.machinePrefix)}, Такси: ${fmt(excluded.taxi)}, ВЭБ Арена из доступности: ${fmt(excluded.webArena)}, @: ${fmt(excluded.hiddenLocation)}. ${nrpHint}`),
-      statCard('outsidePolygon', 'Вне полигона', fmt(excluded.outsidePolygon || 0), `Файл: ${data.vendingsFile || '—'}`),
+      statCard('outsidePolygon', 'Вне полигона', fmt(excluded.outsidePolygon || 0), `Файл: ${data.vendingsFile || '—'}`)
+    ].join('');
+    if (!infoCards) return;
+    infoCards.innerHTML = [
       infoCard('НРП из файла на полигоне', fmt(nrpInfo.totalNotRespondingOnPolygon ?? 0), [
         `В нашей базе (обработано): ${fmt(nrpInfo.inDbOnPolygon ?? 0)}; NRP not_responding в базе: ${fmt(nrpInfo.inDbNotResponding ?? nrpSources.inNrp ?? 0)}`,
         `>24ч не в сети: ${fmt(nrpInfo.offlineOver24h ?? 0)}, из них в базе: ${fmt(nrpInfo.offlineOver24hInDb ?? 0)}`,
