@@ -166,9 +166,9 @@ function applyNrpNotRespondingScope(rows = [], nrpDisplayNumbers = null, now = n
   return rows.map((row) => {
     const scopedRow = { ...row, nrpScopeApplied: true };
     if (!isExcludedStatus(row.status)) return scopedRow;
-    const isListedOnNrpSite = nrpNumbers.has(normalizeText(row.displayNumber));
-    if (row.isOfflineOver24h === true) return { ...scopedRow, isNrpNotResponding: isListedOnNrpSite };
-    return { ...scopedRow, originalStatus: row.status, isNrpNotResponding: isListedOnNrpSite, isTransientNotResponding: true };
+    if (nrpNumbers.has(normalizeText(row.displayNumber))) return { ...scopedRow, isNrpNotResponding: true };
+    if (row.isOfflineOver24h === true) return scopedRow;
+    return { ...scopedRow, originalStatus: row.status, isTransientNotResponding: true };
   });
 }
 
@@ -233,7 +233,7 @@ function nrpPolygonScopeStats(rows = [], polygons = [], selectedPolygon = null, 
 
 function shouldHideNotRespondingFromPolygonStats(row) {
   if (!isExcludedStatus(row.status)) return false;
-  if (row.nrpScopeApplied) return row.isTransientNotResponding === true;
+  if (row.nrpScopeApplied) return row.isNrpNotResponding === true || row.isTransientNotResponding === true;
   return true;
 }
 
@@ -370,13 +370,13 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   rows.forEach((row) => {
     if (!row.displayNumber) return;
     if (row.isTransientNotResponding) return;
+    if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) { excluded.invalidCoordinates += 1; return; }
+    if (selectedPolygon && !pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry)) { excluded.outsidePolygon += 1; return; }
     if (isExcludedVendingType(row.vendingType)) { excluded.vendingType += 1; return; }
     if (isExcludedMachine(row)) { excluded.machinePrefix += 1; return; }
     if (isTaxiMachine(row)) { excluded.taxi += 1; return; }
     if (isHiddenLocation(row.placeName) || row.isHiddenInVendings) { excluded.hiddenLocation += 1; return; }
-    if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) { excluded.invalidCoordinates += 1; return; }
     addToPolygonBucket(row);
-    if (selectedPolygon && !pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry)) { excluded.outsidePolygon += 1; return; }
     viewMachines.push(row);
     if (isAvailabilityExcludedLocation(row)) excluded.webArena += 1; else availabilityMachines.push(row);
     if (shouldHideNotRespondingFromPolygonStats(row)) { excluded.notResponding += 1; return; }
@@ -480,11 +480,11 @@ function excludedMachineEntries({ rows = [], selectedPolygon = null } = {}) {
   rows.forEach((row) => {
     if (!row.displayNumber) return;
     if (row.isTransientNotResponding) return;
+    if (!inSelectedPolygon(row)) return;
     if (isExcludedVendingType(row.vendingType)) { entries.push({ reason: 'VendingType', row }); return; }
     if (isExcludedMachine(row)) { entries.push({ reason: EXCLUDED_MACHINE_PREFIX_LABEL, row }); return; }
     if (isTaxiMachine(row)) { entries.push({ reason: 'Такси', row }); return; }
     if (isHiddenLocation(row.placeName) || row.isHiddenInVendings) { entries.push({ reason: isHiddenLocation(row.placeName) ? '@' : 'Hidden=true', row }); return; }
-    if (!inSelectedPolygon(row)) return;
     const reasons = [];
     if (isAvailabilityExcludedLocation(row)) reasons.push('ВЭБ Арена из доступности');
     if (shouldHideNotRespondingFromPolygonStats(row)) reasons.push('not_responding');
