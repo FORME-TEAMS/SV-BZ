@@ -22,9 +22,9 @@ async function textRequest(baseUrl, route) {
   const mskDir = path.join(dir, 'msk');
   fs.mkdirSync(mskDir, { recursive: true });
   fs.writeFileSync(path.join(mskDir, 'vendings.csv'), [
-    'DisplayNumber;PlaceName;Address;Status;LocationLatitude;LocationLongitude;CellsTotal;FreeCellsCount',
-    '97896;Парк Горького;Москва;ok;55.729;37.603;48;12',
-    '91428;ВДНХ;Москва;not_responding;55.829;37.633;24;0'
+    'DisplayNumber;PlaceName;Address;Status;LocationLatitude;LocationLongitude;CellsTotal;FreeCellsCount;Disconnections;UpdatedAt',
+    '97896;Парк Горького;Москва;ok;55.729;37.603;48;12;[];2026-06-16T10:00:00+03:00',
+    '91428;ВДНХ;Москва;not_responding;55.829;37.633;24;0;"[{""disconnection_time"":""2026-06-16T07:00:00+03:00""}]";2026-06-16T08:00:00+03:00'
   ].join('\n'));
   const app = express();
   app.use(express.json());
@@ -39,12 +39,16 @@ async function textRequest(baseUrl, route) {
     assert.strictEqual(res.data.cityFilter, 'Москва');
     assert.strictEqual(res.data.stats.total, 21);
     assert.ok(res.data.machines.some((machine) => machine.displayNumber === '97896' && machine.statusKind === 'online'));
-    assert.ok(res.data.machines.some((machine) => machine.displayNumber === '91428' && machine.statusKind === 'offline'));
+    const offlineMachine = res.data.machines.find((machine) => machine.displayNumber === '91428');
+    assert.strictEqual(offlineMachine.statusKind, 'offline');
+    assert.strictEqual(offlineMachine.offlineSince, '2026-06-16T07:00:00+03:00');
+    assert.ok(offlineMachine.offlineDurationLabel);
     assert.ok(res.data.machines.some((machine) => machine.displayNumber === '97896' && machine.source === 'default'));
     const csv = await textRequest(baseUrl, '/api/street-workers/machines/export.csv?city=Москва');
     assert.strictEqual(csv.status, 200);
     assert.match(csv.headers.get('content-type') || '', /text\/csv/);
     assert.ok(csv.text.includes('applied_city_scope;applied_city_filter;city;display_number'));
+    assert.ok(csv.text.includes('offline_since;offline_duration'));
     assert.ok(csv.text.includes('Москва;Москва;Москва;97896;В сети'));
     res = await request(baseUrl, '/api/street-workers/machines/97896?city=Москва', { method: 'DELETE' });
     assert.strictEqual(res.status, 400);

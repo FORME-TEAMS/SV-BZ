@@ -58,6 +58,7 @@
       <div class="street-workers-card-top"><div><div class="street-workers-number">#${escapeHtml(machine.displayNumber)}</div><h3>${escapeHtml(machine.placeName || 'Название не найдено')}</h3></div><span>${escapeHtml(machine.statusLabel)}</span></div>
       <p>${escapeHtml(machine.address || 'Адрес не найден в vendings')}</p>
       <div class="street-workers-card-meta"><span>${escapeHtml(cells)}</span><span>${escapeHtml(coords)}</span></div>
+      ${machine.statusKind === 'offline' ? `<div class="street-workers-offline-duration">Не в сети: ${escapeHtml(machine.offlineDurationLabel || 'неизвестно')}${machine.offlineSince ? ` · с ${escapeHtml(machine.offlineSince)}` : ''}</div>` : ''}
       <div class="street-workers-card-meta"><span>Источник: ${escapeHtml(machine.source || '—')}</span><span>Добавил: ${escapeHtml(machine.createdBy || '—')}</span></div>
       <div class="street-workers-raw-status">vendings status: ${escapeHtml(machine.status || '—')}</div>
       <button class="street-workers-remove" type="button" data-display-number="${escapeHtml(machine.displayNumber)}">Удалить из списка</button>

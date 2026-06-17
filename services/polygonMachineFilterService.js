@@ -120,6 +120,8 @@ function parseVendings(filePath) {
   const lonIdx = findHeaderIndex(headers, [/locationlongitude/, /longitude/, /долгот/], 21);
   const totalIdx = findHeaderIndex(headers, [/cellstotal/, /cells total/, /всего.*ячеек/, /total.*cell/], -1);
   const freeIdx = findHeaderIndex(headers, [/freecellscount/, /free cells count/, /пуст.*ячеек/, /свободн.*ячеек/, /free.*cell/], -1);
+  const updatedAtIdx = findHeaderIndex(headers, [/^updatedat$/, /^updated_at$/, /обновл/], -1);
+  const disconnectionsIdx = findHeaderIndex(headers, [/^disconnections$/, /отключ/], -1);
 
   const rows = [];
   (parsed.rows || []).forEach((row) => {
@@ -136,7 +138,9 @@ function parseVendings(filePath) {
       lat: normalizeNumber(cells[latIdx]),
       lon: normalizeNumber(cells[lonIdx]),
       totalCells: totalIdx >= 0 ? normalizeNumber(cells[totalIdx]) : null,
-      freeCells: freeIdx >= 0 ? normalizeNumber(cells[freeIdx]) : null
+      freeCells: freeIdx >= 0 ? normalizeNumber(cells[freeIdx]) : null,
+      updatedAt: updatedAtIdx >= 0 ? normalizeText(cells[updatedAtIdx]) : '',
+      disconnections: disconnectionsIdx >= 0 ? normalizeText(cells[disconnectionsIdx]) : ''
     });
   });
   return rows;

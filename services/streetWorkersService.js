@@ -44,6 +44,46 @@ function machineStatusLabel(status = '') {
   return 'Нет данных';
 }
 
+
+function parseDateMs(value) {
+  const ms = Date.parse(String(value || '').trim());
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function latestDisconnectionStart(disconnections = '') {
+  try {
+    const parsed = JSON.parse(String(disconnections || '[]'));
+    if (!Array.isArray(parsed)) return '';
+    const starts = parsed
+      .map((item) => item && !item.connection_time ? item.disconnection_time : '')
+      .filter(Boolean)
+      .sort((a, b) => (parseDateMs(b) || 0) - (parseDateMs(a) || 0));
+    if (starts[0]) return starts[0];
+    return (parsed.map((item) => item?.disconnection_time).filter(Boolean).sort((a, b) => (parseDateMs(b) || 0) - (parseDateMs(a) || 0))[0]) || '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function formatDuration(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return '';
+  const totalMinutes = Math.floor(ms / 60000);
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) return `${days} д ${hours} ч`;
+  if (hours > 0) return `${hours} ч ${minutes} мин`;
+  return `${minutes} мин`;
+}
+
+function offlineInfo(vending, statusKind, now = Date.now()) {
+  if (statusKind !== 'offline' || !vending) return { offlineSince: '', offlineDurationMs: null, offlineDurationLabel: '' };
+  const offlineSince = latestDisconnectionStart(vending.disconnections) || vending.updatedAt || '';
+  const sinceMs = parseDateMs(offlineSince);
+  const offlineDurationMs = sinceMs ? Math.max(0, Number(now) - sinceMs) : null;
+  return { offlineSince, offlineDurationMs, offlineDurationLabel: formatDuration(offlineDurationMs) };
+}
+
 function buildVendingsIndex(dataDir) {
   const vendings = pickVendingsFile(dataDir);
   if (!vendings || !fs.existsSync(vendings.fullPath)) return { vendingsFile: '', rowsByNumber: new Map() };
@@ -55,7 +95,7 @@ function buildVendingsIndex(dataDir) {
   return { vendingsFile: vendings.name, rowsByNumber };
 }
 
-function decorateStreetWorkerMachines(numbers = [], { dataDir, city = DEFAULT_CITY } = {}) {
+function decorateStreetWorkerMachines(numbers = [], { dataDir, city = DEFAULT_CITY, now = Date.now() } = {}) {
   const { vendingsFile, rowsByNumber } = buildVendingsIndex(dataDir || path.join(process.cwd(), 'data'));
   const machines = uniqueMachineNumbers(numbers).map((displayNumber) => {
     const vending = rowsByNumber.get(displayNumber) || null;
@@ -73,7 +113,8 @@ function decorateStreetWorkerMachines(numbers = [], { dataDir, city = DEFAULT_CI
       lat: Number.isFinite(vending?.lat) ? vending.lat : null,
       lon: Number.isFinite(vending?.lon) ? vending.lon : null,
       totalCells: Number.isFinite(vending?.totalCells) ? vending.totalCells : null,
-      freeCells: Number.isFinite(vending?.freeCells) ? vending.freeCells : null
+      freeCells: Number.isFinite(vending?.freeCells) ? vending.freeCells : null,
+      ...offlineInfo(vending, statusKind, now)
     };
   });
   const stats = machines.reduce((acc, machine) => {
@@ -95,7 +136,7 @@ function csvEscape(value) {
 function buildStreetWorkersCsv(view = {}, cityMeta = {}) {
   const headers = [
     'applied_city_scope', 'applied_city_filter', 'city', 'display_number', 'status_label', 'status_raw',
-    'found_in_vendings', 'place_name', 'address', 'lat', 'lon', 'free_cells', 'total_cells', 'source', 'created_by', 'created_at'
+    'found_in_vendings', 'offline_since', 'offline_duration', 'place_name', 'address', 'lat', 'lon', 'free_cells', 'total_cells', 'source', 'created_by', 'created_at'
   ];
   const scope = cityMeta.cityScopeLabel || view.city || DEFAULT_CITY;
   const filter = cityMeta.cityFilter || view.city || DEFAULT_CITY;
@@ -107,6 +148,8 @@ function buildStreetWorkersCsv(view = {}, cityMeta = {}) {
     status_label: machine.statusLabel,
     status_raw: machine.status,
     found_in_vendings: machine.foundInVendings ? 'yes' : 'no',
+    offline_since: machine.offlineSince || '',
+    offline_duration: machine.offlineDurationLabel || '',
     place_name: machine.placeName,
     address: machine.address,
     lat: machine.lat ?? '',
@@ -194,11 +237,11 @@ async function removeStreetWorkerMachine(pool, { city = DEFAULT_CITY, displayNum
   return { displayNumber: clean, removed: Number(result?.affectedRows || 0) > 0 };
 }
 
-async function buildStreetWorkersView({ pool, city = DEFAULT_CITY, dataDir } = {}) {
+async function buildStreetWorkersView({ pool, city = DEFAULT_CITY, dataDir, now = Date.now() } = {}) {
   const stored = await listStoredStreetWorkerMachines(pool, city);
   const numbers = stored.map((item) => item.displayNumber);
   const metaByNumber = new Map(stored.map((item) => [item.displayNumber, item]));
-  const decorated = decorateStreetWorkerMachines(numbers, { dataDir, city });
+  const decorated = decorateStreetWorkerMachines(numbers, { dataDir, city, now });
   decorated.machines = decorated.machines.map((machine) => ({ ...machine, ...(metaByNumber.get(machine.displayNumber) || {}) }));
   return { city, numbers, ...decorated, dbBacked: Boolean(pool) };
 }
@@ -210,6 +253,9 @@ module.exports = {
   defaultStreetWorkerMachines,
   machineStatusKind,
   machineStatusLabel,
+  latestDisconnectionStart,
+  formatDuration,
+  offlineInfo,
   decorateStreetWorkerMachines,
   buildStreetWorkersCsv,
   ensureStreetWorkerMachinesTable,

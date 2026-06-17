@@ -1293,3 +1293,56 @@
 48. [x] Street-workers UI получил кнопку `Скачать CSV`.
 49. [x] Street-workers UI получил кнопку удаления на карточке аппарата.
 50. [x] Следующий logical slice: street-workers bulk import, city admin filters and top-level checklist closure.
+
+## Batch 37 — выполнено 2026-06-17 (50 задач, без учёта тестов)
+
+1. [x] Начат street-workers offline duration slice.
+2. [x] Vendings parser читает колонку `UpdatedAt`.
+3. [x] Vendings parser читает колонку `updated_at`.
+4. [x] Vendings parser поддерживает русские варианты колонки обновления.
+5. [x] Vendings parser читает колонку `Disconnections`.
+6. [x] Vendings parser поддерживает русские варианты колонки отключений.
+7. [x] Street-workers service получил parser даты отключения.
+8. [x] Street-workers service получил helper поиска последнего отключения.
+9. [x] Helper отключений безопасно обрабатывает пустой JSON.
+10. [x] Helper отключений безопасно обрабатывает невалидный JSON.
+11. [x] Helper отключений выбирает открытое отключение без `connection_time`.
+12. [x] Helper отключений сортирует события по `disconnection_time`.
+13. [x] Helper отключений использует последнее событие как fallback.
+14. [x] Street-workers service получил formatter длительности.
+15. [x] Formatter длительности показывает минуты для коротких простоев.
+16. [x] Formatter длительности показывает часы и минуты.
+17. [x] Formatter длительности показывает дни и часы.
+18. [x] Offline info вычисляется только для аппаратов `offline`.
+19. [x] Online аппараты получают пустые offline duration поля.
+20. [x] Missing аппараты получают пустые offline duration поля.
+21. [x] Offline info использует `Disconnections` как основной источник.
+22. [x] Offline info использует `UpdatedAt` как fallback.
+23. [x] Offline info возвращает `offlineSince`.
+24. [x] Offline info возвращает `offlineDurationMs`.
+25. [x] Offline info возвращает `offlineDurationLabel`.
+26. [x] Decorate street-workers принимает `now` для воспроизводимого расчёта.
+27. [x] Build street-workers view прокидывает `now` в decorator.
+28. [x] Machine card JSON payload содержит `offlineSince`.
+29. [x] Machine card JSON payload содержит `offlineDurationMs`.
+30. [x] Machine card JSON payload содержит `offlineDurationLabel`.
+31. [x] CSV export получил колонку `offline_since`.
+32. [x] CSV export получил колонку `offline_duration`.
+33. [x] CSV rows заполняют `offline_since` для offline аппаратов.
+34. [x] CSV rows заполняют `offline_duration` для offline аппаратов.
+35. [x] CSV rows оставляют offline поля пустыми для online аппаратов.
+36. [x] CSV rows оставляют offline поля пустыми для missing аппаратов.
+37. [x] UI карточка показывает блок `Не в сети` только для offline аппаратов.
+38. [x] UI карточка показывает человекочитаемую длительность простоя.
+39. [x] UI карточка показывает дату/время начала отключения, если оно известно.
+40. [x] UI карточка показывает `неизвестно`, если длительность offline не вычислена.
+41. [x] Offline duration block экранирует данные из API.
+42. [x] Offline duration block не показывается для online аппаратов.
+43. [x] Offline duration block не показывается для missing vendings аппаратов.
+44. [x] Добавлен отдельный стиль для offline duration блока.
+45. [x] Стиль offline duration визуально связан с красным offline состоянием.
+46. [x] Street-workers service exports включает offline helper для покрытия.
+47. [x] API response сохраняет прежние stats и city meta вместе с offline fields.
+48. [x] Export response сохраняет прежние applied city columns вместе с offline fields.
+49. [x] UI сохраняет add/delete/export flows после добавления offline duration.
+50. [x] Следующий logical slice: street-workers bulk import and operations filters.

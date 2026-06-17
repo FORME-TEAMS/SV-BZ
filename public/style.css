@@ -2711,3 +2711,11 @@ body[data-page="polygon-stats"] .polygon-stats-source-note code{color:#fff;backg
   cursor: pointer;
 }
 .street-workers-remove:hover { background: #fee2e2; }
+.street-workers-offline-duration {
+  border-radius: 14px;
+  background: #fff1f2;
+  color: #9f1239;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 900;
+}
