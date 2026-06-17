@@ -165,7 +165,8 @@ function applyNrpNotRespondingScope(rows = [], nrpDisplayNumbers = null, now = n
   if (!nrpNumbers) return rows;
   return rows.map((row) => {
     if (!isExcludedStatus(row.status) || nrpNumbers.has(normalizeText(row.displayNumber))) return row;
-    return { ...row, originalStatus: row.status, status: 'ok', offlineSince: '', offlineHours: null, isOfflineOver24h: false };
+    if (row.isOfflineOver24h === true) return row;
+    return { ...row, originalStatus: row.status, isTransientNotResponding: true };
   });
 }
 
@@ -295,6 +296,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
 
   rows.forEach((row) => {
     if (!row.displayNumber) return;
+    if (row.isTransientNotResponding) return;
     if (isExcludedVendingType(row.vendingType)) { excluded.vendingType += 1; return; }
     if (isExcludedMachine(row)) { excluded.machinePrefix += 1; return; }
     if (isTaxiMachine(row)) { excluded.taxi += 1; return; }
@@ -401,6 +403,7 @@ function excludedMachineEntries({ rows = [], selectedPolygon = null } = {}) {
   const inSelectedPolygon = (row) => !selectedPolygon || (Number.isFinite(row.lat) && Number.isFinite(row.lon) && pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry));
   rows.forEach((row) => {
     if (!row.displayNumber) return;
+    if (row.isTransientNotResponding) return;
     if (isExcludedVendingType(row.vendingType)) { entries.push({ reason: 'VendingType', row }); return; }
     if (isExcludedMachine(row)) { entries.push({ reason: EXCLUDED_MACHINE_PREFIX_LABEL, row }); return; }
     if (isTaxiMachine(row)) { entries.push({ reason: 'Такси', row }); return; }
