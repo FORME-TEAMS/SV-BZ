@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { parseCsvFileCached } = require('./csvService');
+const { parseCsvFileCached, csvEscape } = require('./csvService');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
 const { getPool } = require('./db');
 const { pickLatestVendingsFile } = require('./vendingsFileService');
@@ -201,6 +201,10 @@ function isHiddenLocation(placeName) {
   return normalizeText(placeName).startsWith('@');
 }
 
+function isTruthyHidden(value) {
+  return /^(true|1|yes|да)$/i.test(normalizeText(value));
+}
+
 function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
   const parsed = parseCsvFileCached(filePath, { headers: true });
   const headers = parsed.headers || [];
@@ -217,6 +221,7 @@ function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
   const freeIdx = findHeaderIndex(headers, [/freecellscount/, /free cells count/, /пуст.*ячеек/, /свободн.*ячеек/, /free.*cell/], 5);
   const dustIdx = findHeaderIndex(headers, [/запыл/, /dust/, /fill.*percent/, /filled.*percent/, /occupancy.*percent/, /процент.*заполн/], -1);
   const disconnectionsIdx = findHeaderIndex(headers, [/^disconnections$/, /отключ/, /disconnect/], -1);
+  const hiddenIdx = findHeaderIndex(headers, [/^hidden$/, /скрыт/], -1);
 
   return rows.map((row) => {
     const cells = row.values || [];
@@ -227,6 +232,7 @@ function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
     const dustPercent = calculateDustPercent(totalCells, freeCells, dustIdx >= 0 ? cells[dustIdx] : '');
     return {
       rawText: cells.map(normalizeText).join(' '),
+      rawValues: headers.map((_, index) => normalizeText(cells[index])),
       displayNumber: normalizeText(cells[displayIdx]),
       placeName: normalizeText(cells[placeIdx]),
       address: addressIdx >= 0 ? normalizeText(cells[addressIdx]) : '',
@@ -242,7 +248,8 @@ function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
       isFull: Number.isFinite(dustPercent) && dustPercent === 100,
       offlineSince: offline.offlineSince,
       offlineHours: offline.offlineHours,
-      isOfflineOver24h: offline.isOfflineOver24h
+      isOfflineOver24h: offline.isOfflineOver24h,
+      isHiddenInVendings: hiddenIdx >= 0 ? isTruthyHidden(cells[hiddenIdx]) : false
     };
   });
 }
@@ -276,7 +283,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
     if (isExcludedVendingType(row.vendingType)) { excluded.vendingType += 1; return; }
     if (isExcludedMachine(row)) { excluded.machinePrefix += 1; return; }
     if (isTaxiMachine(row)) { excluded.taxi += 1; return; }
-    if (isHiddenLocation(row.placeName)) { excluded.hiddenLocation += 1; return; }
+    if (isHiddenLocation(row.placeName) || row.isHiddenInVendings) { excluded.hiddenLocation += 1; return; }
     if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) { excluded.invalidCoordinates += 1; return; }
     addToPolygonBucket(row);
     if (selectedPolygon && !pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry)) { excluded.outsidePolygon += 1; return; }
@@ -371,6 +378,41 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   return result;
 }
 
+
+
+function hiddenMachineReason(row = {}) {
+  if (row.isHiddenInVendings) return 'Hidden=true';
+  if (isHiddenLocation(row.placeName)) return 'PlaceName starts with @';
+  return 'hidden';
+}
+
+function buildHiddenMachinesExport({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', now = new Date() } = {}) {
+  dataDir = resolveCityDataDir(dataDir, city);
+  polygonsDir = resolveCityPolygonsDir(polygonsDir, dataDir, city);
+  const resolvedCity = resolveCity(city || 'Москва');
+  const vendings = pickVendingsFile(dataDir);
+  if (!vendings || !fs.existsSync(vendings.fullPath)) throw new Error('Файл vendings*.csv не найден в /data');
+  const selectedPolygon = readPolygon(polygon, polygonsDir);
+  if (polygon && !selectedPolygon) throw new Error('Полигон не найден');
+  const parsed = parseCsvFileCached(vendings.fullPath, { headers: true });
+  const sourceRows = parseVendingsForPolygonStats(vendings.fullPath, { now });
+  const rows = sourceRows.filter((row) => {
+    if (!(isHiddenLocation(row.placeName) || row.isHiddenInVendings)) return false;
+    if (!selectedPolygon) return true;
+    return Number.isFinite(row.lat) && Number.isFinite(row.lon) && pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry);
+  });
+  const headers = ['applied_city_scope', 'applied_city_filter', 'hidden_reason', ...parsed.headers];
+  const csvRows = [headers, ...rows.map((row) => [resolvedCity, resolvedCity, hiddenMachineReason(row), ...row.rawValues])];
+  return {
+    city: resolvedCity,
+    vendingsFile: vendings.name,
+    selectedPolygon: selectedPolygon?.name || '',
+    count: rows.length,
+    headers,
+    rows: rows.map((row) => ({ reason: hiddenMachineReason(row), values: row.rawValues })),
+    csv: csvRows.map((row) => row.map((cell) => csvEscape(cell, ';')).join(';')).join('\n')
+  };
+}
 
 
 function monthKey(date = new Date()) {
@@ -813,6 +855,7 @@ module.exports = {
   EXCLUDED_TAXI_KEYWORDS,
   EXCLUDED_AVAILABILITY_KEYWORDS,
   buildPolygonStats,
+  buildHiddenMachinesExport,
   buildPolygonStatsSnapshot,
   buildPolygonStatsHistoryView,
   recordPolygonStatsSnapshot,

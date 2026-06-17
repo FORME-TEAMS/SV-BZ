@@ -868,6 +868,16 @@
     URL.revokeObjectURL(url);
   }
 
+
+  function exportHiddenMachinesCsv() {
+    const params = new URLSearchParams();
+    const polygon = byId('polygonStatsSelect')?.value || '';
+    if (polygon) params.set('polygon', polygon);
+    if (currentCity) params.set('city', currentCity);
+    window.location.href = `/api/polygon-stats/hidden-machines/export.csv${params.toString() ? `?${params.toString()}` : ''}`;
+    setStatus('Готовим выгрузку скрытых аппаратов в формате vendings...', 'success');
+  }
+
   function renderSummary() {
     if (!currentSummary) return;
     renderOperatorDashboard(currentSummary);
@@ -1001,6 +1011,7 @@
     byId('polygonStatsProblemBtn')?.addEventListener('click', () => { problemOnly = !problemOnly; activeQuickView = problemOnly ? 'problem' : ''; applyMachineFilters(); });
     byId('polygonStatsExportBtn')?.addEventListener('click', exportVisibleCsv);
     byId('polygonStatsStatsExportBtn')?.addEventListener('click', exportStatsCsv);
+    byId('polygonStatsHiddenExportBtn')?.addEventListener('click', exportHiddenMachinesCsv);
     byId('polygonStatsCopyBtn')?.addEventListener('click', () => { copyVisibleNumbers().catch((error) => setStatus(error.message || 'Не удалось скопировать номера', 'error')); });
     byId('polygonStatsMapView')?.addEventListener('change', () => { renderMachineMap(); updateUrlState(); });
     byId('polygonStatsClusterToggle')?.addEventListener('change', () => { renderMachineMap(); updateUrlState(); });

@@ -17,6 +17,10 @@ async function request(baseUrl, route, options = {}) {
   const data = await response.json().catch(() => ({}));
   return { status: response.status, data };
 }
+async function textRequest(baseUrl, route) {
+  const response = await fetch(`${baseUrl}${route}`);
+  return { status: response.status, text: await response.text(), headers: response.headers };
+}
 
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-stats-api-'));
@@ -27,7 +31,7 @@ async function request(baseUrl, route, options = {}) {
   fs.mkdirSync(mskPolygonsDir, { recursive: true });
   fs.writeFileSync(path.join(mskPolygonsDir, 'zone.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37,55],[37,56],[38,56],[38,55],[37,55]]] }, properties: {} }));
   fs.writeFileSync(path.join(dir, 'vendings.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent\n9999;Root должен игнорироваться;8;4;ok;55.5;37.5;100\n');
-  fs.writeFileSync(path.join(mskDir, 'vendings.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent\n2001;Точка;8;4;ok;55.5;37.5;100\n');
+  fs.writeFileSync(path.join(mskDir, 'vendings.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Hidden\n2001;Точка;8;4;ok;55.5;37.5;100;false\n2002;Скрытая точка;8;4;ok;55.5;37.5;50;true\n');
   const spbDir = path.join(dir, 'spb');
   const spbPolygonsDir = path.join(spbDir, 'polygons');
   fs.mkdirSync(spbPolygonsDir, { recursive: true });
@@ -60,6 +64,11 @@ async function request(baseUrl, route, options = {}) {
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.stats.total, 1);
     assert.strictEqual(res.data.stats.fullPercent, 100);
+    const hiddenCsv = await textRequest(baseUrl, '/api/polygon-stats/hidden-machines/export.csv?city=Москва&polygon=zone.geojson');
+    assert.strictEqual(hiddenCsv.status, 200);
+    assert.match(hiddenCsv.headers.get('content-type') || '', /text\/csv/);
+    assert.ok(hiddenCsv.text.includes('hidden_reason;DisplayNumber;PlaceName'));
+    assert.ok(hiddenCsv.text.includes('2002;Скрытая точка'));
     assert.strictEqual(res.data.machines, undefined);
     res = await request(baseUrl, '/api/polygon-stats/machines?polygon=zone.geojson');
     assert.strictEqual(res.status, 200);

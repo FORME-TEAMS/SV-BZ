@@ -1346,3 +1346,56 @@
 48. [x] Export response сохраняет прежние applied city columns вместе с offline fields.
 49. [x] UI сохраняет add/delete/export flows после добавления offline duration.
 50. [x] Следующий logical slice: street-workers bulk import and operations filters.
+
+## Batch 38 — выполнено 2026-06-17 (50 задач, без учёта тестов)
+
+1. [x] Начат polygon-stats hidden machines export slice.
+2. [x] Уточнён источник скрытых аппаратов из `vendings*.csv`.
+3. [x] Polygon-stats parser сохраняет оригинальные значения строки vendings.
+4. [x] Polygon-stats parser читает колонку `Hidden`.
+5. [x] Polygon-stats parser поддерживает русские варианты колонки скрытости.
+6. [x] Добавлен helper truthy hidden values.
+7. [x] Hidden распознаёт `true`.
+8. [x] Hidden распознаёт `1`.
+9. [x] Hidden распознаёт `yes`.
+10. [x] Hidden распознаёт `да`.
+11. [x] Скрытые по `PlaceName` с префиксом `@` продолжают исключаться из статистики.
+12. [x] Скрытые по `Hidden=true` исключаются из статистики.
+13. [x] Счётчик `excluded.hiddenLocation` учитывает оба способа скрытия.
+14. [x] Добавлен reason `Hidden=true` для выгрузки.
+15. [x] Добавлен reason `PlaceName starts with @` для выгрузки.
+16. [x] Добавлен service builder выгрузки скрытых аппаратов.
+17. [x] Builder использует тот же city data dir, что polygon-stats.
+18. [x] Builder использует самый свежий `vendings*.csv`.
+19. [x] Builder возвращает имя применённого vendings-файла.
+20. [x] Builder возвращает выбранный полигон.
+21. [x] Builder возвращает количество скрытых аппаратов.
+22. [x] Builder сохраняет полный набор оригинальных vendings headers.
+23. [x] Builder сохраняет полный набор оригинальных vendings values.
+24. [x] Builder добавляет `applied_city_scope` перед vendings columns.
+25. [x] Builder добавляет `applied_city_filter` перед vendings columns.
+26. [x] Builder добавляет `hidden_reason` перед vendings columns.
+27. [x] CSV выгрузка сохраняет все исходные колонки vendings.
+28. [x] CSV выгрузка экранирует значения через общий csv helper.
+29. [x] CSV выгрузка защищает значения от spreadsheet formula injection.
+30. [x] Выгрузка по выбранному полигону фильтрует скрытые аппараты по координатам полигона.
+31. [x] Выгрузка без выбранного полигона отдаёт все скрытые аппараты города.
+32. [x] Выгрузка all-city объединяет скрытые аппараты доступных городов.
+33. [x] Добавлен endpoint `/api/polygon-stats/hidden-machines/export.csv`.
+34. [x] Endpoint применяет существующие city access checks через requested city configs.
+35. [x] Endpoint поддерживает query `city`.
+36. [x] Endpoint поддерживает query `polygon`.
+37. [x] Endpoint отдаёт `text/csv; charset=utf-8`.
+38. [x] Endpoint отдаёт filename с датой.
+39. [x] Endpoint возвращает BOM для Excel-friendly CSV.
+40. [x] UI polygon-stats получил кнопку `Скрытые CSV`.
+41. [x] UI кнопка находится рядом с экспортом аппаратов в выборке.
+42. [x] Frontend export helper собирает текущий выбранный город.
+43. [x] Frontend export helper собирает текущий выбранный полигон.
+44. [x] Frontend export helper открывает server-side CSV download.
+45. [x] Frontend показывает статус подготовки выгрузки скрытых аппаратов.
+46. [x] Existing visible machines export сохранён без изменений.
+47. [x] Existing stats export сохранён без изменений.
+48. [x] Existing machine filters/search/sort сохранены без изменений.
+49. [x] Hidden machines export покрыт service/API/frontend проверками.
+50. [x] Следующий logical slice: polygon-stats hidden machines audit logging and operator docs.
