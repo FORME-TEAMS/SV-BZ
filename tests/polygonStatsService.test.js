@@ -145,6 +145,12 @@ assert.strictEqual(scopedNrpData.stats.nrpPolygonScope.matchedSelectedPolygon, 1
 assert.strictEqual(scopedNrpData.stats.nrpPolygonScope.excludedFromSelectedPolygon, 1);
 assert.strictEqual(scopedNrpData.stats.nrpPolygonScope.outsideSelectedPolygon, 1);
 assert.strictEqual(scopedNrpData.stats.nrpPolygonScope.notInVendings, 1);
+assert.strictEqual(scopedNrpData.stats.nrpInfo.totalNotRespondingOnPolygon, 2);
+assert.strictEqual(scopedNrpData.stats.nrpInfo.inDbOnPolygon, 1);
+assert.strictEqual(scopedNrpData.stats.nrpInfo.offlineOver24h, 1);
+assert.strictEqual(scopedNrpData.stats.nrpInfo.offlineOver24hInDb, 1);
+assert.strictEqual(scopedNrpData.stats.nrpInfo.offlineUnder24h, 1);
+assert.deepStrictEqual(scopedNrpData.stats.nrpInfo.onlineInDbNumbers, []);
 const swappedPolygonStats = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center-swapped.geojson', includeMachines: false });
 assert.strictEqual(swappedPolygonStats.stats.total, 3);
 assert.strictEqual(swappedPolygonStats.stats.excluded.outsidePolygon, 1);

@@ -122,7 +122,7 @@ assert.ok(js.includes('excluded.taxi'));
 assert.ok(js.includes('excluded.webArena'));
 assert.ok(js.includes('notRespondingSources'));
 assert.ok(js.includes('nrpPolygonScope'));
-assert.ok(js.includes('НРП на полигоне'));
+assert.ok(js.includes('НРП из файла на полигоне'));
 assert.ok(js.includes('В нашей базе'));
 assert.ok(js.includes('Скрыто прочее'));
 assert.ok(js.includes('В базе, но онлайн'));

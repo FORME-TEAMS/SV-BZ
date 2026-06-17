@@ -263,8 +263,8 @@
       statCard('fullPercent', 'Полные', pct(stats.fullPercent), metricHint('fullPercent', `${fmt(stats.full)} с запыленностью 100%`), metricTone('fullPercent', stats.fullPercent)),
       statCard('excluded', 'Исключено', fmt((excluded.vendingType || 0) + (excluded.notResponding || 0) + (excluded.machinePrefix || 0) + (excluded.taxi || 0) + (excluded.webArena || 0) + (excluded.hiddenLocation || 0)), `VendingType: ${fmt(excluded.vendingType)}, not_responding: ${fmt(excluded.notResponding)}, ldx/LDX/nas_rus: ${fmt(excluded.machinePrefix)}, Такси: ${fmt(excluded.taxi)}, ВЭБ Арена из доступности: ${fmt(excluded.webArena)}, @: ${fmt(excluded.hiddenLocation)}. ${nrpHint}`),
       statCard('outsidePolygon', 'Вне полигона', fmt(excluded.outsidePolygon || 0), `Файл: ${data.vendingsFile || '—'}`),
-      infoCard('НРП на полигоне', fmt(nrpInfo.totalNotRespondingOnPolygon ?? 0), [
-        `В нашей базе: ${fmt(nrpInfo.inDbOnPolygon ?? 0)}; NRP not_responding в базе: ${fmt(nrpInfo.inDbNotResponding ?? nrpSources.inNrp ?? 0)}`,
+      infoCard('НРП из файла на полигоне', fmt(nrpInfo.totalNotRespondingOnPolygon ?? 0), [
+        `В нашей базе (обработано): ${fmt(nrpInfo.inDbOnPolygon ?? 0)}; NRP not_responding в базе: ${fmt(nrpInfo.inDbNotResponding ?? nrpSources.inNrp ?? 0)}`,
         `>24ч не в сети: ${fmt(nrpInfo.offlineOver24h ?? 0)}, из них в базе: ${fmt(nrpInfo.offlineOver24hInDb ?? 0)}`,
         `<24ч не в сети: ${fmt(nrpInfo.offlineUnder24h ?? 0)}`,
         `В базе, но онлайн: ${fmt(nrpInfo.onlineInDb ?? 0)}${onlineInDbNumbers.length ? ` (${onlineInDbNumbers.slice(0, 12).join(', ')}${onlineInDbNumbers.length > 12 ? ', …' : ''})` : ''}`
