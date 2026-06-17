@@ -58,7 +58,9 @@
       <div class="street-workers-card-top"><div><div class="street-workers-number">#${escapeHtml(machine.displayNumber)}</div><h3>${escapeHtml(machine.placeName || 'Название не найдено')}</h3></div><span>${escapeHtml(machine.statusLabel)}</span></div>
       <p>${escapeHtml(machine.address || 'Адрес не найден в vendings')}</p>
       <div class="street-workers-card-meta"><span>${escapeHtml(cells)}</span><span>${escapeHtml(coords)}</span></div>
+      <div class="street-workers-card-meta"><span>Источник: ${escapeHtml(machine.source || '—')}</span><span>Добавил: ${escapeHtml(machine.createdBy || '—')}</span></div>
       <div class="street-workers-raw-status">vendings status: ${escapeHtml(machine.status || '—')}</div>
+      <button class="street-workers-remove" type="button" data-display-number="${escapeHtml(machine.displayNumber)}">Удалить из списка</button>
     </article>`;
   }
   function renderMachines(data) {
@@ -76,6 +78,20 @@
     renderMachines(data);
     setStatus(`Город: ${cityLabel(data)} · аппаратов: ${data.stats?.total || 0} · источник: ${data.vendingsFile || 'vendings не найден'}`, 'success');
   }
+  function exportStreetWorkersCsv() {
+    const city = byId('streetWorkersCity')?.value || 'Москва';
+    window.location.href = `/api/street-workers/machines/export.csv?city=${encodeURIComponent(city)}`;
+  }
+  async function removeMachine(displayNumber) {
+    const city = byId('streetWorkersCity')?.value || 'Москва';
+    if (!displayNumber) return;
+    setStatus(`Удаляем аппарат #${displayNumber}...`, 'loading');
+    const data = await api(`/api/street-workers/machines/${encodeURIComponent(displayNumber)}?city=${encodeURIComponent(city)}`, { method: 'DELETE' });
+    updateCityMeta(data);
+    renderStats(data);
+    renderMachines(data);
+    setStatus(`Удалён аппарат #${displayNumber} · город: ${cityLabel(data)}`, 'success');
+  }
   async function addMachine() {
     const city = byId('streetWorkersCity')?.value || 'Москва';
     const input = byId('streetWorkersDisplayNumber');
@@ -92,6 +108,11 @@
 
   byId('streetWorkersRefresh')?.addEventListener('click', () => loadStreetWorkers().catch((error) => setStatus(error.message, 'error')));
   byId('streetWorkersAdd')?.addEventListener('click', () => addMachine().catch((error) => setStatus(error.message, 'error')));
+  byId('streetWorkersExport')?.addEventListener('click', exportStreetWorkersCsv);
+  byId('streetWorkersGrid')?.addEventListener('click', (event) => {
+    const button = event.target.closest?.('.street-workers-remove');
+    if (button) removeMachine(button.dataset.displayNumber).catch((error) => setStatus(error.message, 'error'));
+  });
   byId('streetWorkersCity')?.addEventListener('change', () => loadStreetWorkers().catch((error) => setStatus(error.message, 'error')));
   async function initStreetWorkers() {
     await loadStreetWorkerCities();

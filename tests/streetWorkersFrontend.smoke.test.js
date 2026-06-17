@@ -12,14 +12,19 @@ const migration = fs.readFileSync('migrations/014_street_worker_machines.sql', '
 
 assert.ok(html.includes('Уличники'));
 assert.ok(html.includes('streetWorkersGrid'));
+assert.ok(html.includes('streetWorkersExport'));
 assert.ok(html.includes('/street-workers.js'));
 assert.ok(js.includes('/api/street-workers/machines'));
 assert.ok(js.includes('/api/me'));
 assert.ok(js.includes('/api/settings/cities'));
 assert.ok(js.includes("kind === 'online'"));
 assert.ok(js.includes('Сохраняем аппарат в базе'));
+assert.ok(js.includes('/machines/export.csv'));
+assert.ok(js.includes('street-workers-remove'));
+assert.ok(js.includes("method: 'DELETE'"));
 assert.ok(css.includes('.street-workers-card.is-online'));
 assert.ok(css.includes('.street-workers-card.is-offline'));
+assert.ok(css.includes('.street-workers-remove'));
 assert.ok(routes.includes("require('./streetWorkers')"));
 assert.ok(routes.includes("'/api/street-workers'"));
 assert.ok(server.includes("app.get('/street-workers'"));

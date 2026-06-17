@@ -12,6 +12,10 @@ async function request(baseUrl, route, options = {}) {
   const data = await response.json().catch(() => ({}));
   return { status: response.status, data };
 }
+async function textRequest(baseUrl, route) {
+  const response = await fetch(`${baseUrl}${route}`);
+  return { status: response.status, text: await response.text(), headers: response.headers };
+}
 
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'street-workers-api-'));
@@ -36,6 +40,15 @@ async function request(baseUrl, route, options = {}) {
     assert.strictEqual(res.data.stats.total, 21);
     assert.ok(res.data.machines.some((machine) => machine.displayNumber === '97896' && machine.statusKind === 'online'));
     assert.ok(res.data.machines.some((machine) => machine.displayNumber === '91428' && machine.statusKind === 'offline'));
+    assert.ok(res.data.machines.some((machine) => machine.displayNumber === '97896' && machine.source === 'default'));
+    const csv = await textRequest(baseUrl, '/api/street-workers/machines/export.csv?city=Москва');
+    assert.strictEqual(csv.status, 200);
+    assert.match(csv.headers.get('content-type') || '', /text\/csv/);
+    assert.ok(csv.text.includes('applied_city_scope;applied_city_filter;city;display_number'));
+    assert.ok(csv.text.includes('Москва;Москва;Москва;97896;В сети'));
+    res = await request(baseUrl, '/api/street-workers/machines/97896?city=Москва', { method: 'DELETE' });
+    assert.strictEqual(res.status, 400);
+    assert.match(res.data.error, /База данных недоступна/);
     res = await request(baseUrl, '/api/street-workers/machines', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ city: 'Москва', displayNumber: '12345' }) });
     assert.strictEqual(res.status, 400);
     assert.match(res.data.error, /База данных недоступна/);

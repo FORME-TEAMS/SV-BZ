@@ -2701,3 +2701,13 @@ body[data-page="polygon-stats"] .polygon-stats-source-note code{color:#fff;backg
 .street-workers-card-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;}.street-workers-card-meta span{background:#f5f5f5;border-radius:12px;padding:8px 10px;font-weight:800;font-size:12px;}
 .street-workers-raw-status{font-size:12px;color:var(--text-tertiary);}.street-workers-empty{grid-column:1/-1;background:#fff;border:1px dashed var(--border-color);border-radius:18px;padding:22px;color:var(--text-secondary);}
 @media (max-width:768px){.street-workers-page{padding:14px;}.street-workers-hero{flex-direction:column;}.street-workers-hero h1{font-size:28px;}.street-workers-toolbar{grid-template-columns:1fr;}.street-workers-stats{grid-template-columns:repeat(2,1fr);}.street-workers-grid{grid-template-columns:1fr;}}
+.street-workers-remove {
+  border: 1px solid rgba(220, 38, 38, 0.22);
+  background: rgba(254, 242, 242, 0.92);
+  color: #991b1b;
+  border-radius: 12px;
+  padding: 8px 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.street-workers-remove:hover { background: #fee2e2; }

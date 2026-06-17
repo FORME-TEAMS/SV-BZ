@@ -6,7 +6,8 @@ const {
   defaultStreetWorkerMachines,
   decorateStreetWorkerMachines,
   machineStatusKind,
-  DEFAULT_STREET_WORKER_MACHINES_BY_CITY
+  DEFAULT_STREET_WORKER_MACHINES_BY_CITY,
+  buildStreetWorkersCsv
 } = require('../services/streetWorkersService');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'street-workers-service-'));
@@ -30,5 +31,10 @@ assert.strictEqual(view.stats.missing, 1);
 assert.strictEqual(view.machines[0].placeName, 'Парк Горького');
 assert.strictEqual(view.machines[1].statusLabel, 'Нет в сети');
 assert.strictEqual(view.machines[2].statusLabel, 'Нет в vendings');
+
+const csv = buildStreetWorkersCsv(view, { cityScopeLabel: 'Москва', cityFilter: 'Москва' });
+assert.ok(csv.includes('applied_city_scope;applied_city_filter;city;display_number'));
+assert.ok(csv.includes('Москва;Москва;Москва;97896;В сети'));
+assert.ok(csv.includes('Нет в vendings'));
 
 console.log('streetWorkersService.test.js passed');

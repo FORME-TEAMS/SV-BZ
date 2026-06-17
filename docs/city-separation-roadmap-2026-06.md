@@ -1240,3 +1240,56 @@
 48. [x] Карточки визуально подсвечивают `В сети`.
 49. [x] Карточки визуально подсвечивают `Нет в сети` и `Нет в vendings`.
 50. [x] Следующий logical slice: street-workers city expansion and operations handoff.
+
+## Batch 36 — выполнено 2026-06-17 (50 задач, без учёта тестов)
+
+1. [x] Начат street-workers city expansion and operations handoff slice.
+2. [x] Street-workers service получил CSV export builder.
+3. [x] CSV export получил колонку `applied_city_scope`.
+4. [x] CSV export получил колонку `applied_city_filter`.
+5. [x] CSV export получил колонку `city`.
+6. [x] CSV export получил колонку `display_number`.
+7. [x] CSV export получил колонку `status_label`.
+8. [x] CSV export получил колонку `status_raw`.
+9. [x] CSV export получил колонку `found_in_vendings`.
+10. [x] CSV export получил колонку `place_name`.
+11. [x] CSV export получил колонку `address`.
+12. [x] CSV export получил координаты `lat`/`lon`.
+13. [x] CSV export получил поля ячеек `free_cells`/`total_cells`.
+14. [x] CSV export получил поля ownership metadata `source`.
+15. [x] CSV export получил поля ownership metadata `created_by`.
+16. [x] CSV export получил поля ownership metadata `created_at`.
+17. [x] CSV builder экранирует CSV значения с кавычками.
+18. [x] CSV builder экранирует CSV значения с разделителем `;`.
+19. [x] CSV builder экранирует CSV значения с переносами строк.
+20. [x] Street-workers service читает сохранённые машины с metadata.
+21. [x] DB-backed list сохраняет `source` из таблицы.
+22. [x] DB-backed list сохраняет `created_by` из таблицы.
+23. [x] DB-backed list сохраняет `created_at` из таблицы.
+24. [x] Fallback без DB помечает default machines как `source=default`.
+25. [x] Fallback без DB помечает default machines как `createdBy=system`.
+26. [x] View builder объединяет vendings enrichment и DB metadata.
+27. [x] View builder сохраняет прежний `numbers` payload.
+28. [x] View builder сохраняет прежний `stats` payload.
+29. [x] Добавлен service helper удаления аппарата из списка.
+30. [x] Удаление нормализует номер аппарата тем же правилом, что добавление.
+31. [x] Удаление валидирует номер аппарата цифрами.
+32. [x] Удаление явно сообщает, если БД недоступна.
+33. [x] Удаление возвращает `removed` flag для идемпотентного UI.
+34. [x] Street-workers route получил endpoint `GET /machines/export.csv`.
+35. [x] Export endpoint применяет тот же city access check, что список.
+36. [x] Export endpoint использует city data dir выбранного города.
+37. [x] Export endpoint пишет audit action `export_csv`.
+38. [x] Export audit сохраняет `cityScope`.
+39. [x] Export audit сохраняет `cityScopeLabel`.
+40. [x] Export audit сохраняет `cityFilter`.
+41. [x] Export audit сохраняет stats списка уличников.
+42. [x] Export audit сохраняет имя применённого vendings-файла.
+43. [x] Export response отдаёт `text/csv; charset=utf-8`.
+44. [x] Export response отдаёт city-aware filename.
+45. [x] Street-workers route получил endpoint `DELETE /machines/:displayNumber`.
+46. [x] Delete endpoint применяет city access check.
+47. [x] Delete endpoint пишет audit action `remove_machine`.
+48. [x] Street-workers UI получил кнопку `Скачать CSV`.
+49. [x] Street-workers UI получил кнопку удаления на карточке аппарата.
+50. [x] Следующий logical slice: street-workers bulk import, city admin filters and top-level checklist closure.

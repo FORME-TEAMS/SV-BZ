@@ -87,6 +87,39 @@ function decorateStreetWorkerMachines(numbers = [], { dataDir, city = DEFAULT_CI
   return { vendingsFile, machines, stats };
 }
 
+function csvEscape(value) {
+  const text = String(value ?? '');
+  return /[";\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function buildStreetWorkersCsv(view = {}, cityMeta = {}) {
+  const headers = [
+    'applied_city_scope', 'applied_city_filter', 'city', 'display_number', 'status_label', 'status_raw',
+    'found_in_vendings', 'place_name', 'address', 'lat', 'lon', 'free_cells', 'total_cells', 'source', 'created_by', 'created_at'
+  ];
+  const scope = cityMeta.cityScopeLabel || view.city || DEFAULT_CITY;
+  const filter = cityMeta.cityFilter || view.city || DEFAULT_CITY;
+  const rows = (view.machines || []).map((machine) => headers.map((header) => csvEscape({
+    applied_city_scope: scope,
+    applied_city_filter: filter,
+    city: machine.city || view.city || DEFAULT_CITY,
+    display_number: machine.displayNumber,
+    status_label: machine.statusLabel,
+    status_raw: machine.status,
+    found_in_vendings: machine.foundInVendings ? 'yes' : 'no',
+    place_name: machine.placeName,
+    address: machine.address,
+    lat: machine.lat ?? '',
+    lon: machine.lon ?? '',
+    free_cells: machine.freeCells ?? '',
+    total_cells: machine.totalCells ?? '',
+    source: machine.source || '',
+    created_by: machine.createdBy || '',
+    created_at: machine.createdAt || ''
+  }[header])).join(';'));
+  return [headers.join(';'), ...rows].join('\n');
+}
+
 async function ensureStreetWorkerMachinesTable(pool) {
   await pool.query(`CREATE TABLE IF NOT EXISTS street_worker_machines (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -122,6 +155,23 @@ async function listStoredStreetWorkerMachineNumbers(pool, city = DEFAULT_CITY) {
   return uniqueMachineNumbers((rows || []).map((row) => row.display_number));
 }
 
+async function listStoredStreetWorkerMachines(pool, city = DEFAULT_CITY) {
+  if (!pool) return defaultStreetWorkerMachines(city).map((displayNumber) => ({ displayNumber, source: 'default', createdBy: 'system', createdAt: '' }));
+  await seedDefaultStreetWorkerMachines(pool, city);
+  const [rows] = await pool.query(
+    `SELECT display_number, source, created_by, created_at FROM street_worker_machines WHERE city = ? ORDER BY display_number + 0, display_number`,
+    [city]
+  );
+  const seen = new Set();
+  return (rows || []).reduce((items, row) => {
+    const displayNumber = normalizeMachineNumber(row.display_number);
+    if (!displayNumber || seen.has(displayNumber)) return items;
+    seen.add(displayNumber);
+    items.push({ displayNumber, source: row.source || '', createdBy: row.created_by || '', createdAt: row.created_at || '' });
+    return items;
+  }, []);
+}
+
 async function addStreetWorkerMachine(pool, { city = DEFAULT_CITY, displayNumber, createdBy = '' } = {}) {
   const clean = normalizeMachineNumber(displayNumber);
   if (!/^\d{3,}$/.test(clean)) throw new Error('Укажите номер аппарата цифрами');
@@ -135,9 +185,22 @@ async function addStreetWorkerMachine(pool, { city = DEFAULT_CITY, displayNumber
   return clean;
 }
 
+async function removeStreetWorkerMachine(pool, { city = DEFAULT_CITY, displayNumber } = {}) {
+  const clean = normalizeMachineNumber(displayNumber);
+  if (!/^\d{3,}$/.test(clean)) throw new Error('Укажите номер аппарата цифрами');
+  if (!pool) throw new Error('База данных недоступна, список уличников нельзя изменить');
+  await ensureStreetWorkerMachinesTable(pool);
+  const [result] = await pool.query(`DELETE FROM street_worker_machines WHERE city = ? AND display_number = ?`, [city, clean]);
+  return { displayNumber: clean, removed: Number(result?.affectedRows || 0) > 0 };
+}
+
 async function buildStreetWorkersView({ pool, city = DEFAULT_CITY, dataDir } = {}) {
-  const numbers = await listStoredStreetWorkerMachineNumbers(pool, city);
-  return { city, numbers, ...decorateStreetWorkerMachines(numbers, { dataDir, city }), dbBacked: Boolean(pool) };
+  const stored = await listStoredStreetWorkerMachines(pool, city);
+  const numbers = stored.map((item) => item.displayNumber);
+  const metaByNumber = new Map(stored.map((item) => [item.displayNumber, item]));
+  const decorated = decorateStreetWorkerMachines(numbers, { dataDir, city });
+  decorated.machines = decorated.machines.map((machine) => ({ ...machine, ...(metaByNumber.get(machine.displayNumber) || {}) }));
+  return { city, numbers, ...decorated, dbBacked: Boolean(pool) };
 }
 
 module.exports = {
@@ -148,8 +211,11 @@ module.exports = {
   machineStatusKind,
   machineStatusLabel,
   decorateStreetWorkerMachines,
+  buildStreetWorkersCsv,
   ensureStreetWorkerMachinesTable,
   listStoredStreetWorkerMachineNumbers,
+  listStoredStreetWorkerMachines,
   addStreetWorkerMachine,
+  removeStreetWorkerMachine,
   buildStreetWorkersView
 };
