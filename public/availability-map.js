@@ -18,6 +18,17 @@ function escapeAvailabilityHtml(value) {
   return String(value || '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char]));
 }
 
+function availabilityCityScopeBadgeHtml(scopeLabel, cityFilter = '') {
+  return `<span class="finance-city-scope-badge">Применённый cityScope: ${escapeAvailabilityHtml(scopeLabel || 'Все города')}${cityFilter ? ` · фильтр: ${escapeAvailabilityHtml(cityFilter)}` : ''}</span>`;
+}
+
+function renderAvailabilityCityScopeStatus(data = {}) {
+  const el = document.getElementById('availabilityCityScopeStatus');
+  if (!el) return;
+  const scopeLabel = data.cityScopeLabel || (data.allCities ? 'Все доступные города' : (Array.isArray(data.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : 'Все города'));
+  el.innerHTML = availabilityCityScopeBadgeHtml(scopeLabel, data.cityFilter || data.selectedCity || '');
+}
+
 function statusRadius(point) {
   if (point.status === 'blue') return 520;
   if (point.status === 'red') return 460;
@@ -109,6 +120,7 @@ function drawAvailabilityMap(data) {
     }
   });
   renderAvailabilityLegend(data);
+  renderAvailabilityCityScopeStatus(data);
   setAvailabilityStatus(formatStats(data), 'success');
 }
 
@@ -136,6 +148,7 @@ async function buildAvailabilityMap() {
       const debugText = data?.debug?.skippedReasonStats
         ? ` (debug: ${Object.entries(data.debug.skippedReasonStats).map(([k, v]) => `${k}=${v}`).join(', ')})`
         : '';
+      renderAvailabilityCityScopeStatus(data);
       setAvailabilityStatus(`Нет SLA-данных по выбранному городу${debugText}`, 'warning');
       if (availabilityMap) availabilityMap.geoObjects.removeAll();
       return;
@@ -157,6 +170,7 @@ function resetAvailabilityMap() {
   if (availabilityMap) availabilityMap.geoObjects.removeAll();
   lastAvailabilityData = null;
   renderAvailabilityLegend({ stats: {} });
+  renderAvailabilityCityScopeStatus({ cityScopeLabel: 'Все доступные города' });
   setAvailabilityStatus('Прикрепите файл с координатами, количеством всех ячеек и пустых ячеек.');
 }
 
@@ -171,12 +185,14 @@ async function loadAvailabilityCities() {
     select.innerHTML = '<option value="">Все доступные города</option>' + options.map((name) => `<option value="${escapeAvailabilityHtml(name)}">${escapeAvailabilityHtml(name)}</option>`).join('');
     if (current) select.value = current;
     else if (options.length === 1) select.value = options[0];
+    renderAvailabilityCityScopeStatus({ cityScope: select.value ? [select.value] : options, cityScopeLabel: select.value || 'Все доступные города', cityFilter: select.value });
   } catch (_) {
     try {
       const data = await availabilityApiJson('/api/settings/cities');
       const options = (data.cities || []).filter((city) => city?.active !== false).map((city) => city.name).filter(Boolean);
       select.innerHTML = '<option value="">Все доступные города</option>' + options.map((name) => `<option value="${escapeAvailabilityHtml(name)}">${escapeAvailabilityHtml(name)}</option>`).join('');
       if (options.length === 1) select.value = options[0];
+      renderAvailabilityCityScopeStatus({ cityScope: select.value ? [select.value] : options, cityScopeLabel: select.value || 'Все доступные города', cityFilter: select.value });
     } catch (_) {}
   }
 }
@@ -201,6 +217,7 @@ async function loadAvailabilityPolygons() {
 }
 
 function initAvailabilityMap() {
+  renderAvailabilityCityScopeStatus({ cityScopeLabel: 'Все доступные города' });
   loadAvailabilityCities().then(loadAvailabilityPolygons).catch(() => loadAvailabilityPolygons());
   document.getElementById('buildAvailabilityBtn')?.addEventListener('click', buildAvailabilityMap);
   document.getElementById('availabilityFile')?.addEventListener('change', buildAvailabilityMap);

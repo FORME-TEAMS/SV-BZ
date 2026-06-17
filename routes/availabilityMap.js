@@ -29,6 +29,19 @@ function requestedCity(req, rawCity = req.query.city || req.body?.city || '') {
   return city;
 }
 
+function cityScopeLabel(scope = []) {
+  return Array.isArray(scope) && scope.length ? scope.join(', ') : 'Все города';
+}
+
+function availabilityCityMeta(selected = {}) {
+  const scope = Array.isArray(selected.allowedCities) ? selected.allowedCities : [];
+  return {
+    cityScope: scope,
+    cityScopeLabel: selected.allCities ? 'Все доступные города' : cityScopeLabel(scope),
+    cityFilter: selected.city || ''
+  };
+}
+
 function requestedCitySelection(req) {
   const rawCity = req.query.city || req.body?.city || '';
   if (rawCity) {
@@ -62,8 +75,9 @@ function requestedCitySelection(req) {
 router.get('/polygons', (req, res) => {
   try {
     const selected = requestedCitySelection(req);
-    if (!selected.allCities) return res.json({ city: selected.city, cities: allowedCities(req), allCities: false, polygons: listPolygonFiles(selected.polygonsDir) });
-    res.json({ city: '', cities: selected.cities || allowedCities(req), allCities: true, polygons: [] });
+    const cityMeta = availabilityCityMeta(selected);
+    if (!selected.allCities) return res.json({ city: selected.city, cities: allowedCities(req), allCities: false, ...cityMeta, polygons: listPolygonFiles(selected.polygonsDir) });
+    res.json({ city: '', cities: selected.cities || allowedCities(req), allCities: true, ...cityMeta, polygons: [] });
   }
   catch (error) { res.status(error.status || 500).json({ error: error.message }); }
 });
@@ -73,12 +87,13 @@ router.post('/preview', upload.single('file'), async (req, res) => timeAsyncOper
   const selected = requestedCitySelection(req);
   if (selected.allCities && req.body?.polygon) return res.status(400).json({ error: 'Для фильтра по полигону выберите конкретный город' });
   const debug = String(req.body?.debug || '').toLowerCase() === 'true';
+  const cityMeta = availabilityCityMeta(selected);
   const data = buildAvailabilityMapFromBuffer(req.file.buffer, { allowedCities: selected.allowedCities, polygon: String(req.body?.polygon || ''), polygonsDir: selected.polygonsDir, debug });
   if (!data.success) {
     return res.status(400).json({ error: `Не найдены колонки: ${data.missingColumns.join(', ')}`, ...data });
   }
-  await logAudit({ entityType: 'availability_map', entityId: 'preview', action: 'preview_upload', createdBy: req.authUser?.login || '', after: { fileName: req.file.originalname || 'upload.csv', selectedCity: selected.city, allCities: selected.allCities, cityScope: selected.allowedCities, cityStats: data.cityStats, parsedPoints: data.parsedPoints } });
-  return res.json({ ...data, fileName: req.file.originalname || 'upload.csv', selectedCity: selected.city, allCities: selected.allCities });
+  await logAudit({ entityType: 'availability_map', entityId: 'preview', action: 'preview_upload', createdBy: req.authUser?.login || '', after: { fileName: req.file.originalname || 'upload.csv', selectedCity: selected.city, allCities: selected.allCities, ...cityMeta, cityStats: data.cityStats, parsedPoints: data.parsedPoints } });
+  return res.json({ ...data, fileName: req.file.originalname || 'upload.csv', selectedCity: selected.city, allCities: selected.allCities, ...cityMeta });
 }, { requestId: req.requestId, fileName: req.file?.originalname || '', bytes: req.file?.size || 0 }));
 
 module.exports = router;

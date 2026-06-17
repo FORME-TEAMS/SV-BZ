@@ -922,3 +922,56 @@
 48. [x] Applied-city parity now covers salary upload response.
 49. [x] Applied-city parity now covers salary generated CSV.
 50. [x] Следующий logical slice: availability/heatmap city context parity review.
+
+## Batch 30 — выполнено 2026-06-17 (50 задач, без учёта тестов)
+
+1. [x] Начат availability/heatmap city context parity review slice.
+2. [x] Availability route получил helper `cityScopeLabel`.
+3. [x] Availability route получил helper `availabilityCityMeta`.
+4. [x] Availability cityMeta хранит `cityScope`.
+5. [x] Availability cityMeta хранит `cityScopeLabel`.
+6. [x] Availability cityMeta хранит `cityFilter`.
+7. [x] Availability all-cities mode получает explicit label `Все доступные города`.
+8. [x] Availability single-city mode получает label из selected scope.
+9. [x] Availability polygons endpoint возвращает city meta для выбранного города.
+10. [x] Availability polygons endpoint возвращает city meta для all-cities режима.
+11. [x] Availability preview вычисляет cityMeta один раз после city selection.
+12. [x] Availability preview response возвращает `cityScope`.
+13. [x] Availability preview response возвращает `cityScopeLabel`.
+14. [x] Availability preview response возвращает `cityFilter`.
+15. [x] Availability preview audit сохраняет `cityScope`.
+16. [x] Availability preview audit сохраняет `cityScopeLabel`.
+17. [x] Availability preview audit сохраняет `cityFilter`.
+18. [x] Availability preview audit сохраняет existing cityStats рядом с city meta.
+19. [x] Availability preview сохраняет existing selectedCity/allCities contract.
+20. [x] Availability preview сохраняет existing polygon restriction for all-cities mode.
+21. [x] Availability frontend получил dedicated city context status region.
+22. [x] Availability frontend получил `availabilityCityScopeBadgeHtml` helper.
+23. [x] Availability frontend получил `renderAvailabilityCityScopeStatus` helper.
+24. [x] Availability frontend использует shared `finance-city-scope-badge` class.
+25. [x] Availability frontend использует shared `finance-city-scope-muted` wrapper.
+26. [x] Availability successful preview обновляет city context badge.
+27. [x] Availability empty preview обновляет city context badge.
+28. [x] Availability reset возвращает badge к all-cities context.
+29. [x] Availability city selector load обновляет badge по выбранному/доступному scope.
+30. [x] Availability status text сохраняет existing SLA/cityStats diagnostics.
+31. [x] Heatmap route получил helper `cityScopeLabel`.
+32. [x] Heatmap route получил helper `heatmapCityMeta`.
+33. [x] Heatmap `cityOptions` теперь возвращает централизованный `cityMeta`.
+34. [x] Heatmap vendings-source endpoint возвращает city meta.
+35. [x] Heatmap files endpoint возвращает city meta.
+36. [x] Heatmap polygon endpoint возвращает city meta.
+37. [x] Heatmap polygons endpoint возвращает city meta.
+38. [x] Heatmap operations endpoint возвращает city meta поверх service payload.
+39. [x] Heatmap upload endpoint возвращает city meta.
+40. [x] Heatmap response сохраняет existing city/dataDir/polygon behavior.
+41. [x] Heatmap frontend получил dedicated city context status region.
+42. [x] Heatmap frontend получил `heatmapCityScopeBadgeHtml` helper.
+43. [x] Heatmap frontend получил `renderHeatmapCityScopeStatus` helper.
+44. [x] Heatmap frontend использует shared `finance-city-scope-badge` class.
+45. [x] Heatmap frontend использует shared `finance-city-scope-muted` wrapper.
+46. [x] Heatmap files load обновляет city context badge.
+47. [x] Heatmap operations render обновляет city context badge.
+48. [x] Heatmap text summary теперь явно упоминает applied cityScope.
+49. [x] Heatmap GeoJSON metadata сохраняет applied city scope/filter.
+50. [x] Следующий logical slice: availability/heatmap export/download audit parity.
