@@ -220,6 +220,10 @@ function emptyExcluded() {
   return { vendingType: 0, machinePrefix: 0, taxi: 0, webArena: 0, notResponding: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
 }
 
+function emptyNotRespondingSources() {
+  return { inNrp: 0, over24WithoutNrp: 0, hiddenUnder24WithoutNrp: 0 };
+}
+
 function combineStats(rows) {
   const stats = rows.reduce((acc, item) => {
     const source = item?.stats || {};
@@ -230,8 +234,9 @@ function combineStats(rows) {
     acc.empty += Number(source.empty || 0);
     acc.full += Number(source.full || 0);
     Object.keys(acc.excluded).forEach((key) => { acc.excluded[key] += Number(source.excluded?.[key] || 0); });
+    Object.keys(acc.notRespondingSources).forEach((key) => { acc.notRespondingSources[key] += Number(source.notRespondingSources?.[key] || 0); });
     return acc;
-  }, { total: 0, online: 0, notResponding: 0, availabilityTotal: 0, availabilityPercent: 0, empty: 0, emptyPercent: 0, full: 0, fullPercent: 0, excluded: emptyExcluded() });
+  }, { total: 0, online: 0, notResponding: 0, availabilityTotal: 0, availabilityPercent: 0, empty: 0, emptyPercent: 0, full: 0, fullPercent: 0, excluded: emptyExcluded(), notRespondingSources: emptyNotRespondingSources() });
   stats.availabilityPercent = stats.availabilityTotal ? Number(((stats.online / stats.availabilityTotal) * 100).toFixed(2)) : 0;
   stats.emptyPercent = stats.total ? Number(((stats.empty / stats.total) * 100).toFixed(2)) : 0;
   stats.fullPercent = stats.total ? Number(((stats.full / stats.total) * 100).toFixed(2)) : 0;

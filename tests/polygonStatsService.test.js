@@ -111,10 +111,12 @@ const noNrpOfflineData = buildPolygonStats({ dataDir: dir, polygonsDir, polygon:
 assert.strictEqual(noNrpOfflineData.stats.total, 3);
 assert.strictEqual(noNrpOfflineData.stats.notResponding, 1);
 assert.strictEqual(noNrpOfflineData.stats.excluded.notResponding, 1);
+assert.deepStrictEqual(noNrpOfflineData.stats.notRespondingSources, { inNrp: 0, over24WithoutNrp: 1, hiddenUnder24WithoutNrp: 1 });
 assert.strictEqual(noNrpOfflineData.machines.find((item) => item.displayNumber === '1003').status, 'not_responding');
 const nrpOfflineData = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center.geojson', now: new Date('2026-06-03T12:00:00+03:00'), nrpDisplayNumbers: ['1003'] });
 assert.strictEqual(nrpOfflineData.stats.total, 3);
 assert.strictEqual(nrpOfflineData.stats.excluded.notResponding, 1);
+assert.deepStrictEqual(nrpOfflineData.stats.notRespondingSources, { inNrp: 1, over24WithoutNrp: 0, hiddenUnder24WithoutNrp: 1 });
 const swappedPolygonStats = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center-swapped.geojson', includeMachines: false });
 assert.strictEqual(swappedPolygonStats.stats.total, 3);
 assert.strictEqual(swappedPolygonStats.stats.excluded.outsidePolygon, 1);

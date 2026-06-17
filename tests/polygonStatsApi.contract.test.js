@@ -65,6 +65,7 @@ async function textRequest(baseUrl, route) {
     assert.strictEqual(res.data.stats.total, 1);
     assert.strictEqual(res.data.stats.notResponding, 0);
     assert.strictEqual(res.data.stats.excluded.notResponding, 0);
+    assert.strictEqual(res.data.stats.notRespondingSources.hiddenUnder24WithoutNrp, 1);
     assert.strictEqual(res.data.stats.fullPercent, 100);
     const excludedCsv = await textRequest(baseUrl, '/api/polygon-stats/excluded-machines/export.csv?city=Москва&polygon=zone.geojson');
     assert.strictEqual(excludedCsv.status, 200);

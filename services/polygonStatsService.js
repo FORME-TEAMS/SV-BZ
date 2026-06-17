@@ -170,6 +170,20 @@ function applyNrpNotRespondingScope(rows = [], nrpDisplayNumbers = null, now = n
   });
 }
 
+
+function notRespondingSourceStats(rows = [], nrpDisplayNumbers = null) {
+  const nrpNumbers = normalizeNrpDisplayNumbers(nrpDisplayNumbers);
+  const stats = { inNrp: 0, over24WithoutNrp: 0, hiddenUnder24WithoutNrp: 0 };
+  if (!nrpNumbers) return stats;
+  rows.forEach((row) => {
+    if (!isExcludedStatus(row.originalStatus || row.status)) return;
+    if (nrpNumbers.has(normalizeText(row.displayNumber))) stats.inNrp += 1;
+    else if (row.isOfflineOver24h === true) stats.over24WithoutNrp += 1;
+    else stats.hiddenUnder24WithoutNrp += 1;
+  });
+  return stats;
+}
+
 function normalizeKeywordText(value) {
   return normalizeText(value)
     .toLowerCase()
@@ -281,6 +295,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   const polygonNames = listPolygonFiles(polygonsDir);
   const allPolygons = polygonNames.map((name) => readPolygon(name, polygonsDir)).filter(Boolean);
   const rows = applyNrpNotRespondingScope(parseVendingsForPolygonStats(vendings.fullPath, { now }), nrpDisplayNumbers, now);
+  const notRespondingSources = notRespondingSourceStats(rows, nrpDisplayNumbers);
   const excluded = { vendingType: 0, machinePrefix: 0, taxi: 0, webArena: 0, notResponding: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
   const availabilityMachines = [];
   const machines = [];
@@ -370,7 +385,8 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
       emptyPercent: percent(empty, total),
       full,
       fullPercent: percent(full, total),
-      excluded
+      excluded,
+      notRespondingSources
     }
   };
   if (!includeMachines) return result;
@@ -915,6 +931,7 @@ module.exports = {
 
   parseVendingsForPolygonStats,
   applyNrpNotRespondingScope,
+  notRespondingSourceStats,
   offlineInfo,
   polygonStatsCityCode,
   resolveCityDataDir,
