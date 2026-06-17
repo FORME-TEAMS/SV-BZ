@@ -2047,6 +2047,7 @@ textarea:focus,
 .polygon-stat-card.is-danger strong,.polygon-stats-norm-grid .is-danger{color:#b91c1c;}
 .polygon-stat-card.is-warning strong,.polygon-stats-norm-grid .is-warning{color:#b45309;}
 .polygon-stat-card.is-good strong,.polygon-stats-norm-grid .is-good{color:#15803d;}
+.polygon-stat-info small{min-height:0;display:block;line-height:1.35}.polygon-stat-info strong{font-size:24px}
 .polygon-stats-section-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px;}
 .polygon-stats-section-head h2,.polygon-stats-card h2{margin:0 0 6px;}
 .polygon-stats-section-head p{margin:0;color:#64748b;}

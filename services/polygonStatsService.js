@@ -231,6 +231,41 @@ function nrpPolygonScopeStats(rows = [], polygons = [], selectedPolygon = null, 
 }
 
 
+
+function nrpInfoStats(rows = [], nrpDisplayNumbers = null) {
+  const nrpNumbers = normalizeNrpDisplayNumbers(nrpDisplayNumbers);
+  const info = {
+    totalNotRespondingOnPolygon: 0,
+    inDbOnPolygon: 0,
+    inDbNotResponding: 0,
+    offlineOver24h: 0,
+    offlineOver24hInDb: 0,
+    offlineUnder24h: 0,
+    onlineInDb: 0,
+    onlineInDbNumbers: []
+  };
+  const onlineNumbers = [];
+  (rows || []).forEach((row) => {
+    const displayNumber = normalizeText(row.displayNumber);
+    if (!displayNumber) return;
+    const inDb = nrpNumbers ? nrpNumbers.has(displayNumber) : false;
+    if (inDb) info.inDbOnPolygon += 1;
+    if (inDb && row.status === 'ok') onlineNumbers.push(displayNumber);
+    if (!isExcludedStatus(row.originalStatus || row.status)) return;
+    info.totalNotRespondingOnPolygon += 1;
+    if (inDb) info.inDbNotResponding += 1;
+    if (row.isOfflineOver24h === true) {
+      info.offlineOver24h += 1;
+      if (inDb) info.offlineOver24hInDb += 1;
+    } else {
+      info.offlineUnder24h += 1;
+    }
+  });
+  info.onlineInDbNumbers = Array.from(new Set(onlineNumbers)).sort((a, b) => a.localeCompare(b, 'ru'));
+  info.onlineInDb = info.onlineInDbNumbers.length;
+  return info;
+}
+
 function shouldHideNotRespondingFromPolygonStats(row) {
   if (!isExcludedStatus(row.status)) return false;
   if (row.nrpScopeApplied) return row.isNrpNotResponding === true || row.isTransientNotResponding === true;
@@ -353,6 +388,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
     : rows;
   const notRespondingSources = notRespondingSourceStats(selectedPolygonRows, nrpDisplayNumbers);
   const nrpPolygonScope = nrpPolygonScopeStats(rows, allPolygons, selectedPolygon, nrpDisplayNumbers);
+  const nrpInfo = nrpInfoStats(selectedPolygonRows, nrpDisplayNumbers);
   const excluded = { vendingType: 0, machinePrefix: 0, taxi: 0, webArena: 0, notResponding: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
   const availabilityMachines = [];
   const machines = [];
@@ -446,7 +482,8 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
       fullPercent: percent(full, total),
       excluded,
       notRespondingSources,
-      nrpPolygonScope
+      nrpPolygonScope,
+      nrpInfo
     }
   };
   if (!includeMachines) return result;
@@ -992,6 +1029,7 @@ module.exports = {
   parseVendingsForPolygonStats,
   applyNrpNotRespondingScope,
   notRespondingSourceStats,
+  nrpInfoStats,
   offlineInfo,
   polygonStatsCityCode,
   resolveCityDataDir,
