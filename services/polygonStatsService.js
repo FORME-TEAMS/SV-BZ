@@ -21,6 +21,8 @@ const EXCLUDED_MACHINE_PREFIX_LABEL = 'ldx/LDX/nas_rus';
 const EXCLUDED_VENDING_TYPES = ['ldx', 'nas_rus'];
 const EXCLUDED_TAXI_KEYWORDS = ['такси', 'taxi'];
 const EXCLUDED_AVAILABILITY_KEYWORDS = ['вэб арена', 'veb arena', 'web arena'];
+const VENDINGS_PARSE_CACHE_LIMIT = Number(process.env.POLYGON_STATS_VENDINGS_PARSE_CACHE_LIMIT || 6);
+const vendingsParseCache = new Map();
 
 
 function polygonStatsCityCode(city = '') {
@@ -323,7 +325,31 @@ function isTruthyHidden(value) {
   return /^(true|1|yes|да)$/i.test(normalizeText(value));
 }
 
+
+function vendingsParseCacheKey(filePath, now = new Date()) {
+  const stat = fs.statSync(filePath);
+  const nowMs = now instanceof Date ? now.getTime() : Date.parse(now);
+  const minuteBucket = Number.isFinite(nowMs) ? Math.floor(nowMs / 60000) : 0;
+  return JSON.stringify({ filePath: path.resolve(filePath), size: stat.size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, minuteBucket });
+}
+
+function rememberVendingsParseCache(key, rows) {
+  vendingsParseCache.set(key, rows);
+  while (vendingsParseCache.size > VENDINGS_PARSE_CACHE_LIMIT) {
+    const oldest = vendingsParseCache.keys().next().value;
+    vendingsParseCache.delete(oldest);
+  }
+  return rows;
+}
+
 function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
+  const cacheKey = vendingsParseCacheKey(filePath, now);
+  if (vendingsParseCache.has(cacheKey)) {
+    const cached = vendingsParseCache.get(cacheKey);
+    vendingsParseCache.delete(cacheKey);
+    vendingsParseCache.set(cacheKey, cached);
+    return cached;
+  }
   const parsed = parseCsvFileCached(filePath, { headers: true });
   const headers = parsed.headers || [];
   const rows = parsed.rows || [];
@@ -341,7 +367,7 @@ function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
   const disconnectionsIdx = findHeaderIndex(headers, [/^disconnections$/, /отключ/, /disconnect/], -1);
   const hiddenIdx = findHeaderIndex(headers, [/^hidden$/, /скрыт/], -1);
 
-  return rows.map((row) => {
+  const mappedRows = rows.map((row) => {
     const cells = row.values || [];
     const totalCells = normalizeNumber(cells[totalIdx]);
     const freeCells = normalizeNumber(cells[freeIdx]);
@@ -370,6 +396,7 @@ function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
       isHiddenInVendings: hiddenIdx >= 0 ? isTruthyHidden(cells[hiddenIdx]) : false
     };
   });
+  return rememberVendingsParseCache(cacheKey, mappedRows);
 }
 
 function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', includeMachines = true, now = new Date(), machinesLimit = 1000, nrpDisplayNumbers = null } = {}) {
