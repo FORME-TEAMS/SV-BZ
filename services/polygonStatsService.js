@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { parseCsvFileCached, csvEscape } = require('./csvService');
+const { parseCsvFile, parseCsvFileCached, csvEscape } = require('./csvService');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
 const { getPool } = require('./db');
 const { pickLatestVendingsFile } = require('./vendingsFileService');
@@ -363,7 +363,7 @@ function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
     vendingsParseCache.set(cacheKey, cached);
     return cached;
   }
-  const parsed = parseCsvFileCached(filePath, { headers: true });
+  const parsed = parseCsvFile(filePath, { headers: true });
   const headers = parsed.headers || [];
   const rows = parsed.rows || [];
   const displayIdx = findHeaderIndex(headers, [/displaynumber/, /display_number/, /номер.*аппарат/, /^id.*вендинг/, /^machine/], 2);
