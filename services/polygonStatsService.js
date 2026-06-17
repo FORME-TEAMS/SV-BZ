@@ -187,6 +187,50 @@ function notRespondingSourceStats(rows = [], nrpDisplayNumbers = null) {
 }
 
 
+function nrpPolygonScopeStats(rows = [], polygons = [], selectedPolygon = null, nrpDisplayNumbers = null) {
+  const nrpNumbers = normalizeNrpDisplayNumbers(nrpDisplayNumbers);
+  const stats = {
+    activeOnSite: nrpNumbers ? nrpNumbers.size : 0,
+    matchedVendings: 0,
+    selectedPolygon: selectedPolygon?.name || '',
+    matchedSelectedPolygon: 0,
+    excludedFromSelectedPolygon: 0,
+    outsideSelectedPolygon: 0,
+    notInVendings: 0,
+    polygons: []
+  };
+  if (!nrpNumbers) return stats;
+
+  const matchedNumbers = new Set();
+  const polygonStats = new Map((polygons || []).map((polygon) => [polygon.name, { polygon: polygon.name, matched: 0, excludedFromStats: 0 }]));
+  rows.forEach((row) => {
+    const displayNumber = normalizeText(row.displayNumber);
+    if (!displayNumber || !nrpNumbers.has(displayNumber)) return;
+    matchedNumbers.add(displayNumber);
+    const matchedPolygons = Number.isFinite(row.lat) && Number.isFinite(row.lon)
+      ? (polygons || []).filter((polygon) => pointInPolygonGeometry(row.lon, row.lat, polygon.geometry))
+      : [];
+    matchedPolygons.forEach((polygon) => {
+      const bucket = polygonStats.get(polygon.name);
+      if (!bucket) return;
+      bucket.matched += 1;
+      if (shouldHideNotRespondingFromPolygonStats(row)) bucket.excludedFromStats += 1;
+    });
+    const inSelectedPolygon = !selectedPolygon || matchedPolygons.some((polygon) => polygon.name === selectedPolygon.name);
+    if (inSelectedPolygon) {
+      stats.matchedSelectedPolygon += 1;
+      if (shouldHideNotRespondingFromPolygonStats(row)) stats.excludedFromSelectedPolygon += 1;
+    } else {
+      stats.outsideSelectedPolygon += 1;
+    }
+  });
+  stats.matchedVendings = matchedNumbers.size;
+  stats.notInVendings = Math.max(0, nrpNumbers.size - matchedNumbers.size);
+  stats.polygons = Array.from(polygonStats.values()).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru'));
+  return stats;
+}
+
+
 function shouldHideNotRespondingFromPolygonStats(row) {
   if (!isExcludedStatus(row.status)) return false;
   if (row.nrpScopeApplied) return row.isNrpNotResponding === true;
@@ -304,16 +348,21 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   const polygonNames = listPolygonFiles(polygonsDir);
   const allPolygons = polygonNames.map((name) => readPolygon(name, polygonsDir)).filter(Boolean);
   const rows = applyNrpNotRespondingScope(parseVendingsForPolygonStats(vendings.fullPath, { now }), nrpDisplayNumbers, now);
-  const notRespondingSources = notRespondingSourceStats(rows, nrpDisplayNumbers);
+  const selectedPolygonRows = selectedPolygon
+    ? rows.filter((row) => Number.isFinite(row.lat) && Number.isFinite(row.lon) && pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry))
+    : rows;
+  const notRespondingSources = notRespondingSourceStats(selectedPolygonRows, nrpDisplayNumbers);
+  const nrpPolygonScope = nrpPolygonScopeStats(rows, allPolygons, selectedPolygon, nrpDisplayNumbers);
   const excluded = { vendingType: 0, machinePrefix: 0, taxi: 0, webArena: 0, notResponding: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
   const availabilityMachines = [];
   const machines = [];
   const viewMachines = [];
-  const polygonBuckets = new Map(allPolygons.map((item) => [item.name, { polygon: item.name, availabilityMachines: [], machines: [] }]));
+  const polygonBuckets = new Map(allPolygons.map((item) => [item.name, { polygon: item.name, sourceRows: [], availabilityMachines: [], machines: [] }]));
   const addToPolygonBucket = (row) => {
     const matched = allPolygons.find((item) => pointInPolygonGeometry(row.lon, row.lat, item.geometry));
     if (!matched) return;
     const bucket = polygonBuckets.get(matched.name);
+    bucket.sourceRows.push(row);
     if (!isAvailabilityExcludedLocation(row)) bucket.availabilityMachines.push(row);
     if (!shouldHideNotRespondingFromPolygonStats(row)) bucket.machines.push(row);
   };
@@ -364,7 +413,8 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
         emptyPercent: percent(bucketEmpty, bucketTotal),
         full: bucketFull,
         fullPercent: percent(bucketFull, bucketTotal),
-        critical: bucketEmpty + bucketFull + bucketNotResponding
+        critical: bucketEmpty + bucketFull + bucketNotResponding,
+        notRespondingSources: notRespondingSourceStats(bucket.sourceRows, nrpDisplayNumbers)
       }
     };
   }).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru'));
@@ -395,7 +445,8 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
       full,
       fullPercent: percent(full, total),
       excluded,
-      notRespondingSources
+      notRespondingSources,
+      nrpPolygonScope
     }
   };
   if (!includeMachines) return result;

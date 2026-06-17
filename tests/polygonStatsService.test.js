@@ -117,6 +117,13 @@ const nrpOfflineData = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: '
 assert.strictEqual(nrpOfflineData.stats.total, 3);
 assert.strictEqual(nrpOfflineData.stats.excluded.notResponding, 1);
 assert.deepStrictEqual(nrpOfflineData.stats.notRespondingSources, { inNrp: 1, over24WithoutNrp: 0, hiddenUnder24WithoutNrp: 1 });
+const scopedNrpData = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center.geojson', now: new Date('2026-06-03T12:00:00+03:00'), nrpDisplayNumbers: ['1003', '1005', '999999'] });
+assert.strictEqual(scopedNrpData.stats.nrpPolygonScope.activeOnSite, 3);
+assert.strictEqual(scopedNrpData.stats.nrpPolygonScope.matchedVendings, 2);
+assert.strictEqual(scopedNrpData.stats.nrpPolygonScope.matchedSelectedPolygon, 1);
+assert.strictEqual(scopedNrpData.stats.nrpPolygonScope.excludedFromSelectedPolygon, 1);
+assert.strictEqual(scopedNrpData.stats.nrpPolygonScope.outsideSelectedPolygon, 1);
+assert.strictEqual(scopedNrpData.stats.nrpPolygonScope.notInVendings, 1);
 const swappedPolygonStats = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center-swapped.geojson', includeMachines: false });
 assert.strictEqual(swappedPolygonStats.stats.total, 3);
 assert.strictEqual(swappedPolygonStats.stats.excluded.outsidePolygon, 1);

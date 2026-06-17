@@ -244,7 +244,8 @@
     const stats = data.stats || {};
     const excluded = stats.excluded || {};
     const nrpSources = stats.notRespondingSources || {};
-    const nrpHint = `Внесены в NRP: ${fmt(nrpSources.inNrp || 0)}, >24ч без NRP: ${fmt(nrpSources.over24WithoutNrp || 0)}, <24ч скрыто: ${fmt(nrpSources.hiddenUnder24WithoutNrp || 0)}`;
+    const nrpScope = stats.nrpPolygonScope || {};
+    const nrpHint = `Внесены в NRP: ${fmt(nrpSources.inNrp || 0)}, >24ч без NRP: ${fmt(nrpSources.over24WithoutNrp || 0)}, <24ч скрыто: ${fmt(nrpSources.hiddenUnder24WithoutNrp || 0)}. NRP на сайте: ${fmt(nrpScope.activeOnSite || 0)}, найдены в vendings: ${fmt(nrpScope.matchedVendings || 0)}, в выбранном полигоне: ${fmt(nrpScope.matchedSelectedPolygon || 0)}, вне выбранного полигона: ${fmt(nrpScope.outsideSelectedPolygon || 0)}, нет в vendings: ${fmt(nrpScope.notInVendings || 0)}`;
     const cards = byId('polygonStatsCards');
     if (!cards) return;
     cards.innerHTML = [
