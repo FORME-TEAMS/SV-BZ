@@ -869,3 +869,56 @@
 48. [x] Applied-city frontend parity расширен на Salary.
 49. [x] Applied-city CSV parity расширен на NRP download.
 50. [x] Следующий logical slice: salary API/export applied-city metadata parity.
+
+## Batch 29 — выполнено 2026-06-17 (50 задач, без учёта тестов)
+
+1. [x] Начат salary API/export applied-city metadata parity slice.
+2. [x] Salary route получил helper `cityScopeLabel`.
+3. [x] Salary route получил helper `salaryCityMeta`.
+4. [x] Salary upload вычисляет `cityMeta` после cityScope resolution.
+5. [x] Salary cityMeta хранит `cityScope`.
+6. [x] Salary cityMeta хранит `cityScopeLabel`.
+7. [x] Salary cityMeta хранит `cityFilter`.
+8. [x] Salary cityMeta использует requested city как filter.
+9. [x] Salary cityMeta использует fallback `Все города` для пустого scope.
+10. [x] Salary CSV fields получили `applied_city_scope`.
+11. [x] Salary CSV fields получили `applied_city_filter`.
+12. [x] Salary CSV сохраняет applied columns перед business columns.
+13. [x] Salary CSV rows заполняют applied city scope.
+14. [x] Salary CSV rows заполняют applied city filter.
+15. [x] Salary CSV keeps all existing employee fields.
+16. [x] Salary CSV keeps date columns after operation totals.
+17. [x] Salary CSV keeps BOM behavior через json2csv parser.
+18. [x] Salary upload response возвращает `cityScope`.
+19. [x] Salary upload response возвращает `cityScopeLabel`.
+20. [x] Salary upload response возвращает `cityFilter`.
+21. [x] Salary upload response сохраняет `cityStats`.
+22. [x] Salary upload response сохраняет salary settings payload.
+23. [x] Salary audit calculate payload сохраняет `cityScope`.
+24. [x] Salary audit calculate payload сохраняет `cityScopeLabel`.
+25. [x] Salary audit calculate payload сохраняет `cityFilter`.
+26. [x] Salary audit calculate payload сохраняет `cityStats`.
+27. [x] Salary audit calculate payload сохраняет salary settings.
+28. [x] Salary requested city access check сохранён.
+29. [x] Salary cityScopeForQuery fallback сохранён.
+30. [x] Salary calculateSalary receives same allowedCities value.
+31. [x] Salary frontend badge from previous slice now consumes response `cityScopeLabel` through existing cityScope array fallback.
+32. [x] Salary frontend keeps filtered-by-city diagnostics visible.
+33. [x] Salary frontend keeps unknown-city diagnostics visible.
+34. [x] Salary frontend keeps duplicate timing diagnostics visible.
+35. [x] Salary download button continues using returned csvData.
+36. [x] Salary `filename` response remains unchanged.
+37. [x] Salary `employees` response remains unchanged.
+38. [x] Salary stats response remains unchanged except city meta additions.
+39. [x] Salary temporary report file cleanup remains unchanged.
+40. [x] Salary upload file cleanup remains unchanged.
+41. [x] Salary template endpoint remains unchanged.
+42. [x] Salary download-by-filename endpoint remains unchanged.
+43. [x] Salary CSV can now be audited after being detached from UI context.
+44. [x] Salary API now matches NRP applied-city response pattern.
+45. [x] Salary API now matches tasks applied-city response pattern.
+46. [x] Salary API now matches finance ops applied-city CSV pattern.
+47. [x] Salary API now matches report-form applied-city audit pattern.
+48. [x] Applied-city parity now covers salary upload response.
+49. [x] Applied-city parity now covers salary generated CSV.
+50. [x] Следующий logical slice: availability/heatmap city context parity review.
