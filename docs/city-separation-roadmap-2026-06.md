@@ -1134,3 +1134,56 @@
 48. [x] Polygon-machine-filter missing-vendings diagnostics surfaced in audit.
 49. [x] Polygon-machine-filter applied-city parity aligned with daily/polygon stats exports.
 50. [x] Следующий logical slice: location-bookings/workshifts city metadata parity.
+
+## Batch 34 — выполнено 2026-06-17 (50 задач, без учёта тестов)
+
+1. [x] Начат location-bookings/workshifts city metadata parity slice.
+2. [x] Workshifts route получил helper `cityScopeLabel`.
+3. [x] Workshifts route получил helper `scheduleCityMeta`.
+4. [x] Workshifts city meta нормализует empty all-city scope.
+5. [x] Workshifts city meta сохраняет выбранный query `city` как `cityFilter`.
+6. [x] Workshifts source endpoint возвращает `cityScope`.
+7. [x] Workshifts source endpoint возвращает `cityScopeLabel`.
+8. [x] Workshifts source endpoint возвращает `cityFilter`.
+9. [x] Workshifts source endpoint сохраняет прежний source payload.
+10. [x] Workshifts schedule range response возвращает `cityScope`.
+11. [x] Workshifts schedule range response возвращает `cityScopeLabel`.
+12. [x] Workshifts schedule range response возвращает `cityFilter`.
+13. [x] Workshifts schedule range response использует уже вычисленный `cityScope`.
+14. [x] Workshifts schedule range сохраняет прежние `roleType`, `dates`, `performers` поля.
+15. [x] Workshifts schedule range сохраняет прежние `csvSource` diagnostics.
+16. [x] Workshifts frontend получил formatter для city meta в source status.
+17. [x] Workshifts source status показывает applied city label.
+18. [x] Workshifts source status показывает выбранный city filter.
+19. [x] Workshifts source status сохраняет file/source/error текст.
+20. [x] Workshifts frontend прокидывает response city meta в `updateSourceStatus`.
+21. [x] Workshifts loading status остаётся совместимым без city meta.
+22. [x] Workshifts retry visibility logic сохранён.
+23. [x] Location-bookings route получил default public city constant.
+24. [x] Location-bookings route получил helper `locationBookingCityMeta`.
+25. [x] Public location availability response возвращает `cityScope`.
+26. [x] Public location availability response возвращает `cityScopeLabel`.
+27. [x] Public location availability response возвращает `cityFilter`.
+28. [x] Public location booking create response возвращает `cityScope`.
+29. [x] Public location booking create response возвращает `cityScopeLabel`.
+30. [x] Public location booking create response возвращает `cityFilter`.
+31. [x] Admin location bookings list response возвращает `cityScope`.
+32. [x] Admin location bookings list response возвращает `cityScopeLabel`.
+33. [x] Admin location bookings list response возвращает `cityFilter`.
+34. [x] Location-bookings availability сохраняет прежний `days` payload.
+35. [x] Location-bookings create сохраняет прежний `booking` payload.
+36. [x] Location-bookings admin list сохраняет прежний `bookings` payload.
+37. [x] Public location booking frontend хранит city meta state.
+38. [x] Public location booking frontend обновляет city meta после availability load.
+39. [x] Public location booking frontend обновляет city meta после create response.
+40. [x] Public location booking success status упоминает applied city.
+41. [x] Public location booking ready status упоминает applied city.
+42. [x] Public location booking fallback label остаётся `Москва`.
+43. [x] Admin location booking frontend хранит city meta state.
+44. [x] Admin location booking frontend обновляет city meta после list load.
+45. [x] Admin location booking status упоминает applied city.
+46. [x] Admin location booking fallback label остаётся `Москва`.
+47. [x] City metadata regression добавлен для workshifts route/frontend.
+48. [x] City metadata regression добавлен для location booking route/frontend.
+49. [x] `npm test` подключает новый city metadata regression.
+50. [x] Следующий logical slice: inventory/orders/logistics city metadata parity.

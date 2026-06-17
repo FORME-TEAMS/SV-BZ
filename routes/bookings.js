@@ -116,6 +116,16 @@ function normalizeCityFilter(value) {
     return String(value || '').trim();
 }
 
+function cityScopeLabel(scope = []) {
+    return Array.isArray(scope) && scope.length ? scope.join(', ') : 'Все города';
+}
+
+function scheduleCityMeta(req, scope = cityScopeFromRequest(req)) {
+    const cityFilter = normalizeCityFilter(req.query.city);
+    const safeScope = Array.isArray(scope) ? scope : [];
+    return { cityScope: safeScope, cityScopeLabel: cityFilter || cityScopeLabel(safeScope), cityFilter };
+}
+
 function cityScopeFromRequest(req) {
     const requestedCity = normalizeCityFilter(req.query.city);
     if (requestedCity) {
@@ -413,8 +423,10 @@ async function resolveBookingsCsvPath(app) {
 
 router.get('/source', async (req, res) => {
     try {
+        const cityScope = cityScopeFromRequest(req);
+        if (cityScope === null) return res.status(403).json({ error: 'Нет доступа к выбранному городу' });
         await resolveBookingsCsvPath(req.app);
-        res.json(req.app.locals.workshiftsSourceStatus || { source: 'unknown', file: fileMeta('') });
+        res.json({ ...(req.app.locals.workshiftsSourceStatus || { source: 'unknown', file: fileMeta('') }), ...scheduleCityMeta(req, cityScope) });
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
@@ -565,6 +577,7 @@ router.get('/schedule/range', async (req, res) => {
         });
 
         res.json({
+            ...scheduleCityMeta(req, cityScope),
             roleType,
             start: formatIsoDate(start),
             days,

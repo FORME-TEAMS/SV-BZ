@@ -133,13 +133,19 @@ async function loadScheduleCities(){
   if (initialCity && state.cityOptions.includes(initialCity)) select.value = initialCity;
 }
 
+function scheduleCityMetaLabel(source){
+  const label = source?.cityScopeLabel || (Array.isArray(source?.cityScope) && source.cityScope.length ? source.cityScope.join(', ') : 'Все доступные города');
+  const filter = source?.cityFilter ? ` · фильтр: ${source.cityFilter}` : '';
+  return ` · город: ${label}${filter}`;
+}
+
 function formatCsvSource(source){
   if (!source) return 'Источник CSV: не определен';
   const fileName = source.file?.name || 'файл не найден';
   const labels = { local: 'локальный файл', remote: 'удаленный файл', cache: 'кэш', fallback: 'fallback bookings.csv', loading: 'загрузка', unknown: 'неизвестно' };
   const updated = source.file?.mtime ? ` · обновлен ${new Date(source.file.mtime).toLocaleString('ru-RU')}` : '';
   const error = source.error ? ` · ошибка источника: ${source.error}` : '';
-  return `Источник CSV: ${labels[source.source] || source.source} · ${fileName}${updated}${error}`;
+  return `Источник CSV: ${labels[source.source] || source.source} · ${fileName}${updated}${error}${scheduleCityMetaLabel(source)}`;
 }
 
 function updateSourceStatus(source){
@@ -178,7 +184,7 @@ async function loadSchedule(){
     const data = await apiJson(`/api/bookings/schedule/range?${params.toString()}`);
     state.data = data;
     state.selectedDate = data.dates.includes(state.selectedDate) ? state.selectedDate : data.dates[0];
-    updateSourceStatus(data.csvSource);
+    updateSourceStatus({ ...(data.csvSource || {}), cityScope: data.cityScope, cityScopeLabel: data.cityScopeLabel, cityFilter: data.cityFilter });
     renderData();
   }catch(err){
     UiFeedback.showApiError(err, error);
