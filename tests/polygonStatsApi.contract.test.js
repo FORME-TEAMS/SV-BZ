@@ -64,6 +64,7 @@ async function textRequest(baseUrl, route) {
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.stats.total, 1);
     assert.strictEqual(res.data.stats.notResponding, 0);
+    assert.strictEqual(res.data.stats.availabilityPercent, 100);
     assert.strictEqual(res.data.stats.excluded.notResponding, 0);
     assert.strictEqual(res.data.stats.notRespondingSources.hiddenUnder24WithoutNrp, 1);
     assert.strictEqual(res.data.stats.nrpPolygonScope.activeOnSite, 0);

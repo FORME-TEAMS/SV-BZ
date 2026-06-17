@@ -363,7 +363,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
     if (!matched) return;
     const bucket = polygonBuckets.get(matched.name);
     bucket.sourceRows.push(row);
-    if (!isAvailabilityExcludedLocation(row)) bucket.availabilityMachines.push(row);
+    if (!isAvailabilityExcludedLocation(row) && !shouldHideNotRespondingFromPolygonStats(row)) bucket.availabilityMachines.push(row);
     if (!shouldHideNotRespondingFromPolygonStats(row)) bucket.machines.push(row);
   };
 
@@ -378,8 +378,8 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
     if (isHiddenLocation(row.placeName) || row.isHiddenInVendings) { excluded.hiddenLocation += 1; return; }
     addToPolygonBucket(row);
     viewMachines.push(row);
-    if (isAvailabilityExcludedLocation(row)) excluded.webArena += 1; else availabilityMachines.push(row);
     if (shouldHideNotRespondingFromPolygonStats(row)) { excluded.notResponding += 1; return; }
+    if (isAvailabilityExcludedLocation(row)) excluded.webArena += 1; else availabilityMachines.push(row);
     machines.push(row);
   });
 
