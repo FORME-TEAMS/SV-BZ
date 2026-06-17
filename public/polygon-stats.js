@@ -645,7 +645,8 @@
     if (sortMode !== 'displayNumber') params.set('sort', sortMode);
     if (problemOnly) params.set('problem', '1');
     if (activeQuickView) params.set('view', activeQuickView);
-    if (currentCity) params.set('city', currentCity);
+    const selectedCity = byId('polygonStatsCitySelect')?.value || currentCity || '';
+    if (selectedCity) params.set('city', selectedCity);
     if (mapView !== 'problem') params.set('map', mapView);
     if (!cluster) params.set('cluster', '0');
     const next = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
@@ -873,7 +874,8 @@
     const params = new URLSearchParams();
     const polygon = byId('polygonStatsSelect')?.value || '';
     if (polygon) params.set('polygon', polygon);
-    if (currentCity) params.set('city', currentCity);
+    const selectedCity = byId('polygonStatsCitySelect')?.value || currentCity || '';
+    if (selectedCity) params.set('city', selectedCity);
     window.location.href = `/api/polygon-stats/excluded-machines/export.csv${params.toString() ? `?${params.toString()}` : ''}`;
     setStatus('Готовим выгрузку исключённых аппаратов в формате vendings...', 'success');
   }
@@ -927,7 +929,8 @@
       const polygon = byId('polygonStatsSelect')?.value || '';
       const limit = byId('polygonStatsLimit')?.value || '30';
       const params = new URLSearchParams();
-      if (currentCity) params.set('city', currentCity);
+      const selectedCity = byId('polygonStatsCitySelect')?.value || currentCity || '';
+    if (selectedCity) params.set('city', selectedCity);
       if (polygon) params.set('polygon', polygon);
       const historyParams = new URLSearchParams(params);
       historyParams.set('limit', limit);

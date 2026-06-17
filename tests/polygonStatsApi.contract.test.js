@@ -70,6 +70,10 @@ async function textRequest(baseUrl, route) {
     assert.ok(excludedCsv.text.includes('excluded_reason;DisplayNumber;PlaceName'));
     assert.ok(excludedCsv.text.includes('2002;Скрытая точка'));
     assert.ok(excludedCsv.text.includes('Hidden=true'));
+    const allExcludedCsv = await textRequest(baseUrl, '/api/polygon-stats/excluded-machines/export.csv');
+    assert.strictEqual(allExcludedCsv.status, 200);
+    assert.ok(allExcludedCsv.text.includes('2002;Скрытая точка'));
+    assert.ok(!allExcludedCsv.text.includes('Файл vendings*.csv не найден'));
     assert.strictEqual(res.data.machines, undefined);
     res = await request(baseUrl, '/api/polygon-stats/machines?polygon=zone.geojson');
     assert.strictEqual(res.status, 200);

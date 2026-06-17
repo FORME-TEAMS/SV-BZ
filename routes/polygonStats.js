@@ -297,10 +297,29 @@ function excludedExportFileName(req) {
   return `polygon-stats-excluded-machines-${slug}-${new Date().toISOString().slice(0, 10)}.csv`;
 }
 
+
+function buildExcludedExportsForRequest(req, builder) {
+  const polygon = String(req.query.polygon || '');
+  const exports = requestedCityConfigs(req).map((config) => {
+    try {
+      return builder({ polygon, ...config });
+    } catch (error) {
+      if (!req.query.city && /Файл vendings\*\.csv не найден/i.test(error.message)) return null;
+      if (polygon && !req.query.city && /Полигон не найден/i.test(error.message)) return null;
+      throw error;
+    }
+  }).filter(Boolean);
+  if (!exports.length) {
+    const error = new Error('Файл vendings*.csv не найден для доступных городов');
+    error.status = 404;
+    throw error;
+  }
+  return exports;
+}
+
 router.get('/excluded-machines/export.csv', (req, res) => {
   try {
-    const polygon = String(req.query.polygon || '');
-    const exports = requestedCityConfigs(req).map((config) => buildExcludedMachinesExport({ polygon, ...config }));
+    const exports = buildExcludedExportsForRequest(req, buildExcludedMachinesExport);
     const header = exports[0]?.headers || ['applied_city_scope', 'applied_city_filter', 'excluded_reason'];
     const body = exports.flatMap((item) => item.csv.split(/\n/).slice(1));
     const csv = [header.join(';'), ...body].join('\n');
@@ -314,8 +333,7 @@ router.get('/excluded-machines/export.csv', (req, res) => {
 
 router.get('/hidden-machines/export.csv', (req, res) => {
   try {
-    const polygon = String(req.query.polygon || '');
-    const exports = requestedCityConfigs(req).map((config) => buildHiddenMachinesExport({ polygon, ...config }));
+    const exports = buildExcludedExportsForRequest(req, buildHiddenMachinesExport);
     const header = exports[0]?.headers || ['applied_city_scope', 'applied_city_filter', 'excluded_reason'];
     const body = exports.flatMap((item) => item.csv.split(/\n/).slice(1));
     const csv = [header.join(';'), ...body].join('\n');
