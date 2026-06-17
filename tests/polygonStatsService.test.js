@@ -41,7 +41,7 @@ fs.writeFileSync(path.join(dir, 'vendings.csv'), [
   '1008;Тип nas_rus;Москва, адрес 5г;Название 5г;nas_rus;10;5;ok;55.75;37.61;100',
   '1009;Такси центр;Москва, такси адрес;Название такси;relink;10;5;ok;55.75;37.61;50',
   '1010;ВЭБ Арена;Москва, ВЭБ Арена;Название ВЭБ;relink;10;5;ok;55.75;37.61;50',
-  '1004;@склад;Москва, адрес 6;Название 6;relink;10;5;ok;55.75;37.61',
+  '1004;@склад;Москва, адрес 6;Название 6;relink;10;5;not_responding;55.75;37.61',
   '1005;Вне полигона;Москва, адрес 7;Название 7;relink;10;5;ok;56.10;38.10',
   '1011;Скрытый флагом;Москва, адрес 8;Название 8;relink;10;5;ok;55.75;37.61;50;;true'
 ].join('\n'));
@@ -126,6 +126,9 @@ assert.ok(excludedExport.csv.includes('VendingType;1007;Тип ldx'));
 assert.ok(excludedExport.csv.includes('not_responding;1003;Точка частичная'));
 assert.ok(excludedExport.csv.includes('Такси;1009;Такси центр'));
 assert.ok(excludedExport.csv.includes('ВЭБ Арена из доступности;1010;ВЭБ Арена'));
+assert.strictEqual((excludedExport.csv.match(/1004;'@склад/g) || []).length, 1);
+assert.ok(excludedExport.csv.includes("@;1004;'@склад"));
+assert.ok(!excludedExport.csv.includes("not_responding;1004;'@склад"));
 assert.strictEqual(data.listLimit.total, 4);
 assert.ok(data.machines.every((item) => !/^ldx/i.test(String(item.displayNumber))));
 assert.ok(data.machines.every((item) => !/^nas[\s_-]?rus/i.test(String(item.displayNumber))));

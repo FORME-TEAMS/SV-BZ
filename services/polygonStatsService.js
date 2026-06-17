@@ -386,14 +386,15 @@ function excludedMachineEntries({ rows = [], selectedPolygon = null } = {}) {
   const inSelectedPolygon = (row) => !selectedPolygon || (Number.isFinite(row.lat) && Number.isFinite(row.lon) && pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry));
   rows.forEach((row) => {
     if (!row.displayNumber) return;
-    if (isExcludedVendingType(row.vendingType)) entries.push({ reason: 'VendingType', row });
-    else if (isExcludedMachine(row)) entries.push({ reason: EXCLUDED_MACHINE_PREFIX_LABEL, row });
-    else if (isTaxiMachine(row)) entries.push({ reason: 'Такси', row });
-    else if (isHiddenLocation(row.placeName) || row.isHiddenInVendings) entries.push({ reason: isHiddenLocation(row.placeName) ? '@' : 'Hidden=true', row });
-    else if (!inSelectedPolygon(row)) return;
+    if (isExcludedVendingType(row.vendingType)) { entries.push({ reason: 'VendingType', row }); return; }
+    if (isExcludedMachine(row)) { entries.push({ reason: EXCLUDED_MACHINE_PREFIX_LABEL, row }); return; }
+    if (isTaxiMachine(row)) { entries.push({ reason: 'Такси', row }); return; }
+    if (isHiddenLocation(row.placeName) || row.isHiddenInVendings) { entries.push({ reason: isHiddenLocation(row.placeName) ? '@' : 'Hidden=true', row }); return; }
     if (!inSelectedPolygon(row)) return;
-    if (isAvailabilityExcludedLocation(row)) entries.push({ reason: 'ВЭБ Арена из доступности', row });
-    if (isExcludedStatus(row.status)) entries.push({ reason: 'not_responding', row });
+    const reasons = [];
+    if (isAvailabilityExcludedLocation(row)) reasons.push('ВЭБ Арена из доступности');
+    if (isExcludedStatus(row.status)) reasons.push('not_responding');
+    if (reasons.length) entries.push({ reason: reasons.join(' + '), row });
   });
   return entries;
 }
