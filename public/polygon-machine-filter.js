@@ -5,6 +5,7 @@
   const fmt = (value) => Number(value || 0).toLocaleString('ru-RU');
   const polygonLabel = (value) => String(value || '').replace(/\.geojson$/i, '');
   let currentResult = { machines: [], polygons: [], filteredCsv: '' };
+  let polygonMachineFilterCityMeta = { cityScopeLabel: 'Все города', cityFilter: '' };
 
   function setStatus(text, type = '') {
     const el = byId('polygonMachineFilterStatus');
@@ -13,12 +14,20 @@
     el.className = `nrp-table-status ${type ? `is-${type}` : ''}`.trim();
   }
   function selectedCity() { return byId('polygonMachineFilterCity')?.value || ''; }
+  function updatePolygonMachineFilterCityMeta(data = {}) {
+    polygonMachineFilterCityMeta = {
+      cityScope: Array.isArray(data.cityScope) ? data.cityScope : (data.city ? [data.city] : []),
+      cityScopeLabel: data.cityScopeLabel || data.city || 'Все города',
+      cityFilter: data.cityFilter || data.city || selectedCity() || ''
+    };
+  }
 
   async function loadCities() {
     const select = byId('polygonMachineFilterCity');
     if (!select) return;
     try {
       const data = await apiJson('/api/polygon-stats/polygons');
+      updatePolygonMachineFilterCityMeta(data);
       const cities = Array.isArray(data.cities) && data.cities.length ? data.cities : [data.city || 'Москва'];
       select.innerHTML = cities.map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(city)}</option>`).join('');
       select.value = data.city || cities[0] || '';
@@ -76,6 +85,7 @@
     body.innerHTML = machines.map((item) => `<tr><td><b>${escapeHtml(item.displayNumber)}</b></td><td>${escapeHtml(polygonLabel(item.polygon))}</td><td>${escapeHtml(item.placeName || item.name || '—')}</td><td>${escapeHtml(item.address || '—')}</td><td>${escapeHtml(formatCoords(item))}</td><td>${escapeHtml(item.status || '—')}</td></tr>`).join('');
   }
   function renderResult(result) {
+    updatePolygonMachineFilterCityMeta(result || {});
     currentResult = result || { machines: [], polygons: [] };
     renderCards(currentResult);
     renderBreakdown(currentResult);
@@ -84,6 +94,7 @@
   async function loadPolygons() {
     const city = selectedCity();
     const data = await apiJson(`/api/polygon-machine-filter/polygons${city ? `?city=${encodeURIComponent(city)}` : ''}`);
+    updatePolygonMachineFilterCityMeta(data);
     renderPolygons(data.polygons || []);
     setStatus('Выберите полигоны и приложите CSV со station_id в колонке B', 'success');
   }
@@ -100,7 +111,7 @@
     const result = await apiJson('/api/polygon-machine-filter/filter', { method: 'POST', body: form, timeout: 120000 });
     renderResult(result);
     exportCsv();
-    setStatus(`Готово: скачан CSV 1 в 1, оставлено строк: ${fmt(result.filteredRowsCount)}`, 'success');
+    setStatus(`Готово: скачан CSV 1 в 1, город ${polygonMachineFilterCityMeta.cityScopeLabel}, оставлено строк: ${fmt(result.filteredRowsCount)}`, 'success');
   }
   function exportCsv() {
     const csv = currentResult.filteredCsv || '';
@@ -109,7 +120,7 @@
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = currentResult.originalFileName || `polygon-machine-filter-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = currentResult.originalFileName || `polygon-machine-filter-${(polygonMachineFilterCityMeta.cityFilter || 'all').replace(/[^a-zA-Z0-9а-яА-Я_-]+/g, '_')}-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   }

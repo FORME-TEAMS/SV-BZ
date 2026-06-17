@@ -1081,3 +1081,56 @@
 48. [x] Polygon-stats selected city filter сохраняется в city meta.
 49. [x] Daily-check selected city filter сохраняется в city meta.
 50. [x] Следующий logical slice: polygon-machine-filter city export audit parity.
+
+## Batch 33 — выполнено 2026-06-17 (50 задач, без учёта тестов)
+
+1. [x] Начат polygon-machine-filter city export audit parity slice.
+2. [x] Polygon-machine-filter route подключил audit logger.
+3. [x] Polygon-machine-filter route получил helper `cityScopeLabel`.
+4. [x] Polygon-machine-filter route получил helper `polygonMachineFilterCityMeta`.
+5. [x] Polygon-machine-filter options теперь содержит `cityMeta`.
+6. [x] Polygon-machine-filter polygons endpoint возвращает `cityScope`.
+7. [x] Polygon-machine-filter polygons endpoint возвращает `cityScopeLabel`.
+8. [x] Polygon-machine-filter polygons endpoint возвращает `cityFilter`.
+9. [x] Polygon-machine-filter filter handler переведён в async flow.
+10. [x] Polygon-machine-filter filter handler переиспользует one options object.
+11. [x] Polygon-machine-filter filter response возвращает `cityScope`.
+12. [x] Polygon-machine-filter filter response возвращает `cityScopeLabel`.
+13. [x] Polygon-machine-filter filter response возвращает `cityFilter`.
+14. [x] Polygon-machine-filter filter сохраняет existing original CSV behavior.
+15. [x] Polygon-machine-filter filter сохраняет original `filteredCsv` payload.
+16. [x] Polygon-machine-filter audit получил entityType `polygon_machine_filter`.
+17. [x] Polygon-machine-filter audit получил action `filter_csv`.
+18. [x] Polygon-machine-filter audit получил city-scoped entityId.
+19. [x] Polygon-machine-filter audit сохраняет `cityScope`.
+20. [x] Polygon-machine-filter audit сохраняет `cityScopeLabel`.
+21. [x] Polygon-machine-filter audit сохраняет `cityFilter`.
+22. [x] Polygon-machine-filter audit сохраняет selected polygons.
+23. [x] Polygon-machine-filter audit сохраняет original filename.
+24. [x] Polygon-machine-filter audit сохраняет uploaded count.
+25. [x] Polygon-machine-filter audit сохраняет matched count.
+26. [x] Polygon-machine-filter audit сохраняет filtered rows count.
+27. [x] Polygon-machine-filter audit сохраняет outside polygon count.
+28. [x] Polygon-machine-filter audit сохраняет missing in vendings count.
+29. [x] Polygon-machine-filter audit сохраняет invalid coordinates count.
+30. [x] Polygon-machine-filter frontend хранит `polygonMachineFilterCityMeta` state.
+31. [x] Polygon-machine-filter frontend обновляет city meta после загрузки cities.
+32. [x] Polygon-machine-filter frontend обновляет city meta после загрузки polygons.
+33. [x] Polygon-machine-filter frontend обновляет city meta после filter result.
+34. [x] Polygon-machine-filter success status упоминает applied city scope.
+35. [x] Polygon-machine-filter fallback export filename получил city suffix.
+36. [x] Polygon-machine-filter export keeps original filename when backend provides it.
+37. [x] Polygon-machine-filter export keeps CSV 1 в 1 when original filename exists.
+38. [x] Polygon-machine-filter city selector behavior сохранён.
+39. [x] Polygon-machine-filter selected polygons behavior сохранён.
+40. [x] Polygon-machine-filter automatic export after filter сохранён.
+41. [x] Polygon-machine-filter manual export button behavior сохранён.
+42. [x] Polygon-machine-filter table rendering behavior сохранён.
+43. [x] Polygon-machine-filter cards rendering behavior сохранён.
+44. [x] Polygon-machine-filter breakdown rendering behavior сохранён.
+45. [x] Polygon-machine-filter no-match empty state сохранён.
+46. [x] Polygon-machine-filter vendings matching diagnostics сохранены.
+47. [x] Polygon-machine-filter coordinates diagnostics сохранены.
+48. [x] Polygon-machine-filter missing-vendings diagnostics surfaced in audit.
+49. [x] Polygon-machine-filter applied-city parity aligned with daily/polygon stats exports.
+50. [x] Следующий logical slice: location-bookings/workshifts city metadata parity.

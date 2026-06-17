@@ -6,6 +6,7 @@ const canAccessCity = authService.canAccessCity || (() => true);
 const cityScopeForQuery = authService.cityScopeForQuery || (() => []);
 const { resolveCity } = require('../services/cityDirectory');
 const { resolveCityDataDir, cityPolygonDir } = require('../services/polygonCityService');
+const { logAudit } = require('../services/auditService');
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -17,28 +18,41 @@ function requestedCity(req) {
   return city;
 }
 
+function cityScopeLabel(scope = []) {
+  return Array.isArray(scope) && scope.length ? scope.join(', ') : 'Все города';
+}
+
+function polygonMachineFilterCityMeta(req, city = '') {
+  const scope = city ? [city] : cityScopeForQuery(req.authUser);
+  return { cityScope: scope, cityScopeLabel: cityScopeLabel(scope), cityFilter: city || '' };
+}
+
 function options(req) {
   const city = requestedCity(req);
   const dataDir = resolveCityDataDir(req.app.locals.polygonMachineFilterDataDir, city);
   return {
     city,
     dataDir,
-    polygonsDir: cityPolygonDir(req.app.locals.polygonMachineFilterDataDir, req.app.locals.polygonMachineFilterPolygonsDir, city)
+    polygonsDir: cityPolygonDir(req.app.locals.polygonMachineFilterDataDir, req.app.locals.polygonMachineFilterPolygonsDir, city),
+    cityMeta: polygonMachineFilterCityMeta(req, city)
   };
 }
 
 router.get('/polygons', (req, res) => {
-  try { const opts = options(req); res.json({ city: opts.city, polygons: listPolygonFiles(opts.polygonsDir) }); }
+  try { const opts = options(req); res.json({ city: opts.city, ...opts.cityMeta, polygons: listPolygonFiles(opts.polygonsDir) }); }
   catch (error) { res.status(error.status || 500).json({ error: error.message }); }
 });
 
-router.post('/filter', upload.single('file'), (req, res) => {
+router.post('/filter', upload.single('file'), async (req, res) => {
   try {
     const selectedPolygons = Array.isArray(req.body?.polygons)
       ? req.body.polygons
       : String(req.body?.polygons || '').split(',').map((item) => item.trim()).filter(Boolean);
-    const result = buildPolygonMachineFilter({ ...options(req), selectedPolygons, uploadBuffer: req.file?.buffer, uploadFileName: req.file?.originalname || '' });
-    res.json(result);
+    const opts = options(req);
+    const result = buildPolygonMachineFilter({ ...opts, selectedPolygons, uploadBuffer: req.file?.buffer, uploadFileName: req.file?.originalname || '' });
+    const response = { ...result, ...opts.cityMeta };
+    await logAudit({ entityType: 'polygon_machine_filter', entityId: opts.city || 'all', action: 'filter_csv', createdBy: req.authUser?.login || '', after: { ...opts.cityMeta, selectedPolygons, originalFileName: req.file?.originalname || '', uploadedCount: result.uploadedCount, matchedCount: result.matchedCount, filteredRowsCount: result.filteredRowsCount, outsidePolygonCount: result.outsidePolygonCount, missingInVendingsCount: result.missingInVendingsCount, invalidCoordinatesCount: result.invalidCoordinatesCount } });
+    res.json(response);
   } catch (error) {
     res.status(error.status || 400).json({ error: error.message });
   }
