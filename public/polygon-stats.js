@@ -26,8 +26,16 @@
   let yandexPolygonStatsMap = null;
   let currentCity = '';
   let availableCities = [];
+  let polygonStatsCityMeta = { cityScopeLabel: 'Все доступные города', cityFilter: '' };
   const normalize = (value) => String(value || '').trim().toLowerCase();
   const polygonLabel = (value) => String(value || '').replace(/\.geojson$/i, '');
+  function updatePolygonStatsCityMeta(data = {}) {
+    polygonStatsCityMeta = {
+      cityScope: Array.isArray(data.cityScope) ? data.cityScope : (data.city ? [data.city] : []),
+      cityScopeLabel: data.cityScopeLabel || data.cityLabel || data.city || 'Все доступные города',
+      cityFilter: data.cityFilter || data.city || currentCity || ''
+    };
+  }
 
   function setStatus(text, type = '') {
     const el = byId('polygonStatsStatus');
@@ -780,23 +788,23 @@
     if (!rows.length) { setStatus('Нет ежедневных срезов для экспорта статистики', 'error'); return; }
     const periodDays = Number(byId('polygonStatsLimit')?.value || rows.length);
     const polygonName = selectedPolygonName();
-    const header = ['Период дней', 'Тип строки', 'Дата', 'Полигон', 'Всего аппаратов', 'Онлайн', 'Не отвечают', 'Всего для доступности', 'Доступность %', 'Пустые', 'Пустые %', 'Полные', 'Полные %', 'Критичные', 'Файл vendings'];
-    const body = rows.map((row) => statsExportRow({
+    const header = ['applied_city_scope', 'applied_city_filter', 'Период дней', 'Тип строки', 'Дата', 'Полигон', 'Всего аппаратов', 'Онлайн', 'Не отвечают', 'Всего для доступности', 'Доступность %', 'Пустые', 'Пустые %', 'Полные', 'Полные %', 'Критичные', 'Файл vendings'];
+    const body = rows.map((row) => [polygonStatsCityMeta.cityScopeLabel, polygonStatsCityMeta.cityFilter, ...statsExportRow({
       rowType: 'День',
       snapshotDate: row.snapshotDate || '',
       polygonName,
       periodDays,
       stats: row.stats || {},
       vendingsFile: row.vendingsFile || ''
-    }));
-    body.push(statsExportRow({
+    })]);
+    body.push([polygonStatsCityMeta.cityScopeLabel, polygonStatsCityMeta.cityFilter, ...statsExportRow({
       rowType: `Среднее за ${rows.length} дней`,
       snapshotDate: 'Среднее',
       polygonName,
       periodDays,
       stats: averageHistoryStats(rows),
       vendingsFile: ''
-    }));
+    })]);
     const csv = [header, ...body].map((row) => row.map(csvCell).join(';')).join('\n');
     const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -833,8 +841,10 @@
   }
 
   function exportVisibleCsv() {
-    const rows = [['Широта', 'Долгота', 'Локация', 'Аппарат', 'Название', 'Статус', 'Свободные ячейки', 'Всего ячеек', 'Запыленность', 'Состояние']];
+    const rows = [['applied_city_scope', 'applied_city_filter', 'Широта', 'Долгота', 'Локация', 'Аппарат', 'Название', 'Статус', 'Свободные ячейки', 'Всего ячеек', 'Запыленность', 'Состояние']];
     visibleMachines.forEach((item) => rows.push([
+      polygonStatsCityMeta.cityScopeLabel,
+      polygonStatsCityMeta.cityFilter,
       item.lat ?? '',
       item.lon ?? '',
       locationText(item),
@@ -885,6 +895,7 @@
     if (!select) return;
     const query = cityQuery();
     const data = await apiJson(`/api/polygon-stats/polygons${query ? `?${query}` : ''}`);
+    updatePolygonStatsCityMeta(data);
     currentCity = data.city || currentCity || '';
     availableCities = Array.isArray(data.cities) ? data.cities : [];
     const citySelect = byId('polygonStatsCitySelect');
@@ -916,6 +927,7 @@
         apiJson(`/api/polygon-stats/machines${params.toString() ? `?${params.toString()}` : ''}`),
         apiJson(`/api/polygon-stats/monthly-average${params.toString() ? `?${params.toString()}` : ''}`)
       ]);
+      updatePolygonStatsCityMeta(summary);
       currentSummary = summary;
       currentHistory = Array.isArray(history.history) ? history.history : [];
       currentMachines = Array.isArray(machines.machines) ? machines.machines : [];

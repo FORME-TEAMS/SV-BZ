@@ -1028,3 +1028,56 @@
 48. [x] Availability GeoJSON export освобождает object URL.
 49. [x] Availability GeoJSON success status added for operators.
 50. [x] Следующий logical slice: polygon/daily-check city export audit parity.
+
+## Batch 32 — выполнено 2026-06-17 (50 задач, без учёта тестов)
+
+1. [x] Начат polygon/daily-check city export audit parity slice.
+2. [x] Daily-check route получил helper `cityScopeLabel`.
+3. [x] Daily-check route получил helper `dailyCheckCityMeta`.
+4. [x] Daily-check options теперь содержит centralized city meta.
+5. [x] Daily-check polygons endpoint возвращает `cityScope`.
+6. [x] Daily-check polygons endpoint возвращает `cityScopeLabel`.
+7. [x] Daily-check polygons endpoint возвращает `cityFilter`.
+8. [x] Daily-check config endpoint переиспользует one options object.
+9. [x] Daily-check config endpoint возвращает city meta.
+10. [x] Daily-check config save response возвращает city meta.
+11. [x] Daily-check report response возвращает city meta.
+12. [x] Daily-check collect top-level response возвращает city meta.
+13. [x] Daily-check collect nested result возвращает city meta.
+14. [x] Daily-check frontend хранит `dailyCheckCityMeta` state.
+15. [x] Daily-check frontend обновляет city meta после загрузки cities.
+16. [x] Daily-check frontend обновляет city meta после загрузки config.
+17. [x] Daily-check frontend обновляет city meta после загрузки report.
+18. [x] Daily-check frontend обновляет city meta после save config.
+19. [x] Daily-check frontend обновляет city meta после collect now.
+20. [x] Daily-check CSV получил `applied_city_scope` column.
+21. [x] Daily-check CSV получил `applied_city_filter` column.
+22. [x] Daily-check CSV rows заполняют applied city scope.
+23. [x] Daily-check CSV rows заполняют applied city filter.
+24. [x] Daily-check CSV сохраняет прежние business columns после applied columns.
+25. [x] Daily-check CSV filename behavior сохранён.
+26. [x] Polygon-stats route получил helper `cityScopeLabel`.
+27. [x] Polygon-stats route получил helper `polygonStatsCityMeta`.
+28. [x] Polygon-stats polygons endpoint возвращает city meta.
+29. [x] Polygon-stats summary endpoint возвращает city meta.
+30. [x] Polygon-stats machines endpoint возвращает city meta.
+31. [x] Polygon-stats single-city history endpoint возвращает city meta.
+32. [x] Polygon-stats combined history endpoint возвращает city meta.
+33. [x] Polygon-stats monthly-average GET возвращает city meta.
+34. [x] Polygon-stats monthly-average POST возвращает city meta.
+35. [x] Polygon-stats snapshot POST возвращает city meta.
+36. [x] Polygon-stats frontend хранит `polygonStatsCityMeta` state.
+37. [x] Polygon-stats frontend обновляет city meta после polygons load.
+38. [x] Polygon-stats frontend обновляет city meta после summary load.
+39. [x] Polygon-stats stats CSV получил `applied_city_scope` column.
+40. [x] Polygon-stats stats CSV получил `applied_city_filter` column.
+41. [x] Polygon-stats stats CSV daily rows заполняют applied scope/filter.
+42. [x] Polygon-stats stats CSV average row заполняет applied scope/filter.
+43. [x] Polygon-stats visible machines CSV получил `applied_city_scope` column.
+44. [x] Polygon-stats visible machines CSV получил `applied_city_filter` column.
+45. [x] Polygon-stats visible machines rows заполняют applied scope/filter.
+46. [x] Polygon-stats visible machines CSV сохраняет прежние координаты/локацию после applied columns.
+47. [x] Polygon-stats current all-city label сохраняет `Все доступные города`.
+48. [x] Polygon-stats selected city filter сохраняется в city meta.
+49. [x] Daily-check selected city filter сохраняется в city meta.
+50. [x] Следующий logical slice: polygon-machine-filter city export audit parity.
