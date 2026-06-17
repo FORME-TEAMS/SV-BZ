@@ -120,10 +120,14 @@ function publicMapPolygon(polygonsDir) {
 }
 
 
-async function activeNrpDisplayNumbers() {
+async function activeNrpDisplayNumbers(cityScope = []) {
   try {
+    const scopedCities = new Set((Array.isArray(cityScope) ? cityScope : [cityScope]).map((city) => resolveCity(city)).filter(Boolean));
     const records = await nrpRepository.listActiveRecords({ sorted: false });
-    return new Set((records || []).map((record) => String(record.displayNumber || '').trim()).filter(Boolean));
+    return new Set((records || [])
+      .filter((record) => !scopedCities.size || !record.city || scopedCities.has(resolveCity(record.city || '')))
+      .map((record) => String(record.displayNumber || '').trim())
+      .filter(Boolean));
   } catch (error) {
     console.error('Polygon stats NRP lookup failed:', error.message);
     return new Set();
@@ -190,7 +194,7 @@ function writePublicMapCache(key, payload, now = Date.now()) {
 
 async function buildPublicMapPayload(req, state) {
   const cityConfig = cityOptions(req);
-  const nrpNumbers = await activeNrpDisplayNumbers();
+  const nrpNumbers = await activeNrpDisplayNumbers([cityConfig.city]);
   const data = buildPolygonStats({
     polygon: publicMapPolygon(cityConfig.polygonsDir),
     city: cityConfig.city,
@@ -266,9 +270,9 @@ function combinePolygonStats(results) {
 }
 
 async function buildStatsForRequest(req, { includeMachines = false } = {}) {
-  const nrpDisplayNumbers = await activeNrpDisplayNumbers();
   const polygon = String(req.query.polygon || '');
-  const results = requestedCityConfigs(req).map((config) => {
+  const results = await Promise.all(requestedCityConfigs(req).map(async (config) => {
+    const nrpDisplayNumbers = await activeNrpDisplayNumbers([config.city]);
     try {
       return buildPolygonStats({ polygon, ...config, includeMachines, nrpDisplayNumbers });
     } catch (error) {
@@ -276,7 +280,7 @@ async function buildStatsForRequest(req, { includeMachines = false } = {}) {
       if (polygon && !req.query.city && /Полигон не найден/i.test(error.message)) return null;
       throw error;
     }
-  }).filter(Boolean);
+  })).then((items) => items.filter(Boolean));
   if (!results.length) {
     const error = new Error('Полигон не найден');
     error.status = 404;
@@ -317,9 +321,9 @@ function excludedExportFileName(req) {
 
 
 async function buildExcludedExportsForRequest(req, builder) {
-  const nrpDisplayNumbers = await activeNrpDisplayNumbers();
   const polygon = String(req.query.polygon || '');
-  const exports = requestedCityConfigs(req).map((config) => {
+  const exports = await Promise.all(requestedCityConfigs(req).map(async (config) => {
+    const nrpDisplayNumbers = await activeNrpDisplayNumbers([config.city]);
     try {
       return builder({ polygon, ...config, nrpDisplayNumbers });
     } catch (error) {
@@ -327,7 +331,7 @@ async function buildExcludedExportsForRequest(req, builder) {
       if (polygon && !req.query.city && /Полигон не найден/i.test(error.message)) return null;
       throw error;
     }
-  }).filter(Boolean);
+  })).then((items) => items.filter(Boolean));
   if (!exports.length) {
     const error = new Error('Файл vendings*.csv не найден для доступных городов');
     error.status = 404;

@@ -2,7 +2,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { buildPolygonStats, buildHiddenMachinesExport, buildExcludedMachinesExport, buildPolygonStatsHistoryView, buildPolygonStatsMonthlyAverageView, buildPolygonStatsSnapshot, parseVendingsForPolygonStats, recordPolygonStatsMonthlyAverage, recordPolygonStatsSnapshot, resolveCityDataDir, resolveCityPolygonsDir } = require('../services/polygonStatsService');
+const { buildPolygonStats, buildHiddenMachinesExport, buildExcludedMachinesExport, buildPolygonStatsHistoryView, buildPolygonStatsMonthlyAverageView, buildPolygonStatsSnapshot, parseVendingsForPolygonStats, applyNrpNotRespondingScope, recordPolygonStatsMonthlyAverage, recordPolygonStatsSnapshot, resolveCityDataDir, resolveCityPolygonsDir } = require('../services/polygonStatsService');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-stats-'));
 const polygonsDir = path.join(dir, 'polygons');
@@ -94,14 +94,31 @@ assert.strictEqual(rows[0].isEmpty, true);
 assert.strictEqual(rows[1].dustPercent, 100);
 assert.strictEqual(rows[1].isFull, true);
 
+
+const scopedRows = applyNrpNotRespondingScope([
+  { displayNumber: '1003', status: 'not_responding', isOfflineOver24h: true },
+  { displayNumber: '1012', status: 'not_responding', isOfflineOver24h: true },
+  { displayNumber: '1013', status: 'not_responding', isOfflineOver24h: false },
+  { displayNumber: '1014', status: 'ok', isOfflineOver24h: false }
+], ['1003']);
+assert.strictEqual(scopedRows[0].isNrpNotResponding, true);
+assert.strictEqual(scopedRows[0].isTransientNotResponding, undefined);
+assert.strictEqual(scopedRows[1].isNrpNotResponding, undefined);
+assert.strictEqual(scopedRows[1].isTransientNotResponding, undefined);
+assert.strictEqual(scopedRows[2].isNrpNotResponding, undefined);
+assert.strictEqual(scopedRows[2].isTransientNotResponding, true);
+assert.strictEqual(scopedRows[2].originalStatus, 'not_responding');
+assert.strictEqual(scopedRows[3].nrpScopeApplied, true);
+assert.strictEqual(scopedRows[3].isNrpNotResponding, undefined);
+
 const data = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center.geojson', now: new Date('2026-06-03T12:00:00+03:00') });
 assert.strictEqual(data.vendingsFile, 'vendings (2).csv');
 assert.strictEqual(data.selectedPolygon, 'center.geojson');
 assert.strictEqual(data.stats.total, 3);
 assert.strictEqual(data.stats.online, 2);
-assert.strictEqual(data.stats.notResponding, 1);
-assert.strictEqual(data.stats.availabilityTotal, 3);
-assert.strictEqual(data.stats.availabilityPercent, 66.67);
+assert.strictEqual(data.stats.notResponding, 0);
+assert.strictEqual(data.stats.availabilityTotal, 2);
+assert.strictEqual(data.stats.availabilityPercent, 100);
 assert.strictEqual(data.stats.empty, 1);
 assert.strictEqual(data.stats.emptyPercent, 33.33);
 assert.strictEqual(data.stats.full, 1);
@@ -110,12 +127,16 @@ assert.deepStrictEqual(data.stats.excluded, { vendingType: 2, machinePrefix: 5, 
 const noNrpOfflineData = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center.geojson', now: new Date('2026-06-03T12:00:00+03:00'), nrpDisplayNumbers: [] });
 assert.strictEqual(noNrpOfflineData.stats.total, 4);
 assert.strictEqual(noNrpOfflineData.stats.notResponding, 1);
+assert.strictEqual(noNrpOfflineData.stats.availabilityTotal, 3);
+assert.strictEqual(noNrpOfflineData.stats.availabilityPercent, 66.67);
 assert.strictEqual(noNrpOfflineData.stats.excluded.notResponding, 0);
 assert.deepStrictEqual(noNrpOfflineData.stats.notRespondingSources, { inNrp: 0, over24WithoutNrp: 1, hiddenUnder24WithoutNrp: 1 });
 assert.strictEqual(noNrpOfflineData.machines.find((item) => item.displayNumber === '1003').status, 'not_responding');
 const nrpOfflineData = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center.geojson', now: new Date('2026-06-03T12:00:00+03:00'), nrpDisplayNumbers: ['1003'] });
 assert.strictEqual(nrpOfflineData.stats.total, 3);
 assert.strictEqual(nrpOfflineData.stats.excluded.notResponding, 1);
+assert.strictEqual(nrpOfflineData.stats.notResponding, 0);
+assert.strictEqual(nrpOfflineData.stats.availabilityPercent, 100);
 assert.deepStrictEqual(nrpOfflineData.stats.notRespondingSources, { inNrp: 1, over24WithoutNrp: 0, hiddenUnder24WithoutNrp: 1 });
 const scopedNrpData = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center.geojson', now: new Date('2026-06-03T12:00:00+03:00'), nrpDisplayNumbers: ['1003', '1005', '999999'] });
 assert.strictEqual(scopedNrpData.stats.nrpPolygonScope.activeOnSite, 3);
@@ -130,7 +151,7 @@ assert.strictEqual(swappedPolygonStats.stats.excluded.outsidePolygon, 1);
 assert.ok(Array.isArray(data.polygonBreakdown));
 const matchedCenterBucket = data.polygonBreakdown.find((item) => item.stats.total === 3);
 assert.ok(['center.geojson', 'center-swapped.geojson'].includes(matchedCenterBucket.polygon));
-assert.strictEqual(matchedCenterBucket.stats.critical, 3);
+assert.strictEqual(matchedCenterBucket.stats.critical, 2);
 const hiddenExport = buildHiddenMachinesExport({ dataDir: dir, polygonsDir, polygon: 'center.geojson' });
 assert.strictEqual(hiddenExport.count, 2);
 assert.ok(hiddenExport.headers.includes('Hidden'));
