@@ -763,3 +763,56 @@
 48. [x] Operators see city context as scannable chip on consumables.
 49. [x] Operators see city context as scannable chip on red-list.
 50. [x] Следующий logical slice: city context for tasks frontend/export controls.
+
+## Batch 27 — выполнено 2026-06-16 (50 задач)
+
+1. [x] Начат city context slice для tasks frontend/export controls.
+2. [x] Tasks page получил `taskCityScopeStatus` region.
+3. [x] Tasks city scope region имеет `role="status"`.
+4. [x] Tasks city scope region имеет `aria-live="polite"`.
+5. [x] Tasks city scope region использует `finance-city-scope-muted`.
+6. [x] Tasks page получил helper `cityScopeBadgeHtml`.
+7. [x] Tasks helper использует `finance-city-scope-badge`.
+8. [x] Tasks helper экранирует scope label.
+9. [x] Tasks helper экранирует city filter.
+10. [x] Tasks frontend state получил `taskCityMeta`.
+11. [x] Tasks frontend state хранит `cityScopeLabel`.
+12. [x] Tasks frontend state хранит `cityFilter`.
+13. [x] Tasks frontend state хранит `cityScope` из API.
+14. [x] Tasks meta loader читает `cityScope`.
+15. [x] Tasks meta loader читает `cityScopeLabel`.
+16. [x] Tasks meta loader читает `cityFilter`.
+17. [x] Tasks meta loader сохраняет fallback `Москва` при ошибке.
+18. [x] Tasks page получил centralized `renderTaskCityScopeStatus`.
+19. [x] `renderTaskCityScopeStatus` рендерит badge через shared helper.
+20. [x] `applyTaskCityOptions` вызывает city scope render.
+21. [x] Tasks initial layout показывает placeholder `Города: загружаем...`.
+22. [x] Tasks CSV export control обновляет visible city scope перед открытием CSV.
+23. [x] Tasks CSV export control сохраняет прежние query params.
+24. [x] Tasks empty table status теперь упоминает city context.
+25. [x] Tasks empty state показывает selected city или все доступные города.
+26. [x] Existing tasks frontend smoke test сохранён.
+27. [x] Добавлен focused frontend city context test для tasks.
+28. [x] Test проверяет city scope status region.
+29. [x] Test проверяет shared muted wrapper.
+30. [x] Test проверяет badge helper.
+31. [x] Test проверяет shared badge class.
+32. [x] Test проверяет `taskCityMeta` state.
+33. [x] Test проверяет centralized render helper.
+34. [x] Test проверяет чтение `cityScope` из API.
+35. [x] Test проверяет чтение `cityScopeLabel` из API.
+36. [x] Test проверяет чтение `cityFilter` из API.
+37. [x] Test проверяет city-aware empty state.
+38. [x] Test проверяет refresh city scope перед CSV export.
+39. [x] Общий `npm test` запускает tasks frontend city context regression после tasks smoke.
+40. [x] Tasks frontend now mirrors backend `/api/tasks/meta` applied-city fields.
+41. [x] Operators can see tasks applied scope before filtered export.
+42. [x] Operators can see tasks city context in empty states.
+43. [x] Tasks import city options continue using allowed cities.
+44. [x] Tasks create modal city options continue using allowed cities.
+45. [x] Tasks filter city options continue using allowed cities.
+46. [x] Tasks bulk delete controls unchanged.
+47. [x] Tasks sync-by-category controls unchanged.
+48. [x] Tasks URL state behavior unchanged.
+49. [x] Frontend city context coverage now includes finance ops and tasks.
+50. [x] Следующий logical slice: salary/NRP frontend city context parity review.
