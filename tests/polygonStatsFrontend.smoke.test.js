@@ -62,6 +62,8 @@ assert.ok(js.includes('/api/polygon-stats/polygons'));
 assert.ok(js.includes('polygonLabel'));
 assert.ok(js.includes('/api/polygon-stats/summary'));
 assert.ok(js.includes('/api/polygon-stats/history'));
+assert.ok(js.includes('historyPromise'));
+assert.ok(js.includes('historyPromise.then'));
 assert.ok(js.includes('/api/polygon-stats/machines'));
 assert.ok(html.includes('polygonStatsExcludedExportBtn'));
 assert.ok(html.includes('Исключено CSV'));

@@ -960,18 +960,24 @@
       if (polygon) params.set('polygon', polygon);
       const historyParams = new URLSearchParams(params);
       historyParams.set('limit', limit);
-      const [summary, history, machines, monthly] = await Promise.all([
+      const historyPromise = apiJson(`/api/polygon-stats/history?${historyParams.toString()}`);
+      const [summary, machines, monthly] = await Promise.all([
         apiJson(`/api/polygon-stats/summary${params.toString() ? `?${params.toString()}` : ''}`),
-        apiJson(`/api/polygon-stats/history?${historyParams.toString()}`),
         apiJson(`/api/polygon-stats/machines${params.toString() ? `?${params.toString()}` : ''}`),
         apiJson(`/api/polygon-stats/monthly-average${params.toString() ? `?${params.toString()}` : ''}`)
       ]);
       updatePolygonStatsCityMeta(summary);
       currentSummary = summary;
-      currentHistory = Array.isArray(history.history) ? history.history : [];
+      currentHistory = [];
       currentMachines = Array.isArray(machines.machines) ? machines.machines : [];
       currentMonthlyAverage = monthly || null;
       renderSummary();
+      historyPromise.then((history) => {
+        currentHistory = Array.isArray(history.history) ? history.history : [];
+        renderSummary();
+      }).catch((error) => {
+        console.warn('Не удалось загрузить историю статистики полигонов:', error.message || error);
+      });
     } catch (error) {
       setStatus(error.message || 'Не удалось загрузить статистику', 'error');
       currentSummary = null;
