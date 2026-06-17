@@ -131,6 +131,10 @@
         }
     }
 
+    function cityScopeBadgeHtml(scopeLabel, details = '') {
+        return `<span class="finance-city-scope-badge">Города: ${escapeHtml(scopeLabel)}${details}</span>`;
+    }
+
     function renderCityStats(data) {
         const cityStats = data?.cityStats || {};
         const scope = Array.isArray(data?.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : 'Все города';
@@ -138,7 +142,8 @@
         const unknown = Number(cityStats.unknownCity || 0);
         const duplicates = Number(cityStats.duplicateSkipped || 0);
         const duplicateWindow = Number(cityStats.duplicateWindowMinutes || 0);
-        return `<div class="salary-source-info">Города: ${escapeHtml(scope)}${filtered ? ` · пропущено по другим городам: ${filtered}` : ''}${unknown ? ` · без города: ${unknown}` : ''}${duplicates ? ` · удалено по таймингу ≤ ${duplicateWindow} мин: ${duplicates}` : ''}</div>`;
+        const details = `${filtered ? ` · пропущено по другим городам: ${filtered}` : ''}${unknown ? ` · без города: ${unknown}` : ''}${duplicates ? ` · удалено по таймингу ≤ ${duplicateWindow} мин: ${duplicates}` : ''}`;
+        return `<div class="salary-source-info finance-city-scope-muted">${cityScopeBadgeHtml(scope, details)}</div>`;
     }
 
     function displayStats(stats, container) {

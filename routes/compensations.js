@@ -59,6 +59,16 @@ function defaultCity(req) {
   return allowedCities(req)[0] || 'Москва';
 }
 
+function cityScopeLabel(scope = []) {
+  return Array.isArray(scope) && scope.length ? scope.join(' | ') : 'Все города';
+}
+
+function compensationCityMeta(req, query = {}) {
+  const scope = cityScopeForQuery(req.authUser);
+  const cityFilter = normalizeName(query.city || '') ? normalizeCompensationCity(query.city) : '';
+  return { cityScope: scope, cityScopeLabel: cityScopeLabel(scope), cityFilter };
+}
+
 function normalizeCompensationCity(value, fallback = 'Москва') {
   return normalizeCityName(value) || fallback;
 }
@@ -191,8 +201,8 @@ function formatCsvMoney(value) {
   return Number(value || 0).toFixed(2).replace('.', ',');
 }
 
-function buildCompensationsCsv(employees) {
-  const headers = ['ФИО', 'Город', 'Роль', ...REASONS, 'Итого'];
+function buildCompensationsCsv(employees, cityMeta = {}) {
+  const headers = ['applied_city_scope', 'applied_city_filter', 'ФИО', 'Город', 'Роль', ...REASONS, 'Итого'];
   const totals = Object.fromEntries(REASONS.map(reason => [reason, 0]));
   let grandTotal = 0;
   const rows = [];
@@ -203,6 +213,8 @@ function buildCompensationsCsv(employees) {
     }
     grandTotal += employee.totalAmount;
     rows.push([
+      cityMeta.cityScopeLabel || 'Все города',
+      cityMeta.cityFilter || '',
       employee.fio,
       employee.city || 'Москва',
       employee.specialization,
@@ -212,6 +224,8 @@ function buildCompensationsCsv(employees) {
   }
 
   rows.push([
+    cityMeta.cityScopeLabel || 'Все города',
+    cityMeta.cityFilter || '',
     'Итого',
     '',
     '',
@@ -224,7 +238,8 @@ function buildCompensationsCsv(employees) {
 
 
 router.get('/meta', (req, res) => {
-  res.json({ reasons: REASONS, specializations: SPECIALIZATIONS, cities: allowedCities(req) });
+  const cityMeta = compensationCityMeta(req, req.query);
+  res.json({ reasons: REASONS, specializations: SPECIALIZATIONS, cities: allowedCities(req), ...cityMeta });
 });
 
 router.get('/people', async (req, res) => {
@@ -307,9 +322,11 @@ router.get('/stats', async (req, res) => {
     const employees = buildEmployeeCategorySummary(records);
     const reasons = Array.from(reasonMap.values()).sort((a, b) => b.totalAmount - a.totalAmount || a.reason.localeCompare(b.reason));
 
+    const cityMeta = compensationCityMeta(req, req.query);
     res.json({
       success: true,
       range: { from, to },
+      ...cityMeta,
       stats: {
         totalAmount: records.reduce((sum, item) => sum + item.amount, 0),
         totalRecords: records.length,
@@ -346,8 +363,9 @@ router.get('/download', async (req, res) => {
 
     const records = rows.map(mapRecord);
     const employees = buildEmployeeCategorySummary(records);
-    await logAudit({ entityType: 'compensation', entityId: 'download', action: 'export_csv', createdBy: auditUser(req), after: { from, to, records: records.length, employees: employees.length } });
-    const csv = buildCompensationsCsv(employees);
+    const cityMeta = compensationCityMeta(req, req.query);
+    await logAudit({ entityType: 'compensation', entityId: 'download', action: 'export_csv', createdBy: auditUser(req), after: { from, to, records: records.length, employees: employees.length, ...cityMeta } });
+    const csv = buildCompensationsCsv(employees, cityMeta);
     const suffix = from === to ? from : `${from}_${to}`;
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');

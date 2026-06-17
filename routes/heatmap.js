@@ -9,6 +9,7 @@ const canAccessCity = authService.canAccessCity || (() => true);
 const cityScopeForQuery = authService.cityScopeForQuery || (() => []);
 const { resolveCity } = require('../services/cityDirectory');
 const { resolveCityDataDir, cityPolygonDir } = require('../services/polygonCityService');
+const { logAudit } = require('../services/auditService');
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 120 * 1024 * 1024 } });
 const DATA_DIR = path.join(process.cwd(), 'data');
@@ -18,17 +19,26 @@ function requestedCity(req) {
   if (!canAccessCity(req.authUser, city)) { const error = new Error('Нет доступа к выбранному городу'); error.status = 403; throw error; }
   return city;
 }
+function cityScopeLabel(scope = []) {
+  return Array.isArray(scope) && scope.length ? scope.join(', ') : 'Все города';
+}
+
+function heatmapCityMeta(req, city = '') {
+  const scope = city ? [city] : cityScopeForQuery(req.authUser);
+  return { cityScope: scope, cityScopeLabel: cityScopeLabel(scope), cityFilter: city || '' };
+}
+
 function cityOptions(req) {
   const city = requestedCity(req);
   const dataDir = resolveCityDataDir(DATA_DIR, city);
-  return { city, dataDir, polygonsDir: cityPolygonDir(DATA_DIR, path.join(DATA_DIR, 'polygons'), city) };
+  return { city, dataDir, polygonsDir: cityPolygonDir(DATA_DIR, path.join(DATA_DIR, 'polygons'), city), cityMeta: heatmapCityMeta(req, city) };
 }
 function latestByPattern(pattern, dataDir = DATA_DIR) {
   if (!fs.existsSync(dataDir)) return '';
   return fs.readdirSync(dataDir).filter((name) => pattern.test(name)).sort().reverse()[0] || '';
 }
 router.get('/vendings-source', (_req, res) => {
-  try { const opts = cityOptions(_req); res.json({ ...describeVendingsSource(opts.dataDir), city: opts.city }); }
+  try { const opts = cityOptions(_req); res.json({ ...describeVendingsSource(opts.dataDir), city: opts.city, ...opts.cityMeta }); }
   catch (error) { res.status(error.status || 500).json({ error: error.message }); }
 });
 
@@ -41,7 +51,7 @@ router.get('/files', (req, res) => {
       const mtimeMs = fs.existsSync(fullPath) ? fs.statSync(fullPath).mtimeMs : 0;
       return parseOperationsFileMeta(name, mtimeMs);
     });
-    res.json({ city: opts.city, files, meta });
+    res.json({ city: opts.city, files, meta, ...opts.cityMeta });
   } catch (error) { res.status(error.status || 500).json({ error: error.message }); }
 });
 router.get('/polygon', (req, res) => {
@@ -49,18 +59,18 @@ router.get('/polygon', (req, res) => {
     const opts = cityOptions(req);
     const polygon = readPolygon(String(req.query.name || ''), opts.polygonsDir);
     if (!polygon) return res.status(404).json({ error: 'Полигон не найден' });
-    res.json({ polygon: { name: polygon.name, type: 'Feature', geometry: polygon.geometry, properties: {} } });
+    res.json({ city: opts.city, ...opts.cityMeta, polygon: { name: polygon.name, type: 'Feature', geometry: polygon.geometry, properties: {} } });
   } catch (error) { res.status(error.status || 500).json({ error: error.message }); }
 });
 router.get('/polygons', (req, res) => {
-  try { const opts = cityOptions(req); res.json({ city: opts.city, polygons: listPolygonFiles(opts.polygonsDir) }); }
+  try { const opts = cityOptions(req); res.json({ city: opts.city, ...opts.cityMeta, polygons: listPolygonFiles(opts.polygonsDir) }); }
   catch (error) { res.status(error.status || 500).json({ error: error.message }); }
 });
 router.get('/operations', (req, res) => {
-  try { const opts = cityOptions(req); res.json(buildOperationsHeatmap(String(req.query.file || ''), { dataDir: opts.dataDir, polygonsDir: opts.polygonsDir, polygon: String(req.query.polygon || ''), city: opts.city })); }
+  try { const opts = cityOptions(req); res.json({ ...buildOperationsHeatmap(String(req.query.file || ''), { dataDir: opts.dataDir, polygonsDir: opts.polygonsDir, polygon: String(req.query.polygon || ''), city: opts.city }), ...opts.cityMeta }); }
   catch (error) { res.status(error.status || 500).json({ error: error.message }); }
 });
-router.post('/upload', upload.fields([{ name: 'operations', maxCount: 1 }, { name: 'vendings', maxCount: 1 }]), (req, res) => {
+router.post('/upload', upload.fields([{ name: 'operations', maxCount: 1 }, { name: 'vendings', maxCount: 1 }]), async (req, res) => {
   try {
     const opts = cityOptions(req);
     fs.mkdirSync(opts.dataDir, { recursive: true });
@@ -68,17 +78,22 @@ router.post('/upload', upload.fields([{ name: 'operations', maxCount: 1 }, { nam
     const vendingsFile = req.files?.vendings?.[0];
     if (!operationsFile && !vendingsFile) return res.status(400).json({ error: 'Нужно приложить operations и/или vendings файл' });
     const ts = new Date().toISOString().replace(/[-:]/g, '_').replace(/\..+/, '').replace('T', 'T');
+    const savedFiles = [];
     if (operationsFile) {
       const latestOperations = latestByPattern(/^operations_export_.*\.csv$/i, opts.dataDir);
       const targetName = latestOperations || `operations_export_${ts}.csv`;
       fs.writeFileSync(path.join(opts.dataDir, targetName), operationsFile.buffer);
+      savedFiles.push({ kind: 'operations', originalName: operationsFile.originalname || 'operations.csv', targetName, bytes: operationsFile.size || operationsFile.buffer.length });
     }
     if (vendingsFile) {
       const latestVendings = pickLatestVendingsFile(opts.dataDir);
       const targetName = latestVendings?.name || 'vendings.csv';
       fs.writeFileSync(path.join(opts.dataDir, targetName), vendingsFile.buffer);
+      savedFiles.push({ kind: 'vendings', originalName: vendingsFile.originalname || 'vendings.csv', targetName, bytes: vendingsFile.size || vendingsFile.buffer.length });
     }
-    return res.json({ success: true, city: opts.city, files: listOperationsFiles(opts.dataDir) });
+    const files = listOperationsFiles(opts.dataDir);
+    await logAudit({ entityType: 'heatmap', entityId: opts.city || 'all', action: 'upload_files', createdBy: req.authUser?.login || '', after: { ...opts.cityMeta, savedFiles, files } });
+    return res.json({ success: true, city: opts.city, ...opts.cityMeta, savedFiles, files });
   } catch (error) { return res.status(error.status || 500).json({ error: error.message }); }
 });
 module.exports = router;

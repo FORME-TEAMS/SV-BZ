@@ -5,6 +5,7 @@
   const fmt = (value) => Number(value || 0).toLocaleString('ru-RU');
   const normalize = (value) => String(value || '').trim().toLowerCase();
   let currentReport = { items: [], touched: [], stats: {} };
+  let dailyCheckCityMeta = { cityScopeLabel: 'Все города', cityFilter: '' };
   let visibleItems = [];
 
   function setStatus(text, type = '') {
@@ -29,12 +30,21 @@
 
   function selectedCity() { return byId('dailyCheckCity')?.value || ''; }
 
+  function updateDailyCheckCityMeta(data = {}) {
+    dailyCheckCityMeta = {
+      cityScope: Array.isArray(data.cityScope) ? data.cityScope : (data.city ? [data.city] : []),
+      cityScopeLabel: data.cityScopeLabel || data.city || 'Все города',
+      cityFilter: data.cityFilter || data.city || selectedCity() || ''
+    };
+  }
+
   function cityQuery() { return selectedCity() ? `city=${encodeURIComponent(selectedCity())}` : ''; }
 
   async function loadCities() {
     const select = byId('dailyCheckCity');
     if (!select) return;
     const data = await apiJson('/api/polygon-stats/polygons');
+    updateDailyCheckCityMeta(data);
     const cities = Array.isArray(data.cities) && data.cities.length ? data.cities : [data.city || 'Москва'];
     select.innerHTML = cities.map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(city)}</option>`).join('');
     select.value = data.city || cities[0] || '';
@@ -179,6 +189,7 @@
   async function loadConfig() {
     const qs = cityQuery();
     const data = await apiJson(`/api/daily-check/config${qs ? `?${qs}` : ''}`);
+    updateDailyCheckCityMeta(data);
     renderPolygons(data.polygons || [], data.config?.selectedPolygons || []);
     const active = byId('dailyCheckActive');
     if (active) active.checked = data.config?.active !== false;
@@ -188,6 +199,7 @@
   async function loadReport() {
     const qs = cityQuery();
     const report = await apiJson(`/api/daily-check/report${qs ? `?${qs}` : ''}`);
+    updateDailyCheckCityMeta(report);
     renderReport(report);
     setStatus(`Отчёт за ${report.date || 'сегодня'} обновлён`, 'success');
   }
@@ -195,19 +207,21 @@
   async function saveConfig() {
     setStatus('Сохраняем выбор...', 'loading');
     const result = await apiJson('/api/daily-check/config', { method: 'PUT', body: { city: selectedCity(), selectedPolygons: selectedPolygons(), active: byId('dailyCheckActive')?.checked !== false } });
+    updateDailyCheckCityMeta(result);
     setStatus(`Сохранено полигонов: ${fmt(result.config?.selectedPolygons?.length || 0)}`, 'success');
   }
 
   async function collectNow() {
     setStatus('Собираем статистику сейчас...', 'loading');
     const data = await apiJson('/api/daily-check/collect', { method: 'POST', body: { city: selectedCity() } });
+    updateDailyCheckCityMeta(data.result || data);
     renderReport(data.result);
     setStatus(`Сбор завершён: ожидают проверки ${fmt(data.result?.stats?.pending || 0)}`, 'success');
   }
 
   function exportCsv() {
-    const headers = ['Аппарат', 'Полигон', 'Локация', 'Адрес', 'Координаты', 'Широта', 'Долгота', 'Статус', 'Первое попадание', 'Последняя сверка'];
-    const rows = visibleItems.map((item) => [item.displayNumber, item.polygon, item.placeName || item.name || '', item.address || '', formatCoords(item), item.lat ?? '', item.lon ?? '', item.status || '', item.firstSeen || '', item.lastSeen || '']);
+    const headers = ['applied_city_scope', 'applied_city_filter', 'Аппарат', 'Полигон', 'Локация', 'Адрес', 'Координаты', 'Широта', 'Долгота', 'Статус', 'Первое попадание', 'Последняя сверка'];
+    const rows = visibleItems.map((item) => [dailyCheckCityMeta.cityScopeLabel, dailyCheckCityMeta.cityFilter, item.displayNumber, item.polygon, item.placeName || item.name || '', item.address || '', formatCoords(item), item.lat ?? '', item.lon ?? '', item.status || '', item.firstSeen || '', item.lastSeen || '']);
     const csv = [headers, ...rows].map((row) => row.map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');
     const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);

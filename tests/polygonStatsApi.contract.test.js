@@ -17,6 +17,10 @@ async function request(baseUrl, route, options = {}) {
   const data = await response.json().catch(() => ({}));
   return { status: response.status, data };
 }
+async function textRequest(baseUrl, route) {
+  const response = await fetch(`${baseUrl}${route}`);
+  return { status: response.status, text: await response.text(), headers: response.headers };
+}
 
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-stats-api-'));
@@ -27,7 +31,7 @@ async function request(baseUrl, route, options = {}) {
   fs.mkdirSync(mskPolygonsDir, { recursive: true });
   fs.writeFileSync(path.join(mskPolygonsDir, 'zone.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37,55],[37,56],[38,56],[38,55],[37,55]]] }, properties: {} }));
   fs.writeFileSync(path.join(dir, 'vendings.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent\n9999;Root должен игнорироваться;8;4;ok;55.5;37.5;100\n');
-  fs.writeFileSync(path.join(mskDir, 'vendings.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent\n2001;Точка;8;4;ok;55.5;37.5;100\n');
+  fs.writeFileSync(path.join(mskDir, 'vendings.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Hidden\n2001;Точка;8;4;ok;55.5;37.5;100;false\n2002;Скрытая точка;8;4;ok;55.5;37.5;50;true\n2003;Не в NRP;8;4;not_responding;55.5;37.5;50;false\n');
   const spbDir = path.join(dir, 'spb');
   const spbPolygonsDir = path.join(spbDir, 'polygons');
   fs.mkdirSync(spbPolygonsDir, { recursive: true });
@@ -59,11 +63,26 @@ async function request(baseUrl, route, options = {}) {
     res = await request(baseUrl, '/api/polygon-stats/summary?city=Москва&polygon=zone.geojson');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.stats.total, 1);
+    assert.strictEqual(res.data.stats.notResponding, 0);
+    assert.strictEqual(res.data.stats.excluded.notResponding, 0);
+    assert.strictEqual(res.data.stats.notRespondingSources.hiddenUnder24WithoutNrp, 1);
     assert.strictEqual(res.data.stats.fullPercent, 100);
+    const excludedCsv = await textRequest(baseUrl, '/api/polygon-stats/excluded-machines/export.csv?city=Москва&polygon=zone.geojson');
+    assert.strictEqual(excludedCsv.status, 200);
+    assert.match(excludedCsv.headers.get('content-type') || '', /text\/csv/);
+    assert.ok(excludedCsv.text.includes('excluded_reason;DisplayNumber;PlaceName'));
+    assert.ok(excludedCsv.text.includes('2002;Скрытая точка'));
+    assert.ok(excludedCsv.text.includes('Hidden=true'));
+    assert.ok(!excludedCsv.text.includes('not_responding;2003;Не в NRP'));
+    const allExcludedCsv = await textRequest(baseUrl, '/api/polygon-stats/excluded-machines/export.csv');
+    assert.strictEqual(allExcludedCsv.status, 200);
+    assert.ok(allExcludedCsv.text.includes('2002;Скрытая точка'));
+    assert.ok(!allExcludedCsv.text.includes('Файл vendings*.csv не найден'));
     assert.strictEqual(res.data.machines, undefined);
     res = await request(baseUrl, '/api/polygon-stats/machines?polygon=zone.geojson');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.machines.length, 1);
+    assert.strictEqual(res.data.machines.find((item) => item.displayNumber === '2003'), undefined);
     res = await request(baseUrl, '/api/polygon-stats/history?polygon=zone.geojson');
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.history, []);

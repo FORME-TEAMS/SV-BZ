@@ -28,6 +28,17 @@ assert.ok(js.includes('function cityOptionsHtml(selected = [])'));
 assert.ok(js.includes('>Все города</option>'));
 assert.ok(js.includes('data-city-scope'));
 assert.ok(js.includes('ensureRoleCityScope'));
+
+assert.ok(html.includes('settings-city-chip'));
+assert.ok(js.includes('function renderCityScopeChips'));
+assert.ok(js.includes('settings-city-chip-all'));
+assert.ok(js.includes('renderCityScopeChips,'));
+assert.ok(js.includes('renderCityScopeChipsLocal'));
+const renderer = fs.readFileSync('public/settings-users-renderer.js', 'utf8');
+assert.ok(renderer.includes('renderCityScopeChips'));
+assert.ok(renderer.includes('settings-city-chips'));
+assert.ok(renderer.includes('Активный cityScope'));
+
 assert.ok(html.includes('multiple size="3"'));
 assert.ok(js.includes('cityOptions = (data.cities || cityOptions)'));
 assert.ok(js.includes("loadingText: 'Добавляем...'"));

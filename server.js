@@ -611,6 +611,10 @@ app.get('/location-booking-admin', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'location-booking-admin.html'));
 });
 
+app.get('/street-workers', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'street-workers.html'));
+});
+
 app.get('/report-form-admin', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'report-form-admin.html'));
 });

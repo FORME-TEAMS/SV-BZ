@@ -176,9 +176,16 @@ async function request(baseUrl, route, options = {}) {
   try {
     let res = await request(baseUrl, '/api/consumables/export.csv?status=issued');
     assert.strictEqual(res.status, 200);
-    assert.match(res.data, /ФИО;Город;Количество;Что выдано;Статус;Дата выдачи/);
+    assert.match(res.data, /applied_city_scope;applied_city_filter;ФИО;Город;Количество;Что выдано;Статус;Дата выдачи/);
+    assert.match(res.data, /Москва;;Иван Иванов;Москва;2;Форма;Выдано/);
     assert.match(res.headers.get('content-disposition'), /consumables\.csv/);
     assert.ok(auditLogs.some((log) => log.entityType === 'consumable' && log.action === 'export_csv'));
+
+    res = await request(baseUrl, '/api/consumables/meta');
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(res.data.cityScope, ['Москва']);
+    assert.strictEqual(res.data.cityScopeLabel, 'Москва');
+    assert.strictEqual(res.data.cityFilter, '');
 
     res = await request(baseUrl, '/api/consumables');
     assert.strictEqual(res.status, 200);
@@ -216,9 +223,16 @@ async function request(baseUrl, route, options = {}) {
 
     res = await request(baseUrl, '/api/red-list/export.csv?indicator=warning');
     assert.strictEqual(res.status, 200);
-    assert.match(res.data, /ФИО;Город;Специализация;Причина;Категория/);
+    assert.match(res.data, /applied_city_scope;applied_city_filter;ФИО;Город;Специализация;Причина;Категория/);
+    assert.match(res.data, /Москва;;Петр Петров;Москва;Курьер;Срыв смены;warning/);
     assert.match(res.headers.get('content-disposition'), /red-list\.csv/);
     assert.ok(auditLogs.some((log) => log.entityType === 'red_list' && log.action === 'export_csv'));
+
+    res = await request(baseUrl, '/api/red-list/meta');
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(res.data.cityScope, ['Москва']);
+    assert.strictEqual(res.data.cityScopeLabel, 'Москва');
+    assert.strictEqual(res.data.cityFilter, '');
 
     res = await request(baseUrl, '/api/red-list', { method: 'POST', body: { fio: 'Опасный', reason: 'Грубость', city: 'Москва', specialization: 'Курьер', indicator: 'critical' } });
     assert.strictEqual(res.status, 200);
@@ -234,10 +248,15 @@ async function request(baseUrl, route, options = {}) {
     assert.strictEqual(res.status, 200);
     assert.ok(res.data.reasons.includes('Обновление ПО'));
     assert.ok(res.data.specializations.includes('Супервайзер МСК'));
+    assert.deepStrictEqual(res.data.cityScope, ['Москва']);
+    assert.strictEqual(res.data.cityScopeLabel, 'Москва');
 
     res = await request(baseUrl, '/api/compensations/stats?from=2026-05-15&to=2026-05-15');
     assert.strictEqual(res.status, 200);
     assert.ok(res.data.days.every((day) => day.records.every((record) => record.city === 'Москва')));
+    assert.deepStrictEqual(res.data.cityScope, ['Москва']);
+    assert.strictEqual(res.data.cityScopeLabel, 'Москва');
+    assert.strictEqual(res.data.cityFilter, '');
 
     res = await request(baseUrl, '/api/compensations/stats?from=2026-05-15&to=2026-05-15', { headers: { 'x-test-all-cities': '1' } });
     assert.strictEqual(res.status, 200);
@@ -249,7 +268,8 @@ async function request(baseUrl, route, options = {}) {
 
     res = await request(baseUrl, '/api/compensations/download?from=2026-05-15&to=2026-05-15');
     assert.strictEqual(res.status, 200);
-    assert.match(res.data, /ФИО;Город;Роль;NRP/);
+    assert.match(res.data, /applied_city_scope;applied_city_filter;ФИО;Город;Роль;NRP/);
+    assert.match(res.data, /Москва;;Анна Аннова;Москва;Курьер/);
     assert.match(res.data, /Обновление ПО/);
     assert.match(res.headers.get('content-disposition'), /compensations_2026-05-15\.csv/);
     assert.ok(auditLogs.some((log) => log.entityType === 'compensation' && log.action === 'export_csv'));

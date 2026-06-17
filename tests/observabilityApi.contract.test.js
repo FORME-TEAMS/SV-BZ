@@ -46,7 +46,7 @@ async function request(baseUrl, route, options = {}) {
     assert.strictEqual(res.data.checks.filesystem.data.ok, true);
     assert.strictEqual(res.data.checks.filesystem.uploads.ok, true);
     assert.ok(Number(res.data.checks.migrations.files) >= 1);
-    assert.deepStrictEqual(Object.keys(res.data.checks.observability.counters).sort(), ['auditWriteFailures', 'cityScopeDenied', 'failedLogins', 'loginRateLimited'].sort());
+    assert.deepStrictEqual(Object.keys(res.data.checks.observability.counters).sort(), ['auditWriteFailures', 'cityScopeDenied', 'csvUnknownCityRows', 'failedLogins', 'loginRateLimited'].sort());
 
     res = await request(baseUrl, '/ready');
     assert.strictEqual(res.status, 200);

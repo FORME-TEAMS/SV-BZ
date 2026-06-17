@@ -123,7 +123,7 @@
     </form>
   </div>
   <div class="comp-card app-mobile-card">
-    <div class="comp-card-title">📅 Статистика по дням</div>
+    <div class="comp-card-title">📅 Статистика по дням</div><div class="helper finance-city-scope-muted" id="cityScopeSummary" role="status" aria-live="polite">Города: загружаем...</div>
     <form class="comp-form app-mobile-filter-grid" id="statsForm">
       <div class="field span-3"><label>С даты</label><input type="date" id="dateFrom" required></div>
       <div class="field span-3"><label>По дату</label><input type="date" id="dateTo" required></div>
@@ -148,6 +148,7 @@
   function money(value) { return Number(value || 0).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽'; }
   function formatDate(date) { return date ? date.split('-').reverse().join('.') : '—'; }
   function escapeHtml(str) { return String(str || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m])); }
+  function cityScopeBadgeHtml(scopeLabel, cityFilter = '') { return `<span class="finance-city-scope-badge">Применённый cityScope: ${escapeHtml(scopeLabel)}${cityFilter ? ` · фильтр: ${escapeHtml(cityFilter)}` : ''}</span>`; }
   const apiJson = (url, options = {}) => AppRuntime.apiJson(url, options);
   const withApiAction = (action, options = {}) => AppRuntime.withApiAction(action, options);
 
@@ -214,6 +215,9 @@
     const specs = Array.isArray(meta.specializations) && meta.specializations.length ? meta.specializations : SPECIALIZATIONS;
     const cities = Array.isArray(meta.cities) && meta.cities.length ? meta.cities : DEFAULT_CITIES;
     root.dataset.cities = JSON.stringify(cities);
+    const scopeLabel = meta.cityScopeLabel || (Array.isArray(meta.cityScope) && meta.cityScope.length ? meta.cityScope.join(', ') : 'Все города');
+    const cityScopeSummary = root.querySelector('#cityScopeSummary');
+    if (cityScopeSummary) cityScopeSummary.innerHTML = cityScopeBadgeHtml(scopeLabel, meta.cityFilter || '');
     const city = root.querySelector('#city');
     const cityFilter = root.querySelector('#cityFilter');
     const currentCity = city?.value || '';
@@ -328,6 +332,7 @@
       <div class="stat-salary-card app-mobile-card"><div class="stat-salary-value">${data.stats.totalRecords}</div><div class="stat-salary-label">Начислений</div></div>
       <div class="stat-salary-card app-mobile-card"><div class="stat-salary-value">${data.stats.totalEmployees}</div><div class="stat-salary-label">Сотрудников</div></div>
       <div class="stat-salary-card app-mobile-card"><div class="stat-salary-value">${data.stats.totalDays}</div><div class="stat-salary-label">Дней</div></div>
+      <div class="stat-salary-card app-mobile-card"><div class="stat-salary-value">${escapeHtml(data.cityScopeLabel || 'Все города')}</div><div class="stat-salary-label">Применённый cityScope${data.cityFilter ? ` · фильтр: ${escapeHtml(data.cityFilter)}` : ''}</div></div>
     </div>`;
   }
 
@@ -339,7 +344,7 @@
       return `<tr><td data-label="ФИО"><strong>${escapeHtml(item.fio)}</strong></td><td data-label="Город">${escapeHtml(item.city || 'Москва')}</td><td data-label="Роль">${escapeHtml(item.specialization)}</td>${categoryCells}<td data-label="Итого"><strong>${money(item.totalAmount)}</strong></td></tr>`;
     }).join('');
     const reasons = data.reasons.map(item => `<tr><td data-label="За что">${escapeHtml(item.reason)}</td><td data-label="Начислений">${item.count}</td><td data-label="Сумма"><strong>${money(item.totalAmount)}</strong></td></tr>`).join('');
-    root.querySelector('#resultsContainer').innerHTML = `<div class="table-salary-container"><div class="daily-details"><div class="daily-title">Детализация по дням</div><div class="daily-grid">${dayCards || '<div class="daily-card">Нет компенсаций за выбранный период</div>'}</div></div></div>
+    root.querySelector('#resultsContainer').innerHTML = `<div class="table-salary-container"><div class="daily-details"><div class="daily-title">Детализация по дням</div><div class="daily-grid">${dayCards || `<div class="daily-card">Нет компенсаций за выбранный период для города: ${escapeHtml(data.cityFilter || 'все доступные города')}</div>`}</div></div></div>
       <br><div class="table-salary-container"><div class="table-salary-wrapper"><table class="salary-table finance-mobile-table"><thead><tr><th>ФИО</th><th>Город</th><th>Роль</th>${categoryHeaders}<th>Итого</th></tr></thead><tbody>${employees || `<tr class="finance-empty-row"><td colspan="${REASONS.length + 4}">Нет данных</td></tr>`}</tbody></table></div></div>
       <br><div class="table-salary-container"><div class="table-salary-wrapper"><table class="salary-table finance-mobile-table"><thead><tr><th>За что</th><th>Начислений</th><th>Сумма</th></tr></thead><tbody>${reasons || '<tr class="finance-empty-row"><td colspan="3">Нет данных</td></tr>'}</tbody></table></div></div>`;
   }

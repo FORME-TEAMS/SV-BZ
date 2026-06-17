@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Уличники</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body data-page="street-workers">
+<div class="mobile-container"></div>
+<div class="desktop-container"><div class="desktop-wrapper"><aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside><main class="desktop-main">
+  <section class="street-workers-page">
+    <div class="street-workers-hero">
+      <div>
+        <p class="street-workers-kicker">Уличники</p>
+        <h1>Аппараты уличников по городам</h1>
+        <p>Список хранится в базе, карточки подтягивают название, адрес, ячейки и статус из актуального vendings*.csv выбранного города.</p>
+      </div>
+      <div id="streetWorkersCityBadge" class="finance-city-scope-badge">Москва</div>
+    </div>
+    <div class="street-workers-toolbar">
+      <label class="app-field">Город<select id="streetWorkersCity" class="app-mobile-input"><option value="Москва">Москва</option></select></label>
+      <label class="app-field street-workers-add-field">Добавить аппарат<input id="streetWorkersDisplayNumber" class="app-mobile-input" inputmode="numeric" placeholder="Например 97896"></label>
+      <button id="streetWorkersAdd" class="nrp-btn" type="button">Добавить</button>
+      <button id="streetWorkersRefresh" class="nrp-btn" type="button">Обновить</button>
+      <button id="streetWorkersExport" class="nrp-btn" type="button">Скачать CSV</button>
+    </div>
+    <div id="streetWorkersStatus" class="heatmap-status finance-city-scope-muted" role="status" aria-live="polite">Загружаем...</div>
+    <div class="street-workers-stats" id="streetWorkersStats" aria-live="polite"></div>
+    <div id="streetWorkersGrid" class="street-workers-grid" aria-live="polite"></div>
+  </section>
+</main></div></div>
+<script src="/apiClient.js"></script>
+<script src="/street-workers.js"></script>
+<script src="/shared-menu.js"></script><script src="/shared-mobile-menu.js"></script>
+</body>
+</html>

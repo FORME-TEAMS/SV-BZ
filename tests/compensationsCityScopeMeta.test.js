@@ -1,0 +1,18 @@
+const assert = require('assert');
+const fs = require('fs');
+
+const route = fs.readFileSync('routes/compensations.js', 'utf8');
+const contract = fs.readFileSync('tests/financeOpsApi.contract.test.js', 'utf8');
+
+assert.ok(route.includes('function compensationCityMeta'));
+assert.ok(route.includes('cityScopeLabel'));
+assert.ok(route.includes('cityFilter'));
+assert.ok(route.includes("'applied_city_scope'"));
+assert.ok(route.includes("'applied_city_filter'"));
+assert.ok(route.includes('buildCompensationsCsv(employees, cityMeta)'));
+assert.ok(route.includes('action: \'export_csv\''));
+assert.ok(route.includes('...cityMeta'));
+assert.ok(contract.includes('res.data.cityScope'));
+assert.ok(contract.includes('applied_city_scope;applied_city_filter;ФИО;Город;Роль'));
+
+console.log('compensationsCityScopeMeta.test.js passed');

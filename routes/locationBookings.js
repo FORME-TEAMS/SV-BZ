@@ -4,6 +4,7 @@ const { readBookings } = require('../services/csvParser');
 const { getPool } = require('../services/db');
 const { normalizeZone } = require('../config/zones');
 const bookingsRouter = require('./bookings');
+const DEFAULT_PUBLIC_CITY = 'Москва';
 
 const router = express.Router();
 const DEFAULT_DAYS = 14;
@@ -11,6 +12,10 @@ const MAX_DAYS = 45;
 const PUBLIC_BOOKING_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const PUBLIC_BOOKING_RATE_LIMIT_MAX = Number(process.env.PUBLIC_LOCATION_BOOKING_RATE_LIMIT_MAX || 20);
 const publicBookingRateBuckets = new Map();
+
+function locationBookingCityMeta(city = DEFAULT_PUBLIC_CITY) {
+  return { cityScope: [city], cityScopeLabel: city, cityFilter: city };
+}
 
 function normalizeDate(value) {
   const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -134,7 +139,7 @@ async function buildAvailability({ app, startDate = todayIso(), days = DEFAULT_D
     return { date, locations };
   });
 
-  return { success: true, startDate: start, days: daysResult };
+  return { success: true, ...locationBookingCityMeta(), startDate: start, days: daysResult };
 }
 
 async function createPublicBooking({ app, fullname, date, zoneName, roleType: requestedRoleType = 'courier' } = {}) {
@@ -169,7 +174,7 @@ async function createPublicBooking({ app, fullname, date, zoneName, roleType: re
     }
     throw error;
   }
-  return { success: true, booking: { date: bookingDate, fullname: cleanName, location: selected.name, zoneName: selected.fullName } };
+  return { success: true, ...locationBookingCityMeta(), booking: { date: bookingDate, fullname: cleanName, location: selected.name, zoneName: selected.fullName } };
 }
 
 router.get('/public/location-bookings/availability', async (req, res) => {
@@ -196,7 +201,7 @@ router.get('/location-bookings', async (req, res) => {
     const pool = await getPool();
     if (!pool) return res.status(500).json({ error: 'DB not connected' });
     const rows = await listExistingPublicBookings(pool, dates);
-    res.json({ success: true, bookings: rows.map((row) => ({ id: row.id, date: formatDbDate(row.booking_date), fullname: row.fullname, location: row.location_name, zoneName: row.zone_name, createdAt: row.created_at })) });
+    res.json({ success: true, ...locationBookingCityMeta(), bookings: rows.map((row) => ({ id: row.id, date: formatDbDate(row.booking_date), fullname: row.fullname, location: row.location_name, zoneName: row.zone_name, createdAt: row.created_at })) });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

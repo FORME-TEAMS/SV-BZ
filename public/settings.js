@@ -52,6 +52,13 @@ function singleCityOptionsHtml(selected = '', includeAll = false) {
   return allOption + cityOptions.map((city) => `<option value="${escapeHtml(city.name)}" ${city.name === selected ? 'selected' : ''}>${escapeHtml(city.name)}</option>`).join('');
 }
 
+
+function renderCityScopeChips(cities = [], role = '') {
+  const values = Array.isArray(cities) ? cities.filter(Boolean) : [];
+  if (!values.length) return '<span class="settings-city-chip settings-city-chip-all">Все города</span>';
+  return values.map((city) => `<span class="settings-city-chip">${escapeHtml(city)}</span>`).join('');
+}
+
 function formatCityScope(cities = [], role = '') {
   if (Array.isArray(cities) && cities.length) return cities.join(', ');
   return 'Все города';
@@ -93,6 +100,7 @@ async function loadUsers() {
       roleOptions,
       cityOptionsHtml,
       formatCityScope,
+      renderCityScopeChips,
       permissionCheckboxes,
       permissionBulkActions,
       escapeHtml
@@ -108,6 +116,7 @@ function renderUserRowFallback(user, context = {}) {
   const roleOptionsLocal = context.roleOptions || roleOptions;
   const cityOptionsHtmlLocal = context.cityOptionsHtml || cityOptionsHtml;
   const formatCityScopeLocal = context.formatCityScope || formatCityScope;
+  const renderCityScopeChipsLocal = context.renderCityScopeChips || renderCityScopeChips;
   const permissionCheckboxesLocal = context.permissionCheckboxes || permissionCheckboxes;
   const permissionBulkActionsLocal = context.permissionBulkActions || permissionBulkActions;
   const escapeHtmlLocal = context.escapeHtml || escapeHtml;
@@ -115,7 +124,7 @@ function renderUserRowFallback(user, context = {}) {
       <tr data-user-id="${user.id}" data-current-role="${user.role}" data-current-active="${user.isActive ? '1' : '0'}">
         <td><b>${escapeHtmlLocal(user.login)}</b><br><span class="role-pill">${ROLE_LABELS_LOCAL[user.role] || user.role}</span></td>
         <td><select data-role>${roleOptionsLocal(user.role)}</select></td>
-        <td><select data-city-scope multiple size="3" aria-label="Города пользователя">${cityOptionsHtmlLocal(user.cityScope || [])}</select><br><span class="settings-subtitle">${escapeHtmlLocal(formatCityScopeLocal(user.cityScope, user.role))}</span></td>
+        <td><select data-city-scope multiple size="3" aria-label="Города пользователя">${cityOptionsHtmlLocal(user.cityScope || [])}</select><div class="settings-city-chips" aria-label="Активный cityScope">${renderCityScopeChipsLocal(user.cityScope, user.role)}</div><span class="settings-subtitle">${escapeHtmlLocal(formatCityScopeLocal(user.cityScope, user.role))}</span></td>
         <td>${permissionCheckboxesLocal(user.permissions || {})}${permissionBulkActionsLocal()}</td>
         <td><select data-active><option value="1" ${user.isActive ? 'selected' : ''}>Активен</option><option value="0" ${!user.isActive ? 'selected' : ''}>Отключен</option></select></td>
         <td><input data-password type="password" placeholder="Оставить прежний" autocomplete="new-password"></td>

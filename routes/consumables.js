@@ -67,6 +67,20 @@ function statusLabel(value) {
   return STATUSES.find((item) => item.value === value)?.label || value;
 }
 
+function cityScopeLabel(scope) {
+  return scope.length ? scope.join(', ') : 'Все города';
+}
+
+function consumablesCityMeta(req, query = {}) {
+  const scope = cityScopeForQuery(req.authUser);
+  const cityFilter = normalizeText(query.city || '');
+  return {
+    cityScope: scope,
+    cityScopeLabel: cityScopeLabel(scope),
+    cityFilter: cityFilter ? normalizeConsumablesCity(cityFilter) : ''
+  };
+}
+
 function auditUser(req) {
   return req.authUser?.login || req.authUser?.username || '';
 }
@@ -159,7 +173,7 @@ function validatePayload(payload, partial = false, fallbackCity = 'Москва'
 }
 
 router.get('/meta', (req, res) => {
-  res.json({ statuses: STATUSES, cities: allowedCities(req) });
+  res.json({ statuses: STATUSES, cities: allowedCities(req), ...consumablesCityMeta(req, req.query) });
 });
 
 function buildConsumablesWhere(query = {}) {
@@ -315,11 +329,14 @@ router.get('/export.csv', async (req, res) => {
       params
     );
 
-    await logAudit({ entityType: 'consumable', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { filters: req.query, count: rows.length } });
+    const cityMeta = consumablesCityMeta(req, req.query);
+    await logAudit({ entityType: 'consumable', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { filters: req.query, count: rows.length, ...cityMeta } });
 
     const csv = buildCsv(
-      ['ФИО', 'Город', 'Количество', 'Что выдано', 'Статус', 'Дата выдачи'],
+      ['applied_city_scope', 'applied_city_filter', 'ФИО', 'Город', 'Количество', 'Что выдано', 'Статус', 'Дата выдачи'],
       rows.map((row) => [
+        cityMeta.cityScopeLabel,
+        cityMeta.cityFilter,
         row.fio,
         normalizeConsumablesCity(row.city),
         Number(row.quantity || 0).toString().replace('.', ','),

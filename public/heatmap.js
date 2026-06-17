@@ -1,3 +1,15 @@
+function heatmapCityScopeBadgeHtml(scopeLabel, cityFilter = '') {
+  const escape = (value) => String(value || '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char]));
+  return `<span class="finance-city-scope-badge">Применённый cityScope: ${escape(scopeLabel || 'Все города')}${cityFilter ? ` · фильтр: ${escape(cityFilter)}` : ''}</span>`;
+}
+
+function renderHeatmapCityScopeStatus(data = {}) {
+  const el = document.getElementById('heatmapCityScopeStatus');
+  if (!el) return;
+  const scopeLabel = data.cityScopeLabel || (Array.isArray(data.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : (data.city || 'Все города'));
+  el.innerHTML = heatmapCityScopeBadgeHtml(scopeLabel, data.cityFilter || data.city || '');
+}
+
 function markerColor(count){ return count>10?'#ef4444':count>5?'#f59e0b':'#22c55e'; }
 
 function markerPresetByRefillCount(count) {
@@ -125,7 +137,8 @@ function formatHeatmapStatus(data, hiddenByMinCount = 0, minCountValue = '0') {
   const operationsText = ` Операций в файле: ${data.totalOperations}.`;
   const sourceText = data.vendingsFile ? ` Файл аппаратов: ${data.vendingsFile}.` : '';
   const cityStats = data.cityStats || {};
-  const cityText = ` Город в теплокарте не используется для фильтрации; без города: ${Number(cityStats.unknownCity || 0)}.`;
+  const cityLabel = data.cityScopeLabel || (Array.isArray(data.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : (data.city || 'Все города'));
+  const cityText = ` Применённый cityScope: ${cityLabel}; без города: ${Number(cityStats.unknownCity || 0)}.`;
   return `Файл: ${data.operationsFile}.${sourceText}${polygonText}${coverageText}${actionsText}${minCountText}${operationsText}${cityText} Пик по точке: ${data.maxCount || 0}. Обновлено: ${formatDateTime()}.`;
 }
 
@@ -225,6 +238,7 @@ async function initHeatmap(){
     try {
       const filesParams = cityQueryParams();
       const filesResp=await apiJson(`/api/heatmap/files${filesParams.toString() ? `?${filesParams.toString()}` : ''}`);
+      renderHeatmapCityScopeStatus(filesResp);
       const filesMeta=filesResp.meta||[];
       fillFileOptions(fileSel, filesMeta);
       const savedFile = (window.AppStorage?.get('heatmap:file', null) ?? localStorage.getItem('heatmap:file'));
@@ -275,6 +289,7 @@ async function initHeatmap(){
       const token = ++renderToken;
       const data=await apiJson(`/api/heatmap/operations${q}`);
       if (token !== renderToken) return;
+      renderHeatmapCityScopeStatus(data);
       if (window.AppStorage) window.AppStorage.set('heatmap:city', citySel?.value || ''); else localStorage.setItem('heatmap:city', citySel?.value || '');
       if (window.AppStorage) window.AppStorage.set('heatmap:file', fileSel.value || ''); else localStorage.setItem('heatmap:file', fileSel.value || '');
       if (window.AppStorage) window.AppStorage.set('heatmap:mode', modeSel.value || 'points'); else localStorage.setItem('heatmap:mode', modeSel.value || 'points');
@@ -389,7 +404,9 @@ async function initHeatmap(){
         name: mapData.selectedPolygon ? `Heatmap ${mapData.selectedPolygon}` : 'Heatmap export',
         creator: 'Yandex Map Constructor',
         generatedAt: formatDateTime(),
-        operationsFile: mapData.operationsFile || ''
+        operationsFile: mapData.operationsFile || '',
+        cityScope: mapData.cityScopeLabel || (Array.isArray(mapData.cityScope) ? mapData.cityScope.join(', ') : ''),
+        cityFilter: mapData.cityFilter || mapData.city || ''
       },
       features: mapData.points.map((point, index) => ({
         type: 'Feature',
@@ -461,6 +478,7 @@ async function initHeatmap(){
     notify('✅ Фильтры тепловой карты сброшены', 'success');
   });
   if (retryBtn) retryBtn.addEventListener('click', () => withApiAction(() => loadFiles(), { button: retryBtn, loadingText: 'Повторяем...' }));
+  renderHeatmapCityScopeStatus({ cityScopeLabel: 'Все города' });
   await loadCities();
   await loadFiles();
 }

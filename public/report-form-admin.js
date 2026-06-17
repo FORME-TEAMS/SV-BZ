@@ -122,7 +122,14 @@ function renderCityStatsInfo(cityStats = {}) {
   const emptyFio = Array.isArray(cityStats.emptyFioCities) && cityStats.emptyFioCities.length
     ? `<span class="adm-city-stat-warning">Пустые ФИО: ${esc(cityStats.emptyFioCities.join(', '))}</span>`
     : '<span class="adm-city-stat-ok">ФИО заполнены по всем городам</span>';
-  el.innerHTML = `<div class="adm-city-stat-line"><strong>Города в текущей выдаче:</strong> ${countItems || '<span class="adm-city-stat-chip">нет строк</span>'}</div><div class="adm-city-stat-line">${emptyFio}</div>`;
+  const unknownFio = Array.isArray(cityStats.unknownFioCities) && cityStats.unknownFioCities.length
+    ? `<span class="adm-city-stat-warning">Неизвестные города ФИО: ${esc(cityStats.unknownFioCities.join(', '))}</span>`
+    : '<span class="adm-city-stat-ok">Неизвестных городов ФИО нет</span>';
+  const missingRows = Number(cityStats.missingCityRows || 0);
+  const missingCityRows = missingRows > 0
+    ? `<span class="adm-city-stat-warning">Заявки без города: ${missingRows}</span>`
+    : '<span class="adm-city-stat-ok">Заявок без города нет</span>';
+  el.innerHTML = `<div class="adm-city-stat-line"><strong>Города в текущей выдаче:</strong> ${countItems || '<span class="adm-city-stat-chip">нет строк</span>'}</div><div class="adm-city-stat-line">${emptyFio}</div><div class="adm-city-stat-line">${unknownFio}</div><div class="adm-city-stat-line">${missingCityRows}</div>`;
 }
 
 function renderCityScopeInfo(data = {}) {

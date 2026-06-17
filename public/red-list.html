@@ -24,7 +24,7 @@
 <template id="redTemplate">
   <div class="red-card app-mobile-card"><div class="red-header"><div class="red-title-wrap"><h2>Красный список исполнителей</h2><button class="red-plus" data-open-modal type="button">+</button></div><span class="red-muted">Категория меняется прямо в таблице</span></div></div>
   <div class="red-card app-mobile-card"><h3>Фильтры и поиск</h3><div class="red-filter app-mobile-filter-grid"><input data-q placeholder="Поиск по ФИО, причине или специализации" class="app-mobile-input"><select data-filter-city class="app-mobile-select"></select><select data-filter-spec class="app-mobile-select"></select><select data-filter-indicator class="app-mobile-select"></select></div><div class="task-toolbar app-toolbar-spaced app-mobile-actions"><button class="red-btn app-mobile-action" data-export type="button">CSV по фильтрам</button><button class="red-btn app-mobile-action" data-reset type="button">Сбросить фильтры</button></div></div>
-  <div class="red-card app-mobile-card"><div class="red-status" data-table-status role="status" aria-live="polite"></div><button class="red-btn red-retry is-hidden" data-retry type="button">Повторить загрузку</button><table class="red-table finance-mobile-table" data-table></table></div>
+  <div class="red-card app-mobile-card"><div class="red-status finance-city-scope-muted" data-city-scope-status role="status" aria-live="polite">Города: загружаем...</div><div class="red-status" data-table-status role="status" aria-live="polite"></div><button class="red-btn red-retry is-hidden" data-retry type="button">Повторить загрузку</button><table class="red-table finance-mobile-table" data-table></table></div>
   <div class="red-modal-overlay" data-modal-overlay>
     <div class="red-modal" role="dialog" aria-modal="true" aria-label="Форма красного списка">
       <div class="red-modal-head"><h3 data-modal-title>Добавить исполнителя</h3><button class="red-close" data-close-modal type="button">✕</button></div>
@@ -60,6 +60,7 @@ const state = new WeakMap();
 function escapeHtml(str){return String(str||'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));}
 function indicatorMeta(value){return INDICATORS.find(x=>x.value===value)||INDICATORS[2];}
 function optionList(items, selected){return items.map(item=>`<option value="${escapeHtml(item.value||item)}" ${(item.value||item)===selected?'selected':''}>${escapeHtml(item.label||item)}</option>`).join('');}
+function cityScopeBadgeHtml(scopeLabel, cityFilter = ''){return `<span class="finance-city-scope-badge">Применённый cityScope: ${escapeHtml(scopeLabel)}${cityFilter ? ` · фильтр: ${escapeHtml(cityFilter)}` : ''}</span>`;}
 function go(path){window.location.href=path;}
 const apiJson = (url, options = {}) => AppRuntime.apiJson(url, options);
 const withApiAction = (action, options = {}) => AppRuntime.withApiAction(action, options);
@@ -92,7 +93,8 @@ function mountPage(host){
       retry: host.querySelector('[data-retry]'),
       export: host.querySelector('[data-export]'),
       reset: host.querySelector('[data-reset]'),
-      tableStatus: host.querySelector('[data-table-status]')
+      tableStatus: host.querySelector('[data-table-status]'),
+      cityScopeStatus: host.querySelector('[data-city-scope-status]')
     }
   };
   state.set(host, ctx);
@@ -145,7 +147,11 @@ function applyRedListMeta(ctx, meta = {}){
   ctx.els.filterIndicator.innerHTML = '<option value="">Все индикаторы</option>' + optionList(indicators);
   ctx.els.specialization.innerHTML = '<option value="">Специализация</option>' + specs.map(x=>`<option>${escapeHtml(x)}</option>`).join('');
   ctx.els.indicator.innerHTML = '<option value="">Категория индикатора</option>' + optionList(indicators);
+  const scopeLabel = meta.cityScopeLabel || (Array.isArray(meta.cityScope) && meta.cityScope.length ? meta.cityScope.join(', ') : 'Все города');
+  const cityFilter = meta.cityFilter ? `; фильтр: ${meta.cityFilter}` : '';
+  if (ctx.els.cityScopeStatus) ctx.els.cityScopeStatus.innerHTML = cityScopeBadgeHtml(scopeLabel, meta.cityFilter || '');
 }
+
 async function loadMetaAndRecords(ctx){
   try {
     const meta = await apiJson('/api/red-list/meta');
@@ -221,7 +227,7 @@ function render(ctx){
     const meta = indicatorMeta(item.indicator);
     return `<tr data-row-id="${item.id}"><td data-label="Индикатор"><span class="indicator-dot ${meta.className}" title="${escapeHtml(meta.label)}"></span></td><td data-label="ФИО"><strong>${escapeHtml(item.fio)}</strong></td><td data-label="Город">${escapeHtml(item.city || 'Москва')}</td><td data-label="Специализация">${escapeHtml(item.specialization)}</td><td data-label="Причина">${escapeHtml(item.reason)}</td><td data-label="Категория"><select class="indicator-select app-mobile-select" data-live-indicator="${item.id}">${optionList(INDICATORS, item.indicator)}</select></td><td data-label="Действия" data-actions><button class="edit-btn" data-edit="${item.id}" title="Редактировать">✎</button> <button class="delete-btn" data-delete="${item.id}" title="Удалить">🗑</button></td></tr>`;
   }).join('') : emptyRow) + '</tbody>';
-  setTableStatus(ctx, rows.length ? `Показано записей: ${rows.length}` : 'Нет записей по выбранным фильтрам', 'success');
+  setTableStatus(ctx, rows.length ? `Показано записей: ${rows.length}` : `Нет записей по выбранным фильтрам для города: ${ctx.els.filterCity.value || 'все доступные города'}`, 'success');
 }
 
 function openModal(ctx){

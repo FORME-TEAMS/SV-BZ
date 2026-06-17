@@ -14,6 +14,18 @@ const router = express.Router();
 
 const MAX_SALARY_UPLOAD_SIZE = 20 * 1024 * 1024;
 
+function cityScopeLabel(scope = []) {
+    return Array.isArray(scope) && scope.length ? scope.join(', ') : 'Все города';
+}
+
+function salaryCityMeta(cityScope = [], requestedCity = '') {
+    return {
+        cityScope: Array.isArray(cityScope) ? cityScope : [],
+        cityScopeLabel: cityScopeLabel(cityScope),
+        cityFilter: String(requestedCity || '').trim()
+    };
+}
+
 const upload = multer({ 
     dest: 'uploads/',
     limits: { fileSize: MAX_SALARY_UPLOAD_SIZE },
@@ -74,6 +86,7 @@ router.post('/upload', upload.single('file'), async (req, res) => timeAsyncOpera
             throw new Error(`Нет доступа к городу: ${requestedCity}`);
         }
         const cityScope = requestedCity ? [requestedCity] : cityScopeForQuery(req.authUser);
+        const cityMeta = salaryCityMeta(cityScope, requestedCity);
         const { employees, visits, cityStats } = await calculateSalary(filePath, fs, groupIntervalMinutes, fileType, salarySettings, { allowedCities: cityScope });
         
         // Собираем все даты
@@ -93,7 +106,7 @@ router.post('/upload', upload.single('file'), async (req, res) => timeAsyncOpera
         const csvData = generateSalaryReport(employees, sortedDates);
         
         const fields = [
-            'ФИО', 'вендер', 'количество смен',
+            'applied_city_scope', 'applied_city_filter', 'ФИО', 'вендер', 'количество смен',
             'КУРЬЕР Операции (Загрузка/Выгрузка)',
             'ИНЖ Операции', 'МУВ Операции (полевые)', 'IoT Операции',
             'всего операций', 'удалено дублей', 'время выполнения (мин)', 'время выполнения',
@@ -102,7 +115,7 @@ router.post('/upload', upload.single('file'), async (req, res) => timeAsyncOpera
         ];
         
         const json2csvParser = new Parser({ fields, withBOM: true });
-        const csv = json2csvParser.parse(csvData);
+        const csv = json2csvParser.parse(csvData.map((row) => ({ applied_city_scope: cityMeta.cityScopeLabel, applied_city_filter: cityMeta.cityFilter, ...row })));
         
         const outputPath = `uploads/report_${Date.now()}.csv`;
         fs.writeFileSync(outputPath, csv);
@@ -173,7 +186,7 @@ router.post('/upload', upload.single('file'), async (req, res) => timeAsyncOpera
             entityId: path.basename(outputPath),
             action: 'calculate',
             createdBy: req.authUser?.login || '',
-            after: { fileName: req.file.originalname, fileType, groupIntervalMinutes, cityScope, cityStats, salarySettings }
+            after: { fileName: req.file.originalname, fileType, groupIntervalMinutes, ...cityMeta, cityStats, salarySettings }
         });
 
         res.json({
@@ -182,7 +195,7 @@ router.post('/upload', upload.single('file'), async (req, res) => timeAsyncOpera
             filename: path.basename(outputPath),
             salarySettings: salarySettings,
             salarySettingsSource: { source: 'settings', updatedAt: new Date().toISOString() },
-            cityScope,
+            ...cityMeta,
             cityStats,
             stats: {
                 totalEmployees: employees.size,

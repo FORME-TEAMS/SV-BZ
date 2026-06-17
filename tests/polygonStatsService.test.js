@@ -2,7 +2,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { buildPolygonStats, buildPolygonStatsHistoryView, buildPolygonStatsMonthlyAverageView, buildPolygonStatsSnapshot, parseVendingsForPolygonStats, recordPolygonStatsMonthlyAverage, recordPolygonStatsSnapshot, resolveCityDataDir, resolveCityPolygonsDir } = require('../services/polygonStatsService');
+const { buildPolygonStats, buildHiddenMachinesExport, buildExcludedMachinesExport, buildPolygonStatsHistoryView, buildPolygonStatsMonthlyAverageView, buildPolygonStatsSnapshot, parseVendingsForPolygonStats, recordPolygonStatsMonthlyAverage, recordPolygonStatsSnapshot, resolveCityDataDir, resolveCityPolygonsDir } = require('../services/polygonStatsService');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-stats-'));
 const polygonsDir = path.join(dir, 'polygons');
@@ -28,7 +28,7 @@ fs.writeFileSync(path.join(spbPolygonsDir, 'spb.geojson'), JSON.stringify({
   features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[30.20, 59.90], [30.20, 60.00], [30.40, 60.00], [30.40, 59.90], [30.20, 59.90]]] } }]
 }));
 fs.writeFileSync(path.join(dir, 'vendings.csv'), [
-  'DisplayNumber;PlaceName;Address;Name;VendingType;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections',
+  'DisplayNumber;PlaceName;Address;Name;VendingType;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections;Hidden',
   '1001;Точка пустая;Москва, адрес 1;Название 1;relink;10;5;ok;55.75;37.61;0',
   '1002;Точка полная;Москва, адрес 2;Название 2;relink;10;5;ok;55.76;37.62;100',
   '1003;Точка частичная;Москва, адрес 3;Название 3;relink;10;5;not_responding;55.77;37.63;;"[{""disconnection_time"":""2026-06-01T10:00:00+03:00""}]"',
@@ -41,8 +41,9 @@ fs.writeFileSync(path.join(dir, 'vendings.csv'), [
   '1008;Тип nas_rus;Москва, адрес 5г;Название 5г;nas_rus;10;5;ok;55.75;37.61;100',
   '1009;Такси центр;Москва, такси адрес;Название такси;relink;10;5;ok;55.75;37.61;50',
   '1010;ВЭБ Арена;Москва, ВЭБ Арена;Название ВЭБ;relink;10;5;ok;55.75;37.61;50',
-  '1004;@склад;Москва, адрес 6;Название 6;relink;10;5;ok;55.75;37.61',
-  '1005;Вне полигона;Москва, адрес 7;Название 7;relink;10;5;ok;56.10;38.10'
+  '1004;@склад;Москва, адрес 6;Название 6;relink;10;5;not_responding;55.75;37.61',
+  '1005;Вне полигона;Москва, адрес 7;Название 7;relink;10;5;ok;56.10;38.10',
+  '1011;Скрытый флагом;Москва, адрес 8;Название 8;relink;10;5;ok;55.75;37.61;50;;true'
 ].join('\n'));
 fs.writeFileSync(path.join(dir, 'vendings_2026_06_01T15_00_00.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent\n9999;Не брать;8;4;ok;55.75;37.61;100\n');
 fs.copyFileSync(path.join(dir, 'vendings.csv'), path.join(dir, 'vendings (1).csv'));
@@ -83,7 +84,7 @@ assert.strictEqual(legacyCityPolygonsData.vendingsFile, 'vendings.csv');
 assert.strictEqual(legacyCityPolygonsData.stats.total, 3);
 
 const rows = parseVendingsForPolygonStats(path.join(dir, 'vendings.csv'));
-assert.strictEqual(rows.length, 14);
+assert.strictEqual(rows.length, 15);
 assert.strictEqual(rows[0].displayNumber, '1001');
 assert.strictEqual(rows[0].address, 'Москва, адрес 1');
 assert.strictEqual(rows[0].name, 'Название 1');
@@ -105,7 +106,17 @@ assert.strictEqual(data.stats.empty, 1);
 assert.strictEqual(data.stats.emptyPercent, 33.33);
 assert.strictEqual(data.stats.full, 1);
 assert.strictEqual(data.stats.fullPercent, 33.33);
-assert.deepStrictEqual(data.stats.excluded, { vendingType: 2, machinePrefix: 5, taxi: 1, webArena: 1, notResponding: 1, hiddenLocation: 1, invalidCoordinates: 0, outsidePolygon: 1 });
+assert.deepStrictEqual(data.stats.excluded, { vendingType: 2, machinePrefix: 5, taxi: 1, webArena: 1, notResponding: 1, hiddenLocation: 2, invalidCoordinates: 0, outsidePolygon: 1 });
+const noNrpOfflineData = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center.geojson', now: new Date('2026-06-03T12:00:00+03:00'), nrpDisplayNumbers: [] });
+assert.strictEqual(noNrpOfflineData.stats.total, 4);
+assert.strictEqual(noNrpOfflineData.stats.notResponding, 1);
+assert.strictEqual(noNrpOfflineData.stats.excluded.notResponding, 0);
+assert.deepStrictEqual(noNrpOfflineData.stats.notRespondingSources, { inNrp: 0, over24WithoutNrp: 1, hiddenUnder24WithoutNrp: 1 });
+assert.strictEqual(noNrpOfflineData.machines.find((item) => item.displayNumber === '1003').status, 'not_responding');
+const nrpOfflineData = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center.geojson', now: new Date('2026-06-03T12:00:00+03:00'), nrpDisplayNumbers: ['1003'] });
+assert.strictEqual(nrpOfflineData.stats.total, 3);
+assert.strictEqual(nrpOfflineData.stats.excluded.notResponding, 1);
+assert.deepStrictEqual(nrpOfflineData.stats.notRespondingSources, { inNrp: 1, over24WithoutNrp: 0, hiddenUnder24WithoutNrp: 1 });
 const swappedPolygonStats = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center-swapped.geojson', includeMachines: false });
 assert.strictEqual(swappedPolygonStats.stats.total, 3);
 assert.strictEqual(swappedPolygonStats.stats.excluded.outsidePolygon, 1);
@@ -113,6 +124,25 @@ assert.ok(Array.isArray(data.polygonBreakdown));
 const matchedCenterBucket = data.polygonBreakdown.find((item) => item.stats.total === 3);
 assert.ok(['center.geojson', 'center-swapped.geojson'].includes(matchedCenterBucket.polygon));
 assert.strictEqual(matchedCenterBucket.stats.critical, 3);
+const hiddenExport = buildHiddenMachinesExport({ dataDir: dir, polygonsDir, polygon: 'center.geojson' });
+assert.strictEqual(hiddenExport.count, 2);
+assert.ok(hiddenExport.headers.includes('Hidden'));
+assert.ok(hiddenExport.csv.includes('excluded_reason;DisplayNumber;PlaceName'));
+assert.ok(hiddenExport.csv.includes('1011;Скрытый флагом'));
+assert.ok(hiddenExport.csv.includes("1004;'@склад"));
+const excludedExport = buildExcludedMachinesExport({ dataDir: dir, polygonsDir, polygon: 'center.geojson' });
+assert.strictEqual(excludedExport.count, 12);
+assert.ok(excludedExport.csv.includes('VendingType;1007;Тип ldx'));
+assert.ok(excludedExport.csv.includes('not_responding;1003;Точка частичная'));
+assert.ok(excludedExport.csv.includes('Такси;1009;Такси центр'));
+assert.ok(excludedExport.csv.includes('ВЭБ Арена из доступности;1010;ВЭБ Арена'));
+assert.strictEqual((excludedExport.csv.match(/1004;'@склад/g) || []).length, 1);
+assert.ok(excludedExport.csv.includes("@;1004;'@склад"));
+assert.ok(!excludedExport.csv.includes("not_responding;1004;'@склад"));
+const noNrpExcludedExport = buildExcludedMachinesExport({ dataDir: dir, polygonsDir, polygon: 'center.geojson', nrpDisplayNumbers: [] });
+assert.ok(!noNrpExcludedExport.csv.includes('not_responding;1003;Точка частичная'));
+const nrpExcludedExport = buildExcludedMachinesExport({ dataDir: dir, polygonsDir, polygon: 'center.geojson', nrpDisplayNumbers: ['1003'] });
+assert.ok(nrpExcludedExport.csv.includes('not_responding;1003;Точка частичная'));
 assert.strictEqual(data.listLimit.total, 4);
 assert.ok(data.machines.every((item) => !/^ldx/i.test(String(item.displayNumber))));
 assert.ok(data.machines.every((item) => !/^nas[\s_-]?rus/i.test(String(item.displayNumber))));

@@ -37,6 +37,20 @@ function cityScopeCondition(req, alias = 't') {
   return { sql: `${alias}.city IN (${cities.map(() => '?').join(',')})`, params: cities };
 }
 
+function cityScopeLabel(scope) {
+  return scope.length ? scope.join(', ') : 'Все города';
+}
+
+function taskCityMeta(req, query = {}) {
+  const scope = cityScopeForQuery(req.authUser);
+  const cityFilter = String(query.city || '').trim();
+  return {
+    cityScope: scope,
+    cityScopeLabel: cityScopeLabel(scope),
+    cityFilter: cityFilter ? resolveCity(cityFilter) : ''
+  };
+}
+
 function handleTaskError(res, error) {
   return res.status(error.status || 500).json({ error: error.message });
 }
@@ -103,7 +117,7 @@ router.get('/statuses', (_req, res) => {
 });
 
 router.get('/meta', (req, res) => {
-  res.json({ cities: allowedTaskCities(req.authUser) });
+  res.json({ cities: allowedTaskCities(req.authUser), ...taskCityMeta(req, req.query) });
 });
 
 router.get('/categories', async (req, res) => {
@@ -344,6 +358,8 @@ router.get('/export/filtered.csv', async (req, res) => {
       params.push(...cityScope);
     }
     const [rows] = await pool.query(sql, params);
+    const cityMeta = taskCityMeta(req, req.query);
+    await logAudit({ entityType: 'task', entityId: 'export.filtered.csv', action: 'export_filtered_csv', createdBy: auditUser(req), after: { filters: req.query, count: rows.length, ...cityMeta } });
 
     const coordsByCity = new Map();
     for (const taskCity of [...new Set(rows.map((task) => task.city || 'Москва'))]) {
@@ -354,11 +370,11 @@ router.get('/export/filtered.csv', async (req, res) => {
       return res.status(404).json({ error: 'Файл data/<city>/vendings*.csv не найден' });
     }
     const csv = buildCsv(
-      ['ширина', 'долгота', 'адрес', 'номер', 'название локации', 'город'],
+      ['applied_city_scope', 'applied_city_filter', 'ширина', 'долгота', 'адрес', 'номер', 'название локации', 'город'],
       rows.map((task) => {
         const coordsMap = coordsByCity.get(task.city || 'Москва') || new Map();
         const coords = coordsMap.get(String(task.display_number).trim()) || { lat: '', lon: '' };
-        return [coords.lat, coords.lon, task.address, task.display_number, task.place_name, task.city || 'Москва'];
+        return [cityMeta.cityScopeLabel, cityMeta.cityFilter, coords.lat, coords.lon, task.address, task.display_number, task.place_name, task.city || 'Москва'];
       }),
       { delimiter: ',' }
     );

@@ -3,7 +3,18 @@
   const byId = (id) => document.getElementById(id);
   const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
   let availability = { days: [] };
+  let locationBookingCityMeta = { cityScopeLabel: 'Москва', cityFilter: 'Москва' };
 
+  function locationBookingCityLabel() {
+    return locationBookingCityMeta.cityScopeLabel || locationBookingCityMeta.cityFilter || 'Москва';
+  }
+  function updateLocationBookingCityMeta(data = {}) {
+    locationBookingCityMeta = {
+      cityScope: data.cityScope || locationBookingCityMeta.cityScope || ['Москва'],
+      cityScopeLabel: data.cityScopeLabel || data.cityFilter || locationBookingCityMeta.cityScopeLabel || 'Москва',
+      cityFilter: data.cityFilter || locationBookingCityMeta.cityFilter || 'Москва',
+    };
+  }
   function setStatus(text, type = '') {
     const el = byId('locationBookingStatus');
     if (!el) return;
@@ -55,8 +66,9 @@
   async function loadAvailability() {
     setStatus('Загружаем свободные локации...', 'loading');
     availability = await api('/api/public/location-bookings/availability?days=14');
+    updateLocationBookingCityMeta(availability);
     render();
-    setStatus('Выберите дату, локацию и укажите ФИО', 'success');
+    setStatus(`Выберите дату, локацию и укажите ФИО · город: ${locationBookingCityLabel()}`, 'success');
   }
   async function submitBooking() {
     const fullname = byId('locationBookingFullname')?.value || '';
@@ -66,7 +78,8 @@
     if (!date || !zoneName) throw new Error('Выберите дату и локацию');
     setStatus('Сохраняем запись...', 'loading');
     const result = await api('/api/public/location-bookings', { method: 'POST', body: { fullname, date, zoneName } });
-    setStatus(`Готово: ${result.booking.fullname} записан(а) на ${result.booking.location}`, 'success');
+    updateLocationBookingCityMeta(result);
+    setStatus(`Готово: ${result.booking.fullname} записан(а) на ${result.booking.location} · город: ${locationBookingCityLabel()}`, 'success');
     byId('locationBookingFullname').value = '';
     await loadAvailability();
   }

@@ -76,6 +76,9 @@ async function request(baseUrl, path, options = {}) {
     res = await request(baseUrl, '/api/tasks/meta');
     assert.strictEqual(res.status, 200);
     assert.ok(res.data.cities.includes('Москва'));
+    assert.deepStrictEqual(res.data.cityScope, ['Москва']);
+    assert.strictEqual(res.data.cityScopeLabel, 'Москва');
+    assert.strictEqual(res.data.cityFilter, '');
 
     res = await request(baseUrl, '/api/tasks');
     assert.strictEqual(res.status, 200);

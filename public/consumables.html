@@ -59,7 +59,7 @@
 
 <template id="consumablesTemplate">
   <div class="task-card app-mobile-card"><div class="task-header"><div class="task-title-wrap"><h2>Расходники</h2><button class="task-plus" data-open-modal type="button">+</button></div><button class="task-btn app-mobile-action" data-export type="button">CSV выгрузка</button></div></div>
-  <div class="task-card app-mobile-card"><div class="legend"><span class="legend-item"><span class="status-dot-round status-issued"></span>Выдано</span><span class="legend-item"><span class="status-dot-round status-not-returned"></span>Не вернул</span></div></div>
+  <div class="task-card app-mobile-card"><div class="task-info finance-city-scope-muted" data-city-scope-status role="status" aria-live="polite">Города: загружаем...</div><div class="legend"><span class="legend-item"><span class="status-dot-round status-issued"></span>Выдано</span><span class="legend-item"><span class="status-dot-round status-not-returned"></span>Не вернул</span></div></div>
   <div class="task-card app-mobile-card"><h3>Фильтры и поиск</h3><div class="task-filter app-mobile-filter-grid"><input data-q placeholder="Поиск по ФИО, расходнику или статусу" class="app-mobile-input"><select data-city-filter class="app-mobile-select"></select><select data-status-filter class="app-mobile-select"></select><select data-sort class="app-mobile-select"><option value="new">Сначала новые</option><option value="old">Сначала старые</option><option value="fio">По ФИО</option></select></div><div class="task-toolbar app-toolbar-spaced app-mobile-actions"><button class="task-btn app-mobile-action" data-reset type="button">Сбросить фильтры</button><button class="task-btn app-mobile-action" data-retry type="button">Повторить загрузку</button></div></div>
   <div class="task-card app-mobile-card"><div class="task-info" data-table-status role="status" aria-live="polite"></div><table class="task-table finance-mobile-table" data-table></table></div>
   <div class="task-modal-overlay" data-modal-overlay>
@@ -118,6 +118,7 @@ function writeConsumablesState(ctx){
 
 
 function statusOptionsFrom(items, selected){return items.map(item=>`<option value="${item.value}" ${item.value===selected?'selected':''}>${escapeHtml(item.label)}</option>`).join('');}
+function cityScopeBadgeHtml(scopeLabel, cityFilter = ''){return `<span class="finance-city-scope-badge">Применённый cityScope: ${escapeHtml(scopeLabel)}${cityFilter ? ` · фильтр: ${escapeHtml(cityFilter)}` : ''}</span>`;}
 function applyConsumablesMeta(ctx, meta = {}){
   const statuses = Array.isArray(meta.statuses) && meta.statuses.length ? meta.statuses : STATUSES;
   ctx.cities = Array.isArray(meta.cities) && meta.cities.length ? meta.cities : DEFAULT_CITIES;
@@ -129,7 +130,11 @@ function applyConsumablesMeta(ctx, meta = {}){
   ctx.els.city.value = ctx.cities.includes(currentCity) ? currentCity : (ctx.cities[0] || '');
   ctx.els.statusFilter.innerHTML = '<option value="">Все статусы</option>' + statusOptionsFrom(statuses, '');
   ctx.els.status.innerHTML = statusOptionsFrom(statuses, 'issued');
+  const scopeLabel = meta.cityScopeLabel || (Array.isArray(meta.cityScope) && meta.cityScope.length ? meta.cityScope.join(', ') : 'Все города');
+  const cityFilter = meta.cityFilter ? `; фильтр: ${meta.cityFilter}` : '';
+  if (ctx.els.cityScopeStatus) ctx.els.cityScopeStatus.innerHTML = cityScopeBadgeHtml(scopeLabel, meta.cityFilter || '');
 }
+
 async function loadMetaAndRows(ctx){
   try {
     const meta = await apiJson('/api/consumables/meta');
@@ -166,7 +171,8 @@ function layoutHost(host){
       status: host.querySelector('[data-status]'),
       message: host.querySelector('[data-message]'),
       save: host.querySelector('[data-save]'),
-      tableStatus: host.querySelector('[data-table-status]')
+      tableStatus: host.querySelector('[data-table-status]'),
+      cityScopeStatus: host.querySelector('[data-city-scope-status]')
     }
   };
   applyConsumablesMeta(ctx, { statuses: STATUSES, cities: DEFAULT_CITIES });
@@ -254,7 +260,7 @@ function render(ctx){
   }).join('') + '</tbody>';
   if(!rows.length) {
     ctx.els.table.querySelector('tbody').innerHTML = '<tr class="finance-empty-row"><td colspan="8">Нет данных</td></tr>';
-    if (ctx.els.tableStatus) ctx.els.tableStatus.textContent = 'Нет данных по текущим фильтрам';
+    if (ctx.els.tableStatus) ctx.els.tableStatus.textContent = `Нет данных по текущим фильтрам для города: ${ctx.els.cityFilter.value || 'все доступные города'}`;
   } else if (ctx.els.tableStatus) {
     ctx.els.tableStatus.textContent = `Показано записей: ${rows.length}`;
   }

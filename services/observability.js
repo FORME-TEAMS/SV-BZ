@@ -5,6 +5,7 @@ const counters = {
   loginRateLimited: 0,
   auditWriteFailures: 0,
   cityScopeDenied: 0,
+  csvUnknownCityRows: 0,
 };
 
 function nowIso() {
@@ -75,6 +76,13 @@ function recordCityScopeDenied() {
   return incrementCounter('cityScopeDenied');
 }
 
+function recordCsvUnknownCityRows(count = 1) {
+  const value = Number(count);
+  if (!Number.isFinite(value) || value <= 0) return counters.csvUnknownCityRows;
+  counters.csvUnknownCityRows += value;
+  return counters.csvUnknownCityRows;
+}
+
 function getObservabilitySnapshot() {
   return { ...counters };
 }
@@ -107,6 +115,7 @@ module.exports = {
   recordLoginRateLimited,
   recordAuditWriteFailure,
   recordCityScopeDenied,
+  recordCsvUnknownCityRows,
   getObservabilitySnapshot,
   recordOperationDuration,
   timeAsyncOperation,

@@ -21,6 +21,15 @@ function requestedCity(req) {
   return city;
 }
 
+function cityScopeLabel(scope = []) {
+  return Array.isArray(scope) && scope.length ? scope.join(', ') : 'Все города';
+}
+
+function dailyCheckCityMeta(req, city = '') {
+  const scope = city ? [city] : cityScopeForQuery(req.authUser);
+  return { cityScope: scope, cityScopeLabel: cityScopeLabel(scope), cityFilter: city || '' };
+}
+
 function dailyCheckOptions(req) {
   const city = requestedCity(req);
   const dataDir = resolveCityDataDir(req.app.locals.dailyCheckDataDir, city);
@@ -29,14 +38,15 @@ function dailyCheckOptions(req) {
     dataDir,
     polygonsDir: cityPolygonDir(req.app.locals.dailyCheckDataDir, req.app.locals.dailyCheckPolygonsDir, city),
     statePath: cityScopedJsonPath(req.app.locals.dailyCheckStatePath, req.app.locals.dailyCheckDataDir, city),
-    configPath: cityScopedJsonPath(req.app.locals.dailyCheckConfigPath, req.app.locals.dailyCheckDataDir, city)
+    configPath: cityScopedJsonPath(req.app.locals.dailyCheckConfigPath, req.app.locals.dailyCheckDataDir, city),
+    cityMeta: dailyCheckCityMeta(req, city)
   };
 }
 
 router.get('/polygons', (req, res) => {
   try {
     const opts = dailyCheckOptions(req);
-    res.json({ city: opts.city, polygons: listPolygonFiles(opts.polygonsDir, opts.dataDir) });
+    res.json({ city: opts.city, ...opts.cityMeta, polygons: listPolygonFiles(opts.polygonsDir, opts.dataDir) });
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message });
   }
@@ -44,10 +54,12 @@ router.get('/polygons', (req, res) => {
 
 router.get('/config', (req, res) => {
   try {
+    const opts = dailyCheckOptions(req);
     res.json({
-      config: getDailyCheckConfig(dailyCheckOptions(req).configPath),
-      city: dailyCheckOptions(req).city,
-      polygons: listPolygonFiles(dailyCheckOptions(req).polygonsDir, dailyCheckOptions(req).dataDir)
+      config: getDailyCheckConfig(opts.configPath),
+      city: opts.city,
+      ...opts.cityMeta,
+      polygons: listPolygonFiles(opts.polygonsDir, opts.dataDir)
     });
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message });
@@ -59,7 +71,7 @@ router.put('/config', (req, res) => {
     const body = req.body || {};
     const selectedPolygons = Array.isArray(body.selectedPolygons) ? body.selectedPolygons : [];
     const opts = dailyCheckOptions(req);
-    res.json({ success: true, city: opts.city, config: saveDailyCheckConfig({ selectedPolygons, active: body.active !== false }, opts.configPath) });
+    res.json({ success: true, city: opts.city, ...opts.cityMeta, config: saveDailyCheckConfig({ selectedPolygons, active: body.active !== false }, opts.configPath) });
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message });
   }
@@ -67,7 +79,8 @@ router.put('/config', (req, res) => {
 
 router.get('/report', (req, res) => {
   try {
-    res.json(getDailyCheckReport(dailyCheckOptions(req)));
+    const opts = dailyCheckOptions(req);
+    res.json({ ...getDailyCheckReport(opts), ...opts.cityMeta });
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message });
   }
@@ -75,8 +88,9 @@ router.get('/report', (req, res) => {
 
 router.post('/collect', async (req, res) => {
   try {
-    const result = await collectDailyCheck(dailyCheckOptions(req));
-    res.json({ success: true, result });
+    const opts = dailyCheckOptions(req);
+    const result = await collectDailyCheck(opts);
+    res.json({ success: true, ...opts.cityMeta, result: { ...result, ...opts.cityMeta } });
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message });
   }

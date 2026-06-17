@@ -26,8 +26,16 @@
   let yandexPolygonStatsMap = null;
   let currentCity = '';
   let availableCities = [];
+  let polygonStatsCityMeta = { cityScopeLabel: 'Все доступные города', cityFilter: '' };
   const normalize = (value) => String(value || '').trim().toLowerCase();
   const polygonLabel = (value) => String(value || '').replace(/\.geojson$/i, '');
+  function updatePolygonStatsCityMeta(data = {}) {
+    polygonStatsCityMeta = {
+      cityScope: Array.isArray(data.cityScope) ? data.cityScope : (data.city ? [data.city] : []),
+      cityScopeLabel: data.cityScopeLabel || data.cityLabel || data.city || 'Все доступные города',
+      cityFilter: data.cityFilter || data.city || currentCity || ''
+    };
+  }
 
   function setStatus(text, type = '') {
     const el = byId('polygonStatsStatus');
@@ -235,6 +243,8 @@
   function renderCards(data) {
     const stats = data.stats || {};
     const excluded = stats.excluded || {};
+    const nrpSources = stats.notRespondingSources || {};
+    const nrpHint = `Внесены в NRP: ${fmt(nrpSources.inNrp || 0)}, >24ч без NRP: ${fmt(nrpSources.over24WithoutNrp || 0)}, <24ч скрыто: ${fmt(nrpSources.hiddenUnder24WithoutNrp || 0)}`;
     const cards = byId('polygonStatsCards');
     if (!cards) return;
     cards.innerHTML = [
@@ -242,7 +252,7 @@
       statCard('availabilityPercent', 'Доступность', pct(stats.availabilityPercent), metricHint('availabilityPercent', `${fmt(stats.online)} ok / ${fmt(stats.availabilityTotal ?? stats.total)} всего`), metricTone('availabilityPercent', stats.availabilityPercent)),
       statCard('emptyPercent', 'Пустые', pct(stats.emptyPercent), metricHint('emptyPercent', `${fmt(stats.empty)} с запыленностью 0%`), metricTone('emptyPercent', stats.emptyPercent)),
       statCard('fullPercent', 'Полные', pct(stats.fullPercent), metricHint('fullPercent', `${fmt(stats.full)} с запыленностью 100%`), metricTone('fullPercent', stats.fullPercent)),
-      statCard('excluded', 'Исключено', fmt((excluded.vendingType || 0) + (excluded.notResponding || 0) + (excluded.machinePrefix || 0) + (excluded.taxi || 0) + (excluded.webArena || 0) + (excluded.hiddenLocation || 0)), `VendingType: ${fmt(excluded.vendingType)}, not_responding: ${fmt(excluded.notResponding)}, ldx/LDX/nas_rus: ${fmt(excluded.machinePrefix)}, Такси: ${fmt(excluded.taxi)}, ВЭБ Арена из доступности: ${fmt(excluded.webArena)}, @: ${fmt(excluded.hiddenLocation)}`),
+      statCard('excluded', 'Исключено', fmt((excluded.vendingType || 0) + (excluded.notResponding || 0) + (excluded.machinePrefix || 0) + (excluded.taxi || 0) + (excluded.webArena || 0) + (excluded.hiddenLocation || 0)), `VendingType: ${fmt(excluded.vendingType)}, not_responding: ${fmt(excluded.notResponding)}, ldx/LDX/nas_rus: ${fmt(excluded.machinePrefix)}, Такси: ${fmt(excluded.taxi)}, ВЭБ Арена из доступности: ${fmt(excluded.webArena)}, @: ${fmt(excluded.hiddenLocation)}. ${nrpHint}`),
       statCard('outsidePolygon', 'Вне полигона', fmt(excluded.outsidePolygon || 0), `Файл: ${data.vendingsFile || '—'}`)
     ].join('');
   }
@@ -637,7 +647,8 @@
     if (sortMode !== 'displayNumber') params.set('sort', sortMode);
     if (problemOnly) params.set('problem', '1');
     if (activeQuickView) params.set('view', activeQuickView);
-    if (currentCity) params.set('city', currentCity);
+    const selectedCity = byId('polygonStatsCitySelect')?.value || currentCity || '';
+    if (selectedCity) params.set('city', selectedCity);
     if (mapView !== 'problem') params.set('map', mapView);
     if (!cluster) params.set('cluster', '0');
     const next = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
@@ -780,23 +791,23 @@
     if (!rows.length) { setStatus('Нет ежедневных срезов для экспорта статистики', 'error'); return; }
     const periodDays = Number(byId('polygonStatsLimit')?.value || rows.length);
     const polygonName = selectedPolygonName();
-    const header = ['Период дней', 'Тип строки', 'Дата', 'Полигон', 'Всего аппаратов', 'Онлайн', 'Не отвечают', 'Всего для доступности', 'Доступность %', 'Пустые', 'Пустые %', 'Полные', 'Полные %', 'Критичные', 'Файл vendings'];
-    const body = rows.map((row) => statsExportRow({
+    const header = ['applied_city_scope', 'applied_city_filter', 'Период дней', 'Тип строки', 'Дата', 'Полигон', 'Всего аппаратов', 'Онлайн', 'Не отвечают', 'Всего для доступности', 'Доступность %', 'Пустые', 'Пустые %', 'Полные', 'Полные %', 'Критичные', 'Файл vendings'];
+    const body = rows.map((row) => [polygonStatsCityMeta.cityScopeLabel, polygonStatsCityMeta.cityFilter, ...statsExportRow({
       rowType: 'День',
       snapshotDate: row.snapshotDate || '',
       polygonName,
       periodDays,
       stats: row.stats || {},
       vendingsFile: row.vendingsFile || ''
-    }));
-    body.push(statsExportRow({
+    })]);
+    body.push([polygonStatsCityMeta.cityScopeLabel, polygonStatsCityMeta.cityFilter, ...statsExportRow({
       rowType: `Среднее за ${rows.length} дней`,
       snapshotDate: 'Среднее',
       polygonName,
       periodDays,
       stats: averageHistoryStats(rows),
       vendingsFile: ''
-    }));
+    })]);
     const csv = [header, ...body].map((row) => row.map(csvCell).join(';')).join('\n');
     const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -833,8 +844,10 @@
   }
 
   function exportVisibleCsv() {
-    const rows = [['Широта', 'Долгота', 'Локация', 'Аппарат', 'Название', 'Статус', 'Свободные ячейки', 'Всего ячеек', 'Запыленность', 'Состояние']];
+    const rows = [['applied_city_scope', 'applied_city_filter', 'Широта', 'Долгота', 'Локация', 'Аппарат', 'Название', 'Статус', 'Свободные ячейки', 'Всего ячеек', 'Запыленность', 'Состояние']];
     visibleMachines.forEach((item) => rows.push([
+      polygonStatsCityMeta.cityScopeLabel,
+      polygonStatsCityMeta.cityFilter,
       item.lat ?? '',
       item.lon ?? '',
       locationText(item),
@@ -856,6 +869,17 @@
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+  }
+
+
+  function exportExcludedMachinesCsv() {
+    const params = new URLSearchParams();
+    const polygon = byId('polygonStatsSelect')?.value || '';
+    if (polygon) params.set('polygon', polygon);
+    const selectedCity = byId('polygonStatsCitySelect')?.value || currentCity || '';
+    if (selectedCity) params.set('city', selectedCity);
+    window.location.href = `/api/polygon-stats/excluded-machines/export.csv${params.toString() ? `?${params.toString()}` : ''}`;
+    setStatus('Готовим выгрузку исключённых аппаратов в формате vendings...', 'success');
   }
 
   function renderSummary() {
@@ -885,6 +909,7 @@
     if (!select) return;
     const query = cityQuery();
     const data = await apiJson(`/api/polygon-stats/polygons${query ? `?${query}` : ''}`);
+    updatePolygonStatsCityMeta(data);
     currentCity = data.city || currentCity || '';
     availableCities = Array.isArray(data.cities) ? data.cities : [];
     const citySelect = byId('polygonStatsCitySelect');
@@ -906,7 +931,8 @@
       const polygon = byId('polygonStatsSelect')?.value || '';
       const limit = byId('polygonStatsLimit')?.value || '30';
       const params = new URLSearchParams();
-      if (currentCity) params.set('city', currentCity);
+      const selectedCity = byId('polygonStatsCitySelect')?.value || currentCity || '';
+    if (selectedCity) params.set('city', selectedCity);
       if (polygon) params.set('polygon', polygon);
       const historyParams = new URLSearchParams(params);
       historyParams.set('limit', limit);
@@ -916,6 +942,7 @@
         apiJson(`/api/polygon-stats/machines${params.toString() ? `?${params.toString()}` : ''}`),
         apiJson(`/api/polygon-stats/monthly-average${params.toString() ? `?${params.toString()}` : ''}`)
       ]);
+      updatePolygonStatsCityMeta(summary);
       currentSummary = summary;
       currentHistory = Array.isArray(history.history) ? history.history : [];
       currentMachines = Array.isArray(machines.machines) ? machines.machines : [];
@@ -989,6 +1016,7 @@
     byId('polygonStatsProblemBtn')?.addEventListener('click', () => { problemOnly = !problemOnly; activeQuickView = problemOnly ? 'problem' : ''; applyMachineFilters(); });
     byId('polygonStatsExportBtn')?.addEventListener('click', exportVisibleCsv);
     byId('polygonStatsStatsExportBtn')?.addEventListener('click', exportStatsCsv);
+    byId('polygonStatsExcludedExportBtn')?.addEventListener('click', exportExcludedMachinesCsv);
     byId('polygonStatsCopyBtn')?.addEventListener('click', () => { copyVisibleNumbers().catch((error) => setStatus(error.message || 'Не удалось скопировать номера', 'error')); });
     byId('polygonStatsMapView')?.addEventListener('change', () => { renderMachineMap(); updateUrlState(); });
     byId('polygonStatsClusterToggle')?.addEventListener('change', () => { renderMachineMap(); updateUrlState(); });
