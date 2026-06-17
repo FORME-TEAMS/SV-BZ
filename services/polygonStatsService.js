@@ -166,9 +166,9 @@ function applyNrpNotRespondingScope(rows = [], nrpDisplayNumbers = null, now = n
   return rows.map((row) => {
     const scopedRow = { ...row, nrpScopeApplied: true };
     if (!isExcludedStatus(row.status)) return scopedRow;
-    if (nrpNumbers.has(normalizeText(row.displayNumber))) return { ...scopedRow, isNrpNotResponding: true };
-    if (row.isOfflineOver24h === true) return scopedRow;
-    return { ...scopedRow, originalStatus: row.status, isTransientNotResponding: true };
+    const isListedOnNrpSite = nrpNumbers.has(normalizeText(row.displayNumber));
+    if (row.isOfflineOver24h === true) return { ...scopedRow, isNrpNotResponding: isListedOnNrpSite };
+    return { ...scopedRow, originalStatus: row.status, isNrpNotResponding: isListedOnNrpSite, isTransientNotResponding: true };
   });
 }
 
@@ -233,7 +233,7 @@ function nrpPolygonScopeStats(rows = [], polygons = [], selectedPolygon = null, 
 
 function shouldHideNotRespondingFromPolygonStats(row) {
   if (!isExcludedStatus(row.status)) return false;
-  if (row.nrpScopeApplied) return row.isNrpNotResponding === true;
+  if (row.nrpScopeApplied) return row.isTransientNotResponding === true;
   return true;
 }
 
