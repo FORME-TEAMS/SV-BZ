@@ -9,6 +9,7 @@ const canAccessCity = authService.canAccessCity || (() => true);
 const cityScopeForQuery = authService.cityScopeForQuery || (() => []);
 const { resolveCity } = require('../services/cityDirectory');
 const { resolveCityDataDir, cityPolygonDir } = require('../services/polygonCityService');
+const { logAudit } = require('../services/auditService');
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 120 * 1024 * 1024 } });
 const DATA_DIR = path.join(process.cwd(), 'data');
@@ -69,7 +70,7 @@ router.get('/operations', (req, res) => {
   try { const opts = cityOptions(req); res.json({ ...buildOperationsHeatmap(String(req.query.file || ''), { dataDir: opts.dataDir, polygonsDir: opts.polygonsDir, polygon: String(req.query.polygon || ''), city: opts.city }), ...opts.cityMeta }); }
   catch (error) { res.status(error.status || 500).json({ error: error.message }); }
 });
-router.post('/upload', upload.fields([{ name: 'operations', maxCount: 1 }, { name: 'vendings', maxCount: 1 }]), (req, res) => {
+router.post('/upload', upload.fields([{ name: 'operations', maxCount: 1 }, { name: 'vendings', maxCount: 1 }]), async (req, res) => {
   try {
     const opts = cityOptions(req);
     fs.mkdirSync(opts.dataDir, { recursive: true });
@@ -77,17 +78,22 @@ router.post('/upload', upload.fields([{ name: 'operations', maxCount: 1 }, { nam
     const vendingsFile = req.files?.vendings?.[0];
     if (!operationsFile && !vendingsFile) return res.status(400).json({ error: 'Нужно приложить operations и/или vendings файл' });
     const ts = new Date().toISOString().replace(/[-:]/g, '_').replace(/\..+/, '').replace('T', 'T');
+    const savedFiles = [];
     if (operationsFile) {
       const latestOperations = latestByPattern(/^operations_export_.*\.csv$/i, opts.dataDir);
       const targetName = latestOperations || `operations_export_${ts}.csv`;
       fs.writeFileSync(path.join(opts.dataDir, targetName), operationsFile.buffer);
+      savedFiles.push({ kind: 'operations', originalName: operationsFile.originalname || 'operations.csv', targetName, bytes: operationsFile.size || operationsFile.buffer.length });
     }
     if (vendingsFile) {
       const latestVendings = pickLatestVendingsFile(opts.dataDir);
       const targetName = latestVendings?.name || 'vendings.csv';
       fs.writeFileSync(path.join(opts.dataDir, targetName), vendingsFile.buffer);
+      savedFiles.push({ kind: 'vendings', originalName: vendingsFile.originalname || 'vendings.csv', targetName, bytes: vendingsFile.size || vendingsFile.buffer.length });
     }
-    return res.json({ success: true, city: opts.city, ...opts.cityMeta, files: listOperationsFiles(opts.dataDir) });
+    const files = listOperationsFiles(opts.dataDir);
+    await logAudit({ entityType: 'heatmap', entityId: opts.city || 'all', action: 'upload_files', createdBy: req.authUser?.login || '', after: { ...opts.cityMeta, savedFiles, files } });
+    return res.json({ success: true, city: opts.city, ...opts.cityMeta, savedFiles, files });
   } catch (error) { return res.status(error.status || 500).json({ error: error.message }); }
 });
 module.exports = router;

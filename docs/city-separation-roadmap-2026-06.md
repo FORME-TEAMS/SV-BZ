@@ -975,3 +975,56 @@
 48. [x] Heatmap text summary теперь явно упоминает applied cityScope.
 49. [x] Heatmap GeoJSON metadata сохраняет applied city scope/filter.
 50. [x] Следующий logical slice: availability/heatmap export/download audit parity.
+
+## Batch 31 — выполнено 2026-06-17 (50 задач, без учёта тестов)
+
+1. [x] Начат availability/heatmap export/download audit parity slice.
+2. [x] Heatmap route подключил audit logger.
+3. [x] Heatmap upload handler переведён в async flow.
+4. [x] Heatmap upload собирает `savedFiles` metadata.
+5. [x] Heatmap upload records operations original filename.
+6. [x] Heatmap upload records operations target filename.
+7. [x] Heatmap upload records operations bytes.
+8. [x] Heatmap upload records vendings original filename.
+9. [x] Heatmap upload records vendings target filename.
+10. [x] Heatmap upload records vendings bytes.
+11. [x] Heatmap upload сохраняет existing target file resolution для operations.
+12. [x] Heatmap upload сохраняет existing target file resolution для vendings.
+13. [x] Heatmap upload вычисляет `files` после записи на диск.
+14. [x] Heatmap upload audit получил entityType `heatmap`.
+15. [x] Heatmap upload audit получил action `upload_files`.
+16. [x] Heatmap upload audit получил city-scoped entityId.
+17. [x] Heatmap upload audit сохраняет `cityScope`.
+18. [x] Heatmap upload audit сохраняет `cityScopeLabel`.
+19. [x] Heatmap upload audit сохраняет `cityFilter`.
+20. [x] Heatmap upload audit сохраняет `savedFiles`.
+21. [x] Heatmap upload audit сохраняет current operations file list.
+22. [x] Heatmap upload response возвращает `savedFiles`.
+23. [x] Heatmap upload response продолжает возвращать `files`.
+24. [x] Heatmap upload response продолжает возвращать city meta.
+25. [x] Heatmap upload response keeps existing `success` contract.
+26. [x] Availability page получил GeoJSON download button.
+27. [x] Availability download button disabled by default.
+28. [x] Availability frontend получил `nowAvailabilityStamp` helper.
+29. [x] Availability frontend получил `isValidAvailabilityGeoJson` guard.
+30. [x] Availability draw flow enables download when points exist.
+31. [x] Availability empty preview disables download.
+32. [x] Availability reset disables download.
+33. [x] Availability GeoJSON export checks `lastAvailabilityData`.
+34. [x] Availability GeoJSON export handles empty point set.
+35. [x] Availability GeoJSON metadata сохраняет export name.
+36. [x] Availability GeoJSON metadata сохраняет generated timestamp.
+37. [x] Availability GeoJSON metadata сохраняет source filename.
+38. [x] Availability GeoJSON metadata сохраняет applied city scope.
+39. [x] Availability GeoJSON metadata сохраняет applied city filter.
+40. [x] Availability GeoJSON metadata сохраняет parsed points count.
+41. [x] Availability GeoJSON features сохраняют point coordinates.
+42. [x] Availability GeoJSON features сохраняют point title.
+43. [x] Availability GeoJSON features сохраняют point city.
+44. [x] Availability GeoJSON features сохраняют point status/label.
+45. [x] Availability GeoJSON features сохраняют cells/SLA details.
+46. [x] Availability GeoJSON export validates FeatureCollection shape.
+47. [x] Availability GeoJSON filename включает selected city/all suffix.
+48. [x] Availability GeoJSON export освобождает object URL.
+49. [x] Availability GeoJSON success status added for operators.
+50. [x] Следующий logical slice: polygon/daily-check city export audit parity.

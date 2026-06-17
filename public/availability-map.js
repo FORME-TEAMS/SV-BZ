@@ -65,6 +65,16 @@ function pointBalloon(point) {
     `${escapeAvailabilityHtml(point.reason)}`;
 }
 
+function nowAvailabilityStamp() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+}
+
+function isValidAvailabilityGeoJson(data) {
+  return data && data.type === 'FeatureCollection' && Array.isArray(data.features) && data.features.every((feature) => feature?.type === 'Feature' && feature.geometry?.type === 'Point' && Array.isArray(feature.geometry.coordinates));
+}
+
 function formatStats(data) {
   const stats = data.stats || {};
   const cityScope = data.allCities ? 'Все доступные города' : (Array.isArray(data.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : 'Все города');
@@ -121,6 +131,8 @@ function drawAvailabilityMap(data) {
   });
   renderAvailabilityLegend(data);
   renderAvailabilityCityScopeStatus(data);
+  const downloadBtn = document.getElementById('downloadAvailabilityGeoJsonBtn');
+  if (downloadBtn) downloadBtn.disabled = !(data.points || []).length;
   setAvailabilityStatus(formatStats(data), 'success');
 }
 
@@ -150,6 +162,8 @@ async function buildAvailabilityMap() {
         : '';
       renderAvailabilityCityScopeStatus(data);
       setAvailabilityStatus(`Нет SLA-данных по выбранному городу${debugText}`, 'warning');
+      const downloadBtn = document.getElementById('downloadAvailabilityGeoJsonBtn');
+      if (downloadBtn) downloadBtn.disabled = true;
       if (availabilityMap) availabilityMap.geoObjects.removeAll();
       return;
     }
@@ -171,6 +185,8 @@ function resetAvailabilityMap() {
   lastAvailabilityData = null;
   renderAvailabilityLegend({ stats: {} });
   renderAvailabilityCityScopeStatus({ cityScopeLabel: 'Все доступные города' });
+  const downloadBtn = document.getElementById('downloadAvailabilityGeoJsonBtn');
+  if (downloadBtn) downloadBtn.disabled = true;
   setAvailabilityStatus('Прикрепите файл с координатами, количеством всех ячеек и пустых ячеек.');
 }
 
@@ -216,6 +232,53 @@ async function loadAvailabilityPolygons() {
   } catch (_) {}
 }
 
+function downloadAvailabilityGeoJson() {
+  if (!lastAvailabilityData || !Array.isArray(lastAvailabilityData.points) || !lastAvailabilityData.points.length) {
+    setAvailabilityStatus('Нет точек для экспорта в GeoJSON', 'error');
+    return;
+  }
+  const geojson = {
+    type: 'FeatureCollection',
+    metadata: {
+      name: lastAvailabilityData.selectedPolygon ? `Availability ${lastAvailabilityData.selectedPolygon}` : 'Availability export',
+      generatedAt: new Date().toISOString(),
+      fileName: lastAvailabilityData.fileName || '',
+      cityScope: lastAvailabilityData.cityScopeLabel || (Array.isArray(lastAvailabilityData.cityScope) ? lastAvailabilityData.cityScope.join(', ') : ''),
+      cityFilter: lastAvailabilityData.cityFilter || lastAvailabilityData.selectedCity || '',
+      parsedPoints: lastAvailabilityData.parsedPoints || 0
+    },
+    features: lastAvailabilityData.points.map((point, index) => ({
+      type: 'Feature',
+      id: index,
+      geometry: { type: 'Point', coordinates: [point.lon, point.lat] },
+      properties: {
+        title: point.title || '',
+        city: point.city || '',
+        status: point.status || '',
+        label: point.label || '',
+        totalCells: point.totalCells,
+        emptyCells: point.emptyCells,
+        occupiedCells: point.occupiedCells,
+        actualSla: point.actualSla,
+        roundedSla: point.roundedSla
+      }
+    }))
+  };
+  if (!isValidAvailabilityGeoJson(geojson)) {
+    setAvailabilityStatus('Ошибка валидации GeoJSON: неверная структура экспорта', 'error');
+    return;
+  }
+  const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: 'application/geo+json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const citySuffix = (lastAvailabilityData.cityFilter || lastAvailabilityData.selectedCity || 'all').replace(/[^a-zA-Z0-9а-яА-Я_-]+/g, '_');
+  a.href = url;
+  a.download = `availability-${citySuffix}-${nowAvailabilityStamp()}.geojson`;
+  a.click();
+  URL.revokeObjectURL(url);
+  setAvailabilityStatus('GeoJSON экспортирован', 'success');
+}
+
 function initAvailabilityMap() {
   renderAvailabilityCityScopeStatus({ cityScopeLabel: 'Все доступные города' });
   loadAvailabilityCities().then(loadAvailabilityPolygons).catch(() => loadAvailabilityPolygons());
@@ -224,6 +287,7 @@ function initAvailabilityMap() {
   document.getElementById('availabilityPolygonSelect')?.addEventListener('change', () => { if (lastAvailabilityData || document.getElementById('availabilityFile')?.files?.[0]) buildAvailabilityMap(); });
   document.getElementById('availabilityCitySelect')?.addEventListener('change', async () => { await loadAvailabilityPolygons(); if (lastAvailabilityData || document.getElementById('availabilityFile')?.files?.[0]) buildAvailabilityMap(); });
   document.getElementById('resetAvailabilityBtn')?.addEventListener('click', resetAvailabilityMap);
+  document.getElementById('downloadAvailabilityGeoJsonBtn')?.addEventListener('click', downloadAvailabilityGeoJson);
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initAvailabilityMap); else initAvailabilityMap();
