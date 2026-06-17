@@ -961,17 +961,20 @@
       const historyParams = new URLSearchParams(params);
       historyParams.set('limit', limit);
       const historyPromise = apiJson(`/api/polygon-stats/history?${historyParams.toString()}`);
-      const [summary, machines, monthly] = await Promise.all([
-        apiJson(`/api/polygon-stats/summary${params.toString() ? `?${params.toString()}` : ''}`),
-        apiJson(`/api/polygon-stats/machines${params.toString() ? `?${params.toString()}` : ''}`),
-        apiJson(`/api/polygon-stats/monthly-average${params.toString() ? `?${params.toString()}` : ''}`)
-      ]);
-      updatePolygonStatsCityMeta(summary);
-      currentSummary = summary;
+      const monthlyPromise = apiJson(`/api/polygon-stats/monthly-average${params.toString() ? `?${params.toString()}` : ''}`);
+      const machines = await apiJson(`/api/polygon-stats/machines${params.toString() ? `?${params.toString()}` : ''}`);
+      updatePolygonStatsCityMeta(machines);
+      currentSummary = machines;
       currentHistory = [];
       currentMachines = Array.isArray(machines.machines) ? machines.machines : [];
-      currentMonthlyAverage = monthly || null;
+      currentMonthlyAverage = null;
       renderSummary();
+      monthlyPromise.then((monthly) => {
+        currentMonthlyAverage = monthly || null;
+        renderMonthlyAverage();
+      }).catch((error) => {
+        console.warn('Не удалось загрузить среднее за месяц:', error.message || error);
+      });
       historyPromise.then((history) => {
         currentHistory = Array.isArray(history.history) ? history.history : [];
         renderSummary();

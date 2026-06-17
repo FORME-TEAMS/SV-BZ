@@ -91,6 +91,9 @@ assert.strictEqual(rows[0].dustPercent, 0);
 assert.strictEqual(rows[0].isEmpty, true);
 assert.strictEqual(rows[1].dustPercent, 100);
 assert.strictEqual(rows[1].isFull, true);
+const cachedRowsAfterMinute = parseVendingsForPolygonStats(path.join(dir, 'vendings.csv'), { now: new Date(Date.now() + 60_000) });
+assert.strictEqual(cachedRowsAfterMinute, rows);
+assert.strictEqual(rows[0].rawValues, undefined);
 
 
 const scopedRows = applyNrpNotRespondingScope([

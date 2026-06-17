@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { parseCsvFile, parseCsvFileCached, csvEscape } = require('./csvService');
+const { parseCsvFile, csvEscape } = require('./csvService');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
 const { getPool } = require('./db');
 const { pickLatestVendingsFile } = require('./vendingsFileService');
@@ -339,11 +339,9 @@ function isTruthyHidden(value) {
 }
 
 
-function vendingsParseCacheKey(filePath, now = new Date()) {
+function vendingsParseCacheKey(filePath, { includeRawValues = false } = {}) {
   const stat = fs.statSync(filePath);
-  const nowMs = now instanceof Date ? now.getTime() : Date.parse(now);
-  const minuteBucket = Number.isFinite(nowMs) ? Math.floor(nowMs / 60000) : 0;
-  return JSON.stringify({ filePath: path.resolve(filePath), size: stat.size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, minuteBucket });
+  return JSON.stringify({ filePath: path.resolve(filePath), size: stat.size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, includeRawValues });
 }
 
 function rememberVendingsParseCache(key, rows) {
@@ -355,9 +353,9 @@ function rememberVendingsParseCache(key, rows) {
   return rows;
 }
 
-function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
-  const cacheKey = vendingsParseCacheKey(filePath, now);
-  if (vendingsParseCache.has(cacheKey)) {
+function parseVendingsForPolygonStats(filePath, { now = new Date(), includeRawValues = false, cache = true } = {}) {
+  const cacheKey = vendingsParseCacheKey(filePath, { includeRawValues });
+  if (cache && vendingsParseCache.has(cacheKey)) {
     const cached = vendingsParseCache.get(cacheKey);
     vendingsParseCache.delete(cacheKey);
     vendingsParseCache.set(cacheKey, cached);
@@ -388,8 +386,8 @@ function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
     const offline = offlineInfo(status, disconnectionsIdx >= 0 ? cells[disconnectionsIdx] : '', now);
     const dustPercent = calculateDustPercent(totalCells, freeCells, dustIdx >= 0 ? cells[dustIdx] : '');
     return {
-      rawText: cells.map(normalizeText).join(' '),
-      rawValues: headers.map((_, index) => normalizeText(cells[index])),
+      rawText: [cells[displayIdx], cells[placeIdx], cells[addressIdx], cells[nameIdx], cells[vendingTypeIdx]].map(normalizeText).filter(Boolean).join(' '),
+      rawValues: includeRawValues ? headers.map((_, index) => normalizeText(cells[index])) : undefined,
       displayNumber: normalizeText(cells[displayIdx]),
       placeName: normalizeText(cells[placeIdx]),
       address: addressIdx >= 0 ? normalizeText(cells[addressIdx]) : '',
@@ -409,6 +407,7 @@ function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
       isHiddenInVendings: hiddenIdx >= 0 ? isTruthyHidden(cells[hiddenIdx]) : false
     };
   });
+  if (!cache) return mappedRows;
   return rememberVendingsParseCache(cacheKey, mappedRows);
 }
 
@@ -582,8 +581,8 @@ function buildExcludedMachinesExport({ polygon = '', dataDir = DEFAULT_DATA_DIR,
   if (!vendings || !fs.existsSync(vendings.fullPath)) throw new Error('Файл vendings*.csv не найден в /data');
   const selectedPolygon = readPolygon(polygon, polygonsDir);
   if (polygon && !selectedPolygon) throw new Error('Полигон не найден');
-  const parsed = parseCsvFileCached(vendings.fullPath, { headers: true });
-  const sourceRows = applyNrpNotRespondingScope(parseVendingsForPolygonStats(vendings.fullPath, { now }), nrpDisplayNumbers, now);
+  const parsed = parseCsvFile(vendings.fullPath, { headers: true });
+  const sourceRows = applyNrpNotRespondingScope(parseVendingsForPolygonStats(vendings.fullPath, { now, includeRawValues: true, cache: false }), nrpDisplayNumbers, now);
   const entries = excludedMachineEntries({ rows: sourceRows, selectedPolygon });
   const headers = ['applied_city_scope', 'applied_city_filter', 'excluded_reason', ...parsed.headers];
   const csvRows = [headers, ...entries.map((entry) => [resolvedCity, resolvedCity, entry.reason, ...entry.row.rawValues])];
