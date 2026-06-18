@@ -149,9 +149,13 @@ function publicMachinePayload(item) {
   };
 }
 
+function normalizePublicMapState(_state) {
+  return 'offline';
+}
+
 function publicMapCacheKey(req, state) {
   return JSON.stringify({
-    state,
+    state: normalizePublicMapState(state),
     city: requestedCity(req),
     dataDir: req.app.locals.polygonStatsDataDir || '',
     polygonsDir: req.app.locals.polygonStatsPolygonsDir || '',
@@ -189,6 +193,7 @@ function writePublicMapCache(key, payload, now = Date.now()) {
 }
 
 async function buildPublicMapPayload(req, state) {
+  const normalizedState = normalizePublicMapState(state);
   const cityConfig = cityOptions(req);
   const nrpNumbers = await activeNrpDisplayNumbers([cityConfig.city]);
   const data = buildPolygonStats({
@@ -203,13 +208,20 @@ async function buildPublicMapPayload(req, state) {
   const machines = (data.machines || [])
     .filter((item) => Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lon)))
     .filter((item) => !nrpNumbers.has(String(item.displayNumber || '').trim()))
-    .filter((item) => publicMachineMatchesState(item, state))
+    .filter((item) => publicMachineMatchesState(item, normalizedState))
     .map(publicMachinePayload);
   return {
     success: true,
     vendingsFile: data.vendingsFile,
     selectedPolygon: data.selectedPolygon,
     excludedNrpCount: Number(data.stats?.nrpInfo?.inDbNotResponding || data.stats?.excluded?.notResponding || 0),
+    mapInfo: {
+      state: normalizedState,
+      visibleOfflineOver24hWithoutNrp: machines.length,
+      hiddenInNrp: Number(data.stats?.nrpInfo?.inDbNotResponding || 0),
+      offlineOver24hInNrp: Number(data.stats?.nrpInfo?.offlineOver24hInDb || 0),
+      offlineUnder24h: Number(data.stats?.nrpInfo?.offlineUnder24h || 0)
+    },
     count: machines.length,
     machines
   };

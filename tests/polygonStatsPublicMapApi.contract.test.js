@@ -52,6 +52,7 @@ async function request(baseUrl, route) {
     assert.strictEqual(res.data.selectedPolygon, 'Корецкий.geojson');
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2003']);
     assert.strictEqual(res.data.excludedNrpCount, 1);
+    assert.deepStrictEqual(res.data.mapInfo, { state: 'offline', visibleOfflineOver24hWithoutNrp: 1, hiddenInNrp: 1, offlineOver24hInNrp: 1, offlineUnder24h: 1 });
     assert.strictEqual(res.data.cache.hit, false);
     assert.strictEqual(res.data.cache.ttlSeconds, 60);
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=problem');
@@ -61,6 +62,7 @@ async function request(baseUrl, route) {
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=full');
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['2003']);
+    assert.strictEqual(res.data.cache.hit, true);
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=offline');
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['2003']);

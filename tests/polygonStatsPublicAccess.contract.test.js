@@ -44,7 +44,7 @@ require.cache[polygonStatsServicePath] = {
         { displayNumber: '2002', placeName: 'Уже в NRP', address: '', status: 'ok', isEmpty: false, isFull: true, isOfflineOver24h: false, totalCells: 8, freeCells: 0, lat: 55.6, lon: 37.6 },
         { displayNumber: '2003', placeName: 'Давно не в сети', address: '', status: 'not_responding', isEmpty: false, isFull: false, isOfflineOver24h: true, offlineHours: 30, totalCells: 8, freeCells: 4, lat: 55.7, lon: 37.7 }
       ],
-      stats: { nrpInfo: { inDbNotResponding: 1 } }
+      stats: { nrpInfo: { inDbNotResponding: 1, offlineOver24hInDb: 1, offlineUnder24h: 0 } }
     }),
     buildPolygonStatsHistoryViewAsync: async () => ({}),
     buildPolygonStatsMonthlyAverageViewAsync: async () => ({}),
@@ -84,6 +84,8 @@ async function request(baseUrl, route) {
     assert.strictEqual(res.data.selectedPolygon, 'Корецкий.geojson');
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['2003']);
     assert.strictEqual(res.data.excludedNrpCount, 1);
+    assert.strictEqual(res.data.mapInfo.visibleOfflineOver24hWithoutNrp, 1);
+    assert.strictEqual(res.data.mapInfo.hiddenInNrp, 1);
     assert.strictEqual(res.data.cache.hit, false);
     assert.strictEqual(res.data.cache.ttlSeconds, 60);
   } finally {
