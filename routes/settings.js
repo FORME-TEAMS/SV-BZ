@@ -23,7 +23,7 @@ router.use(requireAdmin);
 
 router.get('/users', async (req, res) => {
   try {
-    res.json({ users: await listUsers(), roles: ROLES, permissions: PERMISSIONS, rolePermissions: ROLE_PERMISSIONS, modules: MODULES, cities: listCities() });
+    res.json({ users: await listUsers(), roles: ROLES, permissions: PERMISSIONS, rolePermissions: ROLE_PERMISSIONS, modules: MODULES, cities: settingsCities(req) });
   } catch (error) {
     console.error('❌ Error in GET /api/settings/users:', error.message);
     res.status(500).json({ error: error.message });
