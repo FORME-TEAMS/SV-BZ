@@ -9,6 +9,8 @@ const DEFAULT_CITY_FOLDER_CODES = new Map([
   ['сочи', 'sochi']
 ]);
 
+const configuredCitiesCache = new Map();
+
 const DEFAULT_CITIES = [
   { key: 'moscow', name: 'Москва', aliases: ['москва', 'мск', 'moscow', 'msk', 'москва г.', 'московская область', 'мо', 'moscow region'], isActive: true },
   { key: 'saint-petersburg', name: 'Санкт-Петербург', aliases: ['санкт-петербург', 'санкт петербург', 'спб', 'питер', 'st petersburg', 'saint petersburg', 'spb'], isActive: true },
@@ -32,19 +34,27 @@ function cloneCity(city) {
   return { ...city, aliases: Array.isArray(city.aliases) ? [...city.aliases] : [], folderCode: city.folderCode || folderCodeForCityRecord(city) };
 }
 
+function normalizeConfiguredCities(cities) {
+  if (!Array.isArray(cities)) return [];
+  return cities.map((city) => ({
+    key: String(city.key || city.name || '').trim(),
+    name: String(city.name || '').trim(),
+    aliases: Array.isArray(city.aliases) ? city.aliases.map((alias) => String(alias || '').trim()).filter(Boolean) : [],
+    isActive: city.isActive !== false
+  })).filter((city) => city.name);
+}
+
 function readConfiguredCities(options = {}) {
   const filePath = cityDirectoryPath(options);
   if (!fs.existsSync(filePath)) return [];
   try {
+    const stat = fs.statSync(filePath);
+    const cached = configuredCitiesCache.get(filePath);
+    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached.cities.map(cloneCity);
     const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8') || '{}');
-    const cities = Array.isArray(parsed) ? parsed : parsed.cities;
-    if (!Array.isArray(cities)) return [];
-    return cities.map((city) => ({
-      key: String(city.key || city.name || '').trim(),
-      name: String(city.name || '').trim(),
-      aliases: Array.isArray(city.aliases) ? city.aliases.map((alias) => String(alias || '').trim()).filter(Boolean) : [],
-      isActive: city.isActive !== false
-    })).filter((city) => city.name);
+    const cities = normalizeConfiguredCities(Array.isArray(parsed) ? parsed : parsed.cities);
+    configuredCitiesCache.set(filePath, { mtimeMs: stat.mtimeMs, size: stat.size, cities });
+    return cities.map(cloneCity);
   } catch (error) {
     console.error('⚠️ Не удалось прочитать список городов:', error.message);
     return [];
@@ -76,12 +86,20 @@ function cityFolderCode(value = '') {
 function writeConfiguredCities(cities, options = {}) {
   const filePath = cityDirectoryPath(options);
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, `${JSON.stringify({ cities }, null, 2)}\n`);
+  const normalized = normalizeConfiguredCities(cities);
+  fs.writeFileSync(filePath, `${JSON.stringify({ cities: normalized }, null, 2)}\n`);
+  const stat = fs.statSync(filePath);
+  configuredCitiesCache.set(filePath, { mtimeMs: stat.mtimeMs, size: stat.size, cities: normalized });
   return filePath;
 }
 
 function citySlug(value) {
   return baseCityKey(value).replace(/[^a-zа-я0-9]+/gi, '-').replace(/^-+|-+$/g, '') || 'city';
+}
+
+function clearCityDirectoryCache(filePath = '') {
+  if (filePath) configuredCitiesCache.delete(filePath);
+  else configuredCitiesCache.clear();
 }
 
 function addCity({ name = '', key = '', aliases = [], isActive = true } = {}, options = {}) {
@@ -133,6 +151,7 @@ module.exports = {
   addCity,
   cityFolderCode,
   cityDirectoryPath,
+  clearCityDirectoryCache,
   resolveCity,
   normalizeCityName,
   normalizeCityScope,

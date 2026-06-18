@@ -2,7 +2,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { listCities, addCity, normalizeCityName, normalizeCityScope, cityKey } = require('../services/cityDirectory');
+const { listCities, addCity, clearCityDirectoryCache, normalizeCityName, normalizeCityScope, cityKey } = require('../services/cityDirectory');
 
 assert.ok(listCities().some((city) => city.name === 'Москва'));
 assert.ok(listCities().some((city) => city.name === 'Санкт-Петербург'));
@@ -25,5 +25,9 @@ const added = addCity({ name: 'Казань', key: 'kazan', aliases: ['каза�
 assert.strictEqual(added.name, 'Казань');
 assert.ok(listCities({ filePath: cityFile }).some((city) => city.name === 'Казань'));
 assert.throws(() => addCity({ name: 'Казань' }, { filePath: cityFile }), /уже есть/);
+fs.writeFileSync(cityFile, JSON.stringify({ cities: [{ name: 'Тула', key: 'tula', aliases: ['tula'] }] }));
+clearCityDirectoryCache(cityFile);
+assert.ok(listCities({ filePath: cityFile }).some((city) => city.name === 'Тула' && city.folderCode === 'tula'));
+assert.ok(!listCities({ filePath: cityFile }).some((city) => city.name === 'Казань'));
 
 console.log('cityDirectory.test.js passed');
