@@ -1,21 +1,13 @@
 const fs = require('fs');
 const path = require('path');
-const { listCities, resolveCity, cityKey } = require('./cityDirectory');
+const { listCities, resolveCity, cityFolderCode } = require('./cityDirectory');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
-const CITY_DIR_ALIASES = new Map([
-  ['москва', 'msk'],
-  ['санкт-петербург', 'spb'],
-  ['сочи', 'sochi']
-]);
-const KNOWN_CITY_DIR_CODES = new Set(CITY_DIR_ALIASES.values());
+const KNOWN_CITY_DIR_CODES = new Set(listCities().map((city) => city.folderCode).filter(Boolean));
 
 function polygonCityCode(city = '') {
-  const resolved = resolveCity(city || 'Москва');
-  const normalized = cityKey(resolved);
-  const configured = listCities().find((item) => cityKey(item.name) === normalized);
-  return CITY_DIR_ALIASES.get(normalized) || String(configured?.key || normalized).replace(/[^a-zа-я0-9]+/gi, '-');
+  return cityFolderCode(resolveCity(city || 'Москва'));
 }
 
 function normalizePolygonFileName(name = '') {

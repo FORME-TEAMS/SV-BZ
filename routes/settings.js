@@ -6,7 +6,7 @@ const { listAuditLogs, logAudit } = require('../services/auditService');
 const { MODULES } = require('../config/modules');
 const { validateUserPayload } = require('../services/requestValidation');
 const { listCities, addCity } = require('../services/cityDirectory');
-const { listPolygonCityAdmin, assignPolygonToCity, savePolygonForCity } = require('../services/polygonCityService');
+const { listPolygonCityAdmin, assignPolygonToCity, savePolygonForCity, ensureCityPolygonDir } = require('../services/polygonCityService');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
@@ -37,8 +37,9 @@ router.get('/cities', async (_req, res) => {
 router.post('/cities', async (req, res) => {
   try {
     const city = addCity(req.body || {});
-    await logAudit({ entityType: 'city', entityId: city.name, action: 'create', createdBy: req.authUser?.login, after: city });
-    res.status(201).json({ success: true, city, cities: listCities() });
+    const polygonsDir = ensureCityPolygonDir(req.app.locals.polygonStatsDataDir, city.name);
+    await logAudit({ entityType: 'city', entityId: city.name, action: 'create', createdBy: req.authUser?.login, after: { ...city, polygonsDir } });
+    res.status(201).json({ success: true, city: { ...city, polygonsDir }, cities: listCities() });
   } catch (error) {
     res.status(400).json({ error: error.message });
   }

@@ -4,18 +4,13 @@ const { parseCsvFile, csvEscape } = require('./csvService');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
 const { getPool } = require('./db');
 const { pickLatestVendingsFile } = require('./vendingsFileService');
-const { listCities, resolveCity, cityKey } = require('./cityDirectory');
+const { cityFolderCode, resolveCity } = require('./cityDirectory');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
 const DEFAULT_HISTORY_PATH = path.join(DEFAULT_DATA_DIR, 'polygon-stats-history.json');
 const DEFAULT_MONTHLY_AVERAGES_PATH = path.join(DEFAULT_DATA_DIR, 'polygon-stats-monthly-averages.json');
-const CITY_DIR_ALIASES = new Map([
-  ['москва', 'msk'],
-  ['санкт-петербург', 'spb'],
-  ['сочи', 'sochi']
-]);
-const KNOWN_CITY_DIR_CODES = new Set(CITY_DIR_ALIASES.values());
+const KNOWN_CITY_DIR_CODES = new Set(['msk', 'spb', 'sochi']);
 const EXCLUDED_MACHINE_PREFIXES = ['ldx', 'nas_rus'];
 const EXCLUDED_MACHINE_PREFIX_LABEL = 'ldx/LDX/nas_rus';
 const EXCLUDED_VENDING_TYPES = ['ldx', 'nas_rus'];
@@ -26,10 +21,7 @@ const vendingsParseCache = new Map();
 
 
 function polygonStatsCityCode(city = '') {
-  const resolved = resolveCity(city || 'Москва');
-  const normalized = cityKey(resolved);
-  const configured = listCities().find((item) => cityKey(item.name) === normalized);
-  return CITY_DIR_ALIASES.get(normalized) || String(configured?.key || normalized).replace(/[^a-zа-я0-9]+/gi, '-');
+  return cityFolderCode(resolveCity(city || 'Москва'));
 }
 
 function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {

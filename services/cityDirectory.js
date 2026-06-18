@@ -3,6 +3,12 @@ const path = require('path');
 
 const DEFAULT_CITY_SCOPE = ['Москва'];
 
+const DEFAULT_CITY_FOLDER_CODES = new Map([
+  ['москва', 'msk'],
+  ['санкт-петербург', 'spb'],
+  ['сочи', 'sochi']
+]);
+
 const DEFAULT_CITIES = [
   { key: 'moscow', name: 'Москва', aliases: ['москва', 'мск', 'moscow', 'msk', 'москва г.', 'московская область', 'мо', 'moscow region'], isActive: true },
   { key: 'saint-petersburg', name: 'Санкт-Петербург', aliases: ['санкт-петербург', 'санкт петербург', 'спб', 'питер', 'st petersburg', 'saint petersburg', 'spb'], isActive: true },
@@ -17,8 +23,13 @@ function cityDirectoryPath(options = {}) {
   return options.filePath || process.env.CITY_DIRECTORY_PATH || path.join(__dirname, '../data/cities.json');
 }
 
+function folderCodeForCityRecord(city = {}) {
+  const normalized = baseCityKey(city.name);
+  return DEFAULT_CITY_FOLDER_CODES.get(normalized) || citySlug(city.key || city.name);
+}
+
 function cloneCity(city) {
-  return { ...city, aliases: Array.isArray(city.aliases) ? [...city.aliases] : [] };
+  return { ...city, aliases: Array.isArray(city.aliases) ? [...city.aliases] : [], folderCode: city.folderCode || folderCodeForCityRecord(city) };
 }
 
 function readConfiguredCities(options = {}) {
@@ -52,7 +63,14 @@ function mergedCities(options = {}) {
 }
 
 function listCities(options = {}) {
-  return mergedCities(options).map(cloneCity);
+  return mergedCities(options).map((city) => cloneCity({ ...city, folderCode: folderCodeForCityRecord(city) }));
+}
+
+function cityFolderCode(value = '') {
+  const resolved = resolveCity(value || 'Москва');
+  const normalized = baseCityKey(resolved);
+  const city = listCities().find((item) => baseCityKey(item.name) === normalized);
+  return folderCodeForCityRecord(city || { name: resolved, key: resolved });
 }
 
 function writeConfiguredCities(cities, options = {}) {
@@ -69,10 +87,14 @@ function citySlug(value) {
 function addCity({ name = '', key = '', aliases = [], isActive = true } = {}, options = {}) {
   const cleanName = String(name || '').trim();
   if (!cleanName) throw new Error('Укажите название города');
+  const cleanAliases = Array.isArray(aliases) ? aliases.map((alias) => String(alias || '').trim()).filter(Boolean) : [];
+  const cleanKey = citySlug(key || cleanName);
   const all = listCities(options);
-  if (all.some((city) => baseCityKey(city.name) === baseCityKey(cleanName))) throw new Error('Такой город уже есть');
+  const newNames = new Set([cleanName, ...cleanAliases].map(baseCityKey));
+  if (all.some((city) => newNames.has(baseCityKey(city.name)) || (city.aliases || []).some((alias) => newNames.has(baseCityKey(alias))))) throw new Error('Такой город или алиас уже есть');
+  if (all.some((city) => citySlug(city.key || city.name) === cleanKey || city.folderCode === cleanKey)) throw new Error('Такой код папки уже используется');
   const configured = readConfiguredCities(options);
-  const city = { key: citySlug(key || cleanName), name: cleanName, aliases: Array.isArray(aliases) ? aliases.map((alias) => String(alias || '').trim()).filter(Boolean) : [], isActive: isActive !== false };
+  const city = { key: cleanKey, name: cleanName, aliases: cleanAliases, isActive: isActive !== false };
   configured.push(city);
   writeConfiguredCities(configured, options);
   return cloneCity(city);
@@ -109,6 +131,7 @@ module.exports = {
   DEFAULT_CITY_SCOPE,
   listCities,
   addCity,
+  cityFolderCode,
   cityDirectoryPath,
   resolveCity,
   normalizeCityName,
