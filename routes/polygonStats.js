@@ -104,12 +104,8 @@ function publicState(item) {
   return 'partial';
 }
 
-function publicMachineMatchesState(item, state) {
-  if (state === 'empty') return item.isEmpty;
-  if (state === 'full') return item.isFull;
-  if (state === 'offline') return item.status === 'not_responding' && item.isOfflineOver24h === true;
-  if (state === 'problem') return item.isEmpty || item.isFull || (item.status === 'not_responding' && item.isOfflineOver24h === true);
-  return true;
+function publicMachineMatchesState(item, _state) {
+  return item.status === 'not_responding' && item.isOfflineOver24h === true;
 }
 
 function publicMapPolygon(polygonsDir) {
@@ -206,6 +202,7 @@ async function buildPublicMapPayload(req, state) {
   });
   const machines = (data.machines || [])
     .filter((item) => Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lon)))
+    .filter((item) => !nrpNumbers.has(String(item.displayNumber || '').trim()))
     .filter((item) => publicMachineMatchesState(item, state))
     .map(publicMachinePayload);
   return {

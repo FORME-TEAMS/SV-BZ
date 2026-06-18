@@ -12,17 +12,14 @@
       <div>
         <p class="location-booking-kicker">Общедоступная карта</p>
         <h1>Карта аппаратов по состоянию</h1>
-        <p>Показываем только полигон Корецкий: полные, пустые и аппараты не в сети больше 24 часов. Аппараты, которые уже есть в NRP, на публичную карту не выводятся.</p>
+        <p>Показываем только аппараты полигона Корецкий, которые не в сети больше 24 часов и которых нет в базе NRP. Полные, пустые и уже обработанные NRP скрыты.</p>
       </div>
       <span id="publicPolygonMapStatus" class="nrp-table-status" role="status" aria-live="polite">Загружаем...</span>
     </section>
     <section class="public-polygon-map-card public-polygon-map-controls">
       <label class="app-field">Фильтр
         <select id="publicPolygonMapState" class="app-mobile-select">
-          <option value="problem">Все проблемные</option>
-          <option value="full">Полные</option>
-          <option value="empty">Пустые</option>
-          <option value="offline">Не в сети &gt; 24ч</option>
+          <option value="offline">Не в сети &gt; 24ч без NRP</option>
         </select>
       </label>
       <button id="publicPolygonMapRefresh" class="nrp-btn" type="button">Обновить карту</button>
@@ -30,7 +27,7 @@
     </section>
     <section class="public-polygon-map-card">
       <div id="publicPolygonMap" class="public-polygon-map" role="img" aria-label="Публичная карта аппаратов"></div>
-      <div class="polygon-stats-map-legend"><span><i class="is-empty"></i>Пустые</span><span><i class="is-full"></i>Полные</span><span><i class="is-offline"></i>Не в сети &gt; 24ч</span></div>
+      <div class="polygon-stats-map-legend"><span><i class="is-offline"></i>Не в сети &gt; 24ч без NRP</span></div>
     </section>
   </main>
 <script src="https://api-maps.yandex.ru/2.1/?apikey=af322294-4703-4231-9453-02793a8f897c&lang=ru_RU" type="text/javascript"></script>

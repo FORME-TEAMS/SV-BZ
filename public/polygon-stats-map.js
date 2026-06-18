@@ -52,7 +52,7 @@
     });
   }
   async function loadMap() {
-    const state = byId('publicPolygonMapState')?.value || 'problem';
+    const state = byId('publicPolygonMapState')?.value || 'offline';
     setStatus('Загружаем аппараты и проверяем NRP...', 'loading');
     const data = await apiJson(`/api/polygon-stats/public-map?state=${encodeURIComponent(state)}`);
     renderMap(Array.isArray(data.machines) ? data.machines : []);

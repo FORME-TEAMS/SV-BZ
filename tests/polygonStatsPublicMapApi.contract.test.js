@@ -10,7 +10,7 @@ require.cache[nrpPath] = {
   id: nrpPath,
   filename: nrpPath,
   loaded: true,
-  exports: { listActiveRecords: async () => [{ displayNumber: '2002' }] }
+  exports: { listActiveRecords: async () => [{ displayNumber: '2002' }, { displayNumber: '2005' }] }
 };
 const polygonStatsRouter = require('../routes/polygonStats');
 
@@ -35,7 +35,8 @@ async function request(baseUrl, route) {
     '2001;Пустой;8;8;ok;55.5;37.5;0;',
     '2002;Полный в NRP;8;0;ok;55.6;37.6;100;',
     '2003;Давно не в сети;8;4;not_responding;55.7;37.7;50;"[{""disconnection_time"":""2026-06-01T10:00:00+03:00""}]"',
-    '2004;Недавно не в сети;8;4;not_responding;55.8;37.8;50;"[{""disconnection_time"":""2999-06-01T10:00:00+03:00""}]"'
+    '2004;Недавно не в сети;8;4;not_responding;55.8;37.8;50;"[{""disconnection_time"":""2999-06-01T10:00:00+03:00""}]"',
+    '2005;Старый в NRP;8;4;not_responding;55.9;37.9;50;"[{""disconnection_time"":""2026-06-01T10:00:00+03:00""}]"'
   ].join('\n'));
   fs.copyFileSync(path.join(dir, 'vendings (2).csv'), path.join(mskDir, 'vendings (2).csv'));
   const app = express();
@@ -49,17 +50,17 @@ async function request(baseUrl, route) {
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.vendingsFile, 'vendings (2).csv');
     assert.strictEqual(res.data.selectedPolygon, 'Корецкий.geojson');
-    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2001', '2002', '2003']);
-    assert.strictEqual(res.data.excludedNrpCount, 0);
+    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2003']);
+    assert.strictEqual(res.data.excludedNrpCount, 1);
     assert.strictEqual(res.data.cache.hit, false);
     assert.strictEqual(res.data.cache.ttlSeconds, 60);
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=problem');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.cache.hit, true);
-    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2001', '2002', '2003']);
+    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2003']);
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=full');
     assert.strictEqual(res.status, 200);
-    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['2002']);
+    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['2003']);
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=offline');
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['2003']);
