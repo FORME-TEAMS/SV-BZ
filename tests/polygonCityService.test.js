@@ -2,6 +2,12 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+
+const cityConfigDir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-city-directory-'));
+process.env.CITY_DIRECTORY_PATH = path.join(cityConfigDir, 'cities.json');
+const { addCity } = require('../services/cityDirectory');
+addCity({ name: 'Казань', key: 'kazan', aliases: ['kzn'] });
+
 const {
   listPolygonCityAdmin,
   assignPolygonToCity,
@@ -20,6 +26,8 @@ fs.writeFileSync(path.join(polygonsDir, 'center.geojson'), `${JSON.stringify(geo
 
 assert.strictEqual(polygonCityCode('Москва'), 'msk');
 assert.strictEqual(polygonCityCode('Питер'), 'spb');
+assert.strictEqual(polygonCityCode('kzn'), 'kazan');
+assert.strictEqual(resolveCityDataDir(path.join(dir, 'kazan'), 'Москва'), path.join(dir, 'msk'));
 assert.strictEqual(resolveCityDataDir(path.join(dir, 'msk'), 'Санкт-Петербург'), path.join(dir, 'spb'));
 assert.strictEqual(cityPolygonDir(dir, polygonsDir, 'Москва'), path.join(dir, 'msk', 'polygons'));
 assert.strictEqual(cityPolygonDir(path.join(dir, 'msk'), polygonsDir, 'Санкт-Петербург'), path.join(dir, 'spb', 'polygons'));

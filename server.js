@@ -7,7 +7,7 @@ const crypto = require('crypto');
 const routes = require('./routes');
 const { initDb, hasConfig } = require('./services/db');
 const { logAudit } = require('./services/auditService');
-const { recordPolygonStatsMonthlyAverageAsync, recordPolygonStatsSnapshotAsync } = require('./services/polygonStatsService');
+const { prewarmPolygonStatsVendingsCache, recordPolygonStatsMonthlyAverageAsync, recordPolygonStatsSnapshotAsync } = require('./services/polygonStatsService');
 const { collectDailyCheck } = require('./services/dailyCheckService');
 const { listCities } = require('./services/cityDirectory');
 const { resolveCityDataDir, cityPolygonDir, cityScopedJsonPath } = require('./services/polygonCityService');
@@ -362,7 +362,7 @@ async function captureDailyCheckForApp(targetApp = app, city = 'Москва') {
 }
 
 async function captureDailyCheckForAllCities(targetApp = app) {
-    const cities = listCities().filter((city) => city.isActive !== false && ['Москва', 'Санкт-Петербург'].includes(city.name));
+    const cities = listCities().filter((city) => city.isActive !== false);
     const results = [];
     for (const city of cities) {
         try {
@@ -394,6 +394,35 @@ function scheduleDailyCheckCollection(targetApp = app) {
     return setManagedTimeout(targetApp, 'dailyCheckTimer', run, millisecondsUntilNextDailyCheckRun());
 }
 
+function startPolygonStatsVendingsWatcher(targetApp = app) {
+    const dataDir = targetApp.locals.polygonStatsDataDir;
+    if (!dataDir || targetApp.locals.polygonStatsVendingsWatcherStarted) return null;
+    targetApp.locals.polygonStatsVendingsWatcherStarted = true;
+    const prewarm = () => {
+        try {
+            const result = prewarmPolygonStatsVendingsCache(dataDir);
+            if (result) console.log(`📦 Vendings cache warmed: ${result.vendingsFile}, rows: ${result.rows}`);
+        } catch (error) {
+            console.error('⚠️ Ошибка прогрева cache vendings:', error.message);
+        }
+    };
+    prewarm();
+    if (!fs.existsSync(dataDir)) return null;
+    let timer = null;
+    try {
+        const watcher = fs.watch(dataDir, (_eventType, fileName) => {
+            if (!/^vendings(?: \(\d+\))?\.csv$/i.test(String(fileName || ''))) return;
+            clearTimeout(timer);
+            timer = setTimeout(prewarm, 1500);
+        });
+        targetApp.locals.polygonStatsVendingsWatcher = watcher;
+        return watcher;
+    } catch (error) {
+        console.error('⚠️ Не удалось запустить watcher vendings:', error.message);
+        return null;
+    }
+}
+
 async function capturePolygonStatsForApp(targetApp = app, city = 'Москва') {
     return await recordPolygonStatsSnapshotAsync({
         city,
@@ -404,7 +433,7 @@ async function capturePolygonStatsForApp(targetApp = app, city = 'Москва')
 }
 
 async function capturePolygonStatsForAllCities(targetApp = app) {
-    const cities = listCities().filter((city) => city.isActive !== false && ['Москва', 'Санкт-Петербург'].includes(city.name));
+    const cities = listCities().filter((city) => city.isActive !== false);
     const results = [];
     for (const city of cities) {
         try {
@@ -441,7 +470,7 @@ async function capturePolygonStatsMonthlyAverageForApp(targetApp = app, city = '
 }
 
 async function capturePolygonStatsMonthlyAverageForAllCities(targetApp = app) {
-    const cities = listCities().filter((city) => city.isActive !== false && ['Москва', 'Санкт-Петербург'].includes(city.name));
+    const cities = listCities().filter((city) => city.isActive !== false);
     const results = [];
     for (const city of cities) {
         try {
@@ -634,6 +663,7 @@ async function startServer() {
         }
     }
 
+    startPolygonStatsVendingsWatcher(app);
     scheduleDailyPolygonStatsCapture(app);
     scheduleMonthlyPolygonStatsAverage(app);
     scheduleDailyCheckCollection(app);
@@ -681,4 +711,4 @@ if (require.main === module) {
     startServer();
 }
 
-module.exports = { app, startServer, signAuth, verifyAuthToken, moduleForPath, isTrustedRequestOrigin, MAX_SAFE_TIMEOUT_MS, setManagedTimeout, millisecondsUntilNextDailyRun, millisecondsUntilNextMonthlyRun, millisecondsUntilNextDailyCheckRun, scheduleDailyPolygonStatsCapture, scheduleMonthlyPolygonStatsAverage, scheduleDailyCheckCollection, capturePolygonStatsForApp, capturePolygonStatsMonthlyAverageForApp, captureDailyCheckForApp };
+module.exports = { app, startServer, signAuth, verifyAuthToken, moduleForPath, isTrustedRequestOrigin, MAX_SAFE_TIMEOUT_MS, setManagedTimeout, millisecondsUntilNextDailyRun, millisecondsUntilNextMonthlyRun, millisecondsUntilNextDailyCheckRun, startPolygonStatsVendingsWatcher, scheduleDailyPolygonStatsCapture, scheduleMonthlyPolygonStatsAverage, scheduleDailyCheckCollection, capturePolygonStatsForApp, capturePolygonStatsMonthlyAverageForApp, captureDailyCheckForApp };

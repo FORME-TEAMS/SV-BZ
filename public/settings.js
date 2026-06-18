@@ -247,6 +247,7 @@ async function loadPolygonCities() {
     }
     renderPolygonCityOptions(byId('polygonAssignCity'), 'Москва');
     renderPolygonCityOptions(byId('polygonCreateCity'), 'Москва');
+    renderPolygonCityOptions(byId('polygonUploadCity'), 'Москва');
     const rows = (data.cities || []).map((city) => `
       <tr>
         <td><b>${escapeHtml(city.name)}</b><br><span class="settings-subtitle">${escapeHtml(city.code || '')}</span></td>
@@ -261,6 +262,31 @@ async function loadPolygonCities() {
     setPolygonCitiesMessage(error.message, 'error');
   }
 }
+
+
+byId('cityCreateForm')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  setPolygonCitiesMessage('');
+  try {
+    const aliases = String(byId('cityCreateAliases')?.value || '').split(',').map((item) => item.trim()).filter(Boolean);
+    const result = await withApiAction(() => apiJson('/api/settings/cities', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: byId('cityCreateName').value, key: byId('cityCreateKey').value, aliases })
+    }), { button: event.submitter, loadingText: 'Добавляем...' });
+    cityOptions = (result.cities || cityOptions).filter((city) => city.isActive !== false);
+    byId('cityCreateName').value = '';
+    byId('cityCreateKey').value = '';
+    byId('cityCreateAliases').value = '';
+    byId('newCityScope').innerHTML = cityOptionsHtml([]);
+    setPolygonCitiesMessage('Город добавлен и доступен по всему сайту', 'ok');
+    await loadPolygonCities();
+    await loadZones();
+    await loadAudit();
+  } catch (error) {
+    setPolygonCitiesMessage(error.message, 'error');
+  }
+});
 
 byId('polygonAssignForm')?.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -297,6 +323,28 @@ byId('polygonCreateForm')?.addEventListener('submit', async (event) => {
     setPolygonCitiesMessage(error.message, 'error');
   }
 });
+
+byId('polygonUploadForm')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  setPolygonCitiesMessage('');
+  try {
+    const file = byId('polygonUploadFile')?.files?.[0];
+    if (!file) throw new Error('Выберите GeoJSON файл');
+    const form = new FormData();
+    form.append('geojsonFile', file);
+    form.append('name', byId('polygonUploadName')?.value || file.name);
+    form.append('city', byId('polygonUploadCity')?.value || '');
+    await withApiAction(() => apiJson('/api/settings/polygon-cities/upload', { method: 'POST', body: form }), { button: event.submitter, loadingText: 'Загружаем...' });
+    byId('polygonUploadFile').value = '';
+    byId('polygonUploadName').value = '';
+    setPolygonCitiesMessage('GeoJSON загружен в городскую папку', 'ok');
+    await loadPolygonCities();
+    await loadAudit();
+  } catch (error) {
+    setPolygonCitiesMessage(error.message, 'error');
+  }
+});
+
 
 async function loadSalarySettings() {
   const data = await apiJson('/api/settings/salary-settings');

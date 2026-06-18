@@ -81,6 +81,12 @@
     return `<article class="polygon-stat-card${toneClass}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(hint || '')}</small><em class="polygon-trend ${trend.className}">${trend.icon} ${escapeHtml(trend.text)}</em></article>`;
   }
 
+  function infoCard(label, value, lines, tone = '') {
+    const toneClass = tone ? ` is-${tone}` : '';
+    const body = (Array.isArray(lines) ? lines : [lines]).filter(Boolean).map((line) => `<small>${escapeHtml(line)}</small>`).join('');
+    return `<article class="polygon-stat-card polygon-stat-info${toneClass}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong>${body}</article>`;
+  }
+
   function metricDelta(metric) {
     if (currentHistory.length < 2) return { delta: 0, hasPrevious: false };
     const last = currentHistory[currentHistory.length - 1]?.stats || {};
@@ -245,8 +251,11 @@
     const excluded = stats.excluded || {};
     const nrpSources = stats.notRespondingSources || {};
     const nrpScope = stats.nrpPolygonScope || {};
-    const nrpHint = `Внесены в NRP: ${fmt(nrpSources.inNrp || 0)}, >24ч без NRP: ${fmt(nrpSources.over24WithoutNrp || 0)}, <24ч скрыто: ${fmt(nrpSources.hiddenUnder24WithoutNrp || 0)}. NRP на сайте: ${fmt(nrpScope.activeOnSite || 0)}, найдены в vendings: ${fmt(nrpScope.matchedVendings || 0)}, в выбранном полигоне: ${fmt(nrpScope.matchedSelectedPolygon || 0)}, вне выбранного полигона: ${fmt(nrpScope.outsideSelectedPolygon || 0)}, нет в vendings: ${fmt(nrpScope.notInVendings || 0)}`;
+    const nrpInfo = stats.nrpInfo || {};
+    const onlineInDbNumbers = Array.isArray(nrpInfo.onlineInDbNumbers) ? nrpInfo.onlineInDbNumbers : [];
+    const nrpHint = `В базе на полигоне: ${fmt(nrpInfo.inDbOnPolygon ?? nrpScope.matchedSelectedPolygon ?? 0)}, >24ч: ${fmt(nrpInfo.offlineOver24h ?? nrpSources.over24WithoutNrp ?? 0)}, <24ч: ${fmt(nrpInfo.offlineUnder24h ?? nrpSources.hiddenUnder24WithoutNrp ?? 0)}`;
     const cards = byId('polygonStatsCards');
+    const infoCards = byId('polygonStatsInfoCards');
     if (!cards) return;
     cards.innerHTML = [
       statCard('total', 'Всего аппаратов', fmt(stats.total), data.selectedPolygon ? polygonLabel(data.selectedPolygon) : 'Все полигоны'),
@@ -255,6 +264,20 @@
       statCard('fullPercent', 'Полные', pct(stats.fullPercent), metricHint('fullPercent', `${fmt(stats.full)} с запыленностью 100%`), metricTone('fullPercent', stats.fullPercent)),
       statCard('excluded', 'Исключено', fmt((excluded.vendingType || 0) + (excluded.notResponding || 0) + (excluded.machinePrefix || 0) + (excluded.taxi || 0) + (excluded.webArena || 0) + (excluded.hiddenLocation || 0)), `VendingType: ${fmt(excluded.vendingType)}, not_responding: ${fmt(excluded.notResponding)}, ldx/LDX/nas_rus: ${fmt(excluded.machinePrefix)}, Такси: ${fmt(excluded.taxi)}, ВЭБ Арена из доступности: ${fmt(excluded.webArena)}, @: ${fmt(excluded.hiddenLocation)}. ${nrpHint}`),
       statCard('outsidePolygon', 'Вне полигона', fmt(excluded.outsidePolygon || 0), `Файл: ${data.vendingsFile || '—'}`)
+    ].join('');
+    if (!infoCards) return;
+    infoCards.innerHTML = [
+      infoCard('НРП из файла на полигоне', fmt(nrpInfo.totalNotRespondingOnPolygon ?? 0), [
+        `В нашей базе (обработано): ${fmt(nrpInfo.inDbOnPolygon ?? 0)}; NRP not_responding в базе: ${fmt(nrpInfo.inDbNotResponding ?? nrpSources.inNrp ?? 0)}`,
+        `>24ч не в сети: ${fmt(nrpInfo.offlineOver24h ?? 0)}, из них в базе: ${fmt(nrpInfo.offlineOver24hInDb ?? 0)}`,
+        `<24ч не в сети: ${fmt(nrpInfo.offlineUnder24h ?? 0)}`,
+        `В базе, но онлайн: ${fmt(nrpInfo.onlineInDb ?? 0)}${onlineInDbNumbers.length ? ` (${onlineInDbNumbers.slice(0, 12).join(', ')}${onlineInDbNumbers.length > 12 ? ', …' : ''})` : ''}`
+      ], (nrpInfo.offlineOver24h || nrpInfo.inDbNotResponding) ? 'warning' : 'good'),
+      infoCard('Скрыто прочее', fmt((excluded.vendingType || 0) + (excluded.machinePrefix || 0) + (excluded.taxi || 0) + (excluded.webArena || 0) + (excluded.hiddenLocation || 0)), [
+        `Такси: ${fmt(excluded.taxi || 0)}, склад @/Hidden: ${fmt(excluded.hiddenLocation || 0)}`,
+        `VendingType: ${fmt(excluded.vendingType || 0)}, ldx/LDX/nas_rus: ${fmt(excluded.machinePrefix || 0)}`,
+        `ВЭБ Арена из доступности: ${fmt(excluded.webArena || 0)}, invalid coords: ${fmt(excluded.invalidCoordinates || 0)}`
+      ])
     ].join('');
   }
 
@@ -937,18 +960,27 @@
       if (polygon) params.set('polygon', polygon);
       const historyParams = new URLSearchParams(params);
       historyParams.set('limit', limit);
-      const [summary, history, machines, monthly] = await Promise.all([
-        apiJson(`/api/polygon-stats/summary${params.toString() ? `?${params.toString()}` : ''}`),
-        apiJson(`/api/polygon-stats/history?${historyParams.toString()}`),
-        apiJson(`/api/polygon-stats/machines${params.toString() ? `?${params.toString()}` : ''}`),
-        apiJson(`/api/polygon-stats/monthly-average${params.toString() ? `?${params.toString()}` : ''}`)
-      ]);
-      updatePolygonStatsCityMeta(summary);
-      currentSummary = summary;
-      currentHistory = Array.isArray(history.history) ? history.history : [];
+      const historyPromise = apiJson(`/api/polygon-stats/history?${historyParams.toString()}`);
+      const monthlyPromise = apiJson(`/api/polygon-stats/monthly-average${params.toString() ? `?${params.toString()}` : ''}`);
+      const machines = await apiJson(`/api/polygon-stats/machines${params.toString() ? `?${params.toString()}` : ''}`);
+      updatePolygonStatsCityMeta(machines);
+      currentSummary = machines;
+      currentHistory = [];
       currentMachines = Array.isArray(machines.machines) ? machines.machines : [];
-      currentMonthlyAverage = monthly || null;
+      currentMonthlyAverage = null;
       renderSummary();
+      monthlyPromise.then((monthly) => {
+        currentMonthlyAverage = monthly || null;
+        renderMonthlyAverage();
+      }).catch((error) => {
+        console.warn('Не удалось загрузить среднее за месяц:', error.message || error);
+      });
+      historyPromise.then((history) => {
+        currentHistory = Array.isArray(history.history) ? history.history : [];
+        renderSummary();
+      }).catch((error) => {
+        console.warn('Не удалось загрузить историю статистики полигонов:', error.message || error);
+      });
     } catch (error) {
       setStatus(error.message || 'Не удалось загрузить статистику', 'error');
       currentSummary = null;

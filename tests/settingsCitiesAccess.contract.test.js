@@ -27,7 +27,7 @@ require.cache[authServicePath] = { id: authServicePath, filename: authServicePat
 require.cache[auditServicePath] = { id: auditServicePath, filename: auditServicePath, loaded: true, exports: { logAudit: async () => true, listAuditLogs: async () => [] } };
 require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: { initDb: async () => false, hasConfig: () => false } };
 require.cache[salarySettingsPath] = { id: salarySettingsPath, filename: salarySettingsPath, loaded: true, exports: { getSalarySettings: async () => ({}), updateSalarySettings: async () => ({}) , DEFAULT_SALARY_SETTINGS: { engineeringRate: 600, iotRate: 1000, moverRate: 200, courierRate: 85, moverFixedPay: 3000, moverFixedMin: 11, moverFixedMax: 15}} };
-require.cache[cityDirectoryPath] = { id: cityDirectoryPath, filename: cityDirectoryPath, loaded: true, exports: { listCities: () => [{ name: 'Москва', isActive: true }] } };
+require.cache[cityDirectoryPath] = { id: cityDirectoryPath, filename: cityDirectoryPath, loaded: true, exports: { listCities: () => [{ name: 'Москва', isActive: true, folderCode: 'msk' }], cityFolderCode: () => 'msk', resolveCity: (city) => city || 'Москва' } };
 
 const { app, signAuth } = require('../server');
 const listen = (a) => new Promise((r)=>{const s=a.listen(0,'127.0.0.1',()=>r(s));});
@@ -44,5 +44,7 @@ const cookieFor=(u)=>`app_auth=${encodeURIComponent(signAuth(u))}`;
     assert.strictEqual(res.status, 200);
     const data = await res.json();
     assert.ok(Array.isArray(data.cities));
+    assert.strictEqual(data.cities[0].folderCode, 'msk');
+    assert.ok(String(data.cities[0].polygonsDir || '').includes('polygons'));
   } finally { server.close(); }
 })().then(()=>console.log('settingsCitiesAccess.contract.test.js passed')).catch((e)=>{console.error(e);process.exit(1);});

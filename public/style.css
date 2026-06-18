@@ -2034,6 +2034,7 @@ textarea:focus,
 .polygon-stats-toolbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
 .polygon-stats-toolbar .app-field{min-width:220px;}
 .polygon-stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;}
+.polygon-stats-info-grid{display:grid;grid-template-columns:repeat(2,minmax(280px,1fr));gap:12px;margin-top:12px;}
 .polygon-stat-card{background:linear-gradient(135deg,#eff6ff,#fff);border:1px solid rgba(37,99,235,.14);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:6px;position:relative;overflow:hidden;}
 .polygon-stat-card:after{content:"";position:absolute;right:-28px;top:-28px;width:84px;height:84px;border-radius:999px;background:rgba(37,99,235,.08);}
 .polygon-stat-card.is-good{background:linear-gradient(135deg,#ecfdf5,#fff);border-color:rgba(22,163,74,.28);box-shadow:inset 4px 0 0 #22c55e;}
@@ -2047,6 +2048,7 @@ textarea:focus,
 .polygon-stat-card.is-danger strong,.polygon-stats-norm-grid .is-danger{color:#b91c1c;}
 .polygon-stat-card.is-warning strong,.polygon-stats-norm-grid .is-warning{color:#b45309;}
 .polygon-stat-card.is-good strong,.polygon-stats-norm-grid .is-good{color:#15803d;}
+.polygon-stat-info small{min-height:0;display:block;line-height:1.35}.polygon-stat-info strong{font-size:24px}
 .polygon-stats-section-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px;}
 .polygon-stats-section-head h2,.polygon-stats-card h2{margin:0 0 6px;}
 .polygon-stats-section-head p{margin:0;color:#64748b;}
@@ -2063,7 +2065,7 @@ textarea:focus,
 .polygon-stats-bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;}.polygon-stats-bars article{border:1px solid rgba(15,23,42,.08);border-radius:16px;background:#f8fafc;padding:12px;display:grid;gap:6px;}.polygon-stats-bars b{color:#0f172a}.polygon-stats-bars div{height:10px;border-radius:999px;background:#e2e8f0;overflow:hidden}.polygon-stats-bars div span{display:block;height:100%;border-radius:inherit}.polygon-stats-bars small{color:#64748b;font-weight:800;}
 .polygon-stats-empty{min-height:180px;display:flex;align-items:center;justify-content:center;text-align:center;color:#64748b;font-weight:800;}
 .polygon-stats-table-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;}.polygon-stats-table-head h2{margin:0;}.polygon-stats-filters{display:grid;grid-template-columns:minmax(220px,1.2fr) repeat(2,minmax(180px,.8fr)) auto;gap:12px;align-items:end;margin-bottom:14px;}.polygon-stats-table-wrap{width:100%;overflow:auto;max-height:calc(100vh - 420px);min-height:360px;}#polygonStatsTable tr.is-online td:first-child{box-shadow:inset 4px 0 0 #22c55e;}#polygonStatsTable tr.is-offline td:first-child{box-shadow:inset 4px 0 0 #ef4444;}
-@media(max-width:768px){.polygon-stats-wrap{min-height:auto;padding:12px 10px 96px;}.polygon-stats-hero{display:block;}.polygon-stats-hero h1{font-size:24px;}.polygon-stats-toolbar{display:block;}.polygon-stats-toolbar .app-field{min-width:100%;margin-bottom:10px;}.polygon-stats-grid{grid-template-columns:1fr;}.polygon-stats-panels{grid-template-columns:1fr;}.polygon-stats-norm-grid,.polygon-stats-filters,.polygon-stats-week-days{grid-template-columns:1fr;}.polygon-stat-card{padding:12px;}.polygon-stat-card strong{font-size:22px;}.polygon-stats-section-head{display:block;}.polygon-stats-line-chart{min-height:220px}.polygon-stats-line-chart svg{height:210px;}.polygon-stats-donut{width:132px;height:132px;}}
+@media(max-width:768px){.polygon-stats-wrap{min-height:auto;padding:12px 10px 96px;}.polygon-stats-hero{display:block;}.polygon-stats-hero h1{font-size:24px;}.polygon-stats-toolbar{display:block;}.polygon-stats-toolbar .app-field{min-width:100%;margin-bottom:10px;}.polygon-stats-grid,.polygon-stats-info-grid{grid-template-columns:1fr;}.polygon-stats-panels{grid-template-columns:1fr;}.polygon-stats-norm-grid,.polygon-stats-filters,.polygon-stats-week-days{grid-template-columns:1fr;}.polygon-stat-card{padding:12px;}.polygon-stat-card strong{font-size:22px;}.polygon-stats-section-head{display:block;}.polygon-stats-line-chart{min-height:220px}.polygon-stats-line-chart svg{height:210px;}.polygon-stats-donut{width:132px;height:132px;}}
 
 
 /* Collapsible desktop sidebar: compact icon rail expands into grouped menu on hover/focus */
