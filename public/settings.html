@@ -94,10 +94,16 @@
           <div class="settings-card-head">
             <div>
               <h2>Полигоны по городам</h2>
-              <div class="settings-subtitle">Привяжите GeoJSON-полигоны к Москве или Санкт-Петербургу. Модули берут полигоны из городских папок <code>data/msk/polygons</code> и <code>data/spb/polygons</code>.</div>
+              <div class="settings-subtitle">Добавляйте города и загружайте GeoJSON-полигоны. После сохранения город сразу появляется в фильтрах и правах по всему сайту.</div>
             </div>
           </div>
-          <form class="settings-grid app-mobile-filter-grid" id="polygonAssignForm">
+          <form class="settings-grid app-mobile-filter-grid" id="cityCreateForm">
+            <div class="settings-field"><label>Новый город</label><input id="cityCreateName" placeholder="Например: Казань"></div>
+            <div class="settings-field"><label>Код папки</label><input id="cityCreateKey" placeholder="kazan"></div>
+            <div class="settings-field"><label>Алиасы</label><input id="cityCreateAliases" placeholder="казань, kazan"></div>
+            <button class="settings-btn app-mobile-action" type="submit">Добавить город</button>
+          </form>
+          <form class="settings-grid app-mobile-filter-grid" id="polygonAssignForm" style="margin-top:12px">
             <div class="settings-field"><label>Полигон из общего списка</label><select id="polygonAssignName"></select></div>
             <div class="settings-field"><label>Город</label><select id="polygonAssignCity"></select></div>
             <button class="settings-btn app-mobile-action" type="submit">Привязать к городу</button>
@@ -107,6 +113,12 @@
             <div class="settings-field"><label>Город</label><select id="polygonCreateCity"></select></div>
             <div class="settings-field"><label>GeoJSON</label><textarea id="polygonCreateGeojson" placeholder='{ "type": "Feature", "geometry": { "type": "Polygon", "coordinates": [] } }'></textarea></div>
             <button class="settings-btn app-mobile-action" type="submit">Добавить полигон</button>
+          </form>
+          <form class="settings-grid app-mobile-filter-grid" id="polygonUploadForm" enctype="multipart/form-data" style="margin-top:12px">
+            <div class="settings-field"><label>GeoJSON файл</label><input id="polygonUploadFile" type="file" accept=".geojson,application/geo+json,application/json"></div>
+            <div class="settings-field"><label>Название файла</label><input id="polygonUploadName" placeholder="оставьте пустым = имя файла"></div>
+            <div class="settings-field"><label>Город</label><select id="polygonUploadCity"></select></div>
+            <button class="settings-btn app-mobile-action" type="submit">Загрузить GeoJSON</button>
           </form>
           <div class="settings-message" id="polygonCitiesMessage" role="status" aria-live="polite"></div>
           <div class="settings-table-wrap">

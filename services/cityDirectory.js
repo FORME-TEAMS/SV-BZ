@@ -1,3 +1,6 @@
+const fs = require('fs');
+const path = require('path');
+
 const DEFAULT_CITY_SCOPE = ['Москва'];
 
 const DEFAULT_CITIES = [
@@ -10,14 +13,75 @@ function baseCityKey(value) {
   return String(value || '').trim().toLowerCase().replace(/ё/g, 'е').replace(/[.,]/g, '').replace(/\s+/g, ' ');
 }
 
-function listCities() {
-  return DEFAULT_CITIES.map((city) => ({ ...city, aliases: [...city.aliases] }));
+function cityDirectoryPath(options = {}) {
+  return options.filePath || process.env.CITY_DIRECTORY_PATH || path.join(__dirname, '../data/cities.json');
+}
+
+function cloneCity(city) {
+  return { ...city, aliases: Array.isArray(city.aliases) ? [...city.aliases] : [] };
+}
+
+function readConfiguredCities(options = {}) {
+  const filePath = cityDirectoryPath(options);
+  if (!fs.existsSync(filePath)) return [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8') || '{}');
+    const cities = Array.isArray(parsed) ? parsed : parsed.cities;
+    if (!Array.isArray(cities)) return [];
+    return cities.map((city) => ({
+      key: String(city.key || city.name || '').trim(),
+      name: String(city.name || '').trim(),
+      aliases: Array.isArray(city.aliases) ? city.aliases.map((alias) => String(alias || '').trim()).filter(Boolean) : [],
+      isActive: city.isActive !== false
+    })).filter((city) => city.name);
+  } catch (error) {
+    console.error('⚠️ Не удалось прочитать список городов:', error.message);
+    return [];
+  }
+}
+
+function mergedCities(options = {}) {
+  const byName = new Map();
+  DEFAULT_CITIES.forEach((city) => byName.set(baseCityKey(city.name), cloneCity(city)));
+  readConfiguredCities(options).forEach((city) => {
+    const key = baseCityKey(city.name);
+    const current = byName.get(key);
+    byName.set(key, current ? { ...current, ...city, aliases: [...new Set([...(current.aliases || []), ...(city.aliases || [])])], isActive: city.isActive !== false } : cloneCity(city));
+  });
+  return Array.from(byName.values());
+}
+
+function listCities(options = {}) {
+  return mergedCities(options).map(cloneCity);
+}
+
+function writeConfiguredCities(cities, options = {}) {
+  const filePath = cityDirectoryPath(options);
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, `${JSON.stringify({ cities }, null, 2)}\n`);
+  return filePath;
+}
+
+function citySlug(value) {
+  return baseCityKey(value).replace(/[^a-zа-я0-9]+/gi, '-').replace(/^-+|-+$/g, '') || 'city';
+}
+
+function addCity({ name = '', key = '', aliases = [], isActive = true } = {}, options = {}) {
+  const cleanName = String(name || '').trim();
+  if (!cleanName) throw new Error('Укажите название города');
+  const all = listCities(options);
+  if (all.some((city) => baseCityKey(city.name) === baseCityKey(cleanName))) throw new Error('Такой город уже есть');
+  const configured = readConfiguredCities(options);
+  const city = { key: citySlug(key || cleanName), name: cleanName, aliases: Array.isArray(aliases) ? aliases.map((alias) => String(alias || '').trim()).filter(Boolean) : [], isActive: isActive !== false };
+  configured.push(city);
+  writeConfiguredCities(configured, options);
+  return cloneCity(city);
 }
 
 function resolveCity(value) {
   const normalized = baseCityKey(value);
   if (!normalized) return '';
-  const match = DEFAULT_CITIES.find((city) => city.isActive && (baseCityKey(city.name) === normalized || city.aliases.some((alias) => baseCityKey(alias) === normalized)));
+  const match = listCities().find((city) => city.isActive && (baseCityKey(city.name) === normalized || city.aliases.some((alias) => baseCityKey(alias) === normalized)));
   return match?.name || String(value || '').trim();
 }
 
@@ -44,6 +108,8 @@ function normalizeCityScope(cities = null, role = 'viewer') {
 module.exports = {
   DEFAULT_CITY_SCOPE,
   listCities,
+  addCity,
+  cityDirectoryPath,
   resolveCity,
   normalizeCityName,
   normalizeCityScope,

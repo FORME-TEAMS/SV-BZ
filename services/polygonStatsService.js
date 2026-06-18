@@ -4,7 +4,7 @@ const { parseCsvFile, csvEscape } = require('./csvService');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
 const { getPool } = require('./db');
 const { pickLatestVendingsFile } = require('./vendingsFileService');
-const { resolveCity, cityKey } = require('./cityDirectory');
+const { listCities, resolveCity, cityKey } = require('./cityDirectory');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
@@ -27,7 +27,9 @@ const vendingsParseCache = new Map();
 
 function polygonStatsCityCode(city = '') {
   const resolved = resolveCity(city || 'Москва');
-  return CITY_DIR_ALIASES.get(cityKey(resolved)) || cityKey(resolved).replace(/[^a-zа-я0-9]+/gi, '-');
+  const normalized = cityKey(resolved);
+  const configured = listCities().find((item) => cityKey(item.name) === normalized);
+  return CITY_DIR_ALIASES.get(normalized) || String(configured?.key || normalized).replace(/[^a-zа-я0-9]+/gi, '-');
 }
 
 function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {

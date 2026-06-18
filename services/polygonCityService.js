@@ -13,7 +13,9 @@ const KNOWN_CITY_DIR_CODES = new Set(CITY_DIR_ALIASES.values());
 
 function polygonCityCode(city = '') {
   const resolved = resolveCity(city || 'Москва');
-  return CITY_DIR_ALIASES.get(cityKey(resolved)) || cityKey(resolved).replace(/[^a-zа-я0-9]+/gi, '-');
+  const normalized = cityKey(resolved);
+  const configured = listCities().find((item) => cityKey(item.name) === normalized);
+  return CITY_DIR_ALIASES.get(normalized) || String(configured?.key || normalized).replace(/[^a-zа-я0-9]+/gi, '-');
 }
 
 function normalizePolygonFileName(name = '') {

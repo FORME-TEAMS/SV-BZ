@@ -1,11 +1,14 @@
 const express = require('express');
+const multer = require('multer');
 const { listUsers, createUser, updateUser, canManageUsers, ROLES, PERMISSIONS, ROLE_PERMISSIONS } = require('../services/authService');
 const { getSalarySettings, updateSalarySettings } = require('../services/salarySettings');
 const { listAuditLogs, logAudit } = require('../services/auditService');
 const { MODULES } = require('../config/modules');
 const { validateUserPayload } = require('../services/requestValidation');
-const { listCities } = require('../services/cityDirectory');
+const { listCities, addCity } = require('../services/cityDirectory');
 const { listPolygonCityAdmin, assignPolygonToCity, savePolygonForCity } = require('../services/polygonCityService');
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 const router = express.Router();
 
@@ -29,6 +32,16 @@ router.get('/users', async (req, res) => {
 
 router.get('/cities', async (_req, res) => {
   res.json({ cities: listCities() });
+});
+
+router.post('/cities', async (req, res) => {
+  try {
+    const city = addCity(req.body || {});
+    await logAudit({ entityType: 'city', entityId: city.name, action: 'create', createdBy: req.authUser?.login, after: city });
+    res.status(201).json({ success: true, city, cities: listCities() });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
 });
 
 
@@ -61,6 +74,22 @@ router.post('/polygon-cities', async (req, res) => {
   try {
     const result = savePolygonForCity({ ...(req.body || {}), dataDir: req.app.locals.polygonStatsDataDir });
     await logAudit({ entityType: 'polygon_city', entityId: result.polygon, action: 'create', createdBy: req.authUser?.login, after: result });
+    res.status(201).json({ success: true, result });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+router.post('/polygon-cities/upload', upload.single('geojsonFile'), async (req, res) => {
+  try {
+    if (!req.file?.buffer) throw new Error('Прикрепите GeoJSON файл');
+    const result = savePolygonForCity({
+      name: req.body?.name || req.file.originalname,
+      city: req.body?.city,
+      geojson: req.file.buffer.toString('utf8'),
+      dataDir: req.app.locals.polygonStatsDataDir
+    });
+    await logAudit({ entityType: 'polygon_city', entityId: result.polygon, action: 'upload', createdBy: req.authUser?.login, after: result });
     res.status(201).json({ success: true, result });
   } catch (error) {
     res.status(400).json({ error: error.message });

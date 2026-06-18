@@ -362,7 +362,7 @@ async function captureDailyCheckForApp(targetApp = app, city = 'Москва') {
 }
 
 async function captureDailyCheckForAllCities(targetApp = app) {
-    const cities = listCities().filter((city) => city.isActive !== false && ['Москва', 'Санкт-Петербург'].includes(city.name));
+    const cities = listCities().filter((city) => city.isActive !== false);
     const results = [];
     for (const city of cities) {
         try {
@@ -433,7 +433,7 @@ async function capturePolygonStatsForApp(targetApp = app, city = 'Москва')
 }
 
 async function capturePolygonStatsForAllCities(targetApp = app) {
-    const cities = listCities().filter((city) => city.isActive !== false && ['Москва', 'Санкт-Петербург'].includes(city.name));
+    const cities = listCities().filter((city) => city.isActive !== false);
     const results = [];
     for (const city of cities) {
         try {
@@ -470,7 +470,7 @@ async function capturePolygonStatsMonthlyAverageForApp(targetApp = app, city = '
 }
 
 async function capturePolygonStatsMonthlyAverageForAllCities(targetApp = app) {
-    const cities = listCities().filter((city) => city.isActive !== false && ['Москва', 'Санкт-Петербург'].includes(city.name));
+    const cities = listCities().filter((city) => city.isActive !== false);
     const results = [];
     for (const city of cities) {
         try {
