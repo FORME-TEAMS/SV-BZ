@@ -52,12 +52,12 @@
     });
   }
   async function loadMap() {
-    const state = byId('publicPolygonMapState')?.value || 'problem';
+    const state = byId('publicPolygonMapState')?.value || 'offline';
     setStatus('Загружаем аппараты и проверяем NRP...', 'loading');
     const data = await apiJson(`/api/polygon-stats/public-map?state=${encodeURIComponent(state)}`);
     renderMap(Array.isArray(data.machines) ? data.machines : []);
     const cacheText = data.cache ? `, кэш: ${data.cache.hit ? 'да' : 'обновлён'} (${fmt(data.cache.ageSeconds || 0)} сек.)` : '';
-    setStatus(`Готово: ${fmt(data.count)} аппаратов, полигон: ${data.selectedPolygon || 'Корецкий'}, файл: ${data.vendingsFile || 'vendings.csv'}, скрыто из NRP: ${fmt(data.excludedNrpCount)}${cacheText}`, 'success');
+    setStatus(`Готово: ${fmt(data.count)} аппаратов >24ч без NRP, полигон: ${data.selectedPolygon || 'Корецкий'}, файл: ${data.vendingsFile || 'vendings.csv'}, скрыто NRP: ${fmt(data.mapInfo?.hiddenInNrp ?? data.excludedNrpCount)}, <24ч: ${fmt(data.mapInfo?.offlineUnder24h || 0)}${cacheText}`, 'success');
   }
   byId('publicPolygonMapState')?.addEventListener('change', () => loadMap().catch((error) => setStatus(error.message, 'error')));
   byId('publicPolygonMapRefresh')?.addEventListener('click', () => loadMap().catch((error) => setStatus(error.message, 'error')));

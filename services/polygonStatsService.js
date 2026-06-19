@@ -1,38 +1,36 @@
 const fs = require('fs');
 const path = require('path');
-const { parseCsvFileCached, csvEscape } = require('./csvService');
+const { parseCsvFile, csvEscape } = require('./csvService');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
 const { getPool } = require('./db');
 const { pickLatestVendingsFile } = require('./vendingsFileService');
-const { resolveCity, cityKey } = require('./cityDirectory');
+const { cityFolderCode, listCities, resolveCity } = require('./cityDirectory');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
 const DEFAULT_HISTORY_PATH = path.join(DEFAULT_DATA_DIR, 'polygon-stats-history.json');
 const DEFAULT_MONTHLY_AVERAGES_PATH = path.join(DEFAULT_DATA_DIR, 'polygon-stats-monthly-averages.json');
-const CITY_DIR_ALIASES = new Map([
-  ['москва', 'msk'],
-  ['санкт-петербург', 'spb'],
-  ['сочи', 'sochi']
-]);
-const KNOWN_CITY_DIR_CODES = new Set(CITY_DIR_ALIASES.values());
+function knownCityDirCodes() {
+  return new Set(listCities().map((city) => city.folderCode).filter(Boolean));
+}
 const EXCLUDED_MACHINE_PREFIXES = ['ldx', 'nas_rus'];
 const EXCLUDED_MACHINE_PREFIX_LABEL = 'ldx/LDX/nas_rus';
 const EXCLUDED_VENDING_TYPES = ['ldx', 'nas_rus'];
 const EXCLUDED_TAXI_KEYWORDS = ['такси', 'taxi'];
 const EXCLUDED_AVAILABILITY_KEYWORDS = ['вэб арена', 'veb arena', 'web arena'];
+const VENDINGS_PARSE_CACHE_LIMIT = Number(process.env.POLYGON_STATS_VENDINGS_PARSE_CACHE_LIMIT || 6);
+const vendingsParseCache = new Map();
 
 
 function polygonStatsCityCode(city = '') {
-  const resolved = resolveCity(city || 'Москва');
-  return CITY_DIR_ALIASES.get(cityKey(resolved)) || cityKey(resolved).replace(/[^a-zа-я0-9]+/gi, '-');
+  return cityFolderCode(resolveCity(city || 'Москва'));
 }
 
 function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {
   const code = polygonStatsCityCode(city);
   const baseName = path.basename(dataDir);
   if (baseName === code) return dataDir;
-  const rootDir = KNOWN_CITY_DIR_CODES.has(baseName) ? path.dirname(dataDir) : dataDir;
+  const rootDir = knownCityDirCodes().has(baseName) ? path.dirname(dataDir) : dataDir;
   return path.join(rootDir, code);
 }
 
@@ -73,8 +71,21 @@ function calculateDustPercent(totalCells, freeCells, explicitValue = '') {
   return percent(Math.max(0, totalCells - freeCells), totalCells);
 }
 
+function resolveVendingsDataDir(dataDir = DEFAULT_DATA_DIR) {
+  const baseName = path.basename(dataDir);
+  return knownCityDirCodes().has(baseName) ? path.dirname(dataDir) : dataDir;
+}
+
 function pickVendingsFile(dataDir = DEFAULT_DATA_DIR) {
-  return pickLatestVendingsFile(dataDir);
+  return pickLatestVendingsFile(resolveVendingsDataDir(dataDir));
+}
+
+function prewarmPolygonStatsVendingsCache(dataDir = DEFAULT_DATA_DIR, options = {}) {
+  const vendingsDir = resolveVendingsDataDir(dataDir);
+  const vendings = pickVendingsFile(vendingsDir);
+  if (!vendings || !fs.existsSync(vendings.fullPath)) return null;
+  const rows = parseVendingsForPolygonStats(vendings.fullPath, options);
+  return { vendingsFile: vendings.name, fullPath: vendings.fullPath, rows: rows.length };
 }
 
 function parseDateMs(value) {
@@ -231,9 +242,44 @@ function nrpPolygonScopeStats(rows = [], polygons = [], selectedPolygon = null, 
 }
 
 
+
+function nrpInfoStats(rows = [], nrpDisplayNumbers = null) {
+  const nrpNumbers = normalizeNrpDisplayNumbers(nrpDisplayNumbers);
+  const info = {
+    totalNotRespondingOnPolygon: 0,
+    inDbOnPolygon: 0,
+    inDbNotResponding: 0,
+    offlineOver24h: 0,
+    offlineOver24hInDb: 0,
+    offlineUnder24h: 0,
+    onlineInDb: 0,
+    onlineInDbNumbers: []
+  };
+  const onlineNumbers = [];
+  (rows || []).forEach((row) => {
+    const displayNumber = normalizeText(row.displayNumber);
+    if (!displayNumber) return;
+    const inDb = nrpNumbers ? nrpNumbers.has(displayNumber) : false;
+    if (inDb) info.inDbOnPolygon += 1;
+    if (inDb && row.status === 'ok') onlineNumbers.push(displayNumber);
+    if (!isExcludedStatus(row.originalStatus || row.status)) return;
+    info.totalNotRespondingOnPolygon += 1;
+    if (inDb) info.inDbNotResponding += 1;
+    if (row.isOfflineOver24h === true) {
+      info.offlineOver24h += 1;
+      if (inDb) info.offlineOver24hInDb += 1;
+    } else {
+      info.offlineUnder24h += 1;
+    }
+  });
+  info.onlineInDbNumbers = Array.from(new Set(onlineNumbers)).sort((a, b) => a.localeCompare(b, 'ru'));
+  info.onlineInDb = info.onlineInDbNumbers.length;
+  return info;
+}
+
 function shouldHideNotRespondingFromPolygonStats(row) {
   if (!isExcludedStatus(row.status)) return false;
-  if (row.nrpScopeApplied) return row.isNrpNotResponding === true;
+  if (row.nrpScopeApplied) return row.isNrpNotResponding === true || row.isTransientNotResponding === true;
   return true;
 }
 
@@ -288,8 +334,30 @@ function isTruthyHidden(value) {
   return /^(true|1|yes|да)$/i.test(normalizeText(value));
 }
 
-function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
-  const parsed = parseCsvFileCached(filePath, { headers: true });
+
+function vendingsParseCacheKey(filePath, { includeRawValues = false } = {}) {
+  const stat = fs.statSync(filePath);
+  return JSON.stringify({ filePath: path.resolve(filePath), size: stat.size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, includeRawValues });
+}
+
+function rememberVendingsParseCache(key, rows) {
+  vendingsParseCache.set(key, rows);
+  while (vendingsParseCache.size > VENDINGS_PARSE_CACHE_LIMIT) {
+    const oldest = vendingsParseCache.keys().next().value;
+    vendingsParseCache.delete(oldest);
+  }
+  return rows;
+}
+
+function parseVendingsForPolygonStats(filePath, { now = new Date(), includeRawValues = false, cache = true } = {}) {
+  const cacheKey = vendingsParseCacheKey(filePath, { includeRawValues });
+  if (cache && vendingsParseCache.has(cacheKey)) {
+    const cached = vendingsParseCache.get(cacheKey);
+    vendingsParseCache.delete(cacheKey);
+    vendingsParseCache.set(cacheKey, cached);
+    return cached;
+  }
+  const parsed = parseCsvFile(filePath, { headers: true });
   const headers = parsed.headers || [];
   const rows = parsed.rows || [];
   const displayIdx = findHeaderIndex(headers, [/displaynumber/, /display_number/, /номер.*аппарат/, /^id.*вендинг/, /^machine/], 2);
@@ -306,7 +374,7 @@ function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
   const disconnectionsIdx = findHeaderIndex(headers, [/^disconnections$/, /отключ/, /disconnect/], -1);
   const hiddenIdx = findHeaderIndex(headers, [/^hidden$/, /скрыт/], -1);
 
-  return rows.map((row) => {
+  const mappedRows = rows.map((row) => {
     const cells = row.values || [];
     const totalCells = normalizeNumber(cells[totalIdx]);
     const freeCells = normalizeNumber(cells[freeIdx]);
@@ -314,8 +382,8 @@ function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
     const offline = offlineInfo(status, disconnectionsIdx >= 0 ? cells[disconnectionsIdx] : '', now);
     const dustPercent = calculateDustPercent(totalCells, freeCells, dustIdx >= 0 ? cells[dustIdx] : '');
     return {
-      rawText: cells.map(normalizeText).join(' '),
-      rawValues: headers.map((_, index) => normalizeText(cells[index])),
+      rawText: [cells[displayIdx], cells[placeIdx], cells[addressIdx], cells[nameIdx], cells[vendingTypeIdx]].map(normalizeText).filter(Boolean).join(' '),
+      rawValues: includeRawValues ? headers.map((_, index) => normalizeText(cells[index])) : undefined,
       displayNumber: normalizeText(cells[displayIdx]),
       placeName: normalizeText(cells[placeIdx]),
       address: addressIdx >= 0 ? normalizeText(cells[addressIdx]) : '',
@@ -335,6 +403,8 @@ function parseVendingsForPolygonStats(filePath, { now = new Date() } = {}) {
       isHiddenInVendings: hiddenIdx >= 0 ? isTruthyHidden(cells[hiddenIdx]) : false
     };
   });
+  if (!cache) return mappedRows;
+  return rememberVendingsParseCache(cacheKey, mappedRows);
 }
 
 function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', includeMachines = true, now = new Date(), machinesLimit = 1000, nrpDisplayNumbers = null } = {}) {
@@ -348,11 +418,16 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   const polygonNames = listPolygonFiles(polygonsDir);
   const allPolygons = polygonNames.map((name) => readPolygon(name, polygonsDir)).filter(Boolean);
   const rows = applyNrpNotRespondingScope(parseVendingsForPolygonStats(vendings.fullPath, { now }), nrpDisplayNumbers, now);
-  const selectedPolygonRows = selectedPolygon
-    ? rows.filter((row) => Number.isFinite(row.lat) && Number.isFinite(row.lon) && pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry))
-    : rows;
+  const rowInStatsScope = (row) => {
+    if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) return false;
+    if (selectedPolygon) return pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry);
+    if (!allPolygons.length) return true;
+    return allPolygons.some((item) => pointInPolygonGeometry(row.lon, row.lat, item.geometry));
+  };
+  const selectedPolygonRows = rows.filter(rowInStatsScope);
   const notRespondingSources = notRespondingSourceStats(selectedPolygonRows, nrpDisplayNumbers);
   const nrpPolygonScope = nrpPolygonScopeStats(rows, allPolygons, selectedPolygon, nrpDisplayNumbers);
+  const nrpInfo = nrpInfoStats(selectedPolygonRows, nrpDisplayNumbers);
   const excluded = { vendingType: 0, machinePrefix: 0, taxi: 0, webArena: 0, notResponding: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
   const availabilityMachines = [];
   const machines = [];
@@ -363,23 +438,23 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
     if (!matched) return;
     const bucket = polygonBuckets.get(matched.name);
     bucket.sourceRows.push(row);
-    if (!isAvailabilityExcludedLocation(row)) bucket.availabilityMachines.push(row);
+    if (!isAvailabilityExcludedLocation(row) && !shouldHideNotRespondingFromPolygonStats(row)) bucket.availabilityMachines.push(row);
     if (!shouldHideNotRespondingFromPolygonStats(row)) bucket.machines.push(row);
   };
 
   rows.forEach((row) => {
     if (!row.displayNumber) return;
     if (row.isTransientNotResponding) return;
+    if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) { excluded.invalidCoordinates += 1; return; }
+    if (!rowInStatsScope(row)) { excluded.outsidePolygon += 1; return; }
     if (isExcludedVendingType(row.vendingType)) { excluded.vendingType += 1; return; }
     if (isExcludedMachine(row)) { excluded.machinePrefix += 1; return; }
     if (isTaxiMachine(row)) { excluded.taxi += 1; return; }
     if (isHiddenLocation(row.placeName) || row.isHiddenInVendings) { excluded.hiddenLocation += 1; return; }
-    if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) { excluded.invalidCoordinates += 1; return; }
     addToPolygonBucket(row);
-    if (selectedPolygon && !pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry)) { excluded.outsidePolygon += 1; return; }
     viewMachines.push(row);
-    if (isAvailabilityExcludedLocation(row)) excluded.webArena += 1; else availabilityMachines.push(row);
     if (shouldHideNotRespondingFromPolygonStats(row)) { excluded.notResponding += 1; return; }
+    if (isAvailabilityExcludedLocation(row)) excluded.webArena += 1; else availabilityMachines.push(row);
     machines.push(row);
   });
 
@@ -446,7 +521,8 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
       fullPercent: percent(full, total),
       excluded,
       notRespondingSources,
-      nrpPolygonScope
+      nrpPolygonScope,
+      nrpInfo
     }
   };
   if (!includeMachines) return result;
@@ -480,11 +556,11 @@ function excludedMachineEntries({ rows = [], selectedPolygon = null } = {}) {
   rows.forEach((row) => {
     if (!row.displayNumber) return;
     if (row.isTransientNotResponding) return;
+    if (!inSelectedPolygon(row)) return;
     if (isExcludedVendingType(row.vendingType)) { entries.push({ reason: 'VendingType', row }); return; }
     if (isExcludedMachine(row)) { entries.push({ reason: EXCLUDED_MACHINE_PREFIX_LABEL, row }); return; }
     if (isTaxiMachine(row)) { entries.push({ reason: 'Такси', row }); return; }
     if (isHiddenLocation(row.placeName) || row.isHiddenInVendings) { entries.push({ reason: isHiddenLocation(row.placeName) ? '@' : 'Hidden=true', row }); return; }
-    if (!inSelectedPolygon(row)) return;
     const reasons = [];
     if (isAvailabilityExcludedLocation(row)) reasons.push('ВЭБ Арена из доступности');
     if (shouldHideNotRespondingFromPolygonStats(row)) reasons.push('not_responding');
@@ -501,8 +577,8 @@ function buildExcludedMachinesExport({ polygon = '', dataDir = DEFAULT_DATA_DIR,
   if (!vendings || !fs.existsSync(vendings.fullPath)) throw new Error('Файл vendings*.csv не найден в /data');
   const selectedPolygon = readPolygon(polygon, polygonsDir);
   if (polygon && !selectedPolygon) throw new Error('Полигон не найден');
-  const parsed = parseCsvFileCached(vendings.fullPath, { headers: true });
-  const sourceRows = applyNrpNotRespondingScope(parseVendingsForPolygonStats(vendings.fullPath, { now }), nrpDisplayNumbers, now);
+  const parsed = parseCsvFile(vendings.fullPath, { headers: true });
+  const sourceRows = applyNrpNotRespondingScope(parseVendingsForPolygonStats(vendings.fullPath, { now, includeRawValues: true, cache: false }), nrpDisplayNumbers, now);
   const entries = excludedMachineEntries({ rows: sourceRows, selectedPolygon });
   const headers = ['applied_city_scope', 'applied_city_filter', 'excluded_reason', ...parsed.headers];
   const csvRows = [headers, ...entries.map((entry) => [resolvedCity, resolvedCity, entry.reason, ...entry.row.rawValues])];
@@ -990,8 +1066,11 @@ module.exports = {
   readPolygonStatsMonthlyAverageFromDb,
 
   parseVendingsForPolygonStats,
+  prewarmPolygonStatsVendingsCache,
+  resolveVendingsDataDir,
   applyNrpNotRespondingScope,
   notRespondingSourceStats,
+  nrpInfoStats,
   offlineInfo,
   polygonStatsCityCode,
   resolveCityDataDir,

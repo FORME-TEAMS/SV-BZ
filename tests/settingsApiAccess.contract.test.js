@@ -42,7 +42,7 @@ require.cache[salarySettingsPath] = { id: salarySettingsPath, filename: salarySe
 require.cache[salarySettingsPath].exports.DEFAULT_SALARY_SETTINGS = {
   engineeringRate: 600, iotRate: 1000, moverRate: 200, courierRate: 85, moverFixedPay: 3000, moverFixedMin: 11, moverFixedMax: 15
 };
-require.cache[cityDirectoryPath] = { id: cityDirectoryPath, filename: cityDirectoryPath, loaded: true, exports: { listCities: () => [{ name: 'Москва', isActive: true }] } };
+require.cache[cityDirectoryPath] = { id: cityDirectoryPath, filename: cityDirectoryPath, loaded: true, exports: { listCities: () => [{ name: 'Москва', isActive: true, folderCode: 'msk' }], cityFolderCode: () => 'msk', resolveCity: (city) => city || 'Москва' } };
 
 const { app, signAuth } = require('../server');
 

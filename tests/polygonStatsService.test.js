@@ -2,7 +2,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { buildPolygonStats, buildHiddenMachinesExport, buildExcludedMachinesExport, buildPolygonStatsHistoryView, buildPolygonStatsMonthlyAverageView, buildPolygonStatsSnapshot, parseVendingsForPolygonStats, recordPolygonStatsMonthlyAverage, recordPolygonStatsSnapshot, resolveCityDataDir, resolveCityPolygonsDir } = require('../services/polygonStatsService');
+const { buildPolygonStats, buildHiddenMachinesExport, buildExcludedMachinesExport, buildPolygonStatsHistoryView, buildPolygonStatsMonthlyAverageView, buildPolygonStatsSnapshot, parseVendingsForPolygonStats, applyNrpNotRespondingScope, recordPolygonStatsMonthlyAverage, recordPolygonStatsSnapshot, resolveCityDataDir, resolveCityPolygonsDir } = require('../services/polygonStatsService');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-stats-'));
 const polygonsDir = path.join(dir, 'polygons');
@@ -55,7 +55,7 @@ fs.utimesSync(path.join(dir, 'vendings (1).csv'), olderVendingsDate, olderVendin
 fs.copyFileSync(path.join(dir, 'vendings.csv'), path.join(mskDir, 'vendings.csv'));
 fs.copyFileSync(path.join(dir, 'vendings (1).csv'), path.join(mskDir, 'vendings (1).csv'));
 fs.copyFileSync(path.join(dir, 'vendings.csv'), path.join(mskDir, 'vendings (2).csv'));
-fs.writeFileSync(path.join(dir, 'vendings (3).csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent\n9999;Не брать из корня;8;4;ok;55.75;37.61;100\n');
+fs.writeFileSync(path.join(dir, 'vendings (3).csv'), `${fs.readFileSync(path.join(dir, 'vendings.csv'), 'utf8')}\n3001;СПБ точка;СПБ адрес;СПБ название;relink;8;4;ok;59.95;30.30;50`);
 fs.utimesSync(path.join(mskDir, 'vendings.csv'), newestVendingsDate, newestVendingsDate);
 fs.utimesSync(path.join(mskDir, 'vendings (1).csv'), olderVendingsDate, olderVendingsDate);
 fs.utimesSync(path.join(mskDir, 'vendings (2).csv'), olderVendingsDate, olderVendingsDate);
@@ -74,8 +74,6 @@ fs.copyFileSync(path.join(dir, 'vendings.csv'), path.join(legacyDir, 'vendings.c
 assert.strictEqual(resolveCityDataDir(legacyDir, 'Москва'), path.join(legacyDir, 'msk'));
 assert.strictEqual(resolveCityDataDir(legacyDir, 'Санкт-Петербург'), path.join(legacyDir, 'spb'));
 assert.strictEqual(resolveCityPolygonsDir(legacyPolygonsDir, legacyDir, 'Москва'), path.join(legacyDir, 'msk', 'polygons'));
-assert.throws(() => buildPolygonStats({ dataDir: legacyDir, polygonsDir: legacyPolygonsDir, city: 'Москва', polygon: 'center.geojson', includeMachines: false }), /Файл vendings\*.csv не найден/);
-fs.copyFileSync(path.join(dir, 'vendings.csv'), path.join(legacyDir, 'msk', 'vendings.csv'));
 assert.throws(() => buildPolygonStats({ dataDir: legacyDir, polygonsDir: legacyPolygonsDir, city: 'Москва', polygon: 'center.geojson', includeMachines: false }), /Полигон не найден/);
 fs.copyFileSync(path.join(polygonsDir, 'center.geojson'), path.join(legacyDir, 'msk', 'polygons', 'center.geojson'));
 assert.strictEqual(resolveCityPolygonsDir(legacyPolygonsDir, legacyDir, 'Москва'), path.join(legacyDir, 'msk', 'polygons'));
@@ -93,29 +91,53 @@ assert.strictEqual(rows[0].dustPercent, 0);
 assert.strictEqual(rows[0].isEmpty, true);
 assert.strictEqual(rows[1].dustPercent, 100);
 assert.strictEqual(rows[1].isFull, true);
+const cachedRowsAfterMinute = parseVendingsForPolygonStats(path.join(dir, 'vendings.csv'), { now: new Date(Date.now() + 60_000) });
+assert.strictEqual(cachedRowsAfterMinute, rows);
+assert.strictEqual(rows[0].rawValues, undefined);
+
+
+const scopedRows = applyNrpNotRespondingScope([
+  { displayNumber: '1003', status: 'not_responding', isOfflineOver24h: true },
+  { displayNumber: '1012', status: 'not_responding', isOfflineOver24h: true },
+  { displayNumber: '1013', status: 'not_responding', isOfflineOver24h: false },
+  { displayNumber: '1014', status: 'ok', isOfflineOver24h: false }
+], ['1003']);
+assert.strictEqual(scopedRows[0].isNrpNotResponding, true);
+assert.strictEqual(scopedRows[0].isTransientNotResponding, undefined);
+assert.strictEqual(scopedRows[1].isNrpNotResponding, undefined);
+assert.strictEqual(scopedRows[1].isTransientNotResponding, undefined);
+assert.strictEqual(scopedRows[2].isNrpNotResponding, undefined);
+assert.strictEqual(scopedRows[2].isTransientNotResponding, true);
+assert.strictEqual(scopedRows[2].originalStatus, 'not_responding');
+assert.strictEqual(scopedRows[3].nrpScopeApplied, true);
+assert.strictEqual(scopedRows[3].isNrpNotResponding, undefined);
 
 const data = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center.geojson', now: new Date('2026-06-03T12:00:00+03:00') });
-assert.strictEqual(data.vendingsFile, 'vendings (2).csv');
+assert.strictEqual(data.vendingsFile, 'vendings (3).csv');
 assert.strictEqual(data.selectedPolygon, 'center.geojson');
 assert.strictEqual(data.stats.total, 3);
 assert.strictEqual(data.stats.online, 2);
-assert.strictEqual(data.stats.notResponding, 1);
-assert.strictEqual(data.stats.availabilityTotal, 3);
-assert.strictEqual(data.stats.availabilityPercent, 66.67);
+assert.strictEqual(data.stats.notResponding, 0);
+assert.strictEqual(data.stats.availabilityTotal, 2);
+assert.strictEqual(data.stats.availabilityPercent, 100);
 assert.strictEqual(data.stats.empty, 1);
 assert.strictEqual(data.stats.emptyPercent, 33.33);
 assert.strictEqual(data.stats.full, 1);
 assert.strictEqual(data.stats.fullPercent, 33.33);
-assert.deepStrictEqual(data.stats.excluded, { vendingType: 2, machinePrefix: 5, taxi: 1, webArena: 1, notResponding: 1, hiddenLocation: 2, invalidCoordinates: 0, outsidePolygon: 1 });
+assert.deepStrictEqual(data.stats.excluded, { vendingType: 2, machinePrefix: 5, taxi: 1, webArena: 1, notResponding: 1, hiddenLocation: 2, invalidCoordinates: 0, outsidePolygon: 2 });
 const noNrpOfflineData = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center.geojson', now: new Date('2026-06-03T12:00:00+03:00'), nrpDisplayNumbers: [] });
 assert.strictEqual(noNrpOfflineData.stats.total, 4);
 assert.strictEqual(noNrpOfflineData.stats.notResponding, 1);
+assert.strictEqual(noNrpOfflineData.stats.availabilityTotal, 3);
+assert.strictEqual(noNrpOfflineData.stats.availabilityPercent, 66.67);
 assert.strictEqual(noNrpOfflineData.stats.excluded.notResponding, 0);
 assert.deepStrictEqual(noNrpOfflineData.stats.notRespondingSources, { inNrp: 0, over24WithoutNrp: 1, hiddenUnder24WithoutNrp: 1 });
 assert.strictEqual(noNrpOfflineData.machines.find((item) => item.displayNumber === '1003').status, 'not_responding');
 const nrpOfflineData = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center.geojson', now: new Date('2026-06-03T12:00:00+03:00'), nrpDisplayNumbers: ['1003'] });
 assert.strictEqual(nrpOfflineData.stats.total, 3);
 assert.strictEqual(nrpOfflineData.stats.excluded.notResponding, 1);
+assert.strictEqual(nrpOfflineData.stats.notResponding, 0);
+assert.strictEqual(nrpOfflineData.stats.availabilityPercent, 100);
 assert.deepStrictEqual(nrpOfflineData.stats.notRespondingSources, { inNrp: 1, over24WithoutNrp: 0, hiddenUnder24WithoutNrp: 1 });
 const scopedNrpData = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center.geojson', now: new Date('2026-06-03T12:00:00+03:00'), nrpDisplayNumbers: ['1003', '1005', '999999'] });
 assert.strictEqual(scopedNrpData.stats.nrpPolygonScope.activeOnSite, 3);
@@ -124,13 +146,19 @@ assert.strictEqual(scopedNrpData.stats.nrpPolygonScope.matchedSelectedPolygon, 1
 assert.strictEqual(scopedNrpData.stats.nrpPolygonScope.excludedFromSelectedPolygon, 1);
 assert.strictEqual(scopedNrpData.stats.nrpPolygonScope.outsideSelectedPolygon, 1);
 assert.strictEqual(scopedNrpData.stats.nrpPolygonScope.notInVendings, 1);
+assert.strictEqual(scopedNrpData.stats.nrpInfo.totalNotRespondingOnPolygon, 2);
+assert.strictEqual(scopedNrpData.stats.nrpInfo.inDbOnPolygon, 1);
+assert.strictEqual(scopedNrpData.stats.nrpInfo.offlineOver24h, 1);
+assert.strictEqual(scopedNrpData.stats.nrpInfo.offlineOver24hInDb, 1);
+assert.strictEqual(scopedNrpData.stats.nrpInfo.offlineUnder24h, 1);
+assert.deepStrictEqual(scopedNrpData.stats.nrpInfo.onlineInDbNumbers, []);
 const swappedPolygonStats = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center-swapped.geojson', includeMachines: false });
 assert.strictEqual(swappedPolygonStats.stats.total, 3);
-assert.strictEqual(swappedPolygonStats.stats.excluded.outsidePolygon, 1);
+assert.strictEqual(swappedPolygonStats.stats.excluded.outsidePolygon, 2);
 assert.ok(Array.isArray(data.polygonBreakdown));
 const matchedCenterBucket = data.polygonBreakdown.find((item) => item.stats.total === 3);
 assert.ok(['center.geojson', 'center-swapped.geojson'].includes(matchedCenterBucket.polygon));
-assert.strictEqual(matchedCenterBucket.stats.critical, 3);
+assert.strictEqual(matchedCenterBucket.stats.critical, 2);
 const hiddenExport = buildHiddenMachinesExport({ dataDir: dir, polygonsDir, polygon: 'center.geojson' });
 assert.strictEqual(hiddenExport.count, 2);
 assert.ok(hiddenExport.headers.includes('Hidden'));
@@ -195,7 +223,7 @@ const largeRows = ['DisplayNumber;PlaceName;Address;Name;VendingType;CellsTotal;
 for (let i = 0; i < 1005; i += 1) {
   largeRows.push(`${90000 + i};Точка ${i};Адрес ${i};Название ${i};relink;10;5;ok;55.75;37.61;50`);
 }
-fs.writeFileSync(path.join(largeMskDir, 'vendings.csv'), largeRows.join('\n'));
+fs.writeFileSync(path.join(largeDir, 'vendings.csv'), largeRows.join('\n'));
 const allPolygonsData = buildPolygonStats({ dataDir: largeDir, polygonsDir: largePolygonsDir, polygon: 'all.geojson' });
 assert.strictEqual(allPolygonsData.stats.total, 1005);
 assert.strictEqual(allPolygonsData.machines.length, 1005);
