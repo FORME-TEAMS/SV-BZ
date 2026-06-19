@@ -138,7 +138,26 @@ assert.strictEqual(nrpOfflineData.stats.total, 3);
 assert.strictEqual(nrpOfflineData.stats.excluded.notResponding, 1);
 assert.strictEqual(nrpOfflineData.stats.notResponding, 0);
 assert.strictEqual(nrpOfflineData.stats.availabilityPercent, 100);
+assert.strictEqual(nrpOfflineData.stats.full, 1);
 assert.deepStrictEqual(nrpOfflineData.stats.notRespondingSources, { inNrp: 1, over24WithoutNrp: 0, hiddenUnder24WithoutNrp: 1 });
+const fullNrpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'polygon-stats-full-nrp-'));
+const fullNrpCityDir = path.join(fullNrpDir, 'msk');
+const fullNrpPolygonsDir = path.join(fullNrpCityDir, 'polygons');
+fs.mkdirSync(fullNrpPolygonsDir, { recursive: true });
+fs.writeFileSync(path.join(fullNrpPolygonsDir, 'center.geojson'), centerGeoJson);
+fs.writeFileSync(path.join(fullNrpDir, 'vendings.csv'), [
+  'DisplayNumber;PlaceName;Address;Name;VendingType;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections',
+  '2001;Обычная точка;Москва, адрес 1;Название 1;relink;10;5;ok;55.75;37.61;50',
+  '2002;Полный НРП;Москва, адрес 2;Название 2;relink;10;0;not_responding;55.76;37.62;100;"[{""disconnection_time"":""2026-06-01T10:00:00+03:00""}]"'
+].join('\n'));
+const fullWithoutNrpData = buildPolygonStats({ dataDir: fullNrpDir, polygonsDir: fullNrpPolygonsDir, polygon: 'center.geojson', now: new Date('2026-06-03T12:00:00+03:00'), nrpDisplayNumbers: [] });
+assert.strictEqual(fullWithoutNrpData.stats.full, 1);
+assert.strictEqual(fullWithoutNrpData.stats.availabilityPercent, 50);
+const fullWithNrpData = buildPolygonStats({ dataDir: fullNrpDir, polygonsDir: fullNrpPolygonsDir, polygon: 'center.geojson', now: new Date('2026-06-03T12:00:00+03:00'), nrpDisplayNumbers: ['2002'] });
+assert.strictEqual(fullWithNrpData.stats.total, 1);
+assert.strictEqual(fullWithNrpData.stats.full, 0);
+assert.strictEqual(fullWithNrpData.stats.fullPercent, 0);
+assert.strictEqual(fullWithNrpData.stats.availabilityPercent, 100);
 const scopedNrpData = buildPolygonStats({ dataDir: dir, polygonsDir, polygon: 'center.geojson', now: new Date('2026-06-03T12:00:00+03:00'), nrpDisplayNumbers: ['1003', '1005', '999999'] });
 assert.strictEqual(scopedNrpData.stats.nrpPolygonScope.activeOnSite, 3);
 assert.strictEqual(scopedNrpData.stats.nrpPolygonScope.matchedVendings, 2);
