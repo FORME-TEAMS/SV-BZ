@@ -5,8 +5,9 @@ const route = fs.readFileSync('routes/salary.js', 'utf8');
 const frontend = fs.readFileSync('public/salary.js', 'utf8');
 const pkg = fs.readFileSync('package.json', 'utf8');
 
-assert.ok(route.includes('function cityScopeLabel'), 'salary route should label city scope');
+assert.ok(route.includes("require('../services/cityMeta')"), 'salary route should use shared city meta helper');
 assert.ok(route.includes('function salaryCityMeta'), 'salary route should centralize city meta');
+assert.ok(route.includes("buildCityMeta({ scope: cityScope, cityFilter: requestedCity, allCitiesLabel: 'Все города' })"), 'salary route should build city meta with shared helper');
 assert.ok(route.includes('const cityMeta = salaryCityMeta(cityScope, requestedCity);'), 'salary upload should compute city meta');
 assert.ok(route.includes("'applied_city_scope', 'applied_city_filter'"), 'salary CSV should include applied city columns');
 assert.ok(route.includes('applied_city_scope: cityMeta.cityScopeLabel'), 'salary CSV rows should include applied city scope');

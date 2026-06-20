@@ -9,21 +9,14 @@ const { logAudit } = require('../services/auditService');
 const { csvTemplate } = require('../services/csvService');
 const { timeAsyncOperation } = require('../services/observability');
 const { cityScopeForQuery, canAccessCity } = require('../services/authService');
+const { cityMeta: buildCityMeta } = require('../services/cityMeta');
 
 const router = express.Router();
 
 const MAX_SALARY_UPLOAD_SIZE = 20 * 1024 * 1024;
 
-function cityScopeLabel(scope = []) {
-    return Array.isArray(scope) && scope.length ? scope.join(', ') : 'Все города';
-}
-
 function salaryCityMeta(cityScope = [], requestedCity = '') {
-    return {
-        cityScope: Array.isArray(cityScope) ? cityScope : [],
-        cityScopeLabel: cityScopeLabel(cityScope),
-        cityFilter: String(requestedCity || '').trim()
-    };
+    return buildCityMeta({ scope: cityScope, cityFilter: requestedCity, allCitiesLabel: 'Все города' });
 }
 
 const upload = multer({ 
