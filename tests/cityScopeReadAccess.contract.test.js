@@ -34,6 +34,7 @@ require.cache[dbModulePath] = {
 };
 
 const tasksRouter = require('../routes/tasks');
+const { getObservabilitySnapshot } = require('../services/observability');
 const app = express();
 app.use(express.json());
 app.use((req, _res, next) => {
@@ -87,6 +88,12 @@ async function request(baseUrl, route, options = {}) {
     assert.strictEqual(res.status, 403);
     assert.match(res.data.error, /Нет доступа к выбранному городу/);
     assert.ok(!queries.some((query) => /FROM tasks t\s+WHERE/i.test(query.sql)), 'forbidden Kazan rows should not be exported for Moscow manager');
+
+    const counters = getObservabilitySnapshot();
+    assert.ok(counters.cityScopeDenied >= 4, 'cityScopeDenied counter should include read/write/export denials');
+    assert.ok(counters.cityScopeDeniedByTarget['tasks|/|Казань'] >= 2, 'tasks list/create denials should be counted by module/route/city');
+    assert.ok(counters.cityScopeDeniedByTarget['tasks|/:id|Казань'] >= 1, 'tasks update denial should be counted by module/route/city');
+    assert.ok(counters.cityScopeDeniedByTarget['tasks|/export/filtered.csv|Казань'] >= 1, 'tasks export denial should be counted by module/route/city');
   } finally {
     server.close();
   }

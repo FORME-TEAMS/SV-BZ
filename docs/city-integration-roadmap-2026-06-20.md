@@ -113,3 +113,6 @@
 - 2026-06-20: начата основа пункта 23 — consumables, compensations и red-list routes переведены на общий `services/cityMeta.js` helper с сохранением city meta в meta endpoints, CSV exports и audit payloads.
 - 2026-06-20: закрыта основа пункта 24 — добавлен negative contract test, подтверждающий что manager Москвы не читает задачи Казани и запрос не доходит до SELECT бизнес-строк.
 - 2026-06-20: закрыта основа пунктов 25–26 — negative contract test расширен проверками, что manager Москвы не создаёт/не обновляет задачи Казани и не экспортирует строки Казани.
+- 2026-06-20: закрыта основа пунктов 27–28 — добавлен contract test для admin без cityScope (видит все активные города) и admin с ограниченным cityScope (видит только разрешённые города) через общий city meta payload.
+- 2026-06-20: закрыта основа пункта 29 — в `docs/city-scope.md` добавлен code-review checklist `cityScope applied?` для read/write/export/import/audit/observability.
+- 2026-06-20: закрыта основа пункта 30 — observability `cityScopeDenied` получил детализацию по module/route/city, tasks route пишет denial до DB/file операций, health отдаёт новый breakdown.

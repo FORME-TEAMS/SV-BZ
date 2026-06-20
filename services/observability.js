@@ -6,6 +6,7 @@ const counters = {
   auditWriteFailures: 0,
   cityScopeDenied: 0,
   csvUnknownCityRows: 0,
+  cityScopeDeniedByTarget: {},
 };
 
 function nowIso() {
@@ -72,8 +73,25 @@ function recordAuditWriteFailure() {
   return incrementCounter('auditWriteFailures');
 }
 
-function recordCityScopeDenied() {
-  return incrementCounter('cityScopeDenied');
+function cityScopeDeniedKey(fields = {}) {
+  const module = String(fields.module || 'unknown').trim() || 'unknown';
+  const route = String(fields.route || 'unknown').trim() || 'unknown';
+  const city = String(fields.city || 'unknown').trim() || 'unknown';
+  return `${module}|${route}|${city}`;
+}
+
+function recordCityScopeDenied(fields = {}) {
+  const total = incrementCounter('cityScopeDenied');
+  const key = cityScopeDeniedKey(fields);
+  counters.cityScopeDeniedByTarget[key] = (counters.cityScopeDeniedByTarget[key] || 0) + 1;
+  logStructured('warn', 'city_scope_denied', {
+    module: String(fields.module || 'unknown'),
+    route: String(fields.route || 'unknown'),
+    city: String(fields.city || 'unknown'),
+    user: String(fields.user || ''),
+    total,
+  });
+  return total;
 }
 
 function recordCsvUnknownCityRows(count = 1) {
