@@ -60,6 +60,14 @@ async function jsonRequest(base, route, options = {}) {
     assert.ok(fs.existsSync(path.join(tempDir, 'kazan', 'polygons')));
     assert.ok(result.data.cities.some((city) => city.name === 'Казань' && city.polygonsDir.endsWith(path.join('kazan', 'polygons'))));
 
+    result = await jsonRequest(base, '/api/settings/cities/kazan/diagnostics', { headers: authHeaders });
+    assert.strictEqual(result.response.status, 200);
+    assert.strictEqual(result.data.city.name, 'Казань');
+    assert.ok(result.data.paths.dataDir.endsWith('kazan'));
+    assert.strictEqual(result.data.files.dataDirExists, true);
+    assert.strictEqual(result.data.files.polygonsDirExists, true);
+    assert.ok(Array.isArray(result.data.warnings));
+
     result = await jsonRequest(base, '/api/settings/cities/kazan', {
       method: 'PUT',
       headers: { ...authHeaders, 'Content-Type': 'application/json' },

@@ -1,5 +1,7 @@
 const express = require('express');
+const fs = require('fs');
 const multer = require('multer');
+const path = require('path');
 const { listUsers, createUser, updateUser, canManageUsers, ROLES, PERMISSIONS, ROLE_PERMISSIONS } = require('../services/authService');
 const { getSalarySettings, updateSalarySettings } = require('../services/salarySettings');
 const { listAuditLogs, logAudit } = require('../services/auditService');
@@ -49,6 +51,59 @@ router.post('/cities', async (req, res) => {
     res.status(201).json({ success: true, city: { ...city, polygonsDir }, cities: settingsCities(req) });
   } catch (error) {
     res.status(400).json({ error: error.message });
+  }
+});
+
+function cityByIdentifier(req, identifier = '') {
+  const needle = String(identifier || '').trim().toLowerCase();
+  return settingsCities(req).find((city) => [city.name, city.key, city.folderCode].some((value) => String(value || '').trim().toLowerCase() === needle));
+}
+
+function cityDiagnostics(req, identifier = '') {
+  const city = cityByIdentifier(req, identifier);
+  if (!city) throw new Error('Город не найден');
+  const dataRoot = req.app.locals.polygonStatsDataDir;
+  const dataDir = path.join(dataRoot, city.folderCode);
+  const polygonsDir = adminCityPolygonDir(dataRoot, req.app.locals.polygonStatsPolygonsDir, city.name);
+  const vendingsFiles = fs.existsSync(dataRoot)
+    ? fs.readdirSync(dataRoot).filter((name) => /^vendings(?: \(\d+\))?\.csv$/i.test(name)).sort((a, b) => a.localeCompare(b, 'ru'))
+    : [];
+  const polygonFiles = fs.existsSync(polygonsDir)
+    ? fs.readdirSync(polygonsDir).filter((name) => /\.geojson$/i.test(name)).sort((a, b) => a.localeCompare(b, 'ru'))
+    : [];
+  const warnings = [];
+  if (!fs.existsSync(dataDir)) warnings.push('Папка данных города ещё не создана');
+  if (!polygonFiles.length) warnings.push('Нет GeoJSON-полигонов для города');
+  if (!vendingsFiles.length) warnings.push('Единый vendings.csv не найден в data');
+  return {
+    city,
+    paths: {
+      dataDir,
+      polygonsDir,
+      vendingsDir: dataRoot,
+      historyPath: req.app.locals.polygonStatsHistoryPath,
+      monthlyPath: req.app.locals.polygonStatsMonthlyAveragesPath
+    },
+    files: {
+      dataDirExists: fs.existsSync(dataDir),
+      polygonsDirExists: fs.existsSync(polygonsDir),
+      polygonsCount: polygonFiles.length,
+      polygons: polygonFiles,
+      vendingsExists: vendingsFiles.length > 0,
+      vendingsFiles,
+      historyExists: Boolean(req.app.locals.polygonStatsHistoryPath && fs.existsSync(req.app.locals.polygonStatsHistoryPath)),
+      monthlyExists: Boolean(req.app.locals.polygonStatsMonthlyAveragesPath && fs.existsSync(req.app.locals.polygonStatsMonthlyAveragesPath))
+    },
+    modules: city.modules || {},
+    warnings
+  };
+}
+
+router.get('/cities/:city/diagnostics', async (req, res) => {
+  try {
+    res.json(cityDiagnostics(req, req.params.city));
+  } catch (error) {
+    res.status(404).json({ error: error.message });
   }
 });
 
