@@ -124,3 +124,4 @@
 - 2026-06-20: закрыта основа пунктов 41–45 — Settings API получил GeoJSON preview с проверкой Polygon/MultiPolygon, координат, замкнутых колец, bbox/point count/hash; upload возвращает hash/bbox/feature count, архивирует предыдущую версию перед overwrite и поддерживает rollback из `.archive`.
 - 2026-06-20: закрыта основа пункта 46 — добавлен admin diagnostics endpoint public-map с counts по hidden NRP, offline <24ч, offline >24ч без NRP и invalid coords.
 - 2026-06-20: закрыта основа пунктов 47–48 — polygon-stats machines возвращает `visibilityReason`, а excluded export дополняется `nrpInDb`, `offlineDurationHours`, `availabilityImpact`, `publicMapVisibility`.
+- 2026-06-20: закрыта основа пунктов 49–50 — тесты фиксируют, что online NRP в базе не меняет selected-polygon full/empty/availability/total, а offline >24 без NRP ухудшает availability и появляется на public map.
