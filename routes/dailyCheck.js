@@ -11,6 +11,7 @@ const canAccessCity = authService.canAccessCity || (() => true);
 const cityScopeForQuery = authService.cityScopeForQuery || (() => []);
 const { resolveCity } = require('../services/cityDirectory');
 const { resolveCityDataDir, cityPolygonDir, cityScopedJsonPath } = require('../services/polygonCityService');
+const { cityMeta: buildCityMeta } = require('../services/cityMeta');
 
 const router = express.Router();
 
@@ -21,13 +22,9 @@ function requestedCity(req) {
   return city;
 }
 
-function cityScopeLabel(scope = []) {
-  return Array.isArray(scope) && scope.length ? scope.join(', ') : 'Все города';
-}
-
 function dailyCheckCityMeta(req, city = '') {
   const scope = city ? [city] : cityScopeForQuery(req.authUser);
-  return { cityScope: scope, cityScopeLabel: cityScopeLabel(scope), cityFilter: city || '' };
+  return buildCityMeta({ scope, cityFilter: city || '', allCitiesLabel: 'Все города' });
 }
 
 function dailyCheckOptions(req) {

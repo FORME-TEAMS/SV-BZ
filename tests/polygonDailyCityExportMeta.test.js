@@ -8,6 +8,8 @@ const polygonJs = fs.readFileSync('public/polygon-stats.js', 'utf8');
 const pkg = fs.readFileSync('package.json', 'utf8');
 
 assert.ok(dailyRoute.includes('function dailyCheckCityMeta'), 'daily-check route should centralize city meta');
+assert.ok(dailyRoute.includes("require('../services/cityMeta')"), 'daily-check route should use shared city meta helper');
+assert.ok(dailyRoute.includes("buildCityMeta({ scope, cityFilter: city || '', allCitiesLabel: 'Все города' })"), 'daily-check route should build city meta with shared helper');
 assert.ok(dailyRoute.includes('...opts.cityMeta'), 'daily-check responses should expose city meta');
 assert.ok(dailyRoute.includes('result: { ...result, ...opts.cityMeta }'), 'daily-check collect result should carry city meta');
 assert.ok(dailyJs.includes('let dailyCheckCityMeta'), 'daily-check frontend should keep city meta state');
