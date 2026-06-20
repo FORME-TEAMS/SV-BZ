@@ -43,7 +43,7 @@ router.get('/cities', async (req, res) => {
 
 router.post('/cities', async (req, res) => {
   try {
-    const city = addCity(req.body || {});
+    const city = addCity(req.body || {}, { createdBy: req.authUser?.login });
     const polygonsDir = ensureCityPolygonDir(req.app.locals.polygonStatsDataDir, city.name);
     await logAudit({ entityType: 'city', entityId: city.name, action: 'create', createdBy: req.authUser?.login, after: { ...city, polygonsDir } });
     res.status(201).json({ success: true, city: { ...city, polygonsDir }, cities: settingsCities(req) });

@@ -93,3 +93,7 @@
 - Батч 3: закрыть imports/exports/audit/observability по всем модулям.
 - Батч 4: UI consistency: общий city badge, empty states, city columns, mobile checks.
 - Батч 5: production hardening: rollback, diagnostics dashboards, runbooks, load tests, memory profiling.
+
+## Прогресс выполнения
+
+- 2026-06-20: начато выполнение Батча 1; закрыта основа пунктов 1–2 — модель города сохраняет явный `folderCode`, `timezone`, `modules`, `createdAt`, `updatedAt`, `createdBy`, а не только вычисляет код папки из `key`/`name`.

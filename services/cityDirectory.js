@@ -26,12 +26,18 @@ function cityDirectoryPath(options = {}) {
 }
 
 function folderCodeForCityRecord(city = {}) {
+  if (city.folderCode) return citySlug(city.folderCode);
   const normalized = baseCityKey(city.name);
   return DEFAULT_CITY_FOLDER_CODES.get(normalized) || citySlug(city.key || city.name);
 }
 
 function cloneCity(city) {
-  return { ...city, aliases: Array.isArray(city.aliases) ? [...city.aliases] : [], folderCode: city.folderCode || folderCodeForCityRecord(city) };
+  return {
+    ...city,
+    aliases: Array.isArray(city.aliases) ? [...city.aliases] : [],
+    modules: city.modules && typeof city.modules === 'object' && !Array.isArray(city.modules) ? { ...city.modules } : {},
+    folderCode: folderCodeForCityRecord(city)
+  };
 }
 
 function normalizeConfiguredCities(cities) {
@@ -39,8 +45,14 @@ function normalizeConfiguredCities(cities) {
   return cities.map((city) => ({
     key: String(city.key || city.name || '').trim(),
     name: String(city.name || '').trim(),
+    folderCode: city.folderCode ? citySlug(city.folderCode) : citySlug(city.key || city.name),
     aliases: Array.isArray(city.aliases) ? city.aliases.map((alias) => String(alias || '').trim()).filter(Boolean) : [],
-    isActive: city.isActive !== false
+    isActive: city.isActive !== false,
+    timezone: String(city.timezone || 'Europe/Moscow').trim() || 'Europe/Moscow',
+    modules: city.modules && typeof city.modules === 'object' && !Array.isArray(city.modules) ? { ...city.modules } : {},
+    createdAt: city.createdAt || null,
+    updatedAt: city.updatedAt || null,
+    createdBy: city.createdBy || ''
   })).filter((city) => city.name);
 }
 
@@ -102,17 +114,30 @@ function clearCityDirectoryCache(filePath = '') {
   else configuredCitiesCache.clear();
 }
 
-function addCity({ name = '', key = '', aliases = [], isActive = true } = {}, options = {}) {
+function addCity({ name = '', key = '', folderCode = '', aliases = [], isActive = true, timezone = 'Europe/Moscow', modules = {}, createdBy = '' } = {}, options = {}) {
   const cleanName = String(name || '').trim();
   if (!cleanName) throw new Error('Укажите название города');
   const cleanAliases = Array.isArray(aliases) ? aliases.map((alias) => String(alias || '').trim()).filter(Boolean) : [];
-  const cleanKey = citySlug(key || cleanName);
+  const cleanKey = citySlug(key || folderCode || cleanName);
+  const cleanFolderCode = citySlug(folderCode || cleanKey);
   const all = listCities(options);
   const newNames = new Set([cleanName, ...cleanAliases].map(baseCityKey));
   if (all.some((city) => newNames.has(baseCityKey(city.name)) || (city.aliases || []).some((alias) => newNames.has(baseCityKey(alias))))) throw new Error('Такой город или алиас уже есть');
-  if (all.some((city) => citySlug(city.key || city.name) === cleanKey || city.folderCode === cleanKey)) throw new Error('Такой код папки уже используется');
+  if (all.some((city) => citySlug(city.key || city.name) === cleanKey || city.folderCode === cleanFolderCode)) throw new Error('Такой код папки уже используется');
   const configured = readConfiguredCities(options);
-  const city = { key: cleanKey, name: cleanName, aliases: cleanAliases, isActive: isActive !== false };
+  const now = new Date().toISOString();
+  const city = {
+    key: cleanKey,
+    name: cleanName,
+    folderCode: cleanFolderCode,
+    aliases: cleanAliases,
+    isActive: isActive !== false,
+    timezone: String(timezone || 'Europe/Moscow').trim() || 'Europe/Moscow',
+    modules: modules && typeof modules === 'object' && !Array.isArray(modules) ? { ...modules } : {},
+    createdAt: now,
+    updatedAt: now,
+    createdBy: String(createdBy || options.createdBy || '').trim()
+  };
   configured.push(city);
   writeConfiguredCities(configured, options);
   return cloneCity(city);
