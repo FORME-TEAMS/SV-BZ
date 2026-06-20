@@ -60,7 +60,7 @@ assert.ok(html.includes('Аппараты в выборке'));
 assert.ok(html.includes('/polygon-stats.js'));
 assert.ok(js.includes('/api/polygon-stats/polygons'));
 assert.ok(js.includes('polygonLabel'));
-assert.ok(js.includes('currentSummary = machines'));
+assert.ok(js.includes('currentSummary = summary'));
 assert.ok(js.includes('/api/polygon-stats/history'));
 assert.ok(js.includes('historyPromise'));
 assert.ok(js.includes('historyPromise.then'));

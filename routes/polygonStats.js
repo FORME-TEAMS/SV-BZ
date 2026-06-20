@@ -5,6 +5,7 @@ const canAccessCity = authService.canAccessCity || (() => true);
 const cityScopeForQuery = authService.cityScopeForQuery || (() => []);
 const { listCities, resolveCity } = require('../services/cityDirectory');
 const { cityMeta } = require('../services/cityMeta');
+const { recordOperationDuration, timeAsyncOperation } = require('../services/observability');
 
 const polygonStatsService = require('../services/polygonStatsService');
 const {
@@ -285,9 +286,9 @@ function combinePolygonStats(results) {
 async function buildStatsForRequest(req, { includeMachines = false } = {}) {
   const polygon = String(req.query.polygon || '');
   const results = await Promise.all(requestedCityConfigs(req).map(async (config) => {
-    const nrpDisplayNumbers = await activeNrpDisplayNumbers([config.city]);
+    const nrpDisplayNumbers = await timeAsyncOperation('polygon_stats.nrp_lookup', () => activeNrpDisplayNumbers([config.city]), { city: config.city, route: req.path });
     try {
-      return buildPolygonStats({ polygon, ...config, includeMachines, nrpDisplayNumbers });
+      return await timeAsyncOperation('polygon_stats.index_point_in_polygon', () => Promise.resolve(buildPolygonStats({ polygon, ...config, includeMachines, nrpDisplayNumbers })), { city: config.city, route: req.path, includeMachines });
     } catch (error) {
       if (!req.query.city && /Файл vendings\*\.csv не найден/i.test(error.message)) return null;
       if (polygon && !req.query.city && /Полигон не найден/i.test(error.message)) return null;
@@ -318,7 +319,9 @@ router.get('/public-map', async (req, res) => {
 
 router.get('/summary', async (req, res) => {
   try {
+    const serializationStartedAt = process.hrtime.bigint();
     res.json({ ...await buildStatsForRequest(req, { includeMachines: false }), ...polygonStatsCityMeta(req) });
+    recordOperationDuration('polygon_stats.serialization', serializationStartedAt, { route: req.path });
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message });
   }
@@ -383,7 +386,9 @@ router.get('/hidden-machines/export.csv', async (req, res) => {
 
 router.get('/machines', async (req, res) => {
   try {
+    const serializationStartedAt = process.hrtime.bigint();
     res.json({ ...await buildStatsForRequest(req, { includeMachines: true }), ...polygonStatsCityMeta(req) });
+    recordOperationDuration('polygon_stats.serialization', serializationStartedAt, { route: req.path });
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message });
   }

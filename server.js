@@ -394,18 +394,42 @@ function scheduleDailyCheckCollection(targetApp = app) {
     return setManagedTimeout(targetApp, 'dailyCheckTimer', run, millisecondsUntilNextDailyCheckRun());
 }
 
+
+function createVendingsPrewarmQueue(prewarmFn, logger = console) {
+    let running = false;
+    let queued = false;
+    const run = async () => {
+        if (running) {
+            queued = true;
+            return { queued: true };
+        }
+        running = true;
+        try {
+            do {
+                queued = false;
+                await prewarmFn();
+            } while (queued);
+            return { queued: false };
+        } catch (error) {
+            logger.error ? logger.error('⚠️ Ошибка прогрева cache vendings:', error.message) : console.error('⚠️ Ошибка прогрева cache vendings:', error.message);
+            return { error };
+        } finally {
+            running = false;
+        }
+    };
+    return { run, state: () => ({ running, queued }) };
+}
+
 function startPolygonStatsVendingsWatcher(targetApp = app) {
     const dataDir = targetApp.locals.polygonStatsDataDir;
     if (!dataDir || targetApp.locals.polygonStatsVendingsWatcherStarted) return null;
     targetApp.locals.polygonStatsVendingsWatcherStarted = true;
-    const prewarm = () => {
-        try {
-            const result = prewarmPolygonStatsVendingsCache(dataDir);
-            if (result) console.log(`📦 Vendings cache warmed: ${result.vendingsFile}, rows: ${result.rows}`);
-        } catch (error) {
-            console.error('⚠️ Ошибка прогрева cache vendings:', error.message);
-        }
-    };
+    const queue = createVendingsPrewarmQueue(async () => {
+        const result = prewarmPolygonStatsVendingsCache(dataDir);
+        if (result) console.log(`📦 Vendings cache warmed: ${result.vendingsFile}, rows: ${result.rows}`);
+    });
+    targetApp.locals.polygonStatsVendingsPrewarmQueue = queue;
+    const prewarm = () => queue.run();
     prewarm();
     if (!fs.existsSync(dataDir)) return null;
     let timer = null;
@@ -711,4 +735,4 @@ if (require.main === module) {
     startServer();
 }
 
-module.exports = { app, startServer, signAuth, verifyAuthToken, moduleForPath, isTrustedRequestOrigin, MAX_SAFE_TIMEOUT_MS, setManagedTimeout, millisecondsUntilNextDailyRun, millisecondsUntilNextMonthlyRun, millisecondsUntilNextDailyCheckRun, startPolygonStatsVendingsWatcher, scheduleDailyPolygonStatsCapture, scheduleMonthlyPolygonStatsAverage, scheduleDailyCheckCollection, capturePolygonStatsForApp, capturePolygonStatsMonthlyAverageForApp, captureDailyCheckForApp };
+module.exports = { app, startServer, signAuth, verifyAuthToken, moduleForPath, isTrustedRequestOrigin, MAX_SAFE_TIMEOUT_MS, setManagedTimeout, createVendingsPrewarmQueue, millisecondsUntilNextDailyRun, millisecondsUntilNextMonthlyRun, millisecondsUntilNextDailyCheckRun, startPolygonStatsVendingsWatcher, scheduleDailyPolygonStatsCapture, scheduleMonthlyPolygonStatsAverage, scheduleDailyCheckCollection, capturePolygonStatsForApp, capturePolygonStatsMonthlyAverageForApp, captureDailyCheckForApp };
