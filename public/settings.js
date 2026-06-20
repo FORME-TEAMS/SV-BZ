@@ -238,7 +238,10 @@ async function loadPolygonCities(selectedCity = 'Москва') {
   const body = byId('polygonCitiesBody');
   if (!body) return;
   try {
-    const data = await apiJson('/api/settings/polygon-cities');
+    const [data, cityData] = await Promise.all([
+      apiJson('/api/settings/polygon-cities'),
+      apiJson('/api/settings/cities')
+    ]);
     const assignSelect = byId('polygonAssignName');
     if (assignSelect) {
       const names = data.rootPolygons || [];
@@ -248,13 +251,20 @@ async function loadPolygonCities(selectedCity = 'Москва') {
     renderPolygonCityOptions(byId('polygonAssignCity'), selectedCity);
     renderPolygonCityOptions(byId('polygonCreateCity'), selectedCity);
     renderPolygonCityOptions(byId('polygonUploadCity'), selectedCity);
-    const rows = (data.cities || []).map((city) => `
+    const polygonByCity = new Map((data.cities || []).map((city) => [city.name, city]));
+    const rows = (cityData.cities || data.cities || []).map((city) => {
+      const polygonInfo = polygonByCity.get(city.name) || city;
+      const isActive = city.isActive !== false;
+      return `
       <tr>
-        <td><b>${escapeHtml(city.name)}</b><br><span class="settings-subtitle">${escapeHtml(city.code || '')}</span></td>
-        <td><code>${escapeHtml(city.polygonsDir || '')}</code></td>
-        <td>${(city.polygons || []).length ? city.polygons.map((name) => `<span class="role-pill">${escapeHtml(name)}</span>`).join(' ') : '<span class="settings-subtitle">Пока нет полигонов</span>'}</td>
-      </tr>`).join('');
-    body.innerHTML = rows || '<tr><td colspan="3">Нет городов для полигонов</td></tr>';
+        <td><b>${escapeHtml(city.name)}</b><br><span class="settings-subtitle">${escapeHtml(city.folderCode || city.code || '')}</span></td>
+        <td><span class="role-pill">${isActive ? 'Активен' : 'Отключён'}</span></td>
+        <td><code>${escapeHtml(polygonInfo.polygonsDir || city.polygonsDir || '')}</code></td>
+        <td>${(polygonInfo.polygons || []).length ? polygonInfo.polygons.map((name) => `<span class="role-pill">${escapeHtml(name)}</span>`).join(' ') : '<span class="settings-subtitle">Пока нет полигонов</span>'}</td>
+        <td><button class="settings-btn secondary app-mobile-action" type="button" data-toggle-city="${escapeHtml(city.folderCode || city.key || city.name)}" data-active="${isActive ? 'false' : 'true'}">${isActive ? 'Отключить' : 'Включить'}</button></td>
+      </tr>`;
+    }).join('');
+    body.innerHTML = rows || '<tr><td colspan="5">Нет городов для полигонов</td></tr>';
     const unassigned = data.unassignedPolygons || [];
     setPolygonCitiesMessage(unassigned.length ? `Не привязаны к городам: ${unassigned.join(', ')}` : 'Все общие полигоны привязаны или находятся в городских папках', unassigned.length ? '' : 'ok');
   } catch (error) {
@@ -262,6 +272,27 @@ async function loadPolygonCities(selectedCity = 'Москва') {
     setPolygonCitiesMessage(error.message, 'error');
   }
 }
+
+byId('polygonCitiesBody')?.addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-toggle-city]');
+  if (!button) return;
+  setPolygonCitiesMessage('');
+  try {
+    const key = button.dataset.toggleCity;
+    const isActive = button.dataset.active === 'true';
+    await withApiAction(() => apiJson(`/api/settings/cities/${encodeURIComponent(key)}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isActive })
+    }), { button, loadingText: isActive ? 'Включаем...' : 'Отключаем...' });
+    setPolygonCitiesMessage(isActive ? 'Город включён' : 'Город отключён', 'ok');
+    await loadUsers();
+    await loadPolygonCities();
+    await loadAudit();
+  } catch (error) {
+    setPolygonCitiesMessage(error.message, 'error');
+  }
+});
 
 
 byId('cityCreateForm')?.addEventListener('submit', async (event) => {
