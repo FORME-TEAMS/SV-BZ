@@ -105,3 +105,4 @@
 
 - 2026-06-20: закрыт пункт 15 — runbook добавления города обновлён под Settings UI, диагностику города и безопасный rollback без физического удаления.
 - 2026-06-20: начата основа пунктов 16–17 — добавлен общий `services/cityMeta.js`, polygon-stats переведён на общий city meta helper, frontend summary load явно обновляет city meta из summary payload.
+- 2026-06-20: начата основа пункта 18 — NRP route переведён на общий `services/cityMeta.js` helper для `cityScope`, `cityScopeLabel`, `cityFilter`.

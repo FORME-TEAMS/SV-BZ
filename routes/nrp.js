@@ -7,6 +7,7 @@ const { logAudit, listAuditLogsForEntity } = require('../services/auditService')
 const { validateCreateOrUpdateNrp, mapValidationErrors } = require('../services/nrpValidation');
 const { listUsers, cityScopeForQuery, canAccessCity } = require('../services/authService');
 const { listCities, cityKey } = require('../services/cityDirectory');
+const { cityMeta } = require('../services/cityMeta');
 const nrpRepository = require('../services/nrpRepository');
 const { 
     parseFlexibleBuffer, 
@@ -34,17 +35,9 @@ function sendNrpError(res, error, fileName = '') {
     res.status(status).json({ error: error.message, code: error.code, errors: [{ row: 0, column: 'file', value: fileName || '', reason: error.message }] });
 }
 
-function cityScopeLabel(scope = []) {
-    return Array.isArray(scope) && scope.length ? scope.join(', ') : 'Все города';
-}
-
 function nrpCityMeta(req, cityScope = [], query = {}) {
     const cityFilter = String(query.city || '').trim();
-    return {
-        cityScope: Array.isArray(cityScope) ? cityScope : [],
-        cityScopeLabel: cityScopeLabel(cityScope),
-        cityFilter
-    };
+    return cityMeta({ scope: cityScope, cityFilter, allCitiesLabel: 'Все города' });
 }
 
 
