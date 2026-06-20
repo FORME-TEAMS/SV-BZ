@@ -60,6 +60,24 @@ async function jsonRequest(base, route, options = {}) {
     assert.ok(fs.existsSync(path.join(tempDir, 'kazan', 'polygons')));
     assert.ok(result.data.cities.some((city) => city.name === 'Казань' && city.polygonsDir.endsWith(path.join('kazan', 'polygons'))));
 
+    result = await jsonRequest(base, '/api/settings/cities/kazan', {
+      method: 'PUT',
+      headers: { ...authHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ timezone: 'Europe/Samara', aliases: ['kzn', 'kazan-city'], modules: { polygonStats: true } })
+    });
+    assert.strictEqual(result.response.status, 200);
+    assert.strictEqual(result.data.city.timezone, 'Europe/Samara');
+    assert.strictEqual(result.data.city.modules.polygonStats, true);
+    assert.ok(result.data.city.aliases.includes('kazan-city'));
+
+    result = await jsonRequest(base, '/api/settings/cities/kazan/status', {
+      method: 'PATCH',
+      headers: { ...authHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isActive: false })
+    });
+    assert.strictEqual(result.response.status, 200);
+    assert.strictEqual(result.data.city.isActive, false);
+
     result = await jsonRequest(base, '/api/settings/cities', {
       method: 'POST',
       headers: { ...authHeaders, 'Content-Type': 'application/json' },

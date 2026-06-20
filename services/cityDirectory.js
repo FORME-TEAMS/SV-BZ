@@ -52,7 +52,8 @@ function normalizeConfiguredCities(cities) {
     modules: city.modules && typeof city.modules === 'object' && !Array.isArray(city.modules) ? { ...city.modules } : {},
     createdAt: city.createdAt || null,
     updatedAt: city.updatedAt || null,
-    createdBy: city.createdBy || ''
+    createdBy: city.createdBy || '',
+    updatedBy: city.updatedBy || ''
   })).filter((city) => city.name);
 }
 
@@ -143,6 +144,68 @@ function addCity({ name = '', key = '', folderCode = '', aliases = [], isActive 
   return cloneCity(city);
 }
 
+function cityIdentityMatches(city = {}, identifier = '') {
+  const normalized = baseCityKey(identifier);
+  const slug = citySlug(identifier);
+  return baseCityKey(city.name) === normalized
+    || baseCityKey(city.key) === normalized
+    || citySlug(city.key || city.name) === slug
+    || city.folderCode === slug;
+}
+
+function configuredCityRecordForUpdate(identifier = '', configured = [], options = {}) {
+  const currentIndex = configured.findIndex((city) => cityIdentityMatches(city, identifier));
+  if (currentIndex >= 0) return { city: configured[currentIndex], index: currentIndex };
+  const existing = listCities(options).find((city) => cityIdentityMatches(city, identifier));
+  if (!existing) throw new Error('Город не найден');
+  return { city: existing, index: -1 };
+}
+
+function assertUniqueCityRecord(updated, all = [], original = {}) {
+  const newNames = new Set([updated.name, ...(updated.aliases || [])].map(baseCityKey));
+  const originalKeys = new Set([original.name, original.key, original.folderCode].map((value) => String(value || '')).filter(Boolean).flatMap((value) => [baseCityKey(value), citySlug(value)]));
+  const duplicate = all.some((city) => {
+    const sameCity = originalKeys.has(baseCityKey(city.name)) || originalKeys.has(baseCityKey(city.key)) || originalKeys.has(city.folderCode);
+    if (sameCity) return false;
+    return newNames.has(baseCityKey(city.name))
+      || (city.aliases || []).some((alias) => newNames.has(baseCityKey(alias)))
+      || city.folderCode === updated.folderCode
+      || citySlug(city.key || city.name) === updated.key;
+  });
+  if (duplicate) throw new Error('Такой город, алиас или код папки уже есть');
+}
+
+function updateCity(identifier = '', updates = {}, options = {}) {
+  const configured = readConfiguredCities(options);
+  const { city: current, index } = configuredCityRecordForUpdate(identifier, configured, options);
+  const now = new Date().toISOString();
+  const updated = normalizeConfiguredCities([{
+    ...current,
+    ...updates,
+    name: updates.name !== undefined ? updates.name : current.name,
+    key: updates.key !== undefined ? citySlug(updates.key) : (current.key || citySlug(current.name)),
+    folderCode: updates.folderCode !== undefined ? citySlug(updates.folderCode) : folderCodeForCityRecord(current),
+    aliases: updates.aliases !== undefined ? updates.aliases : (current.aliases || []),
+    isActive: updates.isActive !== undefined ? updates.isActive !== false : current.isActive !== false,
+    timezone: updates.timezone !== undefined ? updates.timezone : (current.timezone || 'Europe/Moscow'),
+    modules: updates.modules !== undefined ? updates.modules : (current.modules || {}),
+    createdAt: current.createdAt || now,
+    updatedAt: now,
+    createdBy: current.createdBy || '',
+    updatedBy: updates.updatedBy || options.updatedBy || ''
+  }])[0];
+  if (!updated?.name) throw new Error('Укажите название города');
+  assertUniqueCityRecord(updated, listCities(options), current);
+  if (index >= 0) configured[index] = updated;
+  else configured.push(updated);
+  writeConfiguredCities(configured, options);
+  return cloneCity(updated);
+}
+
+function setCityActive(identifier = '', isActive = true, options = {}) {
+  return updateCity(identifier, { isActive: isActive !== false, updatedBy: options.updatedBy }, options);
+}
+
 function resolveCity(value) {
   const normalized = baseCityKey(value);
   if (!normalized) return '';
@@ -174,6 +237,8 @@ module.exports = {
   DEFAULT_CITY_SCOPE,
   listCities,
   addCity,
+  updateCity,
+  setCityActive,
   cityFolderCode,
   cityDirectoryPath,
   clearCityDirectoryCache,

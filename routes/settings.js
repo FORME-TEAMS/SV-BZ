@@ -5,7 +5,7 @@ const { getSalarySettings, updateSalarySettings } = require('../services/salaryS
 const { listAuditLogs, logAudit } = require('../services/auditService');
 const { MODULES } = require('../config/modules');
 const { validateUserPayload } = require('../services/requestValidation');
-const { listCities, addCity } = require('../services/cityDirectory');
+const { listCities, addCity, updateCity, setCityActive } = require('../services/cityDirectory');
 const { listPolygonCityAdmin, assignPolygonToCity, savePolygonForCity, ensureCityPolygonDir, adminCityPolygonDir } = require('../services/polygonCityService');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -47,6 +47,28 @@ router.post('/cities', async (req, res) => {
     const polygonsDir = ensureCityPolygonDir(req.app.locals.polygonStatsDataDir, city.name);
     await logAudit({ entityType: 'city', entityId: city.name, action: 'create', createdBy: req.authUser?.login, after: { ...city, polygonsDir } });
     res.status(201).json({ success: true, city: { ...city, polygonsDir }, cities: settingsCities(req) });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+router.put('/cities/:key', async (req, res) => {
+  try {
+    const city = updateCity(req.params.key, { ...(req.body || {}), updatedBy: req.authUser?.login });
+    const polygonsDir = ensureCityPolygonDir(req.app.locals.polygonStatsDataDir, city.name);
+    await logAudit({ entityType: 'city', entityId: city.name, action: 'update', createdBy: req.authUser?.login, after: { ...city, polygonsDir } });
+    res.json({ success: true, city: { ...city, polygonsDir }, cities: settingsCities(req) });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+router.patch('/cities/:key/status', async (req, res) => {
+  try {
+    const city = setCityActive(req.params.key, req.body?.isActive !== false, { updatedBy: req.authUser?.login });
+    const polygonsDir = adminCityPolygonDir(req.app.locals.polygonStatsDataDir, req.app.locals.polygonStatsPolygonsDir, city.name);
+    await logAudit({ entityType: 'city', entityId: city.name, action: city.isActive ? 'enable' : 'disable', createdBy: req.authUser?.login, after: { ...city, polygonsDir } });
+    res.json({ success: true, city: { ...city, polygonsDir }, cities: settingsCities(req) });
   } catch (error) {
     res.status(400).json({ error: error.message });
   }
