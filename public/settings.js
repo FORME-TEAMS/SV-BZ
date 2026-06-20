@@ -261,7 +261,7 @@ async function loadPolygonCities(selectedCity = 'Москва') {
         <td><span class="role-pill">${isActive ? 'Активен' : 'Отключён'}</span></td>
         <td><code>${escapeHtml(polygonInfo.polygonsDir || city.polygonsDir || '')}</code></td>
         <td>${(polygonInfo.polygons || []).length ? polygonInfo.polygons.map((name) => `<span class="role-pill">${escapeHtml(name)}</span>`).join(' ') : '<span class="settings-subtitle">Пока нет полигонов</span>'}</td>
-        <td><button class="settings-btn secondary app-mobile-action" type="button" data-toggle-city="${escapeHtml(city.folderCode || city.key || city.name)}" data-active="${isActive ? 'false' : 'true'}">${isActive ? 'Отключить' : 'Включить'}</button></td>
+        <td><button class="settings-btn secondary app-mobile-action" type="button" data-diagnose-city="${escapeHtml(city.folderCode || city.key || city.name)}">Диагностика</button> <button class="settings-btn secondary app-mobile-action" type="button" data-toggle-city="${escapeHtml(city.folderCode || city.key || city.name)}" data-active="${isActive ? 'false' : 'true'}">${isActive ? 'Отключить' : 'Включить'}</button></td>
       </tr>`;
     }).join('');
     body.innerHTML = rows || '<tr><td colspan="5">Нет городов для полигонов</td></tr>';
@@ -274,6 +274,23 @@ async function loadPolygonCities(selectedCity = 'Москва') {
 }
 
 byId('polygonCitiesBody')?.addEventListener('click', async (event) => {
+  const diagnosticsButton = event.target.closest('[data-diagnose-city]');
+  if (diagnosticsButton) {
+    setPolygonCitiesMessage('');
+    try {
+      const key = diagnosticsButton.dataset.diagnoseCity;
+      const diagnostics = await withApiAction(() => apiJson(`/api/settings/cities/${encodeURIComponent(key)}/diagnostics`), { button: diagnosticsButton, loadingText: 'Проверяем...' });
+      const warnings = diagnostics.warnings || [];
+      const files = diagnostics.files || {};
+      const message = warnings.length
+        ? `Диагностика ${diagnostics.city?.name || key}: ${warnings.join('; ')}`
+        : `Диагностика ${diagnostics.city?.name || key}: OK · полигонов ${files.polygonsCount || 0} · vendings ${files.vendingsExists ? 'найден' : 'не найден'}`;
+      setPolygonCitiesMessage(message, warnings.length ? '' : 'ok');
+    } catch (error) {
+      setPolygonCitiesMessage(error.message, 'error');
+    }
+    return;
+  }
   const button = event.target.closest('[data-toggle-city]');
   if (!button) return;
   setPolygonCitiesMessage('');
