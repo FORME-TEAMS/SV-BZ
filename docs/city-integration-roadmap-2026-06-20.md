@@ -109,3 +109,4 @@
 - 2026-06-20: начата основа пункта 19 — salary route переведён на общий `services/cityMeta.js` helper, чтобы `cityScope`, `cityScopeLabel` и `cityFilter` формировались единообразно с polygon-stats и NRP.
 - 2026-06-20: начата основа пункта 20 — tasks route переведён на общий `services/cityMeta.js` helper, сохранив city meta в `/api/tasks/meta`, filtered CSV export и audit export payload.
 - 2026-06-20: начата основа пункта 21 — daily-check route переведён на общий `services/cityMeta.js` helper, сохранив city meta в polygons/config/report/collect responses и frontend CSV export.
+- 2026-06-20: начата основа пункта 22 — heatmap и availability-map routes переведены на общий `services/cityMeta.js` helper с сохранением city meta в responses, audit и frontend export context.

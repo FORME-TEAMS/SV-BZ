@@ -7,6 +7,7 @@ const { listCities, resolveCity } = require('../services/cityDirectory');
 const { cityPolygonDir } = require('../services/polygonCityService');
 const { timeAsyncOperation } = require('../services/observability');
 const { logAudit } = require('../services/auditService');
+const { cityMeta: buildCityMeta } = require('../services/cityMeta');
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 120 * 1024 * 1024 } });
@@ -29,17 +30,9 @@ function requestedCity(req, rawCity = req.query.city || req.body?.city || '') {
   return city;
 }
 
-function cityScopeLabel(scope = []) {
-  return Array.isArray(scope) && scope.length ? scope.join(', ') : 'Все города';
-}
-
 function availabilityCityMeta(selected = {}) {
   const scope = Array.isArray(selected.allowedCities) ? selected.allowedCities : [];
-  return {
-    cityScope: scope,
-    cityScopeLabel: selected.allCities ? 'Все доступные города' : cityScopeLabel(scope),
-    cityFilter: selected.city || ''
-  };
+  return buildCityMeta({ scope, cityFilter: selected.allCities ? '' : selected.city || '', allCitiesLabel: selected.allCities ? 'Все доступные города' : 'Все города' });
 }
 
 function requestedCitySelection(req) {

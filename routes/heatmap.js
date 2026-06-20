@@ -10,6 +10,7 @@ const cityScopeForQuery = authService.cityScopeForQuery || (() => []);
 const { resolveCity } = require('../services/cityDirectory');
 const { resolveCityDataDir, cityPolygonDir } = require('../services/polygonCityService');
 const { logAudit } = require('../services/auditService');
+const { cityMeta: buildCityMeta } = require('../services/cityMeta');
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 120 * 1024 * 1024 } });
 const DATA_DIR = path.join(process.cwd(), 'data');
@@ -19,13 +20,9 @@ function requestedCity(req) {
   if (!canAccessCity(req.authUser, city)) { const error = new Error('Нет доступа к выбранному городу'); error.status = 403; throw error; }
   return city;
 }
-function cityScopeLabel(scope = []) {
-  return Array.isArray(scope) && scope.length ? scope.join(', ') : 'Все города';
-}
-
 function heatmapCityMeta(req, city = '') {
   const scope = city ? [city] : cityScopeForQuery(req.authUser);
-  return { cityScope: scope, cityScopeLabel: cityScopeLabel(scope), cityFilter: city || '' };
+  return buildCityMeta({ scope, cityFilter: city || '', allCitiesLabel: 'Все города' });
 }
 
 function cityOptions(req) {
