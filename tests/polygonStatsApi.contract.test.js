@@ -82,7 +82,7 @@ async function textRequest(baseUrl, route) {
     const excludedCsv = await textRequest(baseUrl, '/api/polygon-stats/excluded-machines/export.csv?city=Москва&polygon=zone.geojson');
     assert.strictEqual(excludedCsv.status, 200);
     assert.match(excludedCsv.headers.get('content-type') || '', /text\/csv/);
-    assert.ok(excludedCsv.text.includes('excluded_reason;DisplayNumber;PlaceName'));
+    assert.ok(excludedCsv.text.includes('excluded_reason;nrpInDb;offlineDurationHours;availabilityImpact;publicMapVisibility;DisplayNumber;PlaceName'));
     assert.ok(excludedCsv.text.includes('2002;Скрытая точка'));
     assert.ok(excludedCsv.text.includes('Hidden=true'));
     assert.ok(!excludedCsv.text.includes('not_responding;2003;Не в NRP Москвы'));
@@ -94,6 +94,7 @@ async function textRequest(baseUrl, route) {
     res = await request(baseUrl, '/api/polygon-stats/machines?polygon=zone.geojson');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.machines.length, 2);
+    assert.ok(res.data.machines.every((machine) => machine.visibilityReason));
     assert.ok(res.data.machines.find((item) => item.displayNumber === '2003'));
     res = await request(baseUrl, '/api/polygon-stats/history?polygon=zone.geojson');
     assert.strictEqual(res.status, 200);

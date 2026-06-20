@@ -8,7 +8,7 @@ const { listAuditLogs, logAudit } = require('../services/auditService');
 const { MODULES } = require('../config/modules');
 const { validateUserPayload } = require('../services/requestValidation');
 const { listCities, addCity, updateCity, setCityActive } = require('../services/cityDirectory');
-const { listPolygonCityAdmin, assignPolygonToCity, savePolygonForCity, ensureCityPolygonDir, adminCityPolygonDir } = require('../services/polygonCityService');
+const { listPolygonCityAdmin, assignPolygonToCity, savePolygonForCity, rollbackPolygonForCity, analyzeGeoJson, ensureCityPolygonDir, adminCityPolygonDir } = require('../services/polygonCityService');
 const { vendingsIndexDiagnostics, rebuildVendingsIndex } = require('../services/vendingsIndexService');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -162,6 +162,27 @@ router.get('/polygon-cities', async (req, res) => {
     res.json(listPolygonCityAdmin(polygonAdminOptions(req)));
   } catch (error) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+
+router.post('/polygon-cities/preview', upload.single('geojsonFile'), async (req, res) => {
+  try {
+    const geojson = req.file?.buffer ? req.file.buffer.toString('utf8') : String(req.body?.geojson || '');
+    if (!geojson) throw new Error('Прикрепите GeoJSON файл');
+    res.json({ success: true, preview: analyzeGeoJson(geojson) });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+router.post('/polygon-cities/rollback', async (req, res) => {
+  try {
+    const result = rollbackPolygonForCity({ ...(req.body || {}), dataDir: req.app.locals.polygonStatsDataDir });
+    await logAudit({ entityType: 'polygon_city', entityId: result.polygon, action: 'rollback', createdBy: req.authUser?.login, after: result });
+    res.json({ success: true, result });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
   }
 });
 

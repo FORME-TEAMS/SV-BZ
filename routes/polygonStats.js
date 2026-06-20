@@ -213,6 +213,7 @@ async function buildPublicMapPayload(req, state) {
     vendingsFile: data.vendingsFile,
     selectedPolygon: data.selectedPolygon,
     excludedNrpCount: Number(data.stats?.nrpInfo?.inDbNotResponding || data.stats?.excluded?.notResponding || 0),
+    stats: data.stats,
     mapInfo: {
       state: normalizedState,
       visibleOfflineOver24hWithoutNrp: machines.length,
@@ -304,6 +305,25 @@ async function buildStatsForRequest(req, { includeMachines = false } = {}) {
   if (includeMachines && results.length > 1) combined.machines = results.flatMap((item) => (item.machines || []).map((machine) => ({ ...machine, city: item.city })));
   return combined;
 }
+
+
+router.get('/public-map/diagnostics', async (req, res) => {
+  try {
+    const payload = await buildPublicMapPayload(req, 'problem');
+    res.json({
+      city: requestedCity(req),
+      vendingsFile: payload.vendingsFile,
+      selectedPolygon: payload.selectedPolygon,
+      hiddenNrp: payload.mapInfo.hiddenInNrp,
+      offlineUnder24h: payload.mapInfo.offlineUnder24h,
+      offlineOver24hWithoutNrp: payload.mapInfo.visibleOfflineOver24hWithoutNrp,
+      invalidCoords: Number(payload.stats?.excluded?.invalidCoordinates || 0),
+      mapInfo: payload.mapInfo
+    });
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.message });
+  }
+});
 
 router.get('/public-map', async (req, res) => {
   try {

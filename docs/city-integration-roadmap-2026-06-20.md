@@ -121,3 +121,6 @@
 - 2026-06-20: закрыта основа пунктов 37–38 — добавлены Settings API `GET /api/settings/vendings/diagnostics` и `POST /api/settings/vendings/rebuild-index` с audit rebuild.
 - 2026-06-20: закрыта основа пункта 39 — watcher vendings получил queued prewarm: если rebuild/index warm уже идёт, следующий запуск ставится в очередь и выполняется сразу после текущего.
 - 2026-06-20: закрыта основа пункта 40 — polygon-stats routes пишут slow-log/operation_duration для NRP lookup, index+point-in-polygon path и serialization по route/city.
+- 2026-06-20: закрыта основа пунктов 41–45 — Settings API получил GeoJSON preview с проверкой Polygon/MultiPolygon, координат, замкнутых колец, bbox/point count/hash; upload возвращает hash/bbox/feature count, архивирует предыдущую версию перед overwrite и поддерживает rollback из `.archive`.
+- 2026-06-20: закрыта основа пункта 46 — добавлен admin diagnostics endpoint public-map с counts по hidden NRP, offline <24ч, offline >24ч без NRP и invalid coords.
+- 2026-06-20: закрыта основа пунктов 47–48 — polygon-stats machines возвращает `visibilityReason`, а excluded export дополняется `nrpInDb`, `offlineDurationHours`, `availabilityImpact`, `publicMapVisibility`.
