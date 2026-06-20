@@ -1,0 +1,95 @@
+# Дорожная карта остаточной интеграции городов
+
+Дата фиксации: 2026-06-20
+
+## Цель
+
+Город добавляется один раз через админку и после этого корректно работает во всех разделах сайта: доступы, файлы, полигоны, vendings, NRP, статистика, импорты, экспорты, scheduled-задачи, audit и диагностика.
+
+## Правила выполнения
+
+- Работа идёт батчами по 50 пунктов.
+- Каждый батч должен оставлять проект в рабочем состоянии: тесты зелёные, поведение обратно совместимо.
+- Пункты нельзя считать закрытыми без серверной проверки cityScope и хотя бы одного contract/smoke теста, если пункт меняет API или UI.
+- Для каждого модуля проверяем read, write, export/import, audit и UI-индикатор города.
+
+## Definition of Done всей интеграции
+
+- Новый город создаётся через Settings без ручного редактирования кода.
+- Для города автоматически создаются нужные папки и проверяется GeoJSON.
+- Пользователь видит только города из своего cityScope.
+- Admin с пустым cityScope видит все активные города.
+- Все API возвращают применённый cityScope/cityScopeLabel/cityFilter.
+- Все exports содержат applied city scope и не выгружают чужие города.
+- Все imports показывают city preview и не применяют чужие города.
+- Polygon Stats, public map, NRP, salary, tasks, daily-check, heatmap, availability, consumables, compensations и red-list работают с новым городом.
+- Scheduled jobs обходят все активные города и пишут понятные ошибки по каждому городу.
+- Audit и diagnostics позволяют понять, почему город не работает.
+
+## Батч 1 — 50 пунктов стабилизации city core, polygon/vendings и доступа
+
+### A. City core и Settings
+
+1. Расширить модель города в `cities.json`: `folderCode`, `timezone`, `modules`, `createdAt`, `updatedAt`, `createdBy`.
+2. Сохранять явный `folderCode`, а не только вычислять его из key/name.
+3. Добавить `PUT /api/settings/cities/:key` для редактирования города.
+4. Добавить `PATCH /api/settings/cities/:key/status` для включения/отключения города.
+5. Запретить физическое удаление города из UI; использовать только `isActive=false`.
+6. Добавить проверку, что `folderCode` нельзя менять, если в папке города уже есть данные.
+7. Добавить endpoint `GET /api/settings/cities/:city/diagnostics`.
+8. В diagnostics показывать dataDir, polygonsDir, vendings source, history/monthly paths.
+9. В diagnostics показывать количество GeoJSON-файлов и ошибки чтения папок.
+10. В diagnostics показывать доступность города по модулям: polygonStats, NRP, salary, tasks, dailyCheck, heatmap.
+11. В Settings UI добавить таблицу городов с действиями edit/disable/diagnostics.
+12. В Settings UI добавить badges активных/отключённых городов.
+13. В Settings UI добавить предупреждение, если город активен, но нет GeoJSON.
+14. В Settings UI добавить предупреждение, если город активен, но нет данных vendings/индекса.
+15. Обновить runbook добавления города: город добавляется через админку, а не через ручное изменение `cityDirectory.js`.
+
+### B. CityScope и единый API meta
+
+16. Создать общий helper `services/cityMeta.js` для `cityScope`, `cityScopeLabel`, `cityFilter`, `allCities`.
+17. Перевести polygon-stats с локального city meta helper на общий helper.
+18. Перевести NRP на общий city meta helper.
+19. Перевести salary на общий city meta helper.
+20. Перевести tasks на общий city meta helper.
+21. Перевести daily-check на общий city meta helper.
+22. Перевести heatmap/availability на общий city meta helper.
+23. Перевести consumables/compensations/red-list на общий city meta helper.
+24. Добавить negative contract test: manager Москвы не читает данные Казани.
+25. Добавить negative contract test: manager Москвы не меняет данные Казани.
+26. Добавить negative contract test: manager Москвы не экспортирует данные Казани.
+27. Добавить contract test: admin с пустым cityScope видит все активные города.
+28. Добавить contract test: admin с ограниченным cityScope видит только разрешённые города.
+29. Добавить code-review checklist `cityScope applied?` в security/city docs.
+30. Добавить observability counter для cityScope denied по module/route/city.
+
+### C. Polygon Stats, GeoJSON и public map
+
+31. Зафиксировать стратегию vendings: единый `data/vendings.csv` как основной источник для всех городов.
+32. Добавить `services/vendingsIndexService.js` с построением компактного индекса vendings.
+33. Индексировать displayNumber, status, lat/lon, filling/dustiness, vendingType, offline duration, hidden flags.
+34. Добавить metadata индекса: source file, mtime, size, rows, indexedAt, durationMs.
+35. Перевести polygon-stats summary/machines/public-map на чтение из индекса, а не полный parse CSV в request path.
+36. Оставить raw CSV чтение только для export, где нужны исходные колонки.
+37. Добавить endpoint `GET /api/settings/vendings/diagnostics`.
+38. Добавить ручной rebuild endpoint `POST /api/settings/vendings/rebuild-index`.
+39. Расширить watcher vendings: если index rebuild уже идёт, новый запуск ставится в очередь, а не стартует параллельно.
+40. Добавить slow-log по polygon-stats: parse/index, NRP lookup, point-in-polygon, serialization.
+41. Добавить GeoJSON preview endpoint перед сохранением.
+42. В GeoJSON preview проверять Polygon/MultiPolygon, координаты, замкнутые кольца, bbox и количество точек.
+43. В GeoJSON upload сохранять file hash, bbox, feature count в audit.
+44. Добавить архивирование старой версии GeoJSON перед overwrite.
+45. Добавить rollback GeoJSON из архива.
+46. Добавить admin diagnostics public-map: сколько скрыто NRP, сколько <24ч, сколько >24ч без NRP, сколько invalid coords.
+47. В polygon-stats machines/export добавить `visibilityReason` для каждой скрытой/учтённой машины.
+48. В excluded export добавить `nrpInDb`, `offlineDurationHours`, `availabilityImpact`, `publicMapVisibility`.
+49. Добавить тест, что NRP в базе не влияет на full/empty/availability/total по выбранному полигону.
+50. Добавить тест, что offline >24 без NRP ухудшает availability и появляется на public map.
+
+## Следующие батчи
+
+- Батч 2: закрыть cityScope во всех operational modules: tasks, consumables, compensations, red-list, salary, NRP.
+- Батч 3: закрыть imports/exports/audit/observability по всем модулям.
+- Батч 4: UI consistency: общий city badge, empty states, city columns, mobile checks.
+- Батч 5: production hardening: rollback, diagnostics dashboards, runbooks, load tests, memory profiling.
