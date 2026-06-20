@@ -68,6 +68,22 @@ async function jsonRequest(base, route, options = {}) {
     assert.strictEqual(result.data.files.polygonsDirExists, true);
     assert.ok(Array.isArray(result.data.warnings));
 
+    fs.writeFileSync(path.join(tempDir, 'vendings.csv'), [
+      'DisplayNumber,PlaceName,Address,Status,LocationLatitude,LocationLongitude,CellsTotal,FreeCellsCount',
+      '1001,Точка,Адрес,ok,55.75,37.61,10,0'
+    ].join('\n'));
+    result = await jsonRequest(base, '/api/settings/vendings/diagnostics', { headers: authHeaders });
+    assert.strictEqual(result.response.status, 200);
+    assert.strictEqual(result.data.source.found, true);
+    assert.strictEqual(result.data.index.sourceFile, 'vendings.csv');
+    assert.strictEqual(result.data.index.rows, 1);
+
+    result = await jsonRequest(base, '/api/settings/vendings/rebuild-index', { method: 'POST', headers: authHeaders });
+    assert.strictEqual(result.response.status, 200);
+    assert.strictEqual(result.data.success, true);
+    assert.strictEqual(result.data.index.sourceFile, 'vendings.csv');
+    assert.strictEqual(result.data.index.rows, 1);
+
     result = await jsonRequest(base, '/api/settings/cities/kazan', {
       method: 'PUT',
       headers: { ...authHeaders, 'Content-Type': 'application/json' },

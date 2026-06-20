@@ -116,3 +116,6 @@
 - 2026-06-20: закрыта основа пунктов 27–28 — добавлен contract test для admin без cityScope (видит все активные города) и admin с ограниченным cityScope (видит только разрешённые города) через общий city meta payload.
 - 2026-06-20: закрыта основа пункта 29 — в `docs/city-scope.md` добавлен code-review checklist `cityScope applied?` для read/write/export/import/audit/observability.
 - 2026-06-20: закрыта основа пункта 30 — observability `cityScopeDenied` получил детализацию по module/route/city, tasks route пишет denial до DB/file операций, health отдаёт новый breakdown.
+- 2026-06-20: закрыта основа пунктов 31–34 — стратегия vendings зафиксирована как единый root `/data/vendings*.csv`, добавлен `services/vendingsIndexService.js` с компактным индексом displayNumber/status/lat/lon/filling/dustiness/type/offline/hidden и metadata source/mtime/size/rows/indexedAt/durationMs.
+- 2026-06-20: начата основа пункта 35 — polygon-stats summary/machines/public-map читает rows из vendings index для request path, raw CSV остаётся для excluded/raw export.
+- 2026-06-20: закрыта основа пунктов 37–38 — добавлены Settings API `GET /api/settings/vendings/diagnostics` и `POST /api/settings/vendings/rebuild-index` с audit rebuild.

@@ -9,6 +9,7 @@ const { MODULES } = require('../config/modules');
 const { validateUserPayload } = require('../services/requestValidation');
 const { listCities, addCity, updateCity, setCityActive } = require('../services/cityDirectory');
 const { listPolygonCityAdmin, assignPolygonToCity, savePolygonForCity, ensureCityPolygonDir, adminCityPolygonDir } = require('../services/polygonCityService');
+const { vendingsIndexDiagnostics, rebuildVendingsIndex } = require('../services/vendingsIndexService');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
@@ -98,6 +99,25 @@ function cityDiagnostics(req, identifier = '') {
     warnings
   };
 }
+
+
+router.get('/vendings/diagnostics', async (req, res) => {
+  try {
+    res.json(vendingsIndexDiagnostics(req.app.locals.polygonStatsDataDir));
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.post('/vendings/rebuild-index', async (req, res) => {
+  try {
+    const index = rebuildVendingsIndex(req.app.locals.polygonStatsDataDir);
+    await logAudit({ entityType: 'vendings', entityId: index.metadata.sourceFile || 'vendings.csv', action: 'rebuild_index', createdBy: req.authUser?.login, after: index.metadata });
+    res.json({ success: true, index: index.metadata });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
 
 router.get('/cities/:city/diagnostics', async (req, res) => {
   try {

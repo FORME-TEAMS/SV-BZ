@@ -4,6 +4,7 @@ const { parseCsvFile, csvEscape } = require('./csvService');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
 const { getPool } = require('./db');
 const { pickLatestVendingsFile } = require('./vendingsFileService');
+const { getVendingsIndex } = require('./vendingsIndexService');
 const { cityFolderCode, listCities, resolveCity } = require('./cityDirectory');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
@@ -84,8 +85,8 @@ function prewarmPolygonStatsVendingsCache(dataDir = DEFAULT_DATA_DIR, options = 
   const vendingsDir = resolveVendingsDataDir(dataDir);
   const vendings = pickVendingsFile(vendingsDir);
   if (!vendings || !fs.existsSync(vendings.fullPath)) return null;
-  const rows = parseVendingsForPolygonStats(vendings.fullPath, options);
-  return { vendingsFile: vendings.name, fullPath: vendings.fullPath, rows: rows.length };
+  const index = getVendingsIndex(vendingsDir, options);
+  return { vendingsFile: vendings.name, fullPath: vendings.fullPath, rows: index.rows.length, index: index.metadata };
 }
 
 function parseDateMs(value) {
@@ -417,7 +418,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   if (polygon && !selectedPolygon) throw new Error('Полигон не найден');
   const polygonNames = listPolygonFiles(polygonsDir);
   const allPolygons = polygonNames.map((name) => readPolygon(name, polygonsDir)).filter(Boolean);
-  const rows = applyNrpNotRespondingScope(parseVendingsForPolygonStats(vendings.fullPath, { now }), nrpDisplayNumbers, now);
+  const rows = applyNrpNotRespondingScope(getVendingsIndex(resolveVendingsDataDir(dataDir), { now }).rows, nrpDisplayNumbers, now);
   const rowInStatsScope = (row) => {
     if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) return false;
     if (selectedPolygon) return pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry);
