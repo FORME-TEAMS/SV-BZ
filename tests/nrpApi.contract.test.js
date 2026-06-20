@@ -2,6 +2,7 @@ const assert = require('assert');
 const path = require('path');
 const fs = require('fs');
 const express = require('express');
+const { getObservabilitySnapshot } = require('../services/observability');
 
 const dbModulePath = path.resolve(__dirname, '../services/db.js');
 const authModulePath = path.resolve(__dirname, '../services/authService.js');
@@ -24,6 +25,7 @@ const originalVendingsCsv = fs.existsSync(vendingsCsvPath) ? fs.readFileSync(ven
 
 const records = new Map();
 const auditLogs = [];
+const queries = [];
 let clock = 0;
 
 const NRP_COLUMNS = [
@@ -86,6 +88,7 @@ function applyUpdate(values) {
 const fakePool = {
   async query(sql, params = []) {
     const normalized = String(sql).replace(/\s+/g, ' ').trim();
+    queries.push({ sql: normalized, params });
 
     if (/CREATE TABLE IF NOT EXISTS audit_logs/i.test(normalized)) return [[], []];
     if (/SHOW COLUMNS FROM audit_logs/i.test(normalized)) return [[{ Field: 'changes_json' }], []];
@@ -270,6 +273,17 @@ async function request(baseUrl, route, options = {}) {
     assert.ok(!res.data.items.some((item) => item.displayNumber === '125'));
     res = await request(baseUrl, '/api/nrp?tab=all&page=1&size=50&city=Санкт-Петербург', { headers: { 'x-test-city-msk': '1' } });
     assert.strictEqual(res.status, 403);
+    assert.strictEqual(getObservabilitySnapshot().cityScopeDeniedByTarget['nrp|/|Санкт-Петербург'], 1);
+    res = await request(baseUrl, '/api/nrp/download?tab=all&city=Санкт-Петербург', { headers: { 'x-test-city-msk': '1' } });
+    assert.strictEqual(res.status, 403);
+    assert.strictEqual(getObservabilitySnapshot().cityScopeDeniedByTarget['nrp|/download|Санкт-Петербург'], 1);
+    const queriesBeforeForbiddenCreate = queries.length;
+    res = await request(baseUrl, '/api/nrp', { method: 'POST', headers: { 'x-test-city-msk': '1' }, body: { displayNumber: '126', placeName: 'Чужая NRP', address: 'Адрес СПБ', city: 'Санкт-Петербург' } });
+    assert.strictEqual(res.status, 403);
+    assert.strictEqual(getObservabilitySnapshot().cityScopeDeniedByTarget['nrp|/|Санкт-Петербург'], 2);
+    assert.ok(!queries.slice(queriesBeforeForbiddenCreate).some((query) => /INSERT INTO nrp_records/i.test(query.sql)));
+    assert.ok(auditLogs.some((log) => log.entity_type === 'security' && log.action === 'city_scope_denied'));
+    assert.ok(!records.has('126'));
     res = await request(baseUrl, '/api/nrp?tab=all&page=1&size=50&city=Санкт-Петербург');
     assert.strictEqual(res.status, 200);
     assert.ok(res.data.items.some((item) => item.displayNumber === '125'));

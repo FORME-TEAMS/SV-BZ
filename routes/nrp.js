@@ -156,7 +156,7 @@ function nrpCityWarnings(records = []) {
 
 
 async function denyNrpCity(req, res, city, displayNumber = '') {
-    recordCityScopeDenied();
+    recordCityScopeDenied({ module: 'nrp', route: req.route?.path || req.path || req.originalUrl || 'unknown', city, user: currentLogin(req) });
     await logAudit({ entityType: 'security', entityId: displayNumber || 'nrp_city_scope', action: 'city_scope_denied', createdBy: currentLogin(req), after: { module: 'nrp', city, displayNumber } });
     return res.status(403).json({ error: 'Нет доступа к городу NRP' });
 }
@@ -165,6 +165,7 @@ function scopedCityFilter(req) {
     const requestedCity = String(req.query.city || '').trim();
     if (!requestedCity) return cityScopeForQuery(req.authUser);
     if (canAccessCity(req.authUser, requestedCity)) return [requestedCity];
+    recordCityScopeDenied({ module: 'nrp', route: req.route?.path || req.path || req.originalUrl || 'unknown', city: requestedCity, user: currentLogin(req) });
     return null;
 }
 

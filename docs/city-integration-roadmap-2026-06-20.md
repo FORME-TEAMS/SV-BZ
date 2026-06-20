@@ -178,3 +178,4 @@
 - 2026-06-20: закрыта основа пунктов 47–48 — polygon-stats machines возвращает `visibilityReason`, а excluded export дополняется `nrpInDb`, `offlineDurationHours`, `availabilityImpact`, `publicMapVisibility`.
 - 2026-06-20: закрыта основа пунктов 49–50 — тесты фиксируют, что online NRP в базе не меняет selected-polygon full/empty/availability/total, а offline >24 без NRP ухудшает availability и появляется на public map.
 - 2026-06-20: начат Батч 2, закрыта основа пунктов 51–56 — consumables, compensations и red-list пишут cityScope denied в observability для forbidden city access; contract test проверяет forbidden read/create и отсутствие бизнес-SQL для forbidden create.
+- 2026-06-20: закрыта основа пунктов 57–58 — NRP route пишет детализированный cityScope denied по module/route/city/user для read/export/write denials; contract test фиксирует forbidden read/export/create и отсутствие записи чужой NRP.
