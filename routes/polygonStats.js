@@ -4,6 +4,7 @@ const authService = require('../services/authService');
 const canAccessCity = authService.canAccessCity || (() => true);
 const cityScopeForQuery = authService.cityScopeForQuery || (() => []);
 const { listCities, resolveCity } = require('../services/cityDirectory');
+const { cityMeta } = require('../services/cityMeta');
 
 const polygonStatsService = require('../services/polygonStatsService');
 const {
@@ -43,14 +44,10 @@ function requestedCity(req) {
   return requested;
 }
 
-function cityScopeLabel(scope = []) {
-  return Array.isArray(scope) && scope.length ? scope.join(', ') : 'Все доступные города';
-}
-
 function polygonStatsCityMeta(req) {
   const scope = requestedCities(req);
   const cityFilter = req.query.city || req.body?.city ? requestedCity(req) : '';
-  return { cityScope: scope, cityScopeLabel: cityFilter || cityScopeLabel(scope), cityFilter };
+  return cityMeta({ scope, cityFilter, allCitiesLabel: 'Все доступные города' });
 }
 
 function requestedCities(req) {

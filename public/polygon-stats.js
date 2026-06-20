@@ -962,11 +962,11 @@
       historyParams.set('limit', limit);
       const historyPromise = apiJson(`/api/polygon-stats/history?${historyParams.toString()}`);
       const monthlyPromise = apiJson(`/api/polygon-stats/monthly-average${params.toString() ? `?${params.toString()}` : ''}`);
-      const machines = await apiJson(`/api/polygon-stats/machines${params.toString() ? `?${params.toString()}` : ''}`);
-      updatePolygonStatsCityMeta(machines);
-      currentSummary = machines;
+      const summary = await apiJson(`/api/polygon-stats/machines${params.toString() ? `?${params.toString()}` : ''}`);
+      updatePolygonStatsCityMeta(summary);
+      currentSummary = summary;
       currentHistory = [];
-      currentMachines = Array.isArray(machines.machines) ? machines.machines : [];
+      currentMachines = Array.isArray(summary.machines) ? summary.machines : [];
       currentMonthlyAverage = null;
       renderSummary();
       monthlyPromise.then((monthly) => {
