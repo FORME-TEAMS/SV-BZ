@@ -179,12 +179,18 @@ function updateCity(identifier = '', updates = {}, options = {}) {
   const configured = readConfiguredCities(options);
   const { city: current, index } = configuredCityRecordForUpdate(identifier, configured, options);
   const now = new Date().toISOString();
+  const currentFolderCode = folderCodeForCityRecord(current);
+  const nextFolderCode = updates.folderCode !== undefined ? citySlug(updates.folderCode) : currentFolderCode;
+  if (options.dataDir && nextFolderCode !== currentFolderCode) {
+    const currentDir = path.join(options.dataDir, currentFolderCode);
+    if (fs.existsSync(currentDir) && fs.readdirSync(currentDir).length) throw new Error('Нельзя менять код папки города, пока в папке уже есть данные');
+  }
   const updated = normalizeConfiguredCities([{
     ...current,
     ...updates,
     name: updates.name !== undefined ? updates.name : current.name,
     key: updates.key !== undefined ? citySlug(updates.key) : (current.key || citySlug(current.name)),
-    folderCode: updates.folderCode !== undefined ? citySlug(updates.folderCode) : folderCodeForCityRecord(current),
+    folderCode: nextFolderCode,
     aliases: updates.aliases !== undefined ? updates.aliases : (current.aliases || []),
     isActive: updates.isActive !== undefined ? updates.isActive !== false : current.isActive !== false,
     timezone: updates.timezone !== undefined ? updates.timezone : (current.timezone || 'Europe/Moscow'),

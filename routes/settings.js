@@ -54,7 +54,7 @@ router.post('/cities', async (req, res) => {
 
 router.put('/cities/:key', async (req, res) => {
   try {
-    const city = updateCity(req.params.key, { ...(req.body || {}), updatedBy: req.authUser?.login });
+    const city = updateCity(req.params.key, { ...(req.body || {}), updatedBy: req.authUser?.login }, { dataDir: req.app.locals.polygonStatsDataDir });
     const polygonsDir = ensureCityPolygonDir(req.app.locals.polygonStatsDataDir, city.name);
     await logAudit({ entityType: 'city', entityId: city.name, action: 'update', createdBy: req.authUser?.login, after: { ...city, polygonsDir } });
     res.json({ success: true, city: { ...city, polygonsDir }, cities: settingsCities(req) });
