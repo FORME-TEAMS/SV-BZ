@@ -8,6 +8,7 @@ const { pickLatestVendingsFile } = require('../services/vendingsFileService');
 const { canAccessCity, cityScopeForQuery } = require('../services/authService');
 const { listCities, resolveCity } = require('../services/cityDirectory');
 const { resolveCityDataDir } = require('../services/polygonCityService');
+const { cityMeta: buildCityMeta } = require('../services/cityMeta');
 
 const router = express.Router();
 
@@ -37,18 +38,10 @@ function cityScopeCondition(req, alias = 't') {
   return { sql: `${alias}.city IN (${cities.map(() => '?').join(',')})`, params: cities };
 }
 
-function cityScopeLabel(scope) {
-  return scope.length ? scope.join(', ') : 'Все города';
-}
-
 function taskCityMeta(req, query = {}) {
   const scope = cityScopeForQuery(req.authUser);
   const cityFilter = String(query.city || '').trim();
-  return {
-    cityScope: scope,
-    cityScopeLabel: cityScopeLabel(scope),
-    cityFilter: cityFilter ? resolveCity(cityFilter) : ''
-  };
+  return buildCityMeta({ scope, cityFilter: cityFilter ? resolveCity(cityFilter) : '', allCitiesLabel: 'Все города' });
 }
 
 function handleTaskError(res, error) {
