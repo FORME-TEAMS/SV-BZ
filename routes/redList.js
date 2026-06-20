@@ -6,6 +6,7 @@ const authService = require('../services/authService');
 const cityScopeForQuery = authService.cityScopeForQuery || (() => []);
 const canAccessCity = authService.canAccessCity || (() => true);
 const { listCities, normalizeCityName } = require('../services/cityDirectory');
+const { cityMeta: buildCityMeta } = require('../services/cityMeta');
 
 const router = express.Router();
 
@@ -44,18 +45,10 @@ function normalizeRedListCity(value, fallback = 'Москва') {
   return normalizeCityName(value) || fallback;
 }
 
-function cityScopeLabel(scope) {
-  return scope.length ? scope.join(', ') : 'Все города';
-}
-
 function redListCityMeta(req, query = {}) {
   const scope = cityScopeForQuery(req.authUser);
   const cityFilter = normalizeText(query.city || '');
-  return {
-    cityScope: scope,
-    cityScopeLabel: cityScopeLabel(scope),
-    cityFilter: cityFilter ? normalizeRedListCity(cityFilter) : ''
-  };
+  return buildCityMeta({ scope, cityFilter: cityFilter ? normalizeRedListCity(cityFilter) : '', allCitiesLabel: 'Все города' });
 }
 
 function addCityScopeWhere(req, conditions, params, query = {}) {

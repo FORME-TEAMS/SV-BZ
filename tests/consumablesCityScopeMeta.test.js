@@ -4,8 +4,9 @@ const fs = require('fs');
 const route = fs.readFileSync('routes/consumables.js', 'utf8');
 const pkg = fs.readFileSync('package.json', 'utf8');
 
-assert.match(route, /function cityScopeLabel\(scope\)/, 'consumables route should label scoped/all-city exports');
+assert.ok(route.includes("require('../services/cityMeta')"), 'consumables route should use shared city meta helper');
 assert.match(route, /function consumablesCityMeta\(req, query = \{\}\)/, 'consumables route should centralize city meta');
+assert.ok(route.includes("buildCityMeta({ scope, cityFilter: cityFilter ? normalizeConsumablesCity(cityFilter) : '', allCitiesLabel: 'Все города' })"), 'consumables route should build city meta with shared helper');
 assert.match(route, /res\.json\(\{ statuses: STATUSES, cities: allowedCities\(req\), \.\.\.consumablesCityMeta\(req, req\.query\) \}\)/, 'meta endpoint should expose applied city scope');
 assert.match(route, /const cityMeta = consumablesCityMeta\(req, req\.query\)/, 'CSV export should compute city meta once');
 assert.match(route, /after: \{ filters: req\.query, count: rows\.length, \.\.\.cityMeta \}/, 'export audit should store applied city meta');

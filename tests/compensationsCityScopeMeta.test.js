@@ -5,7 +5,8 @@ const route = fs.readFileSync('routes/compensations.js', 'utf8');
 const contract = fs.readFileSync('tests/financeOpsApi.contract.test.js', 'utf8');
 
 assert.ok(route.includes('function compensationCityMeta'));
-assert.ok(route.includes('cityScopeLabel'));
+assert.ok(route.includes("require('../services/cityMeta')"));
+assert.ok(route.includes("buildCityMeta({ scope, cityFilter, allCitiesLabel: 'Все города' })"));
 assert.ok(route.includes('cityFilter'));
 assert.ok(route.includes("'applied_city_scope'"));
 assert.ok(route.includes("'applied_city_filter'"));
