@@ -112,3 +112,4 @@
 - 2026-06-20: начата основа пункта 22 — heatmap и availability-map routes переведены на общий `services/cityMeta.js` helper с сохранением city meta в responses, audit и frontend export context.
 - 2026-06-20: начата основа пункта 23 — consumables, compensations и red-list routes переведены на общий `services/cityMeta.js` helper с сохранением city meta в meta endpoints, CSV exports и audit payloads.
 - 2026-06-20: закрыта основа пункта 24 — добавлен negative contract test, подтверждающий что manager Москвы не читает задачи Казани и запрос не доходит до SELECT бизнес-строк.
+- 2026-06-20: закрыта основа пунктов 25–26 — negative contract test расширен проверками, что manager Москвы не создаёт/не обновляет задачи Казани и не экспортирует строки Казани.
