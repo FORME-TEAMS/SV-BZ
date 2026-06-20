@@ -7,6 +7,7 @@ const cityScopeForQuery = authService.cityScopeForQuery || (() => []);
 const canAccessCity = authService.canAccessCity || (() => true);
 const { listCities, normalizeCityName } = require('../services/cityDirectory');
 const { cityMeta: buildCityMeta } = require('../services/cityMeta');
+const { recordCityScopeDenied } = require('../services/observability');
 
 const router = express.Router();
 
@@ -22,6 +23,13 @@ let redListTablePromise = null;
 
 function auditUser(req) {
   return req.authUser?.login || req.authUser?.username || '';
+}
+
+function denyRedListCity(req, city) {
+  recordCityScopeDenied({ module: 'red-list', route: req.route?.path || req.path || req.originalUrl || 'unknown', city, user: auditUser(req) });
+  const error = new Error('Нет доступа к городу красного списка');
+  error.status = 403;
+  return error;
 }
 
 function normalizeText(value) {
@@ -56,9 +64,7 @@ function addCityScopeWhere(req, conditions, params, query = {}) {
   if (requestedCity) {
     const city = normalizeRedListCity(requestedCity);
     if (!canAccessCity(req.authUser, city)) {
-      const error = new Error('Нет доступа к городу красного списка');
-      error.status = 403;
-      throw error;
+      throw denyRedListCity(req, city);
     }
     conditions.push('city = ?');
     params.push(city);
@@ -238,9 +244,12 @@ router.post('/', async (req, res) => {
     const validation = validatePayload(req.body || {}, false, defaultCity(req));
     if (validation.error) return res.status(400).json({ error: validation.error });
 
-    const pool = await ensureRedListTable();
     const { fio, reason, specialization, indicator, city } = validation.value;
-    if (!canAccessCity(req.authUser, city)) return res.status(403).json({ error: 'Нет доступа к городу красного списка' });
+    if (!canAccessCity(req.authUser, city)) {
+      const error = denyRedListCity(req, city);
+      return res.status(error.status).json({ error: error.message });
+    }
+    const pool = await ensureRedListTable();
     const [result] = await pool.query(
       'INSERT INTO red_list_performers (fio, reason, specialization, indicator, city) VALUES (?, ?, ?, ?, ?)',
       [fio, reason, specialization, indicator, city]
@@ -268,10 +277,16 @@ router.put('/:id', async (req, res) => {
 
     const pool = await ensureRedListTable();
     const { fio, reason, specialization, indicator, city } = validation.value;
-    if (!canAccessCity(req.authUser, city)) return res.status(403).json({ error: 'Нет доступа к городу красного списка' });
+    if (!canAccessCity(req.authUser, city)) {
+      const error = denyRedListCity(req, city);
+      return res.status(error.status).json({ error: error.message });
+    }
     const before = await getRedListById(pool, id);
     if (!before) return res.status(404).json({ error: 'Запись красного списка не найдена' });
-    if (!canAccessCity(req.authUser, before.city)) return res.status(403).json({ error: 'Нет доступа к городу красного списка' });
+    if (!canAccessCity(req.authUser, before.city)) {
+      const error = denyRedListCity(req, before.city);
+      return res.status(error.status).json({ error: error.message });
+    }
     const [result] = await pool.query(
       'UPDATE red_list_performers SET fio = ?, reason = ?, specialization = ?, indicator = ?, city = ? WHERE id = ?',
       [fio, reason, specialization, indicator, city, id]
@@ -297,7 +312,10 @@ router.patch('/:id/indicator', async (req, res) => {
     const pool = await ensureRedListTable();
     const before = await getRedListById(pool, id);
     if (!before) return res.status(404).json({ error: 'Запись красного списка не найдена' });
-    if (!canAccessCity(req.authUser, before.city)) return res.status(403).json({ error: 'Нет доступа к городу красного списка' });
+    if (!canAccessCity(req.authUser, before.city)) {
+      const error = denyRedListCity(req, before.city);
+      return res.status(error.status).json({ error: error.message });
+    }
     const [result] = await pool.query('UPDATE red_list_performers SET indicator = ? WHERE id = ?', [validation.value.indicator, id]);
     if (!result.affectedRows) return res.status(404).json({ error: 'Запись красного списка не найдена' });
     const after = await getRedListById(pool, id);
@@ -315,7 +333,10 @@ router.delete('/:id', async (req, res) => {
     const pool = await ensureRedListTable();
     const before = await getRedListById(pool, id);
     if (!before) return res.status(404).json({ error: 'Запись красного списка не найдена' });
-    if (!canAccessCity(req.authUser, before.city)) return res.status(403).json({ error: 'Нет доступа к городу красного списка' });
+    if (!canAccessCity(req.authUser, before.city)) {
+      const error = denyRedListCity(req, before.city);
+      return res.status(error.status).json({ error: error.message });
+    }
     const [result] = await pool.query('DELETE FROM red_list_performers WHERE id = ?', [id]);
     if (!result.affectedRows) return res.status(404).json({ error: 'Запись красного списка не найдена' });
     await logAudit({ entityType: 'red_list', entityId: id, action: 'delete', createdBy: auditUser(req), before });

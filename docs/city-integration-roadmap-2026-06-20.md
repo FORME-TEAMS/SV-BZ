@@ -87,9 +87,61 @@
 49. Добавить тест, что NRP в базе не влияет на full/empty/availability/total по выбранному полигону.
 50. Добавить тест, что offline >24 без NRP ухудшает availability и появляется на public map.
 
+## Батч 2 — 50 пунктов cityScope для operational modules
+
+51. Consumables: записывать cityScope denied в observability для read/write/export.
+52. Consumables: forbidden create/update/delete/status не должен доходить до бизнес-SQL.
+53. Compensations: записывать cityScope denied в observability для stats/people/download/create/delete.
+54. Compensations: forbidden create/delete не должен доходить до бизнес-SQL.
+55. Red-list: записывать cityScope denied в observability для read/write/export.
+56. Red-list: forbidden create/update/delete/indicator не должен доходить до бизнес-SQL.
+57. NRP: унифицировать cityScope denied через общий observability helper.
+58. NRP: forbidden create/update/delete/resolve/export не должен доходить до бизнес-SQL/file write.
+59. Salary: добавить negative contract test для чужого города в upload/calculate.
+60. Salary: forbidden upload не должен парсить файл дальше city preview.
+61. Tasks: добавить coverage для sync-by-category по чужому городу.
+62. Tasks: добавить coverage для template/import по cityScope.
+63. Daily-check: добавить negative contract test для чужого города в collect/report/export.
+64. Daily-check: forbidden collect/report не должен читать чужие polygon/vendings files.
+65. Heatmap: добавить negative contract test для чужого города в preview/export.
+66. Heatmap: forbidden upload/export не должен читать чужие files.
+67. Availability-map: добавить negative contract test для чужого города в preview/export.
+68. Availability-map: forbidden preview/export не должен читать чужие files.
+69. Polygon machine filter: добавить negative contract test для чужого города.
+70. Polygon machine filter: forbidden operations не должны читать чужие files.
+71. Report-form admin: проверить cityScope для stats/debug/csv metrics.
+72. Report-form public/admin: cityScope в audit payload для всех действий.
+73. Street-workers: добавить cityScope negative read/write/export tests.
+74. Street-workers: forbidden writes не должны доходить до SQL.
+75. Location bookings: добавить cityScope negative read/write tests.
+76. Location bookings: forbidden writes не должны доходить до SQL.
+77. Workshifts/source routes: проверить city meta и cityScope diagnostics.
+78. Bookings source: проверить cityScope meta/export.
+79. FinanceOps UI: показать applied city badge во всех tabs.
+80. FinanceOps UI: добавить empty state при недоступном cityScope.
+81. NRP UI: показать applied city badge и forbidden city message.
+82. Salary UI: показать city preview перед расчётом и applied city badge.
+83. Tasks UI: показать applied city badge для list/export/import.
+84. Daily-check UI: показать applied city badge для report/export.
+85. Heatmap UI: показать applied city badge для preview/export.
+86. Availability UI: показать applied city badge для preview/export.
+87. Public map admin diagnostics: добавить ссылку из Settings diagnostics.
+88. City diagnostics: включить counters cityScope denied по модулю.
+89. Audit export: добавить applied city scope для всех operational exports.
+90. Import preview: показывать unknown/forbidden city rows по всем CSV imports.
+91. Scheduled tasks: обходить active cities и писать per-city errors.
+92. Scheduled tasks: не падать всем job при ошибке одного города.
+93. Health/ready: добавить summary по missing per-city data для active cities.
+94. Logs: унифицировать module/route/city/user поля для cityScope denied.
+95. Docs: обновить cityScope checklist примерами для operational modules.
+96. Docs: добавить runbook расследования "почему город не виден".
+97. Tests: добавить shared helper для cityScope negative API scenarios.
+98. Tests: добавить shared matcher "no SQL after forbidden city".
+99. Tests: добавить cityScope matrix по modules/read/write/export/import.
+100. Batch 2 closure: полный `npm test` и обновление roadmap progress.
+
 ## Следующие батчи
 
-- Батч 2: закрыть cityScope во всех operational modules: tasks, consumables, compensations, red-list, salary, NRP.
 - Батч 3: закрыть imports/exports/audit/observability по всем модулям.
 - Батч 4: UI consistency: общий city badge, empty states, city columns, mobile checks.
 - Батч 5: production hardening: rollback, diagnostics dashboards, runbooks, load tests, memory profiling.
@@ -125,3 +177,4 @@
 - 2026-06-20: закрыта основа пункта 46 — добавлен admin diagnostics endpoint public-map с counts по hidden NRP, offline <24ч, offline >24ч без NRP и invalid coords.
 - 2026-06-20: закрыта основа пунктов 47–48 — polygon-stats machines возвращает `visibilityReason`, а excluded export дополняется `nrpInDb`, `offlineDurationHours`, `availabilityImpact`, `publicMapVisibility`.
 - 2026-06-20: закрыта основа пунктов 49–50 — тесты фиксируют, что online NRP в базе не меняет selected-polygon full/empty/availability/total, а offline >24 без NRP ухудшает availability и появляется на public map.
+- 2026-06-20: начат Батч 2, закрыта основа пунктов 51–56 — consumables, compensations и red-list пишут cityScope denied в observability для forbidden city access; contract test проверяет forbidden read/create и отсутствие бизнес-SQL для forbidden create.

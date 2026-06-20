@@ -7,6 +7,7 @@ const cityScopeForQuery = authService.cityScopeForQuery || (() => []);
 const canAccessCity = authService.canAccessCity || (() => true);
 const { listCities, normalizeCityName } = require('../services/cityDirectory');
 const { cityMeta: buildCityMeta } = require('../services/cityMeta');
+const { recordCityScopeDenied } = require('../services/observability');
 
 const router = express.Router();
 
@@ -17,6 +18,13 @@ let compensationsTablePromise = null;
 
 function auditUser(req) {
   return req.authUser?.login || req.authUser?.username || '';
+}
+
+function denyCompensationCity(req, city) {
+  recordCityScopeDenied({ module: 'compensations', route: req.route?.path || req.path || req.originalUrl || 'unknown', city, user: auditUser(req) });
+  const error = new Error('Нет доступа к городу компенсаций');
+  error.status = 403;
+  return error;
 }
 
 function normalizeDate(value) {
@@ -75,9 +83,7 @@ function addCityScopeWhere(req, conditions, params, query = {}) {
   if (requestedCity) {
     const city = normalizeCompensationCity(requestedCity);
     if (!canAccessCity(req.authUser, city)) {
-      const error = new Error('Нет доступа к городу компенсаций');
-      error.status = 403;
-      throw error;
+      throw denyCompensationCity(req, city);
     }
     conditions.push('city = ?');
     params.push(city);
@@ -389,7 +395,10 @@ router.post('/', async (req, res) => {
     if (!REASONS.includes(reason)) return res.status(400).json({ error: 'Некорректная причина компенсации' });
     if (!SPECIALIZATIONS.includes(specialization)) return res.status(400).json({ error: 'Некорректная специализация' });
 
-    if (!canAccessCity(req.authUser, city)) return res.status(403).json({ error: 'Нет доступа к городу компенсаций' });
+    if (!canAccessCity(req.authUser, city)) {
+      const error = denyCompensationCity(req, city);
+      return res.status(error.status).json({ error: error.message });
+    }
 
     const pool = await ensureCompensationsTable();
     const [result] = await pool.query(
@@ -417,7 +426,10 @@ router.delete('/:id', async (req, res) => {
     const pool = await ensureCompensationsTable();
     const before = await getCompensationById(pool, id);
     if (!before) return res.status(404).json({ error: 'Компенсация не найдена' });
-    if (!canAccessCity(req.authUser, before.city)) return res.status(403).json({ error: 'Нет доступа к городу компенсаций' });
+    if (!canAccessCity(req.authUser, before.city)) {
+      const error = denyCompensationCity(req, before.city);
+      return res.status(error.status).json({ error: error.message });
+    }
     const [result] = await pool.query('DELETE FROM compensations WHERE id = ?', [id]);
     if (!result.affectedRows) return res.status(404).json({ error: 'Компенсация не найдена' });
     await logAudit({ entityType: 'compensation', entityId: id, action: 'delete', createdBy: auditUser(req), before });

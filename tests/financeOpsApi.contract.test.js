@@ -1,6 +1,7 @@
 const assert = require('assert');
 const path = require('path');
 const express = require('express');
+const { getObservabilitySnapshot } = require('../services/observability');
 
 const dbModulePath = path.resolve(__dirname, '../services/db.js');
 const auditLogs = [];
@@ -198,6 +199,11 @@ async function request(baseUrl, route, options = {}) {
     res = await request(baseUrl, '/api/consumables?city=Санкт-Петербург');
     assert.strictEqual(res.status, 403);
     assert.match(res.data.error, /городу/);
+    assert.strictEqual(getObservabilitySnapshot().cityScopeDeniedByTarget['consumables|/|Санкт-Петербург'], 1);
+    const consumablesQueriesBeforeForbiddenCreate = queries.length;
+    res = await request(baseUrl, '/api/consumables', { method: 'POST', body: { fio: 'Чужой', itemName: 'Ключ', quantity: 1, city: 'Санкт-Петербург', status: 'issued' } });
+    assert.strictEqual(res.status, 403);
+    assert.strictEqual(queries.length, consumablesQueriesBeforeForbiddenCreate);
 
     res = await request(baseUrl, '/api/consumables', { method: 'POST', body: { fio: 'Новый', itemName: 'Ключ', quantity: '1,5', city: 'Москва', status: 'issued' } });
     assert.strictEqual(res.status, 200);
@@ -220,6 +226,11 @@ async function request(baseUrl, route, options = {}) {
     res = await request(baseUrl, '/api/red-list?city=Санкт-Петербург');
     assert.strictEqual(res.status, 403);
     assert.match(res.data.error, /городу/);
+    assert.strictEqual(getObservabilitySnapshot().cityScopeDeniedByTarget['red-list|/|Санкт-Петербург'], 1);
+    const redListQueriesBeforeForbiddenCreate = queries.length;
+    res = await request(baseUrl, '/api/red-list', { method: 'POST', body: { fio: 'Чужой', reason: 'Опоздание', city: 'Санкт-Петербург', specialization: 'Курьер', indicator: 'warning' } });
+    assert.strictEqual(res.status, 403);
+    assert.strictEqual(queries.length, redListQueriesBeforeForbiddenCreate);
 
     res = await request(baseUrl, '/api/red-list/export.csv?indicator=warning');
     assert.strictEqual(res.status, 200);
@@ -265,6 +276,11 @@ async function request(baseUrl, route, options = {}) {
     res = await request(baseUrl, '/api/compensations/stats?from=2026-05-15&to=2026-05-15&city=Санкт-Петербург');
     assert.strictEqual(res.status, 403);
     assert.match(res.data.error, /городу/);
+    assert.strictEqual(getObservabilitySnapshot().cityScopeDeniedByTarget['compensations|/stats|Санкт-Петербург'], 1);
+    const compensationsQueriesBeforeForbiddenCreate = queries.length;
+    res = await request(baseUrl, '/api/compensations', { method: 'POST', body: { date: '2026-05-15', fio: 'Чужая компенсация', reason: 'QR', specialization: 'Курьер', city: 'Санкт-Петербург', amount: '100' } });
+    assert.strictEqual(res.status, 403);
+    assert.strictEqual(queries.length, compensationsQueriesBeforeForbiddenCreate);
 
     res = await request(baseUrl, '/api/compensations/download?from=2026-05-15&to=2026-05-15');
     assert.strictEqual(res.status, 200);
