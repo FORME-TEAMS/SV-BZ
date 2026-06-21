@@ -202,3 +202,4 @@
 - 2026-06-21: закрыта основа пункта 88 — Settings city diagnostics включает `observability.cityScopeDenied` с counters по module и target для выбранного города.
 - 2026-06-21: закрыта основа пункта 89 — polygon-stats operational exports пишут audit events с applied city scope, city filter, exportedCities/files и количеством строк.
 - 2026-06-21: закрыта основа пункта 90 — NRP CSV import preview показывает unknown/forbidden city rows, а bulk upload блокирует строки с unknown/forbidden city до записи.
+- 2026-06-21: закрыта основа пунктов 91–92 — scheduled jobs используют общий runner по всем active cities, возвращают per-city errors и продолжают выполнение остальных городов при ошибке одного города; scheduler test фиксирует частичный успех и ошибку отдельного города.
