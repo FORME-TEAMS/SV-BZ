@@ -188,7 +188,7 @@ async function requestText(baseUrl, route, options = {}) {
     res = await request(baseUrl, '/api/report-form/submissions/1/status', { method: 'PATCH', body: { status: 'in_progress' } });
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.record.status, 'in_progress');
-    assert.ok(auditLogs.some((log) => log.entityType === 'report_form_submission' && log.action === 'status_change'));
+    assert.ok(auditLogs.some((log) => log.entityType === 'report_form_submission' && log.action === 'status_change' && log.after.cityScopeLabel === 'Москва' && log.after.cityFilter === 'Москва'));
 
     res = await request(baseUrl, '/api/report-form/submissions?status=in_progress');
     assert.strictEqual(res.status, 200);
@@ -197,14 +197,20 @@ async function requestText(baseUrl, route, options = {}) {
 
     res = await request(baseUrl, '/api/report-form/submissions?city=Санкт-Петербург');
     assert.strictEqual(res.status, 403);
+    assert.match(res.data.error, /городу/);
     csv = await requestText(baseUrl, '/api/report-form/export.csv?city=Санкт-Петербург');
     assert.strictEqual(csv.status, 403);
+    assert.ok(auditLogs.some((log) => log.entityType === 'security' && log.action === 'city_scope_denied' && log.after.route === '/report-form/export.csv' && log.after.cityScopeLabel === 'Москва'));
 
     res = await request(baseUrl, '/api/report-form/submissions/2/status', { method: 'PATCH', body: { status: 'in_progress' } });
     assert.strictEqual(res.status, 403);
     assert.match(res.data.error, /городу/);
-    assert.ok(auditLogs.some((log) => log.entityType === 'security' && log.action === 'city_scope_denied'));
-    assert.ok(getObservabilitySnapshot().cityScopeDenied >= 1);
+    assert.ok(auditLogs.some((log) => log.entityType === 'security' && log.action === 'city_scope_denied' && log.after.cityScopeLabel === 'Москва'));
+    const denialSnapshot = getObservabilitySnapshot();
+    assert.ok(denialSnapshot.cityScopeDenied >= 3);
+    assert.strictEqual(denialSnapshot.cityScopeDeniedByTarget['report-form|/report-form/submissions|Санкт-Петербург'], 1);
+    assert.strictEqual(denialSnapshot.cityScopeDeniedByTarget['report-form|/report-form/export.csv|Санкт-Петербург'], 1);
+    assert.strictEqual(denialSnapshot.cityScopeDeniedByTarget['report-form|/report-form/submissions/:id/status|Санкт-Петербург'], 1);
 
     res = await request(baseUrl, '/api/report-form/submissions/1/status', { method: 'PATCH', body: { status: 'bad' } });
     assert.strictEqual(res.status, 400);

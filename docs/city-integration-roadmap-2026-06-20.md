@@ -185,3 +185,4 @@
 - 2026-06-21: закрыта основа пунктов 65–66 — heatmap пишет `cityScopeDeniedByTarget` для forbidden files/polygons/operations/upload, contract test фиксирует 403 и отсутствие чтения/записи чужой city data dir.
 - 2026-06-21: закрыта основа пунктов 67–68 — availability-map пишет `cityScopeDeniedByTarget` для forbidden polygons/preview, contract test фиксирует 403 и отсутствие чтения чужих polygon/data files.
 - 2026-06-21: закрыта основа пунктов 69–70 — polygon-machine-filter пишет `cityScopeDeniedByTarget` для forbidden polygons/filter, contract test фиксирует 403 и отсутствие чтения чужих polygon/vendings files.
+- 2026-06-21: закрыта основа пунктов 71–72 — report-form admin list/debug/export/status-denial пишет `cityScopeDeniedByTarget`, audit denial/status payload получает applied city scope, contract test фиксирует forbidden stats/export/status counters.
