@@ -182,3 +182,4 @@
 - 2026-06-21: закрыта основа пунктов 59–60 — salary upload проверяет forbidden city до salary settings/calculation, пишет cityScope denied в observability, удаляет временный upload и contract test фиксирует отсутствие запуска salary calculation.
 - 2026-06-21: закрыта основа пунктов 61–62 — tasks `sync/by-category` проверяет `cityScope` до `ensureTasksTables`/SQL/vendings-файлов, `template.csv` подставляет первый разрешённый город, contract test фиксирует forbidden sync без SQL и `cityScopeDeniedByTarget`.
 - 2026-06-21: закрыта основа пунктов 63–64 — daily-check пишет `cityScopeDeniedByTarget` для forbidden polygons/config/report/collect и contract test фиксирует 403 без создания чужих state/config files.
+- 2026-06-21: закрыта основа пунктов 65–66 — heatmap пишет `cityScopeDeniedByTarget` для forbidden files/polygons/operations/upload, contract test фиксирует 403 и отсутствие чтения/записи чужой city data dir.
