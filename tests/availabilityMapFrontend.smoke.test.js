@@ -27,8 +27,15 @@ assert.ok(js.includes('Нет SLA-данных по выбранному гор�
 assert.ok(js.includes('/api/settings/cities'));
 assert.ok(js.includes("form.append('city', city)"));
 assert.ok(html.includes('id="availabilityCitySelect"'));
+assert.ok(html.includes('id="availabilityCityScopeStatus"'), 'availability map should expose preview city scope status');
+assert.ok(html.includes('id="availabilityExportCityScopeStatus"'), 'availability map should expose export city scope status');
 assert.ok(js.includes("select.disabled = true"));
 assert.ok(js.includes("data.allCities ? 'Все доступные города'"));
+assert.ok(js.includes('function availabilityCityScopeBadgeHtml'), 'availability map should render city scope badge');
+assert.ok(js.includes('availabilityExportCityScopeStatus'), 'availability map should update export city scope badge');
+assert.ok(js.includes('preview: все доступные города'), 'availability preview badge should identify preview context');
+assert.ok(js.includes('export: все доступные города'), 'availability export badge should identify export context');
+assert.ok(js.includes('renderAvailabilityCityScopeStatus(lastAvailabilityData'), 'availability export should refresh city scope badge before GeoJSON export');
 assert.ok(js.includes('debug: ${Object.entries'));
 assert.ok(js.includes("form.append('debug', 'true')"));
 assert.ok(html.includes('id="availabilityDebug"'));

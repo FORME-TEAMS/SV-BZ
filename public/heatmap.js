@@ -5,9 +5,14 @@ function heatmapCityScopeBadgeHtml(scopeLabel, cityFilter = '') {
 
 function renderHeatmapCityScopeStatus(data = {}) {
   const el = document.getElementById('heatmapCityScopeStatus');
-  if (!el) return;
+  const exportEl = document.getElementById('heatmapExportCityScopeStatus');
+  if (!el && !exportEl) return;
   const scopeLabel = data.cityScopeLabel || (Array.isArray(data.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : (data.city || 'Все города'));
-  el.innerHTML = heatmapCityScopeBadgeHtml(scopeLabel, data.cityFilter || data.city || '');
+  const filter = data.cityFilter || data.city || '';
+  const badge = heatmapCityScopeBadgeHtml(scopeLabel, filter ? `preview: ${filter}` : 'preview: все доступные города');
+  const exportBadge = heatmapCityScopeBadgeHtml(scopeLabel, filter ? `export: ${filter}` : 'export: все доступные города');
+  if (el) el.innerHTML = badge;
+  if (exportEl) exportEl.innerHTML = exportBadge;
 }
 
 function markerColor(count){ return count>10?'#ef4444':count>5?'#f59e0b':'#22c55e'; }
@@ -387,6 +392,7 @@ async function initHeatmap(){
 
 
   async function downloadGeoJson(){
+    renderHeatmapCityScopeStatus(lastSuccessData || { cityScopeLabel: 'Все города', city: citySel?.value || '' });
     if (!fileSel.value) return;
     await withApiAction(async () => {
     const mapData = (window.AppStorage?.get('heatmap:lastData', null) || safeParseJson(localStorage.getItem('heatmap:lastData') || 'null', null) || lastSuccessData);
