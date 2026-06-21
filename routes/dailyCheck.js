@@ -12,13 +12,19 @@ const cityScopeForQuery = authService.cityScopeForQuery || (() => []);
 const { resolveCity } = require('../services/cityDirectory');
 const { resolveCityDataDir, cityPolygonDir, cityScopedJsonPath } = require('../services/polygonCityService');
 const { cityMeta: buildCityMeta } = require('../services/cityMeta');
+const { recordCityScopeDenied } = require('../services/observability');
 
 const router = express.Router();
 
 function requestedCity(req) {
   const scope = cityScopeForQuery(req.authUser);
   const city = resolveCity(req.query.city || req.body?.city || scope[0] || 'Москва');
-  if (!canAccessCity(req.authUser, city)) { const error = new Error('Нет доступа к выбранному городу'); error.status = 403; throw error; }
+  if (!canAccessCity(req.authUser, city)) {
+    recordCityScopeDenied({ module: 'daily-check', route: req.route?.path || req.path || req.originalUrl || 'unknown', city, user: req.authUser?.login || req.authUser?.username || '' });
+    const error = new Error('Нет доступа к выбранному городу');
+    error.status = 403;
+    throw error;
+  }
   return city;
 }
 
