@@ -6,6 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const bookingsRouter = require('../routes/bookings');
+const { getObservabilitySnapshot } = require('../services/observability');
 
 function listen(app) {
   return new Promise((resolve) => {
@@ -58,14 +59,47 @@ async function request(baseUrl, route, options = {}) {
     globalServer.close();
   }
 
+  const deniedByTargetBeforeScoped = { ...getObservabilitySnapshot().cityScopeDeniedByTarget };
+
   const scopedApp = express();
-  scopedApp.use((req, _res, next) => { req.authUser = { login: 'msk', role: 'manager', cityScope: ['Москва'] }; next(); });
+  scopedApp.use(express.json());
+  scopedApp.use((req, _res, next) => { req.authUser = { login: 'msk', role: 'admin', cityScope: ['Москва'] }; next(); });
   scopedApp.use('/api/bookings', bookingsRouter);
   const scopedServer = await listen(scopedApp);
   try {
-    const denied = await request(`http://127.0.0.1:${scopedServer.address().port}`, '/api/bookings/schedule/zones?roleType=engineer&city=Санкт-Петербург');
-    assert.strictEqual(denied.status, 403);
-    assert.match(denied.data.error, /городу/);
+    const scopedBaseUrl = `http://127.0.0.1:${scopedServer.address().port}`;
+    const sourceFsAccess = [];
+    const originalFs = { existsSync: fs.existsSync, readdirSync: fs.readdirSync, statSync: fs.statSync, readFileSync: fs.readFileSync };
+    const trackSourcePath = (method, targetPath) => {
+      const normalized = String(targetPath || '');
+      if (normalized === dir || normalized.startsWith(`${dir}${path.sep}`)) sourceFsAccess.push(`${method}:${normalized}`);
+    };
+    for (const method of Object.keys(originalFs)) {
+      fs[method] = (...args) => {
+        trackSourcePath(method, args[0]);
+        return originalFs[method](...args);
+      };
+    }
+    try {
+      let denied = await request(scopedBaseUrl, '/api/bookings/source?city=Санкт-Петербург');
+      assert.strictEqual(denied.status, 403);
+      assert.match(denied.data.error, /городу/);
+
+      denied = await request(scopedBaseUrl, '/api/bookings/schedule/zones?roleType=engineer&city=Санкт-Петербург');
+      assert.strictEqual(denied.status, 403);
+      assert.match(denied.data.error, /городу/);
+
+      denied = await request(scopedBaseUrl, '/api/bookings/schedule/zones', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'КУР_СПБ_Центр', roleType: 'courier', city: 'Санкт-Петербург' }) });
+      assert.strictEqual(denied.status, 403);
+      assert.match(denied.data.error, /городу/);
+    } finally {
+      Object.assign(fs, originalFs);
+    }
+    assert.deepStrictEqual(sourceFsAccess, []);
+
+    const observability = getObservabilitySnapshot();
+    assert.strictEqual((observability.cityScopeDeniedByTarget['bookings|/source|Санкт-Петербург'] || 0) - (deniedByTargetBeforeScoped['bookings|/source|Санкт-Петербург'] || 0), 1);
+    assert.strictEqual((observability.cityScopeDeniedByTarget['bookings|/schedule/zones|Санкт-Петербург'] || 0) - (deniedByTargetBeforeScoped['bookings|/schedule/zones|Санкт-Петербург'] || 0), 2);
   } finally {
     scopedServer.close();
   }

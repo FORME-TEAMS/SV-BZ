@@ -4,6 +4,7 @@ const { parseCsvFile, csvEscape } = require('./csvService');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
 const { getPool } = require('./db');
 const { pickLatestVendingsFile } = require('./vendingsFileService');
+const { getVendingsIndex } = require('./vendingsIndexService');
 const { cityFolderCode, listCities, resolveCity } = require('./cityDirectory');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
@@ -84,8 +85,8 @@ function prewarmPolygonStatsVendingsCache(dataDir = DEFAULT_DATA_DIR, options = 
   const vendingsDir = resolveVendingsDataDir(dataDir);
   const vendings = pickVendingsFile(vendingsDir);
   if (!vendings || !fs.existsSync(vendings.fullPath)) return null;
-  const rows = parseVendingsForPolygonStats(vendings.fullPath, options);
-  return { vendingsFile: vendings.name, fullPath: vendings.fullPath, rows: rows.length };
+  const index = getVendingsIndex(vendingsDir, options);
+  return { vendingsFile: vendings.name, fullPath: vendings.fullPath, rows: index.rows.length, index: index.metadata };
 }
 
 function parseDateMs(value) {
@@ -407,6 +408,20 @@ function parseVendingsForPolygonStats(filePath, { now = new Date(), includeRawVa
   return rememberVendingsParseCache(cacheKey, mappedRows);
 }
 
+
+function machineVisibilityReason(row, nrpDisplayNumbers = null) {
+  const nrpNumbers = normalizeNrpDisplayNumbers(nrpDisplayNumbers);
+  if (row.isTransientNotResponding) return 'hidden: offline <24h without NRP';
+  if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) return 'hidden: invalid coordinates';
+  if (isExcludedVendingType(row.vendingType)) return 'hidden: excluded vending type';
+  if (isExcludedMachine(row)) return 'hidden: excluded machine prefix';
+  if (isTaxiMachine(row)) return 'hidden: taxi';
+  if (isHiddenLocation(row.placeName) || row.isHiddenInVendings) return 'hidden: hidden location';
+  if (shouldHideNotRespondingFromPolygonStats(row)) return nrpNumbers?.has(normalizeText(row.displayNumber)) ? 'visible on map: hidden from stats because NRP in DB' : 'visible on map: offline >24h without NRP';
+  if (isAvailabilityExcludedLocation(row)) return 'included: excluded from availability';
+  return 'included';
+}
+
 function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', includeMachines = true, now = new Date(), machinesLimit = 1000, nrpDisplayNumbers = null } = {}) {
   dataDir = resolveCityDataDir(dataDir, city);
   polygonsDir = resolveCityPolygonsDir(polygonsDir, dataDir, city);
@@ -417,7 +432,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   if (polygon && !selectedPolygon) throw new Error('Полигон не найден');
   const polygonNames = listPolygonFiles(polygonsDir);
   const allPolygons = polygonNames.map((name) => readPolygon(name, polygonsDir)).filter(Boolean);
-  const rows = applyNrpNotRespondingScope(parseVendingsForPolygonStats(vendings.fullPath, { now }), nrpDisplayNumbers, now);
+  const rows = applyNrpNotRespondingScope(getVendingsIndex(resolveVendingsDataDir(dataDir), { now }).rows, nrpDisplayNumbers, now);
   const rowInStatsScope = (row) => {
     if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) return false;
     if (selectedPolygon) return pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry);
@@ -541,6 +556,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
       offlineSince: row.offlineSince,
       offlineHours: row.offlineHours,
       isOfflineOver24h: row.isOfflineOver24h,
+      visibilityReason: machineVisibilityReason(row, nrpDisplayNumbers),
       lat: row.lat,
       lon: row.lon
     }));
@@ -580,15 +596,25 @@ function buildExcludedMachinesExport({ polygon = '', dataDir = DEFAULT_DATA_DIR,
   const parsed = parseCsvFile(vendings.fullPath, { headers: true });
   const sourceRows = applyNrpNotRespondingScope(parseVendingsForPolygonStats(vendings.fullPath, { now, includeRawValues: true, cache: false }), nrpDisplayNumbers, now);
   const entries = excludedMachineEntries({ rows: sourceRows, selectedPolygon });
-  const headers = ['applied_city_scope', 'applied_city_filter', 'excluded_reason', ...parsed.headers];
-  const csvRows = [headers, ...entries.map((entry) => [resolvedCity, resolvedCity, entry.reason, ...entry.row.rawValues])];
+  const extraHeaders = ['nrpInDb', 'offlineDurationHours', 'availabilityImpact', 'publicMapVisibility'];
+  const headers = ['applied_city_scope', 'applied_city_filter', 'excluded_reason', ...extraHeaders, ...parsed.headers];
+  const nrpNumbers = normalizeNrpDisplayNumbers(nrpDisplayNumbers);
+  const extraValues = (entry) => {
+    const row = entry.row;
+    const nrpInDb = nrpNumbers?.has(normalizeText(row.displayNumber)) ? 'yes' : 'no';
+    const offlineDurationHours = row.offlineHours ?? '';
+    const availabilityImpact = isAvailabilityExcludedLocation(row) || shouldHideNotRespondingFromPolygonStats(row) ? 'excluded' : 'included';
+    const publicMapVisibility = row.status === 'not_responding' && row.isOfflineOver24h && nrpInDb === 'no' ? 'visible' : 'hidden';
+    return [nrpInDb, offlineDurationHours, availabilityImpact, publicMapVisibility];
+  };
+  const csvRows = [headers, ...entries.map((entry) => [resolvedCity, resolvedCity, entry.reason, ...extraValues(entry), ...entry.row.rawValues])];
   return {
     city: resolvedCity,
     vendingsFile: vendings.name,
     selectedPolygon: selectedPolygon?.name || '',
     count: entries.length,
     headers,
-    rows: entries.map((entry) => ({ reason: entry.reason, values: entry.row.rawValues })),
+    rows: entries.map((entry) => ({ reason: entry.reason, extraValues: extraValues(entry), values: entry.row.rawValues })),
     csv: csvRows.map((row) => row.map((cell) => csvEscape(cell, ';')).join(';')).join('\n')
   };
 }
@@ -599,7 +625,7 @@ function buildHiddenMachinesExport(options = {}) {
   const reasonIndex = header.indexOf('excluded_reason');
   const hiddenRows = exportData.rows.filter((entry) => entry.reason === '@' || entry.reason === 'Hidden=true');
   const csvRows = [header, ...hiddenRows.map((entry) => {
-    const row = [exportData.city, exportData.city, entry.reason, ...entry.values];
+    const row = [exportData.city, exportData.city, entry.reason, ...(entry.extraValues || []), ...entry.values];
     if (reasonIndex >= 0) row[reasonIndex] = entry.reason;
     return row;
   })];

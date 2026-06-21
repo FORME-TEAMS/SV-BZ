@@ -31,6 +31,7 @@ require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: {
 require.cache[salarySettingsPath] = { id: salarySettingsPath, filename: salarySettingsPath, loaded: true, exports: { getSalarySettings: async () => ({}), updateSalarySettings: async () => ({}), DEFAULT_SALARY_SETTINGS: {} } };
 
 const { app, signAuth } = require('../server');
+const { recordCityScopeDenied } = require('../services/observability');
 app.locals.polygonStatsDataDir = tempDir;
 app.locals.polygonStatsPolygonsDir = path.join(tempDir, 'polygons');
 fs.mkdirSync(app.locals.polygonStatsPolygonsDir, { recursive: true });
@@ -60,6 +61,8 @@ async function jsonRequest(base, route, options = {}) {
     assert.ok(fs.existsSync(path.join(tempDir, 'kazan', 'polygons')));
     assert.ok(result.data.cities.some((city) => city.name === 'Казань' && city.polygonsDir.endsWith(path.join('kazan', 'polygons'))));
 
+    recordCityScopeDenied({ module: 'tasks', route: '/export/filtered.csv', city: 'Казань', user: 'settings-contract' });
+    recordCityScopeDenied({ module: 'heatmap', route: '/files', city: 'Казань', user: 'settings-contract' });
     result = await jsonRequest(base, '/api/settings/cities/kazan/diagnostics', { headers: authHeaders });
     assert.strictEqual(result.response.status, 200);
     assert.strictEqual(result.data.city.name, 'Казань');
@@ -67,6 +70,25 @@ async function jsonRequest(base, route, options = {}) {
     assert.strictEqual(result.data.files.dataDirExists, true);
     assert.strictEqual(result.data.files.polygonsDirExists, true);
     assert.ok(Array.isArray(result.data.warnings));
+    assert.strictEqual(result.data.observability.cityScopeDenied.byModule.tasks, 1);
+    assert.strictEqual(result.data.observability.cityScopeDenied.byModule.heatmap, 1);
+    assert.ok(result.data.observability.cityScopeDenied.byTarget['tasks|/export/filtered.csv|Казань']);
+
+    fs.writeFileSync(path.join(tempDir, 'vendings.csv'), [
+      'DisplayNumber,PlaceName,Address,Status,LocationLatitude,LocationLongitude,CellsTotal,FreeCellsCount',
+      '1001,Точка,Адрес,ok,55.75,37.61,10,0'
+    ].join('\n'));
+    result = await jsonRequest(base, '/api/settings/vendings/diagnostics', { headers: authHeaders });
+    assert.strictEqual(result.response.status, 200);
+    assert.strictEqual(result.data.source.found, true);
+    assert.strictEqual(result.data.index.sourceFile, 'vendings.csv');
+    assert.strictEqual(result.data.index.rows, 1);
+
+    result = await jsonRequest(base, '/api/settings/vendings/rebuild-index', { method: 'POST', headers: authHeaders });
+    assert.strictEqual(result.response.status, 200);
+    assert.strictEqual(result.data.success, true);
+    assert.strictEqual(result.data.index.sourceFile, 'vendings.csv');
+    assert.strictEqual(result.data.index.rows, 1);
 
     result = await jsonRequest(base, '/api/settings/cities/kazan', {
       method: 'PUT',
@@ -94,7 +116,17 @@ async function jsonRequest(base, route, options = {}) {
     assert.strictEqual(result.response.status, 400);
 
     const geojson = JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[49, 55], [49, 56], [50, 56], [50, 55], [49, 55]]] }, properties: {} });
-    const form = new FormData();
+    let form = new FormData();
+    form.append('geojsonFile', new Blob([geojson], { type: 'application/geo+json' }), 'kazan-zone.geojson');
+    result = await jsonRequest(base, '/api/settings/polygon-cities/preview', { method: 'POST', headers: authHeaders, body: form });
+    assert.strictEqual(result.response.status, 200);
+    assert.strictEqual(result.data.preview.valid, true);
+    assert.deepStrictEqual(result.data.preview.bbox, [49, 55, 50, 56]);
+    assert.strictEqual(result.data.preview.featureCount, 1);
+    assert.strictEqual(result.data.preview.pointCount, 5);
+    assert.match(result.data.preview.hash, /^[a-f0-9]{64}$/);
+
+    form = new FormData();
     form.append('city', 'Казань');
     form.append('name', 'kazan-zone.geojson');
     form.append('geojsonFile', new Blob([geojson], { type: 'application/geo+json' }), 'kazan-zone.geojson');
@@ -102,7 +134,28 @@ async function jsonRequest(base, route, options = {}) {
     assert.strictEqual(result.response.status, 201);
     assert.strictEqual(result.data.result.city, 'Казань');
     assert.strictEqual(result.data.result.polygon, 'kazan-zone.geojson');
+    assert.strictEqual(result.data.result.featureCount, 1);
+    assert.match(result.data.result.hash, /^[a-f0-9]{64}$/);
     assert.ok(fs.existsSync(path.join(tempDir, 'kazan', 'polygons', 'kazan-zone.geojson')));
+
+    const overwriteGeojson = JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[49.1, 55.1], [49.1, 55.9], [49.9, 55.9], [49.9, 55.1], [49.1, 55.1]]] }, properties: {} });
+    form = new FormData();
+    form.append('city', 'Казань');
+    form.append('name', 'kazan-zone.geojson');
+    form.append('geojsonFile', new Blob([overwriteGeojson], { type: 'application/geo+json' }), 'kazan-zone.geojson');
+    result = await jsonRequest(base, '/api/settings/polygon-cities/upload', { method: 'POST', headers: authHeaders, body: form });
+    assert.strictEqual(result.response.status, 201);
+    assert.ok(result.data.result.archivePath && fs.existsSync(result.data.result.archivePath));
+    const archivePath = result.data.result.archivePath;
+
+    result = await jsonRequest(base, '/api/settings/polygon-cities/rollback', {
+      method: 'POST',
+      headers: { ...authHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ city: 'Казань', name: 'kazan-zone.geojson', archivePath })
+    });
+    assert.strictEqual(result.response.status, 200);
+    assert.strictEqual(result.data.result.polygon, 'kazan-zone.geojson');
+    assert.ok(fs.readFileSync(path.join(tempDir, 'kazan', 'polygons', 'kazan-zone.geojson'), 'utf8').includes('49'));
   } finally {
     server.close();
   }

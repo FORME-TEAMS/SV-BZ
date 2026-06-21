@@ -15,6 +15,12 @@ assert.ok(html.includes('cityScopeLabel:json.cityScopeLabel'), 'tasks meta loade
 assert.ok(html.includes('cityFilter:json.cityFilter'), 'tasks meta loader should read cityFilter from API');
 assert.ok(html.includes('Нет задач по текущим фильтрам для города'), 'tasks empty state should include city context');
 assert.ok(html.includes('renderTaskCityScopeStatus();\n  window.open'), 'tasks export should refresh visible city scope before opening CSV');
+
+assert.ok(html.includes('id="taskImportCityScopeStatus" role="status" aria-live="polite"'), 'tasks import block should expose city scope status region');
+assert.ok(html.includes('taskImportCityScopeStatus'), 'tasks import status should be wired in ids');
+assert.ok(html.includes('function renderTaskImportCityScopeStatus()'), 'tasks page should render import city scope separately');
+assert.ok(html.includes('renderTaskImportCityScopeStatus();'), 'tasks page should refresh import city scope from preview/meta flows');
+assert.ok(html.includes("el.importCity.addEventListener('change',()=>renderTaskImportCityScopeStatus());"), 'tasks import city change should refresh city scope status');
 assert.match(pkg, /tests\/tasksFrontendCityContext\.test\.js/, 'npm test should run tasks frontend city context regression');
 
 console.log('tasksFrontendCityContext.test.js passed');

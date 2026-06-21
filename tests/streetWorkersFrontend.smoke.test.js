@@ -13,6 +13,7 @@ const migration = fs.readFileSync('migrations/014_street_worker_machines.sql', '
 assert.ok(html.includes('Уличники'));
 assert.ok(html.includes('streetWorkersGrid'));
 assert.ok(html.includes('streetWorkersExport'));
+assert.ok(html.includes('/data/vendings*.csv'));
 assert.ok(html.includes('/street-workers.js'));
 assert.ok(js.includes('/api/street-workers/machines'));
 assert.ok(js.includes('/api/me'));

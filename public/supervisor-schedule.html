@@ -12,10 +12,10 @@
 </head>
 <body data-page="supervisor-schedule">
 <div class="desktop-container"><div class="desktop-wrapper"><aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside><main class="desktop-main"><div class="sv-wrap">
-  <section class="sv-hero"><div class="sv-kicker">Отдельный модуль</div><h1 class="sv-title">График супервайзеров</h1><p class="sv-subtitle">Сформируйте недельный график по своим параметрам: добавьте СВ, задайте 2–3 дня дежурства на человека, нажмите «Генерировать», отредактируйте дни вручную и выгрузите CSV.</p></section>
+  <section class="sv-hero"><div class="sv-kicker">Отдельный модуль</div><h1 class="sv-title">График супервайзеров</h1><p class="sv-subtitle">Сформируйте недельный график по своим параметрам: добавьте СВ, задайте 2–3 дня дежурства на человека: генератор ставит ровно 2 дежурных СВ в день, не допускает меньше 2 дежурств у СВ и по возможности не назначает ПН тем, кто дежурил в прошлое ВС. Каждое нажатие «Генерировать» даёт новый вариант при тех же ограничениях: отредактируйте дни вручную и выгрузите CSV.</p></section>
   <section class="sv-card"><div class="sv-controls">
     <div class="sv-field"><label for="svStart">Неделя с</label><input id="svStart" type="date"></div>
-    <div class="sv-field"><label for="svMinSupport">Мин. дежурств</label><input id="svMinSupport" type="number" min="0" max="7" value="2"></div>
+    <div class="sv-field"><label for="svMinSupport">Мин. дежурств</label><input id="svMinSupport" type="number" min="2" max="7" value="2"></div>
     <div class="sv-field"><label for="svMaxSupport">Макс. дежурств</label><input id="svMaxSupport" type="number" min="0" max="7" value="3"></div>
     <button class="sv-btn" id="svGenerate" type="button">Генерировать</button>
     <button class="sv-btn secondary" id="svExport" type="button">Выгрузить CSV</button><span class="sv-message" id="svMessage"></span>

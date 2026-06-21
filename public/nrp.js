@@ -106,6 +106,19 @@ function renderNrpCityScopeStatus() {
     });
 }
 
+function renderNrpForbiddenCityMessage(city, error) {
+    const cityLabel = city || nrpCityMeta.cityFilter || 'запрошенному городу';
+    const text = `Нет доступа к городу NRP: ${cityLabel}. Выберите город из вашего cityScope или обратитесь к администратору.`;
+    const details = error?.message && !String(error.message).includes(cityLabel) ? ` (${escapeHtml(error.message)})` : '';
+    const html = `${cityScopeBadgeHtml(nrpCityMeta.cityScopeLabel || 'Все города', city || nrpCityMeta.cityFilter || '')} <span class="finance-empty-city-scope">${escapeHtml(text)}${details}</span>`;
+    ['nrpCityScopeStatusDesktop', 'nrpCityScopeStatusMobile'].forEach((id) => {
+        const element = document.getElementById(id);
+        if (element) element.innerHTML = html;
+    });
+    setTableStatus(text);
+    return text;
+}
+
 
 function canEditCreatedBy(role) {
     return role === 'admin';
@@ -528,10 +541,13 @@ async function renderTables() {
     attachBulkDeleteHandlers(filtered, canBulkSelectTab);
   } catch (e) {
     console.error('Error loading data:', e);
-    const errorHtml = '<tbody><tr><td colspan="6">Ошибка загрузки данных</td></tr></tbody>';
+    const city = currentNrpCityFilter();
+    const isForbiddenCity = /нет доступа|forbidden|403/i.test(String(e?.message || ''));
+    const message = isForbiddenCity ? renderNrpForbiddenCityMessage(city, e) : `Ошибка загрузки: ${e?.message || 'неизвестно'}`;
+    const errorHtml = `<tbody><tr><td colspan="9"><span class="${isForbiddenCity ? 'finance-empty-city-scope' : ''}">${escapeHtml(isForbiddenCity ? message : 'Ошибка загрузки данных')}</span></td></tr></tbody>`;
     if (t1) t1.innerHTML = errorHtml;
     if (t2) t2.innerHTML = errorHtml;
-    setTableStatus(`Ошибка загрузки: ${e?.message || 'неизвестно'}`);
+    if (!isForbiddenCity) setTableStatus(message);
     updateNrpPaginationInfo();
   } finally {
     setNrpLoadingState(false);
@@ -714,7 +730,12 @@ async function previewNrpUpload(inputId) {
         const missing = (json.missingHeaders || []).map((item) => item.title).join(', ');
         const rowErrors = (json.missingRows || []).map((item) => `строка ${item.row}: ${item.missingFields.join(', ')}`).join('; ');
         const cityWarnings = json.cityWarnings || {};
-        const cityWarningText = Number(cityWarnings.unknownCity || 0) ? `<br>Предупреждение: неизвестный город в строках: <b>${cityWarnings.unknownCity}</b>` : '';
+        const unknownRows = (cityWarnings.unknownRows || []).map((item) => `строка ${item.row}: ${item.city}`).join('; ');
+        const forbiddenRows = (cityWarnings.forbiddenRows || []).map((item) => `строка ${item.row}: ${item.city}`).join('; ');
+        const cityWarningText = [
+            Number(cityWarnings.unknownCity || 0) ? `Неизвестный город: <b>${cityWarnings.unknownCity}</b>${unknownRows ? ` (${escapeHtml(unknownRows)})` : ''}` : '',
+            Number(cityWarnings.forbiddenCity || 0) ? `Недоступный город: <b>${cityWarnings.forbiddenCity}</b>${forbiddenRows ? ` (${escapeHtml(forbiddenRows)})` : ''}` : ''
+        ].filter(Boolean).map((line) => `<br>Предупреждение: ${line}`).join('');
         previewEl.innerHTML = `<b>Preview импорта</b><br>Найденные колонки: ${escapeHtml(columns)}<br>Будет добавлено: <b>${json.added || 0}</b>, пропущено дублей: <b>${json.skippedDuplicates || 0}</b>, строк в файле: <b>${json.uploaded || 0}</b>${missing ? `<br>Не хватает колонок: ${escapeHtml(missing)}` : ''}${rowErrors ? `<br>Ошибки строк: ${escapeHtml(rowErrors)}` : ''}${cityWarningText}<br>${json.success ? 'Проверьте цифры и нажмите «Создать слоты» для подтверждения.' : 'Исправьте файл перед загрузкой.'}`;
         setHidden(previewEl, false);
     } catch (error) {

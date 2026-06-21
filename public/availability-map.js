@@ -24,9 +24,14 @@ function availabilityCityScopeBadgeHtml(scopeLabel, cityFilter = '') {
 
 function renderAvailabilityCityScopeStatus(data = {}) {
   const el = document.getElementById('availabilityCityScopeStatus');
-  if (!el) return;
+  const exportEl = document.getElementById('availabilityExportCityScopeStatus');
+  if (!el && !exportEl) return;
   const scopeLabel = data.cityScopeLabel || (data.allCities ? 'Все доступные города' : (Array.isArray(data.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : 'Все города'));
-  el.innerHTML = availabilityCityScopeBadgeHtml(scopeLabel, data.cityFilter || data.selectedCity || '');
+  const filter = data.cityFilter || data.selectedCity || '';
+  const badge = availabilityCityScopeBadgeHtml(scopeLabel, filter ? `preview: ${filter}` : 'preview: все доступные города');
+  const exportBadge = availabilityCityScopeBadgeHtml(scopeLabel, filter ? `export: ${filter}` : 'export: все доступные города');
+  if (el) el.innerHTML = badge;
+  if (exportEl) exportEl.innerHTML = exportBadge;
 }
 
 function statusRadius(point) {
@@ -233,6 +238,7 @@ async function loadAvailabilityPolygons() {
 }
 
 function downloadAvailabilityGeoJson() {
+  renderAvailabilityCityScopeStatus(lastAvailabilityData || { cityScopeLabel: 'Все доступные города' });
   if (!lastAvailabilityData || !Array.isArray(lastAvailabilityData.points) || !lastAvailabilityData.points.length) {
     setAvailabilityStatus('Нет точек для экспорта в GeoJSON', 'error');
     return;

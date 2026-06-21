@@ -52,6 +52,8 @@ async function request(baseUrl, route) {
     assert.strictEqual(res.data.selectedPolygon, 'Корецкий.geojson');
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2003']);
     assert.strictEqual(res.data.excludedNrpCount, 1);
+    assert.strictEqual(res.data.stats.availabilityPercent, 66.67);
+    assert.strictEqual(res.data.stats.notResponding, 1);
     assert.deepStrictEqual(res.data.mapInfo, { state: 'offline', visibleOfflineOver24hWithoutNrp: 1, hiddenInNrp: 1, offlineOver24hInNrp: 1, offlineUnder24h: 1 });
     assert.strictEqual(res.data.cache.hit, false);
     assert.strictEqual(res.data.cache.ttlSeconds, 60);
@@ -67,6 +69,18 @@ async function request(baseUrl, route) {
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['2003']);
     assert.strictEqual(res.data.machines[0].isOfflineOver24h, true);
+    res = await request(baseUrl, '/api/polygon-stats/public-map/diagnostics?state=problem');
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(res.data, {
+      city: 'Москва',
+      vendingsFile: 'vendings (2).csv',
+      selectedPolygon: 'Корецкий.geojson',
+      hiddenNrp: 1,
+      offlineUnder24h: 1,
+      offlineOver24hWithoutNrp: 1,
+      invalidCoords: 0,
+      mapInfo: { state: 'offline', visibleOfflineOver24hWithoutNrp: 1, hiddenInNrp: 1, offlineOver24hInNrp: 1, offlineUnder24h: 1 }
+    });
   } finally { server.close(); }
   console.log('polygonStatsPublicMapApi.contract.test.js passed');
 })().catch((error) => { console.error(error); process.exit(1); });

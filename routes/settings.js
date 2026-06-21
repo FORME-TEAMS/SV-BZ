@@ -8,7 +8,9 @@ const { listAuditLogs, logAudit } = require('../services/auditService');
 const { MODULES } = require('../config/modules');
 const { validateUserPayload } = require('../services/requestValidation');
 const { listCities, addCity, updateCity, setCityActive } = require('../services/cityDirectory');
-const { listPolygonCityAdmin, assignPolygonToCity, savePolygonForCity, ensureCityPolygonDir, adminCityPolygonDir } = require('../services/polygonCityService');
+const { listPolygonCityAdmin, assignPolygonToCity, savePolygonForCity, rollbackPolygonForCity, analyzeGeoJson, ensureCityPolygonDir, adminCityPolygonDir } = require('../services/polygonCityService');
+const { vendingsIndexDiagnostics, rebuildVendingsIndex } = require('../services/vendingsIndexService');
+const { getObservabilitySnapshot } = require('../services/observability');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
@@ -59,6 +61,21 @@ function cityByIdentifier(req, identifier = '') {
   return settingsCities(req).find((city) => [city.name, city.key, city.folderCode].some((value) => String(value || '').trim().toLowerCase() === needle));
 }
 
+
+function cityScopeDeniedDiagnostics(cityName = '') {
+  const snapshot = getObservabilitySnapshot();
+  const city = String(cityName || '').trim();
+  const byTarget = {};
+  const byModule = {};
+  Object.entries(snapshot.cityScopeDeniedByTarget || {}).forEach(([key, count]) => {
+    const [module = 'unknown', route = 'unknown', deniedCity = 'unknown'] = key.split('|');
+    if (city && deniedCity !== city) return;
+    byTarget[key] = count;
+    byModule[module] = (byModule[module] || 0) + Number(count || 0);
+  });
+  return { total: Object.values(byTarget).reduce((sum, count) => sum + Number(count || 0), 0), byModule, byTarget };
+}
+
 function cityDiagnostics(req, identifier = '') {
   const city = cityByIdentifier(req, identifier);
   if (!city) throw new Error('Город не найден');
@@ -95,9 +112,29 @@ function cityDiagnostics(req, identifier = '') {
       monthlyExists: Boolean(req.app.locals.polygonStatsMonthlyAveragesPath && fs.existsSync(req.app.locals.polygonStatsMonthlyAveragesPath))
     },
     modules: city.modules || {},
+    observability: { cityScopeDenied: cityScopeDeniedDiagnostics(city.name) },
     warnings
   };
 }
+
+
+router.get('/vendings/diagnostics', async (req, res) => {
+  try {
+    res.json(vendingsIndexDiagnostics(req.app.locals.polygonStatsDataDir));
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.post('/vendings/rebuild-index', async (req, res) => {
+  try {
+    const index = rebuildVendingsIndex(req.app.locals.polygonStatsDataDir);
+    await logAudit({ entityType: 'vendings', entityId: index.metadata.sourceFile || 'vendings.csv', action: 'rebuild_index', createdBy: req.authUser?.login, after: index.metadata });
+    res.json({ success: true, index: index.metadata });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
 
 router.get('/cities/:city/diagnostics', async (req, res) => {
   try {
@@ -142,6 +179,27 @@ router.get('/polygon-cities', async (req, res) => {
     res.json(listPolygonCityAdmin(polygonAdminOptions(req)));
   } catch (error) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+
+router.post('/polygon-cities/preview', upload.single('geojsonFile'), async (req, res) => {
+  try {
+    const geojson = req.file?.buffer ? req.file.buffer.toString('utf8') : String(req.body?.geojson || '');
+    if (!geojson) throw new Error('Прикрепите GeoJSON файл');
+    res.json({ success: true, preview: analyzeGeoJson(geojson) });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+router.post('/polygon-cities/rollback', async (req, res) => {
+  try {
+    const result = rollbackPolygonForCity({ ...(req.body || {}), dataDir: req.app.locals.polygonStatsDataDir });
+    await logAudit({ entityType: 'polygon_city', entityId: result.polygon, action: 'rollback', createdBy: req.authUser?.login, after: result });
+    res.json({ success: true, result });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
   }
 });
 

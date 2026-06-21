@@ -2677,8 +2677,9 @@ body[data-page="polygon-stats"] .polygon-stats-source-note{margin-top:12px!impor
 body[data-page="polygon-stats"] .polygon-stats-source-note code{color:#fff;background:rgba(15,23,42,.22);border-radius:6px;padding:1px 5px}
 .finance-city-scope-badge{display:inline-flex;align-items:center;gap:6px;width:max-content;max-width:100%;padding:6px 10px;border:1px solid #fde68a;border-radius:999px;background:#fffbeb;color:#92400e;font-size:12px;font-weight:700;line-height:1.2;white-space:normal}
 .finance-city-scope-badge::before{content:'🏙';font-size:13px;line-height:1}
+.finance-empty-city-scope{display:inline-flex;align-items:center;gap:6px;margin-left:8px;padding:6px 10px;border:1px solid #fecaca;border-radius:999px;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:700;line-height:1.2}
 .finance-city-scope-muted{margin-top:6px;color:var(--text-secondary);font-size:12px}
-@media(max-width:768px){.finance-city-scope-badge{width:100%;box-sizing:border-box;justify-content:center}.finance-city-scope-muted{text-align:center}}
+@media(max-width:768px){.finance-city-scope-badge,.finance-empty-city-scope{width:100%;box-sizing:border-box;justify-content:center;margin-left:0;margin-top:6px}.finance-city-scope-muted{text-align:center}}
 
 /* Street workers module */
 .street-workers-page{display:flex;flex-direction:column;gap:18px;padding:24px;}

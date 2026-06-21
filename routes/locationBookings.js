@@ -4,6 +4,8 @@ const { readBookings } = require('../services/csvParser');
 const { getPool } = require('../services/db');
 const { normalizeZone } = require('../config/zones');
 const bookingsRouter = require('./bookings');
+const { canAccessCity } = require('../services/authService');
+const { recordCityScopeDenied } = require('../services/observability');
 const DEFAULT_PUBLIC_CITY = 'Москва';
 
 const router = express.Router();
@@ -15,6 +17,19 @@ const publicBookingRateBuckets = new Map();
 
 function locationBookingCityMeta(city = DEFAULT_PUBLIC_CITY) {
   return { cityScope: [city], cityScopeLabel: city, cityFilter: city };
+}
+
+function assertLocationBookingCityAccess(req, city = DEFAULT_PUBLIC_CITY) {
+  if (canAccessCity(req.authUser, city)) return city;
+  recordCityScopeDenied({
+    module: 'location-bookings',
+    route: req.route?.path || req.path || req.originalUrl || 'unknown',
+    city,
+    user: req.authUser?.login || req.authUser?.username || ''
+  });
+  const error = new Error('Нет доступа к выбранному городу');
+  error.status = 403;
+  throw error;
 }
 
 function normalizeDate(value) {
@@ -179,14 +194,16 @@ async function createPublicBooking({ app, fullname, date, zoneName, roleType: re
 
 router.get('/public/location-bookings/availability', async (req, res) => {
   try {
+    assertLocationBookingCityAccess(req);
     res.json(await buildAvailability({ app: req.app, startDate: req.query.startDate, days: req.query.days, requestedRoleType: req.query.roleType }));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 
 router.post('/public/location-bookings', publicBookingRateLimit, async (req, res) => {
   try {
+    assertLocationBookingCityAccess(req);
     res.status(201).json(await createPublicBooking({ app: req.app, fullname: req.body?.fullname, date: req.body?.date, zoneName: req.body?.zoneName, roleType: req.body?.roleType }));
   } catch (error) {
     res.status(error.status || 400).json({ error: error.message });
@@ -195,6 +212,7 @@ router.post('/public/location-bookings', publicBookingRateLimit, async (req, res
 
 router.get('/location-bookings', async (req, res) => {
   try {
+    assertLocationBookingCityAccess(req);
     const start = normalizeDate(req.query.from) || todayIso();
     const days = requestedDays(req.query.days || 30);
     const dates = Array.from({ length: days }, (_, index) => addDaysIso(start, index));
@@ -203,9 +221,9 @@ router.get('/location-bookings', async (req, res) => {
     const rows = await listExistingPublicBookings(pool, dates);
     res.json({ success: true, ...locationBookingCityMeta(), bookings: rows.map((row) => ({ id: row.id, date: formatDbDate(row.booking_date), fullname: row.fullname, location: row.location_name, zoneName: row.zone_name, createdAt: row.created_at })) });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 
-router._private = { buildAvailability, createPublicBooking, publicLocationName, ensureLocationBookingTable, matchedPublicBookings: listExistingPublicBookings, publicBookingRateLimit };
+router._private = { buildAvailability, createPublicBooking, publicLocationName, ensureLocationBookingTable, matchedPublicBookings: listExistingPublicBookings, publicBookingRateLimit, assertLocationBookingCityAccess };
 module.exports = router;

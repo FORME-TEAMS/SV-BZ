@@ -350,6 +350,30 @@ function millisecondsUntilNextDailyCheckRun(now = new Date()) {
     return next.getTime() - now.getTime();
 }
 
+function activeScheduledCities() {
+    return listCities().filter((city) => city.isActive !== false);
+}
+
+async function runScheduledForActiveCities({ targetApp = app, cities = activeScheduledCities(), jobName = 'scheduled job', runCity, logger = console } = {}) {
+    if (typeof runCity !== 'function') throw new Error('runCity is required');
+    const results = [];
+    const errors = [];
+    for (const city of cities) {
+        const cityName = city?.name || String(city || '').trim();
+        if (!cityName) continue;
+        try {
+            results.push(await runCity(targetApp, cityName, city));
+        } catch (error) {
+            const entry = { city: cityName, error: error.message };
+            errors.push(entry);
+            const message = `⚠️ Ошибка ${jobName} (${cityName}):`;
+            if (logger.error) logger.error(message, error.message);
+            else console.error(message, error.message);
+        }
+    }
+    return { results, errors };
+}
+
 async function captureDailyCheckForApp(targetApp = app, city = 'Москва') {
     const dataDir = resolveCityDataDir(targetApp.locals.dailyCheckDataDir, city);
     return await collectDailyCheck({
@@ -362,22 +386,17 @@ async function captureDailyCheckForApp(targetApp = app, city = 'Москва') {
 }
 
 async function captureDailyCheckForAllCities(targetApp = app) {
-    const cities = listCities().filter((city) => city.isActive !== false);
-    const results = [];
-    for (const city of cities) {
-        try {
-            results.push(await captureDailyCheckForApp(targetApp, city.name));
-        } catch (error) {
-            console.error(`⚠️ Ошибка чекинга дня (${city.name}):`, error.message);
-        }
-    }
-    return results;
+    return await runScheduledForActiveCities({
+        targetApp,
+        jobName: 'чекинга дня',
+        runCity: (runApp, cityName) => captureDailyCheckForApp(runApp, cityName)
+    });
 }
 
 function scheduleDailyCheckCollection(targetApp = app) {
     const run = async () => {
         try {
-            const results = await captureDailyCheckForAllCities(targetApp);
+            const { results } = await captureDailyCheckForAllCities(targetApp);
             results.forEach((result) => {
                 const stats = result.stats || {};
                 console.log(`🕘 Чекинг дня обновлён: ${result.city || 'Москва'} ${result.date}, ожидают проверки: ${stats.pending || 0}, удалены по операциям: ${stats.removedByOperations || 0}, storage: ${result.storage || 'json'}`);
@@ -394,18 +413,42 @@ function scheduleDailyCheckCollection(targetApp = app) {
     return setManagedTimeout(targetApp, 'dailyCheckTimer', run, millisecondsUntilNextDailyCheckRun());
 }
 
+
+function createVendingsPrewarmQueue(prewarmFn, logger = console) {
+    let running = false;
+    let queued = false;
+    const run = async () => {
+        if (running) {
+            queued = true;
+            return { queued: true };
+        }
+        running = true;
+        try {
+            do {
+                queued = false;
+                await prewarmFn();
+            } while (queued);
+            return { queued: false };
+        } catch (error) {
+            logger.error ? logger.error('⚠️ Ошибка прогрева cache vendings:', error.message) : console.error('⚠️ Ошибка прогрева cache vendings:', error.message);
+            return { error };
+        } finally {
+            running = false;
+        }
+    };
+    return { run, state: () => ({ running, queued }) };
+}
+
 function startPolygonStatsVendingsWatcher(targetApp = app) {
     const dataDir = targetApp.locals.polygonStatsDataDir;
     if (!dataDir || targetApp.locals.polygonStatsVendingsWatcherStarted) return null;
     targetApp.locals.polygonStatsVendingsWatcherStarted = true;
-    const prewarm = () => {
-        try {
-            const result = prewarmPolygonStatsVendingsCache(dataDir);
-            if (result) console.log(`📦 Vendings cache warmed: ${result.vendingsFile}, rows: ${result.rows}`);
-        } catch (error) {
-            console.error('⚠️ Ошибка прогрева cache vendings:', error.message);
-        }
-    };
+    const queue = createVendingsPrewarmQueue(async () => {
+        const result = prewarmPolygonStatsVendingsCache(dataDir);
+        if (result) console.log(`📦 Vendings cache warmed: ${result.vendingsFile}, rows: ${result.rows}`);
+    });
+    targetApp.locals.polygonStatsVendingsPrewarmQueue = queue;
+    const prewarm = () => queue.run();
     prewarm();
     if (!fs.existsSync(dataDir)) return null;
     let timer = null;
@@ -433,22 +476,17 @@ async function capturePolygonStatsForApp(targetApp = app, city = 'Москва')
 }
 
 async function capturePolygonStatsForAllCities(targetApp = app) {
-    const cities = listCities().filter((city) => city.isActive !== false);
-    const results = [];
-    for (const city of cities) {
-        try {
-            results.push(await capturePolygonStatsForApp(targetApp, city.name));
-        } catch (error) {
-            console.error(`⚠️ Ошибка записи статистики полигонов (${city.name}):`, error.message);
-        }
-    }
-    return results;
+    return await runScheduledForActiveCities({
+        targetApp,
+        jobName: 'записи статистики полигонов',
+        runCity: (runApp, cityName) => capturePolygonStatsForApp(runApp, cityName)
+    });
 }
 
 function scheduleDailyPolygonStatsCapture(targetApp = app) {
     const run = async () => {
         try {
-            const results = await capturePolygonStatsForAllCities(targetApp);
+            const { results } = await capturePolygonStatsForAllCities(targetApp);
             results.forEach((result) => console.log(`📈 Статистика полигонов записана: ${result.snapshot.city || 'Москва'} ${result.snapshot.snapshotDate}, полигонов: ${result.snapshot.polygons.length}, storage: ${result.storage}`));
         } catch (error) {
             console.error('⚠️ Ошибка записи статистики полигонов:', error.message);
@@ -470,22 +508,17 @@ async function capturePolygonStatsMonthlyAverageForApp(targetApp = app, city = '
 }
 
 async function capturePolygonStatsMonthlyAverageForAllCities(targetApp = app) {
-    const cities = listCities().filter((city) => city.isActive !== false);
-    const results = [];
-    for (const city of cities) {
-        try {
-            results.push(await capturePolygonStatsMonthlyAverageForApp(targetApp, city.name));
-        } catch (error) {
-            console.error(`⚠️ Ошибка средней статистики полигонов (${city.name}):`, error.message);
-        }
-    }
-    return results;
+    return await runScheduledForActiveCities({
+        targetApp,
+        jobName: 'средней статистики полигонов',
+        runCity: (runApp, cityName) => capturePolygonStatsMonthlyAverageForApp(runApp, cityName)
+    });
 }
 
 function scheduleMonthlyPolygonStatsAverage(targetApp = app) {
     const run = async () => {
         try {
-            const results = await capturePolygonStatsMonthlyAverageForAllCities(targetApp);
+            const { results } = await capturePolygonStatsMonthlyAverageForAllCities(targetApp);
             results.forEach((result) => console.log(`📊 Средняя статистика полигонов за месяц записана: ${result.average.city || 'Москва'} ${result.average.month}, полигонов: ${result.average.polygons.length}, storage: ${result.storage}`));
         } catch (error) {
             console.error('⚠️ Ошибка записи средней статистики полигонов за месяц:', error.message);
@@ -711,4 +744,4 @@ if (require.main === module) {
     startServer();
 }
 
-module.exports = { app, startServer, signAuth, verifyAuthToken, moduleForPath, isTrustedRequestOrigin, MAX_SAFE_TIMEOUT_MS, setManagedTimeout, millisecondsUntilNextDailyRun, millisecondsUntilNextMonthlyRun, millisecondsUntilNextDailyCheckRun, startPolygonStatsVendingsWatcher, scheduleDailyPolygonStatsCapture, scheduleMonthlyPolygonStatsAverage, scheduleDailyCheckCollection, capturePolygonStatsForApp, capturePolygonStatsMonthlyAverageForApp, captureDailyCheckForApp };
+module.exports = { app, startServer, signAuth, verifyAuthToken, moduleForPath, isTrustedRequestOrigin, MAX_SAFE_TIMEOUT_MS, setManagedTimeout, createVendingsPrewarmQueue, millisecondsUntilNextDailyRun, millisecondsUntilNextMonthlyRun, millisecondsUntilNextDailyCheckRun, runScheduledForActiveCities, startPolygonStatsVendingsWatcher, scheduleDailyPolygonStatsCapture, scheduleMonthlyPolygonStatsAverage, scheduleDailyCheckCollection, capturePolygonStatsForApp, capturePolygonStatsForAllCities, capturePolygonStatsMonthlyAverageForApp, capturePolygonStatsMonthlyAverageForAllCities, captureDailyCheckForApp, captureDailyCheckForAllCities };
