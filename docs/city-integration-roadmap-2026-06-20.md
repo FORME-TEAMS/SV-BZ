@@ -192,3 +192,5 @@
 - 2026-06-21: закрыта основа пунктов 75–76 — location-bookings проверяет `cityScope` до availability/admin list/public create, пишет `cityScopeDeniedByTarget`, contract test фиксирует forbidden read/write без SQL.
 
 - 2026-06-21: закрыта основа пунктов 77–78 — bookings/workshifts source пишет `cityScopeDeniedByTarget` для forbidden source/zones read и zone create, contract test фиксирует 403 до чтения workshifts dir.
+
+- 2026-06-21: закрыта основа пунктов 79–80 — FinanceOps tabs (compensations/consumables/red-list) показывают applied city badge и отдельный empty state, если meta явно вернула пустой список доступных городов для `cityScope`; frontend regression tests фиксируют badge/empty-state wiring во всех трёх tabs.
