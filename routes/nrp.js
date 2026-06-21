@@ -150,8 +150,29 @@ function getFirstQueryValue(value) {
 
 function nrpCityWarnings(records = []) {
     const known = new Set(listCities().filter((city) => city.isActive !== false).map((city) => cityKey(city.name)));
-    const unknownCity = records.filter((record) => record.city && !known.has(cityKey(record.city))).length;
-    return { unknownCity };
+    const unknownRows = [];
+    const forbiddenRows = [];
+    records.forEach((record, index) => {
+        const city = String(record.city || '').trim();
+        if (!city) return;
+        const row = record.__rowNumber || index + 2;
+        if (!known.has(cityKey(city))) unknownRows.push({ row, city });
+        else if (!canAccessCity(record.__authUser, city)) forbiddenRows.push({ row, city });
+    });
+    return {
+        unknownCity: unknownRows.length,
+        forbiddenCity: forbiddenRows.length,
+        unknownRows: unknownRows.slice(0, 20),
+        forbiddenRows: forbiddenRows.slice(0, 20)
+    };
+}
+
+function annotateImportRecordsForCityScope(records = [], req) {
+    return records.map((record, index) => ({ ...record, __rowNumber: record.__rowNumber || index + 2, __authUser: req.authUser }));
+}
+
+function stripImportDiagnostics(records = []) {
+    return records.map(({ __rowNumber, __authUser, ...record }) => record);
 }
 
 
@@ -415,8 +436,9 @@ router.post('/upload/preview', upload.single('file'), async (req, res) => timeAs
         if (!req.file) return res.status(400).json({ error: 'Файл не загружен', errors: [{ row: 0, column: 'file', value: '', reason: 'Файл не загружен' }] });
         const importMeta = analyzeImportBuffer(req.file.buffer);
         const headerCheck = validateNrpCsvHeaders(req.file.buffer);
-        const parsed = headerCheck.valid ? parseFlexibleBuffer(req.file.buffer) : [];
+        const parsed = headerCheck.valid ? annotateImportRecordsForCityScope(parseFlexibleBuffer(req.file.buffer), req) : [];
         const rowsWithMissingFields = headerCheck.valid ? findRecordsMissingRequiredFields(parsed) : [];
+        const cityWarnings = nrpCityWarnings(parsed);
         const existing = await nrpRepository.listAllRecords({ sorted: false });
         const existingNumbers = new Set(existing.map((record) => record.displayNumber));
         const fileNumbers = new Set();
@@ -428,7 +450,7 @@ router.post('/upload/preview', upload.single('file'), async (req, res) => timeAs
             fileNumbers.add(record.displayNumber);
         }
         res.json({
-            success: headerCheck.valid && rowsWithMissingFields.length === 0,
+            success: headerCheck.valid && rowsWithMissingFields.length === 0 && cityWarnings.unknownCity === 0 && cityWarnings.forbiddenCity === 0,
             columns: headerCheck.fields || [],
             missingHeaders: headerCheck.missing || [],
             missingRows: rowsWithMissingFields.slice(0, 20),
@@ -438,7 +460,7 @@ router.post('/upload/preview', upload.single('file'), async (req, res) => timeAs
             headerMode: importMeta.headerMode,
             added,
             skippedDuplicates: duplicates,
-            cityWarnings: nrpCityWarnings(parsed)
+            cityWarnings
         });
     } catch (error) {
         console.error('❌ Error in POST /upload/preview:', error.message);
@@ -462,7 +484,16 @@ router.post('/upload', upload.single('file'), async (req, res) => timeAsyncOpera
         }
 
         const login = currentLogin(req);
-        const parsed = parseFlexibleBuffer(req.file.buffer);
+        const parsedWithDiagnostics = annotateImportRecordsForCityScope(parseFlexibleBuffer(req.file.buffer), req);
+        const cityWarnings = nrpCityWarnings(parsedWithDiagnostics);
+        if (cityWarnings.unknownCity > 0) {
+            return res.status(400).json({ error: 'В файле есть строки с неизвестным городом', cityWarnings });
+        }
+        if (cityWarnings.forbiddenCity > 0) {
+            recordCityScopeDenied({ module: 'nrp', route: '/upload', city: cityWarnings.forbiddenRows[0]?.city || 'unknown', user: login });
+            return res.status(403).json({ error: 'В файле есть строки с недоступным городом', cityWarnings });
+        }
+        const parsed = stripImportDiagnostics(parsedWithDiagnostics);
         if (!parsed.length) {
             return res.status(400).json({ error: 'В файле нет записей для загрузки', errors: [{ row: 0, column: 'file', value: '', reason: 'В файле нет записей для загрузки' }] });
         }

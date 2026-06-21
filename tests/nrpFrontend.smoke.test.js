@@ -50,6 +50,8 @@ assert.ok(!js.includes('AppApi.getJson'));
 assert.ok(!js.includes('AppApi.request'));
 assert.ok(js.includes("const me = await apiJson('/api/me');"));
 assert.ok(js.includes("const json = await apiJson('/api/nrp/upload/preview', { method: 'POST', body: form });"));
+assert.ok(js.includes('cityWarnings.forbiddenRows || []'));
+assert.ok(js.includes('Недоступный город'));
 assert.ok(js.includes('editCreatedBy'));
 assert.ok(js.includes('function canEditCreatedBy(role)'));
 assert.ok(js.includes("return role === 'admin'"));

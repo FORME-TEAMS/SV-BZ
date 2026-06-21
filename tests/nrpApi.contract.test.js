@@ -210,6 +210,14 @@ async function request(baseUrl, route, options = {}) {
   return { status: response.status, ok: response.ok, data };
 }
 
+async function uploadCsv(baseUrl, route, csv, headers = {}) {
+  const form = new FormData();
+  form.append('file', new Blob([csv], { type: 'text/csv' }), 'nrp.csv');
+  const response = await fetch(`${baseUrl}${route}`, { method: 'POST', headers, body: form });
+  const data = await response.json().catch(() => ({}));
+  return { status: response.status, ok: response.ok, data };
+}
+
 (async () => {
   const server = await listen(app);
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -284,6 +292,23 @@ async function request(baseUrl, route, options = {}) {
     assert.ok(!queries.slice(queriesBeforeForbiddenCreate).some((query) => /INSERT INTO nrp_records/i.test(query.sql)));
     assert.ok(auditLogs.some((log) => log.entity_type === 'security' && log.action === 'city_scope_denied'));
     assert.ok(!records.has('126'));
+    const importCsv = [
+      'display_number,place_name,address,city',
+      '127,Чужой импорт,Адрес,Санкт-Петербург',
+      '128,Неизвестный импорт,Адрес,Новый Город'
+    ].join('\n');
+    res = await uploadCsv(baseUrl, '/api/nrp/upload/preview', importCsv, { 'x-test-city-msk': '1' });
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.success, false);
+    assert.strictEqual(res.data.cityWarnings.forbiddenCity, 1);
+    assert.strictEqual(res.data.cityWarnings.unknownCity, 1);
+    assert.deepStrictEqual(res.data.cityWarnings.forbiddenRows[0], { row: 2, city: 'Санкт-Петербург' });
+    assert.deepStrictEqual(res.data.cityWarnings.unknownRows[0], { row: 3, city: 'Новый Город' });
+    const queriesBeforeForbiddenUpload = queries.length;
+    res = await uploadCsv(baseUrl, '/api/nrp/upload', importCsv, { 'x-test-city-msk': '1' });
+    assert.strictEqual(res.status, 400);
+    assert.match(res.data.error, /неизвестным городом/);
+    assert.ok(!queries.slice(queriesBeforeForbiddenUpload).some((query) => /INSERT INTO nrp_records/i.test(query.sql)));
     res = await request(baseUrl, '/api/nrp?tab=all&page=1&size=50&city=Санкт-Петербург');
     assert.strictEqual(res.status, 200);
     assert.ok(res.data.items.some((item) => item.displayNumber === '125'));

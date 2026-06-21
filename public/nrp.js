@@ -730,7 +730,12 @@ async function previewNrpUpload(inputId) {
         const missing = (json.missingHeaders || []).map((item) => item.title).join(', ');
         const rowErrors = (json.missingRows || []).map((item) => `строка ${item.row}: ${item.missingFields.join(', ')}`).join('; ');
         const cityWarnings = json.cityWarnings || {};
-        const cityWarningText = Number(cityWarnings.unknownCity || 0) ? `<br>Предупреждение: неизвестный город в строках: <b>${cityWarnings.unknownCity}</b>` : '';
+        const unknownRows = (cityWarnings.unknownRows || []).map((item) => `строка ${item.row}: ${item.city}`).join('; ');
+        const forbiddenRows = (cityWarnings.forbiddenRows || []).map((item) => `строка ${item.row}: ${item.city}`).join('; ');
+        const cityWarningText = [
+            Number(cityWarnings.unknownCity || 0) ? `Неизвестный город: <b>${cityWarnings.unknownCity}</b>${unknownRows ? ` (${escapeHtml(unknownRows)})` : ''}` : '',
+            Number(cityWarnings.forbiddenCity || 0) ? `Недоступный город: <b>${cityWarnings.forbiddenCity}</b>${forbiddenRows ? ` (${escapeHtml(forbiddenRows)})` : ''}` : ''
+        ].filter(Boolean).map((line) => `<br>Предупреждение: ${line}`).join('');
         previewEl.innerHTML = `<b>Preview импорта</b><br>Найденные колонки: ${escapeHtml(columns)}<br>Будет добавлено: <b>${json.added || 0}</b>, пропущено дублей: <b>${json.skippedDuplicates || 0}</b>, строк в файле: <b>${json.uploaded || 0}</b>${missing ? `<br>Не хватает колонок: ${escapeHtml(missing)}` : ''}${rowErrors ? `<br>Ошибки строк: ${escapeHtml(rowErrors)}` : ''}${cityWarningText}<br>${json.success ? 'Проверьте цифры и нажмите «Создать слоты» для подтверждения.' : 'Исправьте файл перед загрузкой.'}`;
         setHidden(previewEl, false);
     } catch (error) {
