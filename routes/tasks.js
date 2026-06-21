@@ -281,8 +281,8 @@ router.post('/sync/by-category', async (req, res) => {
     const categoryId = Number(req.body?.categoryId || 0);
     if (!categoryId) return res.status(400).json({ error: 'categoryId обязателен' });
 
-    const pool = await ensureTasksTables();
     const city = requestedTaskCity(req);
+    const pool = await ensureTasksTables();
     const [taskRows] = await pool.query(
       'SELECT id, display_number, status FROM tasks WHERE category_id = ? AND city = ?',
       [categoryId, city]
@@ -319,9 +319,10 @@ router.post('/sync/by-category', async (req, res) => {
 
 
 router.get('/template.csv', (req, res) => {
+  const city = allowedTaskCities(req.authUser)[0] || 'Москва';
   const csv = csvTemplate(
     ['display_number', 'place_name', 'address', 'status', 'category', 'city'],
-    [{ display_number: '12345', place_name: 'Название точки', address: 'Москва, улица 1', status: 'Новая', category: 'Сервис', city: 'Москва' }]
+    [{ display_number: '12345', place_name: 'Название точки', address: `${city}, улица 1`, status: 'Новая', category: 'Сервис', city }]
   );
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="tasks_template.csv"');
