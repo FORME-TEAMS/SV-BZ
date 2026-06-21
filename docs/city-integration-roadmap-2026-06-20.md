@@ -188,3 +188,5 @@
 - 2026-06-21: закрыта основа пунктов 71–72 — report-form admin list/debug/export/status-denial пишет `cityScopeDeniedByTarget`, audit denial/status payload получает applied city scope, contract test фиксирует forbidden stats/export/status counters.
 
 - 2026-06-21: закрыта основа пунктов 73–74 — street-workers пишет `cityScopeDeniedByTarget` для forbidden read/export/create/delete, contract test фиксирует 403 без DB/file access для чужого города.
+
+- 2026-06-21: закрыта основа пунктов 75–76 — location-bookings проверяет `cityScope` до availability/admin list/public create, пишет `cityScopeDeniedByTarget`, contract test фиксирует forbidden read/write без SQL.
