@@ -106,6 +106,19 @@ function renderNrpCityScopeStatus() {
     });
 }
 
+function renderNrpForbiddenCityMessage(city, error) {
+    const cityLabel = city || nrpCityMeta.cityFilter || 'запрошенному городу';
+    const text = `Нет доступа к городу NRP: ${cityLabel}. Выберите город из вашего cityScope или обратитесь к администратору.`;
+    const details = error?.message && !String(error.message).includes(cityLabel) ? ` (${escapeHtml(error.message)})` : '';
+    const html = `${cityScopeBadgeHtml(nrpCityMeta.cityScopeLabel || 'Все города', city || nrpCityMeta.cityFilter || '')} <span class="finance-empty-city-scope">${escapeHtml(text)}${details}</span>`;
+    ['nrpCityScopeStatusDesktop', 'nrpCityScopeStatusMobile'].forEach((id) => {
+        const element = document.getElementById(id);
+        if (element) element.innerHTML = html;
+    });
+    setTableStatus(text);
+    return text;
+}
+
 
 function canEditCreatedBy(role) {
     return role === 'admin';
@@ -528,10 +541,13 @@ async function renderTables() {
     attachBulkDeleteHandlers(filtered, canBulkSelectTab);
   } catch (e) {
     console.error('Error loading data:', e);
-    const errorHtml = '<tbody><tr><td colspan="6">Ошибка загрузки данных</td></tr></tbody>';
+    const city = currentNrpCityFilter();
+    const isForbiddenCity = /нет доступа|forbidden|403/i.test(String(e?.message || ''));
+    const message = isForbiddenCity ? renderNrpForbiddenCityMessage(city, e) : `Ошибка загрузки: ${e?.message || 'неизвестно'}`;
+    const errorHtml = `<tbody><tr><td colspan="9"><span class="${isForbiddenCity ? 'finance-empty-city-scope' : ''}">${escapeHtml(isForbiddenCity ? message : 'Ошибка загрузки данных')}</span></td></tr></tbody>`;
     if (t1) t1.innerHTML = errorHtml;
     if (t2) t2.innerHTML = errorHtml;
-    setTableStatus(`Ошибка загрузки: ${e?.message || 'неизвестно'}`);
+    if (!isForbiddenCity) setTableStatus(message);
     updateNrpPaginationInfo();
   } finally {
     setNrpLoadingState(false);

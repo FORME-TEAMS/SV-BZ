@@ -81,7 +81,8 @@ assert.ok(js.includes('setNrpLoadingState(true)'));
 assert.ok(js.includes('new URLSearchParams({ page: String(nrpPage), size: String(nrpPageSize), tab: activeTab, q: query })'));
 assert.ok(js.includes('nrpTotalPages = data.pages || 1'));
 assert.ok(js.includes("setTableStatus(`Показано записей: ${filtered.length} из ${data.total || filtered.length}`)"));
-assert.ok(js.includes("setTableStatus(`Ошибка загрузки: ${e?.message || 'неизвестно'}`)"));
+assert.ok(js.includes("const message = isForbiddenCity ? renderNrpForbiddenCityMessage(city, e) : `Ошибка загрузки: ${e?.message || 'неизвестно'}`"));
+assert.ok(js.includes("if (!isForbiddenCity) setTableStatus(message);"));
 assert.ok(!js.includes('.onclick'));
 
 console.log('nrpFrontend.smoke.test.js passed');

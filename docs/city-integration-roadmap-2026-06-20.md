@@ -194,3 +194,5 @@
 - 2026-06-21: закрыта основа пунктов 77–78 — bookings/workshifts source пишет `cityScopeDeniedByTarget` для forbidden source/zones read и zone create, contract test фиксирует 403 до чтения workshifts dir.
 
 - 2026-06-21: закрыта основа пунктов 79–80 — FinanceOps tabs (compensations/consumables/red-list) показывают applied city badge и отдельный empty state, если meta явно вернула пустой список доступных городов для `cityScope`; frontend regression tests фиксируют badge/empty-state wiring во всех трёх tabs.
+
+- 2026-06-21: закрыта основа пунктов 81–82 — NRP UI показывает явное forbidden-city сообщение рядом с applied city badge при 403 по cityScope, Salary UI показывает preview выбранного города/типа файла/CSV до расчёта и использует API `cityScopeLabel` для applied badge после расчёта.
