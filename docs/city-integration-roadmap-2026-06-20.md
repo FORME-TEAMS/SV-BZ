@@ -190,3 +190,5 @@
 - 2026-06-21: закрыта основа пунктов 73–74 — street-workers пишет `cityScopeDeniedByTarget` для forbidden read/export/create/delete, contract test фиксирует 403 без DB/file access для чужого города.
 
 - 2026-06-21: закрыта основа пунктов 75–76 — location-bookings проверяет `cityScope` до availability/admin list/public create, пишет `cityScopeDeniedByTarget`, contract test фиксирует forbidden read/write без SQL.
+
+- 2026-06-21: закрыта основа пунктов 77–78 — bookings/workshifts source пишет `cityScopeDeniedByTarget` для forbidden source/zones read и zone create, contract test фиксирует 403 до чтения workshifts dir.
