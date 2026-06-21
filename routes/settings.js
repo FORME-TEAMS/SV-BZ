@@ -10,6 +10,7 @@ const { validateUserPayload } = require('../services/requestValidation');
 const { listCities, addCity, updateCity, setCityActive } = require('../services/cityDirectory');
 const { listPolygonCityAdmin, assignPolygonToCity, savePolygonForCity, rollbackPolygonForCity, analyzeGeoJson, ensureCityPolygonDir, adminCityPolygonDir } = require('../services/polygonCityService');
 const { vendingsIndexDiagnostics, rebuildVendingsIndex } = require('../services/vendingsIndexService');
+const { getObservabilitySnapshot } = require('../services/observability');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
@@ -60,6 +61,21 @@ function cityByIdentifier(req, identifier = '') {
   return settingsCities(req).find((city) => [city.name, city.key, city.folderCode].some((value) => String(value || '').trim().toLowerCase() === needle));
 }
 
+
+function cityScopeDeniedDiagnostics(cityName = '') {
+  const snapshot = getObservabilitySnapshot();
+  const city = String(cityName || '').trim();
+  const byTarget = {};
+  const byModule = {};
+  Object.entries(snapshot.cityScopeDeniedByTarget || {}).forEach(([key, count]) => {
+    const [module = 'unknown', route = 'unknown', deniedCity = 'unknown'] = key.split('|');
+    if (city && deniedCity !== city) return;
+    byTarget[key] = count;
+    byModule[module] = (byModule[module] || 0) + Number(count || 0);
+  });
+  return { total: Object.values(byTarget).reduce((sum, count) => sum + Number(count || 0), 0), byModule, byTarget };
+}
+
 function cityDiagnostics(req, identifier = '') {
   const city = cityByIdentifier(req, identifier);
   if (!city) throw new Error('Город не найден');
@@ -96,6 +112,7 @@ function cityDiagnostics(req, identifier = '') {
       monthlyExists: Boolean(req.app.locals.polygonStatsMonthlyAveragesPath && fs.existsSync(req.app.locals.polygonStatsMonthlyAveragesPath))
     },
     modules: city.modules || {},
+    observability: { cityScopeDenied: cityScopeDeniedDiagnostics(city.name) },
     warnings
   };
 }
