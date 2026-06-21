@@ -198,3 +198,4 @@
 - 2026-06-21: закрыта основа пунктов 81–82 — NRP UI показывает явное forbidden-city сообщение рядом с applied city badge при 403 по cityScope, Salary UI показывает preview выбранного города/типа файла/CSV до расчёта и использует API `cityScopeLabel` для applied badge после расчёта.
 - 2026-06-21: закрыта основа пунктов 83–84 — Tasks UI показывает applied city badge для list/export/import, Daily-check UI показывает applied city badge для report/export и обновляет его перед CSV export.
 - 2026-06-21: закрыта основа пунктов 85–86 — Heatmap UI и Availability UI показывают applied city badge отдельно для preview и GeoJSON export, обновляя export badge перед скачиванием.
+- 2026-06-21: закрыта основа пункта 87 — Settings city diagnostics показывает ссылку на `Public map diagnostics` с выбранным городом и state=problem.
