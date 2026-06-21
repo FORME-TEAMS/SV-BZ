@@ -183,3 +183,4 @@
 - 2026-06-21: закрыта основа пунктов 61–62 — tasks `sync/by-category` проверяет `cityScope` до `ensureTasksTables`/SQL/vendings-файлов, `template.csv` подставляет первый разрешённый город, contract test фиксирует forbidden sync без SQL и `cityScopeDeniedByTarget`.
 - 2026-06-21: закрыта основа пунктов 63–64 — daily-check пишет `cityScopeDeniedByTarget` для forbidden polygons/config/report/collect и contract test фиксирует 403 без создания чужих state/config files.
 - 2026-06-21: закрыта основа пунктов 65–66 — heatmap пишет `cityScopeDeniedByTarget` для forbidden files/polygons/operations/upload, contract test фиксирует 403 и отсутствие чтения/записи чужой city data dir.
+- 2026-06-21: закрыта основа пунктов 67–68 — availability-map пишет `cityScopeDeniedByTarget` для forbidden polygons/preview, contract test фиксирует 403 и отсутствие чтения чужих polygon/data files.
