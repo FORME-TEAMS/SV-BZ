@@ -12,6 +12,7 @@ assert.ok(html.includes('id="nrpEditModalTitle"'));
 assert.ok(html.includes('id="editCreatedBy"'));
 assert.ok(html.includes('id="editCurrentStatus"'));
 assert.ok(html.includes('id="editDataSource"'));
+assert.strictEqual((html.match(/<option>Сломана розетка<\/option>/g) || []).length, 3, 'NRP reason should include broken socket in mobile, desktop and edit forms');
 assert.ok(html.includes('data-tab="warehouse"'));
 assert.ok(html.includes('data-count="warehouse"'));
 assert.ok(html.includes('value="warehouse"'));
