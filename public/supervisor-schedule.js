@@ -3,6 +3,7 @@
   const dayNames = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
   const statusLabels = { work: 'Рабочий день', support: 'Дежурство', off: 'Выходной' };
   const MAX_SUPPORT_PER_DAY = 2;
+  const MIN_SUPPORT_PER_DAY = 2;
   const MIN_SUPPORT_PER_SUPERVISOR = 2;
   let editingSupervisorId = null;
   const state = normalizeState(loadState());
@@ -104,6 +105,15 @@
   function supervisorsBelowMinimumSupport(){
     return state.supervisors.filter((sv)=>supportDatesForSupervisor(sv.id).length < MIN_SUPPORT_PER_SUPERVISOR);
   }
+  function supportCountForDate(date){
+    return state.supervisors.filter((sv)=>state.schedule[sv.id]?.[date] === 'support').length;
+  }
+  function datesWithInvalidSupportCount(){
+    return dates().filter((date)=>{
+      const count = supportCountForDate(date);
+      return count < MIN_SUPPORT_PER_DAY || count > MAX_SUPPORT_PER_DAY;
+    });
+  }
   function supportCountNote(sv){
     const count = supportDatesForSupervisor(sv.id).length;
     if(count < MIN_SUPPORT_PER_SUPERVISOR) return `⚠️ меньше ${MIN_SUPPORT_PER_SUPERVISOR} дежурств — добавьте дежурства`;
@@ -129,6 +139,31 @@
     }
     return selected;
   }
+  function fillDailyMinimumSupport(ds, supportBySupervisor, lockedOffBySupervisor, daySupportCounts, maxSupportTarget, previousSundaySupport){
+    ds.forEach((date, dayIndex)=>{
+      while ((daySupportCounts.get(date) || 0) < MIN_SUPPORT_PER_DAY) {
+        const strictCandidates = state.supervisors.filter((sv)=>!lockedOffBySupervisor.get(sv.id)?.has(date)
+          && !supportBySupervisor.get(sv.id)?.has(date)
+          && supportBySupervisor.get(sv.id)?.size < maxSupportTarget
+          && !(dayIndex === 0 && previousSundaySupport.has(sv.id)));
+        const relaxedCandidates = state.supervisors.filter((sv)=>!lockedOffBySupervisor.get(sv.id)?.has(date)
+          && !supportBySupervisor.get(sv.id)?.has(date)
+          && supportBySupervisor.get(sv.id)?.size < maxSupportTarget);
+        const overflowCandidates = state.supervisors.filter((sv)=>!lockedOffBySupervisor.get(sv.id)?.has(date)
+          && !supportBySupervisor.get(sv.id)?.has(date));
+        const candidates = strictCandidates.length ? strictCandidates : relaxedCandidates.length ? relaxedCandidates : overflowCandidates;
+        if(!candidates.length) break;
+        candidates.sort((a,b)=>{
+          const countDelta = (supportBySupervisor.get(a.id)?.size || 0) - (supportBySupervisor.get(b.id)?.size || 0);
+          if(countDelta) return countDelta;
+          return String(a.name || '').localeCompare(String(b.name || ''));
+        });
+        const chosen = candidates[0];
+        supportBySupervisor.get(chosen.id).add(date);
+        daySupportCounts.set(date, (daySupportCounts.get(date) || 0) + 1);
+      }
+    });
+  }
   function generate(){
     const min=Math.max(MIN_SUPPORT_PER_SUPERVISOR,Math.min(7,Number(document.getElementById('svMinSupport').value)||MIN_SUPPORT_PER_SUPERVISOR));
     const max=Math.max(min,Math.min(7,Number(document.getElementById('svMaxSupport').value)||min));
@@ -136,28 +171,47 @@
     const ds=dates();
     const previousSundaySupport = previousSundaySupportIds();
     const daySupportCounts = new Map(ds.map((date)=>[date, 0]));
+    const supportBySupervisor = new Map();
+    const lockedOffBySupervisor = new Map();
     const generatedSchedule = {};
     const belowMinimum = [];
+    const invalidDays = [];
     let cappedByDailyLimit = false;
     let mondayWasAvoided = false;
     state.supervisors.forEach((sv,index)=>{
       const lockedOff=lockedOffDays(sv, ds);
+      lockedOffBySupervisor.set(sv.id, lockedOff);
       const available=ds.map((date,dayIndex)=>({date,dayIndex})).filter((item)=>!lockedOff.has(item.date));
       const target=Math.min(available.length, min + (index % (max-min+1)));
       const support = assignSupportDays(sv, available, target, daySupportCounts, previousSundaySupport, index);
       if (support.size < target) cappedByDailyLimit = true;
-      if (support.size < MIN_SUPPORT_PER_SUPERVISOR) belowMinimum.push(sv.name);
+      supportBySupervisor.set(sv.id, support);
       if (previousSundaySupport.has(sv.id) && !support.has(ds[0]) && available.some((item)=>item.dayIndex === 0)) mondayWasAvoided = true;
+    });
+    fillDailyMinimumSupport(ds, supportBySupervisor, lockedOffBySupervisor, daySupportCounts, max, previousSundaySupport);
+    state.supervisors.forEach((sv)=>{
+      const lockedOff = lockedOffBySupervisor.get(sv.id) || new Set();
+      const support = supportBySupervisor.get(sv.id) || new Set();
+      if (support.size < MIN_SUPPORT_PER_SUPERVISOR) belowMinimum.push(sv.name);
       generatedSchedule[sv.id] = Object.fromEntries(ds.map((date)=>[date, lockedOff.has(date) ? 'off' : support.has(date) ? 'support' : 'work']));
+    });
+    ds.forEach((date, dayIndex)=>{
+      const count = daySupportCounts.get(date) || 0;
+      if (count < MIN_SUPPORT_PER_DAY || count > MAX_SUPPORT_PER_DAY) invalidDays.push(`${dayNames[dayIndex]} ${date}: ${count}`);
     });
     if (belowMinimum.length) {
       setMessage(`График не сформирован: минимум ${MIN_SUPPORT_PER_SUPERVISOR} дежурства на СВ, не хватает слотов для ${belowMinimum.join(', ')}`);
       render();
       return;
     }
+    if (invalidDays.length) {
+      setMessage(`График не сформирован: в каждый день должно быть ровно ${MIN_SUPPORT_PER_DAY} дежурных СВ; проверьте ${invalidDays.join(', ')}`);
+      render();
+      return;
+    }
     state.schedule = { ...state.schedule, ...generatedSchedule };
     saveState();
-    const notes = ['не более 2 дежурных в день', `минимум ${MIN_SUPPORT_PER_SUPERVISOR} дежурства на каждого СВ`, 'после воскресного дежурства прошлой недели ПН по возможности не назначается'];
+    const notes = [`ровно ${MIN_SUPPORT_PER_DAY} дежурных СВ в день`, `минимум ${MIN_SUPPORT_PER_SUPERVISOR} дежурства на каждого СВ`, 'после воскресного дежурства прошлой недели ПН по возможности не назначается'];
     if (cappedByDailyLimit) notes.push('часть желаемых дежурств не поставлена из-за дневного лимита');
     if (mondayWasAvoided) notes.push('ПН перераспределён после прошлого ВС');
     setMessage(`График сформирован: регулярные и ручные выходные СВ не тронуты; ${notes.join('; ')}`);
@@ -169,12 +223,20 @@
     saveState();
     const belowMinimum = supervisorsBelowMinimumSupport();
     if(belowMinimum.length) setMessage(`Проверьте график: у ${belowMinimum.map((sv)=>sv.name).join(', ')} меньше ${MIN_SUPPORT_PER_SUPERVISOR} дежурств`);
+    const invalidDays = datesWithInvalidSupportCount();
+    if(invalidDays.length) setMessage(`Проверьте график: в день должно быть ровно ${MIN_SUPPORT_PER_DAY} дежурных СВ`);
     render();
   }
   function exportCsv(){
     const belowMinimum = supervisorsBelowMinimumSupport();
     if(belowMinimum.length) {
       setMessage(`Экспорт заблокирован: у ${belowMinimum.map((sv)=>sv.name).join(', ')} меньше ${MIN_SUPPORT_PER_SUPERVISOR} дежурств`);
+      render();
+      return;
+    }
+    const invalidDays = datesWithInvalidSupportCount();
+    if(invalidDays.length) {
+      setMessage(`Экспорт заблокирован: в каждый день должно быть ровно ${MIN_SUPPORT_PER_DAY} дежурных СВ`);
       render();
       return;
     }
