@@ -196,3 +196,4 @@
 - 2026-06-21: закрыта основа пунктов 79–80 — FinanceOps tabs (compensations/consumables/red-list) показывают applied city badge и отдельный empty state, если meta явно вернула пустой список доступных городов для `cityScope`; frontend regression tests фиксируют badge/empty-state wiring во всех трёх tabs.
 
 - 2026-06-21: закрыта основа пунктов 81–82 — NRP UI показывает явное forbidden-city сообщение рядом с applied city badge при 403 по cityScope, Salary UI показывает preview выбранного города/типа файла/CSV до расчёта и использует API `cityScopeLabel` для applied badge после расчёта.
+- 2026-06-21: закрыта основа пунктов 83–84 — Tasks UI показывает applied city badge для list/export/import, Daily-check UI показывает applied city badge для report/export и обновляет его перед CSV export.

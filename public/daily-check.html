@@ -24,6 +24,7 @@
         <div><h2>Полигоны для контроля</h2><p>Сбор всегда проходит сразу по всем найденным полигонам. Настройка ниже оставлена как быстрый ориентир, а просмотр одного полигона доступен в фильтре отчёта.</p></div>
         <span id="dailyCheckStatus" class="nrp-table-status" role="status" aria-live="polite">Загружаем...</span>
       </div>
+      <div id="dailyCheckCityScopeStatus" class="finance-city-scope-muted" role="status" aria-live="polite">Города: загружаем...</div>
       <div class="daily-check-controls">
         <label class="app-field">Город<select id="dailyCheckCity" class="app-mobile-select"></select></label>
         <label class="app-field daily-check-polygons-field">Полигоны в сборе<select id="dailyCheckPolygons" class="app-mobile-select" multiple size="8" disabled></select></label>
@@ -47,6 +48,7 @@
       <div class="daily-check-filters">
         <label class="app-field">Полигон<select id="dailyCheckViewPolygon" class="app-mobile-select"><option value="">Все полигоны</option></select></label>
         <label class="app-field">Поиск<input id="dailyCheckSearch" class="app-mobile-input" type="search" placeholder="Аппарат, локация, адрес или полигон"></label>
+        <span id="dailyCheckExportCityScopeStatus" class="finance-city-scope-muted" role="status" aria-live="polite">Экспорт: город загружается...</span>
         <button id="dailyCheckExportBtn" class="nrp-btn secondary" type="button">Выгрузить CSV</button>
       </div>
       <div class="daily-check-table-wrap">

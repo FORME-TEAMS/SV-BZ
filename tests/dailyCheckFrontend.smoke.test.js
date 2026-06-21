@@ -20,6 +20,14 @@ assert.ok(html.includes('dailyCheckTableBody'));
 assert.ok(html.includes('dailyCheckPolygonSummary'));
 assert.ok(html.includes('dailyCheckPolygonDetails'));
 assert.ok(html.includes('dailyCheckViewPolygon'));
+
+assert.ok(html.includes('id="dailyCheckCityScopeStatus"'), 'daily-check page should show applied city scope status');
+assert.ok(html.includes('id="dailyCheckExportCityScopeStatus"'), 'daily-check export area should show applied city scope status');
+assert.ok(js.includes('function cityScopeBadgeHtml'), 'daily-check should use shared city scope badge helper');
+assert.ok(js.includes('function renderDailyCheckCityScopeStatus()'), 'daily-check should centralize city scope status rendering');
+assert.ok(js.includes('finance-city-scope-badge'), 'daily-check city scope badge should use shared class');
+assert.ok(js.includes('report/export'), 'daily-check export badge should identify report/export scope');
+assert.ok(js.includes('renderDailyCheckCityScopeStatus();'), 'daily-check should refresh city scope status from meta/export paths');
 assert.ok(html.includes('<th>Координаты</th>'));
 assert.ok(html.includes('Сбор всегда проходит сразу по всем найденным полигонам'));
 assert.ok(js.includes('/api/daily-check/config'));
