@@ -11,12 +11,14 @@
   function todayIso(){ return new Date().toISOString().slice(0,10); }
   function mondayOf(iso){ const d=new Date(`${iso}T00:00:00Z`); const day=d.getUTCDay()||7; d.setUTCDate(d.getUTCDate()-day+1); return d.toISOString().slice(0,10); }
   function addDays(iso,n){ const d=new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
-  function defaultState(){ return {start:mondayOf(todayIso()),supervisors:[],schedule:{}}; }
+  function defaultState(){ return {start:mondayOf(todayIso()),supervisors:[],schedule:{},generationCounter:0}; }
   function loadState(){ try{return JSON.parse(localStorage.getItem(STORAGE_KEY))||defaultState();}catch(_){return defaultState();} }
   function normalizeState(raw){
     const next = { ...defaultState(), ...(raw || {}) };
     next.supervisors = Array.isArray(next.supervisors) ? next.supervisors.map((sv)=>({ ...sv, offDays: normalizeOffDays(sv.offDays) })) : [];
     next.schedule = next.schedule && typeof next.schedule === 'object' ? next.schedule : {};
+    const counter = Number(next.generationCounter);
+    next.generationCounter = Number.isFinite(counter) ? Math.max(0, Math.floor(counter)) : 0;
     return next;
   }
   function normalizeOffDays(days){
@@ -114,6 +116,9 @@
       return count < MIN_SUPPORT_PER_DAY || count > MAX_SUPPORT_PER_DAY;
     });
   }
+  function nextGenerationSeed(){
+    return (Number(state.generationCounter || 0) + 1) % 1000000;
+  }
   function supportCountNote(sv){
     const count = supportDatesForSupervisor(sv.id).length;
     if(count < MIN_SUPPORT_PER_SUPERVISOR) return `⚠️ меньше ${MIN_SUPPORT_PER_SUPERVISOR} дежурств — добавьте дежурства`;
@@ -139,7 +144,7 @@
     }
     return selected;
   }
-  function fillDailyMinimumSupport(ds, supportBySupervisor, lockedOffBySupervisor, daySupportCounts, maxSupportTarget, previousSundaySupport){
+  function fillDailyMinimumSupport(ds, supportBySupervisor, lockedOffBySupervisor, daySupportCounts, maxSupportTarget, previousSundaySupport, generationSeed = 0){
     ds.forEach((date, dayIndex)=>{
       while ((daySupportCounts.get(date) || 0) < MIN_SUPPORT_PER_DAY) {
         const strictCandidates = state.supervisors.filter((sv)=>!lockedOffBySupervisor.get(sv.id)?.has(date)
@@ -156,6 +161,12 @@
         candidates.sort((a,b)=>{
           const countDelta = (supportBySupervisor.get(a.id)?.size || 0) - (supportBySupervisor.get(b.id)?.size || 0);
           if(countDelta) return countDelta;
+          const total = state.supervisors.length || 1;
+          const aIndex = state.supervisors.findIndex((item)=>item.id === a.id);
+          const bIndex = state.supervisors.findIndex((item)=>item.id === b.id);
+          const aRotation = (((aIndex < 0 ? 0 : aIndex) - generationSeed - dayIndex) + total * 2) % total;
+          const bRotation = (((bIndex < 0 ? 0 : bIndex) - generationSeed - dayIndex) + total * 2) % total;
+          if(aRotation !== bRotation) return aRotation - bRotation;
           return String(a.name || '').localeCompare(String(b.name || ''));
         });
         const chosen = candidates[0];
@@ -170,6 +181,7 @@
     if(!state.supervisors.length) return setMessage('Добавьте хотя бы одного СВ');
     const ds=dates();
     const previousSundaySupport = previousSundaySupportIds();
+    const generationSeed = nextGenerationSeed();
     const daySupportCounts = new Map(ds.map((date)=>[date, 0]));
     const supportBySupervisor = new Map();
     const lockedOffBySupervisor = new Map();
@@ -182,13 +194,14 @@
       const lockedOff=lockedOffDays(sv, ds);
       lockedOffBySupervisor.set(sv.id, lockedOff);
       const available=ds.map((date,dayIndex)=>({date,dayIndex})).filter((item)=>!lockedOff.has(item.date));
-      const target=Math.min(available.length, min + (index % (max-min+1)));
-      const support = assignSupportDays(sv, available, target, daySupportCounts, previousSundaySupport, index);
+      const targetRange = max - min + 1;
+      const target=Math.min(available.length, min + ((index + generationSeed) % targetRange));
+      const support = assignSupportDays(sv, available, target, daySupportCounts, previousSundaySupport, index + generationSeed);
       if (support.size < target) cappedByDailyLimit = true;
       supportBySupervisor.set(sv.id, support);
       if (previousSundaySupport.has(sv.id) && !support.has(ds[0]) && available.some((item)=>item.dayIndex === 0)) mondayWasAvoided = true;
     });
-    fillDailyMinimumSupport(ds, supportBySupervisor, lockedOffBySupervisor, daySupportCounts, max, previousSundaySupport);
+    fillDailyMinimumSupport(ds, supportBySupervisor, lockedOffBySupervisor, daySupportCounts, max, previousSundaySupport, generationSeed);
     state.supervisors.forEach((sv)=>{
       const lockedOff = lockedOffBySupervisor.get(sv.id) || new Set();
       const support = supportBySupervisor.get(sv.id) || new Set();
@@ -210,8 +223,9 @@
       return;
     }
     state.schedule = { ...state.schedule, ...generatedSchedule };
+    state.generationCounter = generationSeed;
     saveState();
-    const notes = [`ровно ${MIN_SUPPORT_PER_DAY} дежурных СВ в день`, `минимум ${MIN_SUPPORT_PER_SUPERVISOR} дежурства на каждого СВ`, 'после воскресного дежурства прошлой недели ПН по возможности не назначается'];
+    const notes = [`вариант #${generationSeed}`, `ровно ${MIN_SUPPORT_PER_DAY} дежурных СВ в день`, `минимум ${MIN_SUPPORT_PER_SUPERVISOR} дежурства на каждого СВ`, 'после воскресного дежурства прошлой недели ПН по возможности не назначается'];
     if (cappedByDailyLimit) notes.push('часть желаемых дежурств не поставлена из-за дневного лимита');
     if (mondayWasAvoided) notes.push('ПН перераспределён после прошлого ВС');
     setMessage(`График сформирован: регулярные и ручные выходные СВ не тронуты; ${notes.join('; ')}`);
