@@ -2,6 +2,9 @@
   const STORAGE_KEY = 'supervisorScheduleModule.v1';
   const dayNames = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
   const statusLabels = { work: 'Рабочий день', support: 'Дежурство', off: 'Выходной' };
+  const MAX_SUPPORT_PER_DAY = 2;
+  const MIN_SUPPORT_PER_DAY = 2;
+  const MIN_SUPPORT_PER_SUPERVISOR = 2;
   let editingSupervisorId = null;
   const state = normalizeState(loadState());
 
@@ -92,24 +95,151 @@
   function lockedOffDays(sv, ds){
     return new Set(ds.filter((date, dayIndex)=>isWeeklyOff(sv, dayIndex) || state.schedule[sv.id]?.[date] === 'off'));
   }
+  function previousSundaySupportIds(){
+    const previousSunday = addDays(state.start, -1);
+    return new Set(state.supervisors.filter((sv)=>state.schedule[sv.id]?.[previousSunday] === 'support').map((sv)=>sv.id));
+  }
+  function supportDatesForSupervisor(id){
+    return dates().filter((date)=>state.schedule[id]?.[date] === 'support');
+  }
+  function supervisorsBelowMinimumSupport(){
+    return state.supervisors.filter((sv)=>supportDatesForSupervisor(sv.id).length < MIN_SUPPORT_PER_SUPERVISOR);
+  }
+  function supportCountForDate(date){
+    return state.supervisors.filter((sv)=>state.schedule[sv.id]?.[date] === 'support').length;
+  }
+  function datesWithInvalidSupportCount(){
+    return dates().filter((date)=>{
+      const count = supportCountForDate(date);
+      return count < MIN_SUPPORT_PER_DAY || count > MAX_SUPPORT_PER_DAY;
+    });
+  }
+  function supportCountNote(sv){
+    const count = supportDatesForSupervisor(sv.id).length;
+    if(count < MIN_SUPPORT_PER_SUPERVISOR) return `⚠️ меньше ${MIN_SUPPORT_PER_SUPERVISOR} дежурств — добавьте дежурства`;
+    return `Дежурств: ${count}`;
+  }
+  function assignSupportDays(sv, available, target, daySupportCounts, previousSundaySupport, rotationIndex){
+    const selected = new Set();
+    for(let slot = 0; slot < target; slot += 1){
+      const strictCandidates = available.filter((item)=>!selected.has(item.date) && (daySupportCounts.get(item.date) || 0) < MAX_SUPPORT_PER_DAY && !(item.dayIndex === 0 && previousSundaySupport.has(sv.id)));
+      const fallbackCandidates = available.filter((item)=>!selected.has(item.date) && (daySupportCounts.get(item.date) || 0) < MAX_SUPPORT_PER_DAY);
+      const candidates = strictCandidates.length ? strictCandidates : fallbackCandidates;
+      if(!candidates.length) break;
+      candidates.sort((a,b)=>{
+        const countDelta = (daySupportCounts.get(a.date) || 0) - (daySupportCounts.get(b.date) || 0);
+        if(countDelta) return countDelta;
+        const aRotation = (a.dayIndex - rotationIndex + 7) % 7;
+        const bRotation = (b.dayIndex - rotationIndex + 7) % 7;
+        return aRotation - bRotation;
+      });
+      const chosen = candidates[0];
+      selected.add(chosen.date);
+      daySupportCounts.set(chosen.date, (daySupportCounts.get(chosen.date) || 0) + 1);
+    }
+    return selected;
+  }
+  function fillDailyMinimumSupport(ds, supportBySupervisor, lockedOffBySupervisor, daySupportCounts, maxSupportTarget, previousSundaySupport){
+    ds.forEach((date, dayIndex)=>{
+      while ((daySupportCounts.get(date) || 0) < MIN_SUPPORT_PER_DAY) {
+        const strictCandidates = state.supervisors.filter((sv)=>!lockedOffBySupervisor.get(sv.id)?.has(date)
+          && !supportBySupervisor.get(sv.id)?.has(date)
+          && supportBySupervisor.get(sv.id)?.size < maxSupportTarget
+          && !(dayIndex === 0 && previousSundaySupport.has(sv.id)));
+        const relaxedCandidates = state.supervisors.filter((sv)=>!lockedOffBySupervisor.get(sv.id)?.has(date)
+          && !supportBySupervisor.get(sv.id)?.has(date)
+          && supportBySupervisor.get(sv.id)?.size < maxSupportTarget);
+        const overflowCandidates = state.supervisors.filter((sv)=>!lockedOffBySupervisor.get(sv.id)?.has(date)
+          && !supportBySupervisor.get(sv.id)?.has(date));
+        const candidates = strictCandidates.length ? strictCandidates : relaxedCandidates.length ? relaxedCandidates : overflowCandidates;
+        if(!candidates.length) break;
+        candidates.sort((a,b)=>{
+          const countDelta = (supportBySupervisor.get(a.id)?.size || 0) - (supportBySupervisor.get(b.id)?.size || 0);
+          if(countDelta) return countDelta;
+          return String(a.name || '').localeCompare(String(b.name || ''));
+        });
+        const chosen = candidates[0];
+        supportBySupervisor.get(chosen.id).add(date);
+        daySupportCounts.set(date, (daySupportCounts.get(date) || 0) + 1);
+      }
+    });
+  }
   function generate(){
-    const min=Math.max(0,Math.min(7,Number(document.getElementById('svMinSupport').value)||0));
+    const min=Math.max(MIN_SUPPORT_PER_SUPERVISOR,Math.min(7,Number(document.getElementById('svMinSupport').value)||MIN_SUPPORT_PER_SUPERVISOR));
     const max=Math.max(min,Math.min(7,Number(document.getElementById('svMaxSupport').value)||min));
     if(!state.supervisors.length) return setMessage('Добавьте хотя бы одного СВ');
     const ds=dates();
+    const previousSundaySupport = previousSundaySupportIds();
+    const daySupportCounts = new Map(ds.map((date)=>[date, 0]));
+    const supportBySupervisor = new Map();
+    const lockedOffBySupervisor = new Map();
+    const generatedSchedule = {};
+    const belowMinimum = [];
+    const invalidDays = [];
+    let cappedByDailyLimit = false;
+    let mondayWasAvoided = false;
     state.supervisors.forEach((sv,index)=>{
       const lockedOff=lockedOffDays(sv, ds);
+      lockedOffBySupervisor.set(sv.id, lockedOff);
       const available=ds.map((date,dayIndex)=>({date,dayIndex})).filter((item)=>!lockedOff.has(item.date));
       const target=Math.min(available.length, min + (index % (max-min+1)));
-      const support = new Set(Array.from({length:target},(_,i)=>available[(index + i*2)%available.length]?.date).filter(Boolean));
-      state.schedule[sv.id] = Object.fromEntries(ds.map((date)=>[date, lockedOff.has(date) ? 'off' : support.has(date) ? 'support' : 'work']));
+      const support = assignSupportDays(sv, available, target, daySupportCounts, previousSundaySupport, index);
+      if (support.size < target) cappedByDailyLimit = true;
+      supportBySupervisor.set(sv.id, support);
+      if (previousSundaySupport.has(sv.id) && !support.has(ds[0]) && available.some((item)=>item.dayIndex === 0)) mondayWasAvoided = true;
     });
+    fillDailyMinimumSupport(ds, supportBySupervisor, lockedOffBySupervisor, daySupportCounts, max, previousSundaySupport);
+    state.supervisors.forEach((sv)=>{
+      const lockedOff = lockedOffBySupervisor.get(sv.id) || new Set();
+      const support = supportBySupervisor.get(sv.id) || new Set();
+      if (support.size < MIN_SUPPORT_PER_SUPERVISOR) belowMinimum.push(sv.name);
+      generatedSchedule[sv.id] = Object.fromEntries(ds.map((date)=>[date, lockedOff.has(date) ? 'off' : support.has(date) ? 'support' : 'work']));
+    });
+    ds.forEach((date, dayIndex)=>{
+      const count = daySupportCounts.get(date) || 0;
+      if (count < MIN_SUPPORT_PER_DAY || count > MAX_SUPPORT_PER_DAY) invalidDays.push(`${dayNames[dayIndex]} ${date}: ${count}`);
+    });
+    if (belowMinimum.length) {
+      setMessage(`График не сформирован: минимум ${MIN_SUPPORT_PER_SUPERVISOR} дежурства на СВ, не хватает слотов для ${belowMinimum.join(', ')}`);
+      render();
+      return;
+    }
+    if (invalidDays.length) {
+      setMessage(`График не сформирован: в каждый день должно быть ровно ${MIN_SUPPORT_PER_DAY} дежурных СВ; проверьте ${invalidDays.join(', ')}`);
+      render();
+      return;
+    }
+    state.schedule = { ...state.schedule, ...generatedSchedule };
     saveState();
-    setMessage('График сформирован: регулярные и ручные выходные СВ не тронуты');
+    const notes = [`ровно ${MIN_SUPPORT_PER_DAY} дежурных СВ в день`, `минимум ${MIN_SUPPORT_PER_SUPERVISOR} дежурства на каждого СВ`, 'после воскресного дежурства прошлой недели ПН по возможности не назначается'];
+    if (cappedByDailyLimit) notes.push('часть желаемых дежурств не поставлена из-за дневного лимита');
+    if (mondayWasAvoided) notes.push('ПН перераспределён после прошлого ВС');
+    setMessage(`График сформирован: регулярные и ручные выходные СВ не тронуты; ${notes.join('; ')}`);
     render();
   }
-  function changeStatus(id,date,status){ state.schedule[id] = state.schedule[id] || {}; state.schedule[id][date] = status; saveState(); render(); }
+  function changeStatus(id,date,status){
+    state.schedule[id] = state.schedule[id] || {};
+    state.schedule[id][date] = status;
+    saveState();
+    const belowMinimum = supervisorsBelowMinimumSupport();
+    if(belowMinimum.length) setMessage(`Проверьте график: у ${belowMinimum.map((sv)=>sv.name).join(', ')} меньше ${MIN_SUPPORT_PER_SUPERVISOR} дежурств`);
+    const invalidDays = datesWithInvalidSupportCount();
+    if(invalidDays.length) setMessage(`Проверьте график: в день должно быть ровно ${MIN_SUPPORT_PER_DAY} дежурных СВ`);
+    render();
+  }
   function exportCsv(){
+    const belowMinimum = supervisorsBelowMinimumSupport();
+    if(belowMinimum.length) {
+      setMessage(`Экспорт заблокирован: у ${belowMinimum.map((sv)=>sv.name).join(', ')} меньше ${MIN_SUPPORT_PER_SUPERVISOR} дежурств`);
+      render();
+      return;
+    }
+    const invalidDays = datesWithInvalidSupportCount();
+    if(invalidDays.length) {
+      setMessage(`Экспорт заблокирован: в каждый день должно быть ровно ${MIN_SUPPORT_PER_DAY} дежурных СВ`);
+      render();
+      return;
+    }
     const ds=dates();
     const rows=[['Супервайзер','Регулярные выходные',...ds.map((d,i)=>`${dayNames[i]} ${d}`)]];
     state.supervisors.forEach((sv)=>rows.push([sv.name, offDayLabels(sv.offDays), ...ds.map((d)=>statusLabels[state.schedule[sv.id]?.[d] || 'off'])]));
@@ -128,7 +258,7 @@
     list.querySelectorAll('[data-remove]').forEach((b)=>b.addEventListener('click',()=>removeSupervisor(Number(b.dataset.remove))));
     const ds=dates();
     const table=document.getElementById('svTable');
-    table.innerHTML = `<thead><tr><th>СВ</th>${ds.map((d,i)=>`<th>${dayNames[i]}<br>${d}</th>`).join('')}</tr></thead><tbody>${state.supervisors.map((sv)=>`<tr><td><div class="sv-name">${escapeHtml(sv.name)}</div><small>Выходные: ${escapeHtml(offDayLabels(sv.offDays))}</small></td>${ds.map((d)=>{ const st=state.schedule[sv.id]?.[d] || 'off'; return `<td><div class="sv-cell"><div class="sv-status ${st}">${statusLabels[st]}</div><select data-status-id="${sv.id}" data-date="${d}"><option value="work" ${st==='work'?'selected':''}>Рабочий</option><option value="support" ${st==='support'?'selected':''}>Дежурство</option><option value="off" ${st==='off'?'selected':''}>Выходной</option></select></div></td>`; }).join('')}</tr>`).join('')}</tbody>`;
+    table.innerHTML = `<thead><tr><th>СВ</th>${ds.map((d,i)=>`<th>${dayNames[i]}<br>${d}</th>`).join('')}</tr></thead><tbody>${state.supervisors.map((sv)=>`<tr><td><div class="sv-name">${escapeHtml(sv.name)}</div><small>Выходные: ${escapeHtml(offDayLabels(sv.offDays))}</small><small>${escapeHtml(supportCountNote(sv))}</small></td>${ds.map((d)=>{ const st=state.schedule[sv.id]?.[d] || 'off'; return `<td><div class="sv-cell"><div class="sv-status ${st}">${statusLabels[st]}</div><select data-status-id="${sv.id}" data-date="${d}"><option value="work" ${st==='work'?'selected':''}>Рабочий</option><option value="support" ${st==='support'?'selected':''}>Дежурство</option><option value="off" ${st==='off'?'selected':''}>Выходной</option></select></div></td>`; }).join('')}</tr>`).join('')}</tbody>`;
     if(!state.supervisors.length) table.innerHTML='<tr><td class="sv-empty">Нет супервайзеров</td></tr>';
     table.querySelectorAll('[data-status-id]').forEach((s)=>s.addEventListener('change',()=>changeStatus(Number(s.dataset.statusId),s.dataset.date,s.value)));
   }

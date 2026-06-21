@@ -1,4 +1,4 @@
-    const salaryState = { currentFile: null, currentReportData: null, expandedRows: new Set() };
+    const salaryState = { currentFile: null, currentReportData: null, expandedRows: new Set(), cityScopeLabel: 'Все города' };
     // Общие функции
     function openTelegram() {
         window.open('https://t.me/llifegoldll', '_blank');
@@ -31,6 +31,7 @@
         calculateBtn.disabled = false;
         uploadArea.classList.add('is-file-ready');
         setTimeout(() => uploadArea.classList.remove('is-file-ready'), 1000);
+        renderSalaryCityPreviewForAll();
     }
 
     function toggleDetails(fio) {
@@ -110,7 +111,7 @@
             return;
         }
         
-        resultsContainer.innerHTML = '<div class="loading-state">⏳ Рассчитываем зарплату...</div>';
+        resultsContainer.innerHTML = `<div class="loading-state">⏳ Рассчитываем зарплату...<br>${renderSalaryCityPreviewHtml(city, fileType, salaryState.currentFile)}</div>`;
         
         try {
             const uploadAction = () => window.SalaryApi.uploadSalaryFile({ file: salaryState.currentFile, interval, fileType, city });
@@ -132,17 +133,53 @@
     }
 
     function cityScopeBadgeHtml(scopeLabel, details = '') {
-        return `<span class="finance-city-scope-badge">Города: ${escapeHtml(scopeLabel)}${details}</span>`;
+        return `<span class="finance-city-scope-badge">Применённый cityScope: ${escapeHtml(scopeLabel)}${details}</span>`;
+    }
+
+    function salaryCityLabel(city = '') {
+        return city ? city : 'все доступные города';
+    }
+
+    function renderSalaryCityPreviewHtml(city = '', fileType = '', file = salaryState.currentFile) {
+        const fileText = file?.name ? ` · файл: ${escapeHtml(file.name)}` : ' · файл ещё не выбран';
+        const typeText = fileType ? ` · тип: ${escapeHtml(fileType)}` : '';
+        const cityText = ` · предварительный фильтр: ${escapeHtml(salaryCityLabel(city))}`;
+        return `<div class="salary-city-preview-note">${cityScopeBadgeHtml(salaryState.cityScopeLabel || 'Все города', cityText + typeText + fileText)}</div>`;
+    }
+
+    function renderSalaryCityPreview(targetId, citySelect, fileTypeSelect) {
+        const target = document.getElementById(targetId);
+        if (!target) return;
+        target.innerHTML = renderSalaryCityPreviewHtml(citySelect?.value || '', fileTypeSelect?.value || '', salaryState.currentFile);
+    }
+
+    function renderSalaryCityPreviewForAll() {
+        renderSalaryCityPreview('salaryCityPreviewDesktop', document.getElementById('cityDesktop'), document.getElementById('fileTypeDesktop'));
+        renderSalaryCityPreview('salaryCityPreviewMobile', document.getElementById('cityMobile'), document.getElementById('fileTypeMobile'));
+    }
+
+    async function loadSalaryCityScopeContext() {
+        try {
+            if (!window.apiClient?.json) return;
+            const data = await window.apiClient.json('/api/me');
+            const scope = Array.isArray(data?.user?.cityScope) ? data.user.cityScope.filter(Boolean) : [];
+            salaryState.cityScopeLabel = scope.length ? scope.join(', ') : 'Все города';
+        } catch (_) {
+            salaryState.cityScopeLabel = 'Все города';
+        } finally {
+            renderSalaryCityPreviewForAll();
+        }
     }
 
     function renderCityStats(data) {
         const cityStats = data?.cityStats || {};
-        const scope = Array.isArray(data?.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : 'Все города';
+        const scope = data?.cityScopeLabel || (Array.isArray(data?.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : 'Все города');
+        const cityFilter = data?.cityFilter ? ` · фильтр: ${escapeHtml(data.cityFilter)}` : '';
         const filtered = Number(cityStats.filteredByCity || 0);
         const unknown = Number(cityStats.unknownCity || 0);
         const duplicates = Number(cityStats.duplicateSkipped || 0);
         const duplicateWindow = Number(cityStats.duplicateWindowMinutes || 0);
-        const details = `${filtered ? ` · пропущено по другим городам: ${filtered}` : ''}${unknown ? ` · без города: ${unknown}` : ''}${duplicates ? ` · удалено по таймингу ≤ ${duplicateWindow} мин: ${duplicates}` : ''}`;
+        const details = `${cityFilter}${filtered ? ` · пропущено по другим городам: ${filtered}` : ''}${unknown ? ` · без города: ${unknown}` : ''}${duplicates ? ` · удалено по таймингу ≤ ${duplicateWindow} мин: ${duplicates}` : ''}`;
         return `<div class="salary-source-info finance-city-scope-muted">${cityScopeBadgeHtml(scope, details)}</div>`;
     }
 
@@ -295,6 +332,7 @@
     const cityDesktop = document.getElementById('cityDesktop');
 
     window.SalaryEvents.bindSalaryUploadArea(uploadAreaDesktop, fileInputDesktop, (file) => handleFile(file, calculateBtnDesktop, uploadAreaDesktop));
+    [cityDesktop, fileTypeDesktop].forEach((element) => element?.addEventListener('change', renderSalaryCityPreviewForAll));
 
     if (calculateBtnDesktop) {
         calculateBtnDesktop.addEventListener('click', () => {
@@ -314,6 +352,7 @@
     const cityMobile = document.getElementById('cityMobile');
 
     window.SalaryEvents.bindSalaryUploadArea(uploadAreaMobile, fileInputMobile, (file) => handleFile(file, calculateBtnMobile, uploadAreaMobile));
+    [cityMobile, fileTypeMobile].forEach((element) => element?.addEventListener('change', renderSalaryCityPreviewForAll));
 
     if (calculateBtnMobile) {
         calculateBtnMobile.addEventListener('click', () => {
@@ -321,6 +360,8 @@
             calculateSalary(intervalMobile.value, fileType, cityMobile?.value || '', calculateBtnMobile, statsContainerMobile, resultsContainerMobile, true);
         });
     }
+    renderSalaryCityPreviewForAll();
+    loadSalaryCityScopeContext();
 
     document.addEventListener('click', (event) => {
         const employeeRow = event.target.closest('.employee-row[data-fio]');

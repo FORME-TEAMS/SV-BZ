@@ -8,6 +8,21 @@
   let dailyCheckCityMeta = { cityScopeLabel: 'Все города', cityFilter: '' };
   let visibleItems = [];
 
+  function cityScopeBadgeHtml(scopeLabel, cityFilter = '') {
+    return `<span class="finance-city-scope-badge">Применённый cityScope: ${escapeHtml(scopeLabel)}${cityFilter ? ` · фильтр: ${escapeHtml(cityFilter)}` : ''}</span>`;
+  }
+
+  function renderDailyCheckCityScopeStatus() {
+    const scope = dailyCheckCityMeta.cityScopeLabel || 'Все города';
+    const filter = dailyCheckCityMeta.cityFilter || selectedCity() || '';
+    const badge = cityScopeBadgeHtml(scope, filter);
+    const exportBadge = cityScopeBadgeHtml(scope, filter ? `report/export: ${filter}` : 'report/export: все доступные города');
+    const status = byId('dailyCheckCityScopeStatus');
+    const exportStatus = byId('dailyCheckExportCityScopeStatus');
+    if (status) status.innerHTML = badge;
+    if (exportStatus) exportStatus.innerHTML = exportBadge;
+  }
+
   function setStatus(text, type = '') {
     const el = byId('dailyCheckStatus');
     if (!el) return;
@@ -36,6 +51,7 @@
       cityScopeLabel: data.cityScopeLabel || data.city || 'Все города',
       cityFilter: data.cityFilter || data.city || selectedCity() || ''
     };
+    renderDailyCheckCityScopeStatus();
   }
 
   function cityQuery() { return selectedCity() ? `city=${encodeURIComponent(selectedCity())}` : ''; }
@@ -220,6 +236,7 @@
   }
 
   function exportCsv() {
+    renderDailyCheckCityScopeStatus();
     const headers = ['applied_city_scope', 'applied_city_filter', 'Аппарат', 'Полигон', 'Локация', 'Адрес', 'Координаты', 'Широта', 'Долгота', 'Статус', 'Первое попадание', 'Последняя сверка'];
     const rows = visibleItems.map((item) => [dailyCheckCityMeta.cityScopeLabel, dailyCheckCityMeta.cityFilter, item.displayNumber, item.polygon, item.placeName || item.name || '', item.address || '', formatCoords(item), item.lat ?? '', item.lon ?? '', item.status || '', item.firstSeen || '', item.lastSeen || '']);
     const csv = [headers, ...rows].map((row) => row.map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');

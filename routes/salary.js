@@ -7,7 +7,7 @@ const { calculateSalary, generateSalaryReport } = require('../services/salaryCal
 const { getSalarySettings } = require('../services/salarySettings');
 const { logAudit } = require('../services/auditService');
 const { csvTemplate } = require('../services/csvService');
-const { timeAsyncOperation } = require('../services/observability');
+const { timeAsyncOperation, recordCityScopeDenied } = require('../services/observability');
 const { cityScopeForQuery, canAccessCity } = require('../services/authService');
 const { cityMeta: buildCityMeta } = require('../services/cityMeta');
 
@@ -17,6 +17,17 @@ const MAX_SALARY_UPLOAD_SIZE = 20 * 1024 * 1024;
 
 function salaryCityMeta(cityScope = [], requestedCity = '') {
     return buildCityMeta({ scope: cityScope, cityFilter: requestedCity, allCitiesLabel: 'Все города' });
+}
+
+function currentLogin(req) {
+    return req.authUser?.login || req.authUser?.username || '';
+}
+
+function denySalaryCity(req, city) {
+    recordCityScopeDenied({ module: 'salary', route: req.route?.path || req.path || req.originalUrl || 'unknown', city, user: currentLogin(req) });
+    const error = new Error(`Нет доступа к городу: ${city}`);
+    error.status = 403;
+    return error;
 }
 
 const upload = multer({ 
@@ -73,11 +84,11 @@ router.post('/upload', upload.single('file'), async (req, res) => timeAsyncOpera
         console.log(`📊 Интервал группировки: ${groupIntervalMinutes} мин`);
         console.log(`📁 Тип файла: ${fileType}`);
         
-        const salarySettings = await getSalarySettings();
         const requestedCity = String(req.body.city || '').trim();
         if (requestedCity && !canAccessCity(req.authUser, requestedCity)) {
-            throw new Error(`Нет доступа к городу: ${requestedCity}`);
+            throw denySalaryCity(req, requestedCity);
         }
+        const salarySettings = await getSalarySettings();
         const cityScope = requestedCity ? [requestedCity] : cityScopeForQuery(req.authUser);
         const cityMeta = salaryCityMeta(cityScope, requestedCity);
         const { employees, visits, cityStats } = await calculateSalary(filePath, fs, groupIntervalMinutes, fileType, salarySettings, { allowedCities: cityScope });
@@ -204,8 +215,9 @@ router.post('/upload', upload.single('file'), async (req, res) => timeAsyncOpera
         });
         
     } catch (error) {
-        if (error.message !== 'Файл не загружен') console.error('Ошибка:', error);
-        res.status(500).json({ success: false, error: error.message, errors: [{ row: 0, column: 'file', value: req.file?.originalname || '', reason: error.message }] });
+        if (error.message !== 'Файл не загружен' && error.status !== 403) console.error('Ошибка:', error);
+        if (req.file?.path && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+        res.status(error.status || 500).json({ success: false, error: error.message, errors: [{ row: 0, column: 'file', value: req.file?.originalname || '', reason: error.message }] });
     }
 }, { requestId: req.requestId, fileName: req.file?.originalname || '', bytes: req.file?.size || 0 }));
 

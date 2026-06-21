@@ -6,7 +6,7 @@ const pkg = fs.readFileSync('package.json', 'utf8');
 
 assert.ok(route.includes("require('../services/cityMeta')"), 'tasks route should use shared city meta helper');
 assert.match(route, /function taskCityMeta\(req, query = \{\}\)/, 'tasks route should centralize city meta');
-assert.ok(route.includes("buildCityMeta({ scope, cityFilter: cityFilter ? resolveCity(cityFilter) : '', allCitiesLabel: 'Все города' })"), 'tasks route should build city meta with shared helper');
+assert.ok(route.includes("buildCityMeta({ scope, cityFilter: cityFilter ? resolveCity(cityFilter) : '', allCities: allowedTaskCities(req.authUser), allCitiesLabel: 'Все города' })"), 'tasks route should build city meta with shared helper');
 assert.match(route, /res\.json\(\{ cities: allowedTaskCities\(req\.authUser\), \.\.\.taskCityMeta\(req, req\.query\) \}\)/, 'meta endpoint should expose applied city scope');
 assert.match(route, /const cityMeta = taskCityMeta\(req, req\.query\)/, 'filtered CSV export should compute city meta once');
 assert.match(route, /action: 'export_filtered_csv'/, 'filtered export should create an audit event');

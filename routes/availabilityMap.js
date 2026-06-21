@@ -5,7 +5,7 @@ const { listPolygonFiles } = require('../services/heatmapService');
 const { cityScopeForQuery, canAccessCity } = require('../services/authService');
 const { listCities, resolveCity } = require('../services/cityDirectory');
 const { cityPolygonDir } = require('../services/polygonCityService');
-const { timeAsyncOperation } = require('../services/observability');
+const { timeAsyncOperation, recordCityScopeDenied } = require('../services/observability');
 const { logAudit } = require('../services/auditService');
 const { cityMeta: buildCityMeta } = require('../services/cityMeta');
 
@@ -26,7 +26,12 @@ function allowedCities(req) {
 function requestedCity(req, rawCity = req.query.city || req.body?.city || '') {
   const scope = cityScopeForQuery(req.authUser);
   const city = resolveCity(rawCity || scope[0] || allowedCities(req)[0] || 'Москва');
-  if (!canAccessCity(req.authUser, city)) { const error = new Error('Нет доступа к выбранному городу'); error.status = 403; throw error; }
+  if (!canAccessCity(req.authUser, city)) {
+    recordCityScopeDenied({ module: 'availability-map', route: req.route?.path || req.path || req.originalUrl || 'unknown', city, user: req.authUser?.login || req.authUser?.username || '' });
+    const error = new Error('Нет доступа к выбранному городу');
+    error.status = 403;
+    throw error;
+  }
   return city;
 }
 
@@ -75,7 +80,9 @@ router.get('/polygons', (req, res) => {
   catch (error) { res.status(error.status || 500).json({ error: error.message }); }
 });
 
-router.post('/preview', upload.single('file'), async (req, res) => timeAsyncOperation('availability_map.preview', async () => {
+router.post('/preview', upload.single('file'), async (req, res) => {
+  try {
+    return await timeAsyncOperation('availability_map.preview', async () => {
   if (!req.file?.buffer) return res.status(400).json({ error: 'Прикрепите CSV/XLS-export файл' });
   const selected = requestedCitySelection(req);
   if (selected.allCities && req.body?.polygon) return res.status(400).json({ error: 'Для фильтра по полигону выберите конкретный город' });
@@ -87,6 +94,10 @@ router.post('/preview', upload.single('file'), async (req, res) => timeAsyncOper
   }
   await logAudit({ entityType: 'availability_map', entityId: 'preview', action: 'preview_upload', createdBy: req.authUser?.login || '', after: { fileName: req.file.originalname || 'upload.csv', selectedCity: selected.city, allCities: selected.allCities, ...cityMeta, cityStats: data.cityStats, parsedPoints: data.parsedPoints } });
   return res.json({ ...data, fileName: req.file.originalname || 'upload.csv', selectedCity: selected.city, allCities: selected.allCities, ...cityMeta });
-}, { requestId: req.requestId, fileName: req.file?.originalname || '', bytes: req.file?.size || 0 }));
+    }, { requestId: req.requestId, fileName: req.file?.originalname || '', bytes: req.file?.size || 0 });
+  } catch (error) {
+    return res.status(error.status || 500).json({ error: error.message });
+  }
+});
 
 module.exports = router;

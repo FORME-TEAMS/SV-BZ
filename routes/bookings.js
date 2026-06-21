@@ -10,6 +10,7 @@ const { ZONES_BY_ROLE, getAllowedZonesByRole, getShortZoneName, normalizeZone } 
 const { cityKey } = require('../services/cityDirectory');
 const DEFAULT_SCHEDULE_WORKERS = require('../config/defaultScheduleWorkers');
 const { findNewestLocalWorkshiftsFile, getRemoteWorkshiftsUrl, findNewestRemoteWorkshiftsFile, downloadRemoteWorkshiftsFile, fileMeta } = require('../services/workshiftsSource');
+const { recordCityScopeDenied } = require('../services/observability');
 
 function toDate(value) {
     const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -126,10 +127,22 @@ function scheduleCityMeta(req, scope = cityScopeFromRequest(req)) {
     return { cityScope: safeScope, cityScopeLabel: cityFilter || cityScopeLabel(safeScope), cityFilter };
 }
 
+function recordBookingsCityScopeDenied(req, city, route = req.route?.path || req.path || req.originalUrl || 'unknown') {
+    recordCityScopeDenied({
+        module: 'bookings',
+        route,
+        city,
+        user: req.authUser?.login || req.authUser?.username || ''
+    });
+}
+
 function cityScopeFromRequest(req) {
     const requestedCity = normalizeCityFilter(req.query.city);
     if (requestedCity) {
-        if (!canAccessCity(req.authUser, requestedCity)) return null;
+        if (!canAccessCity(req.authUser, requestedCity)) {
+            recordBookingsCityScopeDenied(req, requestedCity);
+            return null;
+        }
         return [requestedCity];
     }
     return cityScopeForQuery(req.authUser);
@@ -672,7 +685,10 @@ router.post('/schedule/zones', async (req, res) => {
         const roleType = normalizeRoleType(req.body?.roleType);
         const city = normalizeCityFilter(req.body?.city) || 'Москва';
         if (!name) return res.status(400).json({ error: 'Название зоны обязательно' });
-        if (!canAccessCity(req.authUser, city)) return res.status(403).json({ error: 'Нет доступа к городу расписания' });
+        if (!canAccessCity(req.authUser, city)) {
+            recordBookingsCityScopeDenied(req, city);
+            return res.status(403).json({ error: 'Нет доступа к городу расписания' });
+        }
 
         const pool = await ensureScheduleTables();
         if (!pool) return res.status(500).json({ error: 'DB not connected' });
@@ -698,7 +714,10 @@ router.delete('/schedule/zones/:id', async (req, res) => {
         if (!pool) return res.status(500).json({ error: 'DB not connected' });
         const [rows] = await pool.query('SELECT city FROM schedule_zones WHERE id = ? LIMIT 1', [zoneId]);
         const city = rows[0]?.city || 'Москва';
-        if (!canAccessCity(req.authUser, city)) return res.status(403).json({ error: 'Нет доступа к городу расписания' });
+        if (!canAccessCity(req.authUser, city)) {
+            recordBookingsCityScopeDenied(req, city);
+            return res.status(403).json({ error: 'Нет доступа к городу расписания' });
+        }
         await pool.query('UPDATE schedule_zones SET is_active = 0 WHERE id = ?', [zoneId]);
         res.json({ success: true });
     } catch (error) {

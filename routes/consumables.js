@@ -7,6 +7,7 @@ const cityScopeForQuery = authService.cityScopeForQuery || (() => []);
 const canAccessCity = authService.canAccessCity || (() => true);
 const { listCities, normalizeCityName } = require('../services/cityDirectory');
 const { cityMeta: buildCityMeta } = require('../services/cityMeta');
+const { recordCityScopeDenied } = require('../services/observability');
 
 const router = express.Router();
 
@@ -44,9 +45,7 @@ function addCityScopeWhere(req, conditions, params, query = {}) {
   if (requestedCity) {
     const city = normalizeConsumablesCity(requestedCity);
     if (!canAccessCity(req.authUser, city)) {
-      const error = new Error('Нет доступа к городу расходников');
-      error.status = 403;
-      throw error;
+      throw denyConsumablesCity(req, city);
     }
     conditions.push('city = ?');
     params.push(city);
@@ -76,6 +75,13 @@ function consumablesCityMeta(req, query = {}) {
 
 function auditUser(req) {
   return req.authUser?.login || req.authUser?.username || '';
+}
+
+function denyConsumablesCity(req, city) {
+  recordCityScopeDenied({ module: 'consumables', route: req.route?.path || req.path || req.originalUrl || 'unknown', city, user: auditUser(req) });
+  const error = new Error('Нет доступа к городу расходников');
+  error.status = 403;
+  return error;
 }
 
 function formatDateTime(value) {
@@ -223,9 +229,12 @@ router.post('/', async (req, res) => {
     const validation = validatePayload(req.body || {}, false, defaultCity(req));
     if (validation.error) return res.status(400).json({ error: validation.error });
 
-    const pool = await ensureConsumablesTable();
     const { fio, itemName, quantity, status, city } = validation.value;
-    if (!canAccessCity(req.authUser, city)) return res.status(403).json({ error: 'Нет доступа к городу расходников' });
+    if (!canAccessCity(req.authUser, city)) {
+      const error = denyConsumablesCity(req, city);
+      return res.status(error.status).json({ error: error.message });
+    }
+    const pool = await ensureConsumablesTable();
     const [result] = await pool.query(
       'INSERT INTO consumables_records (fio, item_name, quantity, status, city) VALUES (?, ?, ?, ?, ?)',
       [fio, itemName, quantity, status, city]
@@ -253,10 +262,16 @@ router.put('/:id', async (req, res) => {
 
     const pool = await ensureConsumablesTable();
     const { fio, itemName, quantity, status, city } = validation.value;
-    if (!canAccessCity(req.authUser, city)) return res.status(403).json({ error: 'Нет доступа к городу расходников' });
+    if (!canAccessCity(req.authUser, city)) {
+      const error = denyConsumablesCity(req, city);
+      return res.status(error.status).json({ error: error.message });
+    }
     const before = await getConsumableById(pool, id);
     if (!before) return res.status(404).json({ error: 'Запись о расходнике не найдена' });
-    if (!canAccessCity(req.authUser, before.city)) return res.status(403).json({ error: 'Нет доступа к городу расходников' });
+    if (!canAccessCity(req.authUser, before.city)) {
+      const error = denyConsumablesCity(req, before.city);
+      return res.status(error.status).json({ error: error.message });
+    }
     const [result] = await pool.query(
       'UPDATE consumables_records SET fio = ?, item_name = ?, quantity = ?, status = ?, city = ? WHERE id = ?',
       [fio, itemName, quantity, status, city, id]
@@ -282,7 +297,10 @@ router.patch('/:id/status', async (req, res) => {
     const pool = await ensureConsumablesTable();
     const before = await getConsumableById(pool, id);
     if (!before) return res.status(404).json({ error: 'Запись о расходнике не найдена' });
-    if (!canAccessCity(req.authUser, before.city)) return res.status(403).json({ error: 'Нет доступа к городу расходников' });
+    if (!canAccessCity(req.authUser, before.city)) {
+      const error = denyConsumablesCity(req, before.city);
+      return res.status(error.status).json({ error: error.message });
+    }
     const [result] = await pool.query('UPDATE consumables_records SET status = ? WHERE id = ?', [validation.value.status, id]);
     if (!result.affectedRows) return res.status(404).json({ error: 'Запись о расходнике не найдена' });
     const after = await getConsumableById(pool, id);
@@ -300,7 +318,10 @@ router.delete('/:id', async (req, res) => {
     const pool = await ensureConsumablesTable();
     const before = await getConsumableById(pool, id);
     if (!before) return res.status(404).json({ error: 'Запись о расходнике не найдена' });
-    if (!canAccessCity(req.authUser, before.city)) return res.status(403).json({ error: 'Нет доступа к городу расходников' });
+    if (!canAccessCity(req.authUser, before.city)) {
+      const error = denyConsumablesCity(req, before.city);
+      return res.status(error.status).json({ error: error.message });
+    }
     const [result] = await pool.query('DELETE FROM consumables_records WHERE id = ?', [id]);
     if (!result.affectedRows) return res.status(404).json({ error: 'Запись о расходнике не найдена' });
     await logAudit({ entityType: 'consumable', entityId: id, action: 'delete', createdBy: auditUser(req), before });

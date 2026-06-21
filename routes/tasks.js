@@ -9,6 +9,7 @@ const { canAccessCity, cityScopeForQuery } = require('../services/authService');
 const { listCities, resolveCity } = require('../services/cityDirectory');
 const { resolveCityDataDir } = require('../services/polygonCityService');
 const { cityMeta: buildCityMeta } = require('../services/cityMeta');
+const { recordCityScopeDenied } = require('../services/observability');
 
 const router = express.Router();
 
@@ -28,7 +29,12 @@ function allowedTaskCities(user = null) {
 function requestedTaskCity(req, rawCity = req.query?.city || req.body?.city || '') {
   const fallback = cityScopeForQuery(req.authUser)[0] || allowedTaskCities(req.authUser)[0] || 'Москва';
   const city = resolveCity(rawCity || fallback);
-  if (!canAccessCity(req.authUser, city)) { const error = new Error('Нет доступа к выбранному городу'); error.status = 403; throw error; }
+  if (!canAccessCity(req.authUser, city)) {
+    recordCityScopeDenied({ module: 'tasks', route: req.route?.path || req.path || req.originalUrl || 'unknown', city, user: req.authUser?.login || req.authUser?.username || '' });
+    const error = new Error('Нет доступа к выбранному городу');
+    error.status = 403;
+    throw error;
+  }
   return city;
 }
 
@@ -41,7 +47,7 @@ function cityScopeCondition(req, alias = 't') {
 function taskCityMeta(req, query = {}) {
   const scope = cityScopeForQuery(req.authUser);
   const cityFilter = String(query.city || '').trim();
-  return buildCityMeta({ scope, cityFilter: cityFilter ? resolveCity(cityFilter) : '', allCitiesLabel: 'Все города' });
+  return buildCityMeta({ scope, cityFilter: cityFilter ? resolveCity(cityFilter) : '', allCities: allowedTaskCities(req.authUser), allCitiesLabel: 'Все города' });
 }
 
 function handleTaskError(res, error) {
@@ -141,10 +147,10 @@ router.post('/categories', async (req, res) => {
 
 router.get('/', async (req, res) => {
   try {
+    const city = req.query?.city ? requestedTaskCity(req) : '';
     const pool = await ensureTasksTables();
     const q = String(req.query?.q || '').trim();
     const wildcard = `%${q}%`;
-    const city = req.query?.city ? requestedTaskCity(req) : '';
     const cityScope = city ? [city] : allowedTaskCities(req.authUser);
     const baseSql = `SELECT t.id, t.display_number, t.place_name, t.address, t.status, t.category_id, t.city, c.name AS category_name,
       t.created_at, t.updated_at
@@ -275,8 +281,8 @@ router.post('/sync/by-category', async (req, res) => {
     const categoryId = Number(req.body?.categoryId || 0);
     if (!categoryId) return res.status(400).json({ error: 'categoryId обязателен' });
 
-    const pool = await ensureTasksTables();
     const city = requestedTaskCity(req);
+    const pool = await ensureTasksTables();
     const [taskRows] = await pool.query(
       'SELECT id, display_number, status FROM tasks WHERE category_id = ? AND city = ?',
       [categoryId, city]
@@ -313,9 +319,10 @@ router.post('/sync/by-category', async (req, res) => {
 
 
 router.get('/template.csv', (req, res) => {
+  const city = allowedTaskCities(req.authUser)[0] || 'Москва';
   const csv = csvTemplate(
     ['display_number', 'place_name', 'address', 'status', 'category', 'city'],
-    [{ display_number: '12345', place_name: 'Название точки', address: 'Москва, улица 1', status: 'Новая', category: 'Сервис', city: 'Москва' }]
+    [{ display_number: '12345', place_name: 'Название точки', address: `${city}, улица 1`, status: 'Новая', category: 'Сервис', city }]
   );
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="tasks_template.csv"');
@@ -324,11 +331,11 @@ router.get('/template.csv', (req, res) => {
 
 router.get('/export/filtered.csv', async (req, res) => {
   try {
+    const city = req.query?.city ? requestedTaskCity(req) : '';
     const pool = await ensureTasksTables();
     const q = (req.query.q || '').toString().trim();
     const status = (req.query.status || '').toString().trim();
     const categoryId = Number(req.query.categoryId || 0);
-    const city = req.query?.city ? requestedTaskCity(req) : '';
     const cityScope = city ? [city] : allowedTaskCities(req.authUser);
     let sql = `SELECT t.display_number, t.place_name, t.address, t.status, t.category_id, t.city
       FROM tasks t

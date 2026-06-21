@@ -10,6 +10,8 @@ for (const [name, html] of Object.entries({ compensations, consumables, redList 
   assert.ok(html.includes('Применённый cityScope'), `${name} should display applied city scope`);
   assert.ok(html.includes('cityScopeLabel'), `${name} should consume cityScopeLabel from meta/API`);
   assert.ok(html.includes('cityFilter'), `${name} should consume cityFilter from meta/API`);
+  assert.ok(html.includes('Нет доступных городов для вашего cityScope'), `${name} should render unavailable cityScope empty state`);
+  assert.ok(html.includes("Object.prototype.hasOwnProperty.call(meta, 'cities')"), `${name} should preserve empty city list from meta instead of falling back`);
 }
 
 assert.ok(compensations.includes('id="cityScopeSummary"'), 'compensations should have city scope summary region');

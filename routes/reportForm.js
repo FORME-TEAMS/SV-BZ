@@ -142,7 +142,13 @@ function sortReportFormRows(rows, filters) {
 async function listReportFormRows(req, options = {}) {
   const { filters, error } = readReportFormFilters(req, options);
   if (error) return { error, status: 400 };
-  if (filters.city && !canAccessCity(req.authUser, normalizeReportFormCity(filters.city))) return { error: 'Нет доступа к городу заявки', status: 403 };
+  if (filters.city && !canAccessCity(req.authUser, normalizeReportFormCity(filters.city))) {
+    const city = normalizeReportFormCity(filters.city);
+    const route = req.route?.path || req.path || req.originalUrl || 'unknown';
+    recordCityScopeDenied({ module: 'report-form', route, city, user: auditUser(req) });
+    await logAudit({ entityType: 'security', entityId: 'report_form_city_scope', action: 'city_scope_denied', createdBy: auditUser(req), after: { module: 'report-form', route, city, cityScope: filters.cityScope, cityScopeLabel: cityScopeLabel(filters.cityScope), operation: options.includePaging ? 'list_submissions' : 'export_csv' } });
+    return { error: 'Нет доступа к городу заявки', status: 403 };
+  }
   if (await reportFormDb.isReady()) {
     return { rows: await reportFormDb.listSubmissions(filters), filters };
   }
@@ -162,8 +168,10 @@ async function listReportFormRows(req, options = {}) {
 
 
 async function denyReportCity(req, res, city, submissionId = '') {
-  recordCityScopeDenied();
-  await logAudit({ entityType: 'security', entityId: submissionId || 'report_form_city_scope', action: 'city_scope_denied', createdBy: auditUser(req), after: { module: 'report-form', city, submissionId } });
+  const route = req.route?.path || req.path || req.originalUrl || 'unknown';
+  const cityScope = cityScopeForQuery(req.authUser);
+  recordCityScopeDenied({ module: 'report-form', route, city, user: auditUser(req) });
+  await logAudit({ entityType: 'security', entityId: submissionId || 'report_form_city_scope', action: 'city_scope_denied', createdBy: auditUser(req), after: { module: 'report-form', route, city, submissionId, cityScope, cityScopeLabel: cityScopeLabel(cityScope) } });
   return res.status(403).json({ error: 'Нет доступа к городу заявки' });
 }
 
@@ -428,7 +436,7 @@ router.patch('/report-form/submissions/:id/status', async (req,res)=>{
     if (!canAccessCity(req.authUser, normalizeReportFormCity(before.city))) return denyReportCity(req, res, normalizeReportFormCity(before.city), submissionId);
     const after = await reportFormDb.updateSubmissionStatus(submissionId, nextStatus);
     if (!after) return res.status(404).json({ error: 'Заявка не найдена' });
-    await logAudit({ entityType: 'report_form_submission', entityId: submissionId, action: 'status_change', createdBy: auditUser(req), before, after });
+    await logAudit({ entityType: 'report_form_submission', entityId: submissionId, action: 'status_change', createdBy: auditUser(req), before, after: { ...after, ...reportFormCityMeta({ cityScope: cityScopeForQuery(req.authUser), city: normalizeReportFormCity(after.city) }) } });
     return res.json({ success: true, record: after });
   }
 
@@ -439,7 +447,7 @@ router.patch('/report-form/submissions/:id/status', async (req,res)=>{
   const before = { ...rows[index], status: normalizeSubmissionStatus(rows[index].status) };
   rows[index] = { ...rows[index], status: nextStatus, updatedAt: new Date().toISOString() };
   writeJson(submissionsPath, rows);
-  await logAudit({ entityType: 'report_form_submission', entityId: submissionId, action: 'status_change', createdBy: auditUser(req), before, after: rows[index] });
+  await logAudit({ entityType: 'report_form_submission', entityId: submissionId, action: 'status_change', createdBy: auditUser(req), before, after: { ...rows[index], ...reportFormCityMeta({ cityScope: cityScopeForQuery(req.authUser), city: normalizeReportFormCity(rows[index].city) }) } });
   return res.json({ success: true, record: rows[index] });
 });
 

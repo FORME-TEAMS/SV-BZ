@@ -229,6 +229,21 @@ function setPolygonCitiesMessage(text, type = '') {
   el.className = `settings-message ${type}`.trim();
 }
 
+
+function publicMapDiagnosticsLink(cityName = '') {
+  const params = new URLSearchParams({ state: 'problem' });
+  if (cityName) params.set('city', cityName);
+  return `/api/polygon-stats/public-map/diagnostics?${params.toString()}`;
+}
+
+function setPolygonCitiesDiagnosticsMessage(text, type = '', cityName = '') {
+  const el = byId('polygonCitiesMessage');
+  if (!el) return;
+  const href = publicMapDiagnosticsLink(cityName);
+  el.innerHTML = `${escapeHtml(text || '')} <a class="settings-link" href="${escapeHtml(href)}" target="_blank" rel="noopener">Public map diagnostics</a>`;
+  el.className = `settings-message ${type}`.trim();
+}
+
 function renderPolygonCityOptions(select, selected = 'Москва') {
   if (!select) return;
   select.innerHTML = singleCityOptionsHtml(selected);
@@ -285,7 +300,7 @@ byId('polygonCitiesBody')?.addEventListener('click', async (event) => {
       const message = warnings.length
         ? `Диагностика ${diagnostics.city?.name || key}: ${warnings.join('; ')}`
         : `Диагностика ${diagnostics.city?.name || key}: OK · полигонов ${files.polygonsCount || 0} · vendings ${files.vendingsExists ? 'найден' : 'не найден'}`;
-      setPolygonCitiesMessage(message, warnings.length ? '' : 'ok');
+      setPolygonCitiesDiagnosticsMessage(message, warnings.length ? '' : 'ok', diagnostics.city?.name || key);
     } catch (error) {
       setPolygonCitiesMessage(error.message, 'error');
     }

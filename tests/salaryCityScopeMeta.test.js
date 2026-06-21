@@ -15,6 +15,8 @@ assert.ok(route.includes('applied_city_filter: cityMeta.cityFilter'), 'salary CS
 assert.ok(route.includes('after: { fileName: req.file.originalname, fileType, groupIntervalMinutes, ...cityMeta'), 'salary audit should store city meta');
 assert.ok(route.includes('...cityMeta,\n            cityStats'), 'salary upload response should expose city meta');
 assert.ok(frontend.includes('finance-city-scope-badge'), 'salary frontend should render city scope badge');
+assert.ok(frontend.includes('renderSalaryCityPreviewHtml'), 'salary frontend should preview city scope before calculation');
+assert.ok(frontend.includes('data?.cityScopeLabel'), 'salary frontend should prefer API cityScopeLabel in result badge');
 assert.match(pkg, /tests\/salaryCityScopeMeta\.test\.js/, 'npm test should run salary city scope regression');
 
 console.log('salaryCityScopeMeta.test.js passed');

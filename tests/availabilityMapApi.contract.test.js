@@ -1,5 +1,8 @@
 const assert = require('assert');
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const { getObservabilitySnapshot } = require('../services/observability');
 const availabilityMapRouter = require('../routes/availabilityMap');
 
 function listen(app) {
@@ -37,11 +40,39 @@ async function request(baseUrl, route, options = {}) {
     assert.strictEqual(res.data.cityStats.filteredByCity, 1);
     assert.strictEqual(res.data.cityStats.totalRows, 2);
 
-    const forbiddenForm = new FormData();
-    forbiddenForm.append('file', new Blob(['LocationLatitude;LocationLongitude;CellsTotal;FreeCellsCount;Город\n55.75;37.61;48;10;Москва'], { type: 'text/csv' }), 'availability.csv');
-    forbiddenForm.append('city', 'Санкт-Петербург');
-    res = await request(`http://127.0.0.1:${server.address().port}`, '/api/availability-map/preview', { method: 'POST', body: forbiddenForm });
-    assert.strictEqual(res.status, 403);
+    const forbiddenFsAccess = [];
+    const originalExistsSync = fs.existsSync;
+    const originalReaddirSync = fs.readdirSync;
+    const originalReadFileSync = fs.readFileSync;
+    const originalStatSync = fs.statSync;
+    const trackForbiddenPath = (method, targetPath) => {
+      if (String(targetPath || '').split(path.sep).includes('spb')) forbiddenFsAccess.push({ method, targetPath: String(targetPath) });
+    };
+    fs.existsSync = function patchedExistsSync(targetPath, ...args) { trackForbiddenPath('existsSync', targetPath); return originalExistsSync.call(this, targetPath, ...args); };
+    fs.readdirSync = function patchedReaddirSync(targetPath, ...args) { trackForbiddenPath('readdirSync', targetPath); return originalReaddirSync.call(this, targetPath, ...args); };
+    fs.readFileSync = function patchedReadFileSync(targetPath, ...args) { trackForbiddenPath('readFileSync', targetPath); return originalReadFileSync.call(this, targetPath, ...args); };
+    fs.statSync = function patchedStatSync(targetPath, ...args) { trackForbiddenPath('statSync', targetPath); return originalStatSync.call(this, targetPath, ...args); };
+    try {
+      res = await request(`http://127.0.0.1:${server.address().port}`, `/api/availability-map/polygons?city=${encodeURIComponent('Санкт-Петербург')}`);
+      assert.strictEqual(res.status, 403);
+      assert.match(res.data.error, /Нет доступа/);
+
+      const forbiddenForm = new FormData();
+      forbiddenForm.append('file', new Blob(['LocationLatitude;LocationLongitude;CellsTotal;FreeCellsCount;Город\n55.75;37.61;48;10;Москва'], { type: 'text/csv' }), 'availability.csv');
+      forbiddenForm.append('city', 'Санкт-Петербург');
+      res = await request(`http://127.0.0.1:${server.address().port}`, '/api/availability-map/preview', { method: 'POST', body: forbiddenForm });
+      assert.strictEqual(res.status, 403);
+      assert.match(res.data.error, /Нет доступа/);
+      assert.deepStrictEqual(forbiddenFsAccess, []);
+      const snapshot = getObservabilitySnapshot();
+      assert.strictEqual(snapshot.cityScopeDeniedByTarget['availability-map|/polygons|Санкт-Петербург'], 1);
+      assert.strictEqual(snapshot.cityScopeDeniedByTarget['availability-map|/preview|Санкт-Петербург'], 1);
+    } finally {
+      fs.existsSync = originalExistsSync;
+      fs.readdirSync = originalReaddirSync;
+      fs.readFileSync = originalReadFileSync;
+      fs.statSync = originalStatSync;
+    }
 
     const debugForm = new FormData();
     debugForm.append('file', new Blob(['LocationLatitude;LocationLongitude;CellsTotal;FreeCellsCount;Город\n59.93;30.31;8;2;Санкт-Петербург'], { type: 'text/csv' }), 'availability.csv');

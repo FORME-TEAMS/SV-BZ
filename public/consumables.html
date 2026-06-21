@@ -119,9 +119,12 @@ function writeConsumablesState(ctx){
 
 function statusOptionsFrom(items, selected){return items.map(item=>`<option value="${item.value}" ${item.value===selected?'selected':''}>${escapeHtml(item.label)}</option>`).join('');}
 function cityScopeBadgeHtml(scopeLabel, cityFilter = ''){return `<span class="finance-city-scope-badge">Применённый cityScope: ${escapeHtml(scopeLabel)}${cityFilter ? ` · фильтр: ${escapeHtml(cityFilter)}` : ''}</span>`;}
+function cityScopeUnavailableHtml(){return '<span class="finance-empty-city-scope">Нет доступных городов для вашего cityScope. Обратитесь к администратору.</span>';}
 function applyConsumablesMeta(ctx, meta = {}){
   const statuses = Array.isArray(meta.statuses) && meta.statuses.length ? meta.statuses : STATUSES;
-  ctx.cities = Array.isArray(meta.cities) && meta.cities.length ? meta.cities : DEFAULT_CITIES;
+  const hasCityMeta = Object.prototype.hasOwnProperty.call(meta, 'cities');
+  ctx.cities = hasCityMeta && Array.isArray(meta.cities) ? meta.cities : DEFAULT_CITIES;
+  const hasAvailableCities = ctx.cities.length > 0;
   const currentFilterCity = ctx.els.cityFilter.value;
   const currentCity = ctx.els.city.value;
   ctx.els.cityFilter.innerHTML = '<option value="">Все доступные города</option>' + ctx.cities.map(city=>`<option>${escapeHtml(city)}</option>`).join('');
@@ -132,7 +135,10 @@ function applyConsumablesMeta(ctx, meta = {}){
   ctx.els.status.innerHTML = statusOptionsFrom(statuses, 'issued');
   const scopeLabel = meta.cityScopeLabel || (Array.isArray(meta.cityScope) && meta.cityScope.length ? meta.cityScope.join(', ') : 'Все города');
   const cityFilter = meta.cityFilter ? `; фильтр: ${meta.cityFilter}` : '';
-  if (ctx.els.cityScopeStatus) ctx.els.cityScopeStatus.innerHTML = cityScopeBadgeHtml(scopeLabel, meta.cityFilter || '');
+  if (ctx.els.cityScopeStatus) ctx.els.cityScopeStatus.innerHTML = cityScopeBadgeHtml(scopeLabel, meta.cityFilter || '') + (hasAvailableCities ? '' : ` ${cityScopeUnavailableHtml()}`);
+  [ctx.els.cityFilter, ctx.els.city, ctx.els.q, ctx.els.statusFilter, ctx.els.sort, ctx.els.save, ctx.host.querySelector('[data-open-modal]'), ctx.host.querySelector('[data-export]')].forEach((element) => {
+    if (element) element.disabled = !hasAvailableCities;
+  });
 }
 
 async function loadMetaAndRows(ctx){
@@ -234,6 +240,10 @@ function consumablesExportUrl(ctx){
 }
 
 function exportConsumablesCsv(ctx){
+  if (!ctx.cities.length) {
+    AppUI.notify('Нет доступных городов для вашего cityScope','error');
+    return;
+  }
   window.location.href = consumablesExportUrl(ctx);
 }
 
@@ -253,6 +263,11 @@ function filteredRows(ctx){
 
 function render(ctx){
   writeConsumablesState(ctx);
+  if (!ctx.cities.length) {
+    ctx.els.table.innerHTML = `<tbody><tr class="finance-empty-row"><td colspan="8">${cityScopeUnavailableHtml()}</td></tr></tbody>`;
+    if (ctx.els.tableStatus) ctx.els.tableStatus.innerHTML = cityScopeUnavailableHtml();
+    return;
+  }
   const rows = filteredRows(ctx);
   ctx.els.table.innerHTML = '<thead><tr><th></th><th>ФИО</th><th>Город</th><th>Количество</th><th>Что выдано</th><th>Статус</th><th>Дата</th><th></th></tr></thead><tbody>' + rows.map(row => {
     const meta = statusMeta(row.status);
@@ -267,6 +282,10 @@ function render(ctx){
 }
 
 function openModal(ctx, triggerEl){
+  if (!ctx.cities.length) {
+    AppUI.notify('Нет доступных городов для вашего cityScope','error');
+    return;
+  }
   ctx.lastTrigger = triggerEl || document.activeElement;
   ctx.editingId = null;
   ctx.els.modalTitle.textContent = 'Добавить расходник';

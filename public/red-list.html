@@ -61,6 +61,7 @@ function escapeHtml(str){return String(str||'').replace(/[&<>"']/g,m=>({'&':'&am
 function indicatorMeta(value){return INDICATORS.find(x=>x.value===value)||INDICATORS[2];}
 function optionList(items, selected){return items.map(item=>`<option value="${escapeHtml(item.value||item)}" ${(item.value||item)===selected?'selected':''}>${escapeHtml(item.label||item)}</option>`).join('');}
 function cityScopeBadgeHtml(scopeLabel, cityFilter = ''){return `<span class="finance-city-scope-badge">Применённый cityScope: ${escapeHtml(scopeLabel)}${cityFilter ? ` · фильтр: ${escapeHtml(cityFilter)}` : ''}</span>`;}
+function cityScopeUnavailableHtml(){return '<span class="finance-empty-city-scope">Нет доступных городов для вашего cityScope. Обратитесь к администратору.</span>';}
 function go(path){window.location.href=path;}
 const apiJson = (url, options = {}) => AppRuntime.apiJson(url, options);
 const withApiAction = (action, options = {}) => AppRuntime.withApiAction(action, options);
@@ -136,7 +137,9 @@ function writeRedListState(ctx){
 function applyRedListMeta(ctx, meta = {}){
   const specs = Array.isArray(meta.specializations) && meta.specializations.length ? meta.specializations : SPECIALIZATIONS;
   const indicators = Array.isArray(meta.indicators) && meta.indicators.length ? meta.indicators : INDICATORS;
-  ctx.cities = Array.isArray(meta.cities) && meta.cities.length ? meta.cities : DEFAULT_CITIES;
+  const hasCityMeta = Object.prototype.hasOwnProperty.call(meta, 'cities');
+  ctx.cities = hasCityMeta && Array.isArray(meta.cities) ? meta.cities : DEFAULT_CITIES;
+  const hasAvailableCities = ctx.cities.length > 0;
   const currentFilterCity = ctx.els.filterCity.value;
   const currentCity = ctx.els.city.value;
   ctx.els.filterCity.innerHTML = '<option value="">Все доступные города</option>' + ctx.cities.map(x=>`<option>${escapeHtml(x)}</option>`).join('');
@@ -149,7 +152,10 @@ function applyRedListMeta(ctx, meta = {}){
   ctx.els.indicator.innerHTML = '<option value="">Категория индикатора</option>' + optionList(indicators);
   const scopeLabel = meta.cityScopeLabel || (Array.isArray(meta.cityScope) && meta.cityScope.length ? meta.cityScope.join(', ') : 'Все города');
   const cityFilter = meta.cityFilter ? `; фильтр: ${meta.cityFilter}` : '';
-  if (ctx.els.cityScopeStatus) ctx.els.cityScopeStatus.innerHTML = cityScopeBadgeHtml(scopeLabel, meta.cityFilter || '');
+  if (ctx.els.cityScopeStatus) ctx.els.cityScopeStatus.innerHTML = cityScopeBadgeHtml(scopeLabel, meta.cityFilter || '') + (hasAvailableCities ? '' : ` ${cityScopeUnavailableHtml()}`);
+  [ctx.els.filterCity, ctx.els.filterSpec, ctx.els.filterIndicator, ctx.els.q, ctx.els.city, ctx.els.specialization, ctx.els.indicator, ctx.els.reason, ctx.els.save, ctx.els.export, ctx.els.reset, ctx.host.querySelector('[data-open-modal]')].forEach((element) => {
+    if (element) element.disabled = !hasAvailableCities;
+  });
 }
 
 async function loadMetaAndRecords(ctx){
@@ -197,6 +203,10 @@ function redListExportUrl(ctx){
 }
 
 function exportRedListCsv(ctx){
+  if (!ctx.cities.length) {
+    AppUI.notify('Нет доступных городов для вашего cityScope','error');
+    return;
+  }
   window.location.href = redListExportUrl(ctx);
 }
 
@@ -221,6 +231,11 @@ function filteredRecords(ctx){
 
 function render(ctx){
   writeRedListState(ctx);
+  if (!ctx.cities.length) {
+    ctx.els.table.innerHTML = `<tbody><tr class="finance-empty-row"><td colspan="7">${cityScopeUnavailableHtml()}</td></tr></tbody>`;
+    setTableStatus(ctx, 'Нет доступных городов для вашего cityScope', 'error');
+    return;
+  }
   const rows = filteredRecords(ctx);
   const emptyRow = '<tr class="finance-empty-row"><td colspan="7">Нет записей по выбранным фильтрам</td></tr>';
   ctx.els.table.innerHTML = '<thead><tr><th></th><th>ФИО</th><th>Город</th><th>Специализация</th><th>Причина</th><th>Категория</th><th></th></tr></thead><tbody>' + (rows.length ? rows.map(item => {
@@ -231,6 +246,10 @@ function render(ctx){
 }
 
 function openModal(ctx){
+  if (!ctx.cities.length) {
+    AppUI.notify('Нет доступных городов для вашего cityScope','error');
+    return;
+  }
   ctx.editingId = null;
   ctx.returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   ctx.els.modalTitle.textContent = 'Добавить исполнителя';

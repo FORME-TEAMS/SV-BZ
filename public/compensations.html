@@ -149,6 +149,7 @@
   function formatDate(date) { return date ? date.split('-').reverse().join('.') : '—'; }
   function escapeHtml(str) { return String(str || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m])); }
   function cityScopeBadgeHtml(scopeLabel, cityFilter = '') { return `<span class="finance-city-scope-badge">Применённый cityScope: ${escapeHtml(scopeLabel)}${cityFilter ? ` · фильтр: ${escapeHtml(cityFilter)}` : ''}</span>`; }
+  function cityScopeUnavailableHtml() { return '<span class="finance-empty-city-scope">Нет доступных городов для вашего cityScope. Обратитесь к администратору.</span>'; }
   const apiJson = (url, options = {}) => AppRuntime.apiJson(url, options);
   const withApiAction = (action, options = {}) => AppRuntime.withApiAction(action, options);
 
@@ -213,11 +214,13 @@
   function applyCompMeta(root, meta = {}) {
     const reasons = Array.isArray(meta.reasons) && meta.reasons.length ? meta.reasons : REASONS;
     const specs = Array.isArray(meta.specializations) && meta.specializations.length ? meta.specializations : SPECIALIZATIONS;
-    const cities = Array.isArray(meta.cities) && meta.cities.length ? meta.cities : DEFAULT_CITIES;
+    const hasCityMeta = Object.prototype.hasOwnProperty.call(meta, 'cities');
+    const cities = hasCityMeta && Array.isArray(meta.cities) ? meta.cities : DEFAULT_CITIES;
+    const hasAvailableCities = cities.length > 0;
     root.dataset.cities = JSON.stringify(cities);
     const scopeLabel = meta.cityScopeLabel || (Array.isArray(meta.cityScope) && meta.cityScope.length ? meta.cityScope.join(', ') : 'Все города');
     const cityScopeSummary = root.querySelector('#cityScopeSummary');
-    if (cityScopeSummary) cityScopeSummary.innerHTML = cityScopeBadgeHtml(scopeLabel, meta.cityFilter || '');
+    if (cityScopeSummary) cityScopeSummary.innerHTML = cityScopeBadgeHtml(scopeLabel, meta.cityFilter || '') + (hasAvailableCities ? '' : ` ${cityScopeUnavailableHtml()}`);
     const city = root.querySelector('#city');
     const cityFilter = root.querySelector('#cityFilter');
     const currentCity = city?.value || '';
@@ -230,6 +233,10 @@
       cityFilter.innerHTML = '<option value="">Все доступные города</option>' + cities.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
       cityFilter.value = cities.includes(currentFilter) ? currentFilter : '';
     }
+    ['#city', '#cityFilter', '#fio', '#amount', '#saveBtn', '#statsBtn', '#todayBtn', '#downloadCsvBtn'].forEach((selector) => {
+      const element = root.querySelector(selector);
+      if (element) element.disabled = !hasAvailableCities;
+    });
     root.querySelector('#reason').innerHTML = reasons.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
     root.querySelector('#specialization').innerHTML = specs.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
   }
@@ -309,6 +316,12 @@
 
   async function loadStats(event, root) {
     if (event) event.preventDefault();
+    const cities = JSON.parse(root.dataset.cities || '[]');
+    if (!cities.length) {
+      root.querySelector('#resultsContainer').innerHTML = `<div class="message error">${cityScopeUnavailableHtml()}</div>`;
+      root.querySelector('#statsContainer').innerHTML = '';
+      return;
+    }
     const from = root.querySelector('#dateFrom').value;
     const to = root.querySelector('#dateTo').value;
     const results = root.querySelector('#resultsContainer');

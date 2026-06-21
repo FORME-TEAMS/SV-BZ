@@ -4,6 +4,14 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const express = require('express');
+const auditServicePath = path.resolve(__dirname, '../services/auditService.js');
+const auditLogs = [];
+require.cache[auditServicePath] = {
+  id: auditServicePath,
+  filename: auditServicePath,
+  loaded: true,
+  exports: { logAudit: async (record) => { auditLogs.push(record); return true; } }
+};
 const nrpRepository = require('../services/nrpRepository');
 const polygonStatsRouter = require('../routes/polygonStats');
 
@@ -82,18 +90,37 @@ async function textRequest(baseUrl, route) {
     const excludedCsv = await textRequest(baseUrl, '/api/polygon-stats/excluded-machines/export.csv?city=Москва&polygon=zone.geojson');
     assert.strictEqual(excludedCsv.status, 200);
     assert.match(excludedCsv.headers.get('content-type') || '', /text\/csv/);
-    assert.ok(excludedCsv.text.includes('excluded_reason;DisplayNumber;PlaceName'));
+    assert.ok(excludedCsv.text.includes('excluded_reason;nrpInDb;offlineDurationHours;availabilityImpact;publicMapVisibility;DisplayNumber;PlaceName'));
     assert.ok(excludedCsv.text.includes('2002;Скрытая точка'));
     assert.ok(excludedCsv.text.includes('Hidden=true'));
     assert.ok(!excludedCsv.text.includes('not_responding;2003;Не в NRP Москвы'));
+    assert.ok(auditLogs.some((log) => log.entityType === 'polygon_stats'
+      && log.action === 'export_excluded_machines_csv'
+      && log.after.cityScopeLabel === 'Москва'
+      && log.after.cityFilter === 'Москва'
+      && log.after.exportedCities.includes('Москва')));
     const allExcludedCsv = await textRequest(baseUrl, '/api/polygon-stats/excluded-machines/export.csv');
     assert.strictEqual(allExcludedCsv.status, 200);
     assert.ok(allExcludedCsv.text.includes('2002;Скрытая точка'));
     assert.ok(!allExcludedCsv.text.includes('Файл vendings*.csv не найден'));
+    assert.ok(auditLogs.some((log) => log.entityType === 'polygon_stats'
+      && log.action === 'export_excluded_machines_csv'
+      && log.after.cityFilter === ''
+      && log.after.cityScope.includes('Москва')
+      && log.after.exportedCities.includes('Москва')
+      && log.after.exportedCities.includes('Санкт-Петербург')));
+    const hiddenCsv = await textRequest(baseUrl, '/api/polygon-stats/hidden-machines/export.csv?city=Москва&polygon=zone.geojson');
+    assert.strictEqual(hiddenCsv.status, 200);
+    assert.ok(auditLogs.some((log) => log.entityType === 'polygon_stats'
+      && log.action === 'export_hidden_machines_csv'
+      && log.after.cityScopeLabel === 'Москва'
+      && log.after.cityFilter === 'Москва'
+      && log.after.exportedCities.includes('Москва')));
     assert.strictEqual(res.data.machines, undefined);
     res = await request(baseUrl, '/api/polygon-stats/machines?polygon=zone.geojson');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.machines.length, 2);
+    assert.ok(res.data.machines.every((machine) => machine.visibilityReason));
     assert.ok(res.data.machines.find((item) => item.displayNumber === '2003'));
     res = await request(baseUrl, '/api/polygon-stats/history?polygon=zone.geojson');
     assert.strictEqual(res.status, 200);

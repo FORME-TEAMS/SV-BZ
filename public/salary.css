@@ -347,6 +347,15 @@
     font-weight: 700;
 }
 
+.salary-city-preview {
+    margin: 12px 0 4px;
+}
+
+.salary-city-preview-note {
+    display: inline-flex;
+    max-width: 100%;
+}
+
 .rate-info {
     background: var(--bg-input);
     border-radius: var(--radius-md);

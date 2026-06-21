@@ -5,6 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const express = require('express');
+const { getObservabilitySnapshot } = require('../services/observability');
 
 const dbPath = require.resolve('../services/db');
 const reservations = [];
@@ -12,8 +13,10 @@ const zones = [
   { id: 1, name: 'КУР_МСК_Корецкий_Белорусская', role_type: 'courier', city: 'Москва', is_active: 1 },
   { id: 2, name: 'КУР_МСК_Корецкий_Окружная', role_type: 'courier', city: 'Москва', is_active: 1 }
 ];
+const queryLog = [];
 const pool = {
   async query(sql, params = []) {
+    queryLog.push(sql);
     if (/CREATE TABLE/i.test(sql)) return [[], []];
     if (/INSERT INTO public_location_bookings/i.test(sql)) {
       const [bookingDate, zoneName, normalizedZoneName, locationName, fullname] = params;
@@ -76,6 +79,41 @@ async function request(baseUrl, route, options = {}) {
     res = await request(baseUrl, '/api/public/location-bookings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '203.0.113.77' }, body: JSON.stringify({}) });
     assert.strictEqual(res.status, 429);
     assert.match(res.data.error, /Слишком много попыток/);
+
+    const forbiddenApp = express();
+    forbiddenApp.use(express.json());
+    forbiddenApp.locals.csvPath = csvPath;
+    forbiddenApp.use((req, _res, next) => {
+      req.authUser = { login: 'location-spb-manager', role: 'manager', cityScope: ['Санкт-Петербург'] };
+      next();
+    });
+    forbiddenApp.use('/api', router);
+    const forbiddenServer = await listen(forbiddenApp);
+    try {
+      const forbiddenBaseUrl = `http://127.0.0.1:${forbiddenServer.address().port}`;
+      const queriesBeforeForbidden = queryLog.length;
+
+      res = await request(forbiddenBaseUrl, '/api/public/location-bookings/availability?startDate=2026-06-10&days=1');
+      assert.strictEqual(res.status, 403);
+      assert.match(res.data.error, /Нет доступа/);
+
+      res = await request(forbiddenBaseUrl, '/api/location-bookings?from=2026-06-10&days=1');
+      assert.strictEqual(res.status, 403);
+      assert.match(res.data.error, /Нет доступа/);
+
+      res = await request(forbiddenBaseUrl, '/api/public/location-bookings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '203.0.113.88' }, body: JSON.stringify({ fullname: 'Пётр Петров', date: '2026-06-10', zoneName: 'КУР_МСК_Корецкий_Окружная' }) });
+      assert.strictEqual(res.status, 403);
+      assert.match(res.data.error, /Нет доступа/);
+
+      assert.strictEqual(queryLog.length, queriesBeforeForbidden);
+    } finally {
+      forbiddenServer.close();
+    }
+
+    const observability = getObservabilitySnapshot();
+    assert.strictEqual(observability.cityScopeDeniedByTarget['location-bookings|/public/location-bookings/availability|Москва'], 1);
+    assert.strictEqual(observability.cityScopeDeniedByTarget['location-bookings|/location-bookings|Москва'], 1);
+    assert.strictEqual(observability.cityScopeDeniedByTarget['location-bookings|/public/location-bookings|Москва'], 1);
   } finally { server.close(); }
   console.log('locationBookingsApi.contract.test.js passed');
 })().catch((error) => { console.error(error); process.exit(1); });

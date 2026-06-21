@@ -5,6 +5,8 @@ const canAccessCity = authService.canAccessCity || (() => true);
 const cityScopeForQuery = authService.cityScopeForQuery || (() => []);
 const { listCities, resolveCity } = require('../services/cityDirectory');
 const { cityMeta } = require('../services/cityMeta');
+const { recordOperationDuration, timeAsyncOperation } = require('../services/observability');
+const { logAudit } = require('../services/auditService');
 
 const polygonStatsService = require('../services/polygonStatsService');
 const {
@@ -80,6 +82,27 @@ function polygonStatsOptions(req) {
     historyPath: req.app.locals.polygonStatsHistoryPath,
     monthlyPath: req.app.locals.polygonStatsMonthlyAveragesPath
   };
+}
+
+function auditUser(req) {
+  return req.authUser?.login || req.authUser?.username || req.authUser?.name || '';
+}
+
+async function auditPolygonStatsExport(req, action, exports) {
+  const meta = polygonStatsCityMeta(req);
+  await logAudit({
+    entityType: 'polygon_stats',
+    entityId: action,
+    action,
+    createdBy: auditUser(req),
+    after: {
+      ...meta,
+      polygon: req.query.polygon || '',
+      exportedCities: exports.map((item) => item.city).filter(Boolean),
+      files: exports.map((item) => item.fileName || '').filter(Boolean),
+      rows: exports.reduce((sum, item) => sum + Math.max((item.csv || '').split(/\n/).length - 1, 0), 0)
+    }
+  });
 }
 
 router.get('/polygons', (req, res) => {
@@ -212,6 +235,7 @@ async function buildPublicMapPayload(req, state) {
     vendingsFile: data.vendingsFile,
     selectedPolygon: data.selectedPolygon,
     excludedNrpCount: Number(data.stats?.nrpInfo?.inDbNotResponding || data.stats?.excluded?.notResponding || 0),
+    stats: data.stats,
     mapInfo: {
       state: normalizedState,
       visibleOfflineOver24hWithoutNrp: machines.length,
@@ -285,9 +309,9 @@ function combinePolygonStats(results) {
 async function buildStatsForRequest(req, { includeMachines = false } = {}) {
   const polygon = String(req.query.polygon || '');
   const results = await Promise.all(requestedCityConfigs(req).map(async (config) => {
-    const nrpDisplayNumbers = await activeNrpDisplayNumbers([config.city]);
+    const nrpDisplayNumbers = await timeAsyncOperation('polygon_stats.nrp_lookup', () => activeNrpDisplayNumbers([config.city]), { city: config.city, route: req.path });
     try {
-      return buildPolygonStats({ polygon, ...config, includeMachines, nrpDisplayNumbers });
+      return await timeAsyncOperation('polygon_stats.index_point_in_polygon', () => Promise.resolve(buildPolygonStats({ polygon, ...config, includeMachines, nrpDisplayNumbers })), { city: config.city, route: req.path, includeMachines });
     } catch (error) {
       if (!req.query.city && /Файл vendings\*\.csv не найден/i.test(error.message)) return null;
       if (polygon && !req.query.city && /Полигон не найден/i.test(error.message)) return null;
@@ -304,6 +328,25 @@ async function buildStatsForRequest(req, { includeMachines = false } = {}) {
   return combined;
 }
 
+
+router.get('/public-map/diagnostics', async (req, res) => {
+  try {
+    const payload = await buildPublicMapPayload(req, 'problem');
+    res.json({
+      city: requestedCity(req),
+      vendingsFile: payload.vendingsFile,
+      selectedPolygon: payload.selectedPolygon,
+      hiddenNrp: payload.mapInfo.hiddenInNrp,
+      offlineUnder24h: payload.mapInfo.offlineUnder24h,
+      offlineOver24hWithoutNrp: payload.mapInfo.visibleOfflineOver24hWithoutNrp,
+      invalidCoords: Number(payload.stats?.excluded?.invalidCoordinates || 0),
+      mapInfo: payload.mapInfo
+    });
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.message });
+  }
+});
+
 router.get('/public-map', async (req, res) => {
   try {
     const state = String(req.query.state || 'problem');
@@ -318,7 +361,9 @@ router.get('/public-map', async (req, res) => {
 
 router.get('/summary', async (req, res) => {
   try {
+    const serializationStartedAt = process.hrtime.bigint();
     res.json({ ...await buildStatsForRequest(req, { includeMachines: false }), ...polygonStatsCityMeta(req) });
+    recordOperationDuration('polygon_stats.serialization', serializationStartedAt, { route: req.path });
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message });
   }
@@ -356,6 +401,7 @@ async function buildExcludedExportsForRequest(req, builder) {
 router.get('/excluded-machines/export.csv', async (req, res) => {
   try {
     const exports = await buildExcludedExportsForRequest(req, buildExcludedMachinesExport);
+    await auditPolygonStatsExport(req, 'export_excluded_machines_csv', exports);
     const header = exports[0]?.headers || ['applied_city_scope', 'applied_city_filter', 'excluded_reason'];
     const body = exports.flatMap((item) => item.csv.split(/\n/).slice(1));
     const csv = [header.join(';'), ...body].join('\n');
@@ -370,6 +416,7 @@ router.get('/excluded-machines/export.csv', async (req, res) => {
 router.get('/hidden-machines/export.csv', async (req, res) => {
   try {
     const exports = await buildExcludedExportsForRequest(req, buildHiddenMachinesExport);
+    await auditPolygonStatsExport(req, 'export_hidden_machines_csv', exports);
     const header = exports[0]?.headers || ['applied_city_scope', 'applied_city_filter', 'excluded_reason'];
     const body = exports.flatMap((item) => item.csv.split(/\n/).slice(1));
     const csv = [header.join(';'), ...body].join('\n');
@@ -383,7 +430,9 @@ router.get('/hidden-machines/export.csv', async (req, res) => {
 
 router.get('/machines', async (req, res) => {
   try {
+    const serializationStartedAt = process.hrtime.bigint();
     res.json({ ...await buildStatsForRequest(req, { includeMachines: true }), ...polygonStatsCityMeta(req) });
+    recordOperationDuration('polygon_stats.serialization', serializationStartedAt, { route: req.path });
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message });
   }

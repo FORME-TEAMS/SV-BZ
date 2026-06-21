@@ -22,6 +22,9 @@ assert.ok(js.includes('cityScopeBadgeHtml'), 'NRP frontend should render city sc
 assert.ok(js.includes('data.cityScopeLabel'), 'NRP frontend should read API cityScopeLabel');
 assert.ok(js.includes('data.cityFilter'), 'NRP frontend should read API cityFilter');
 assert.ok(js.includes('для города: ${nrpCityMeta.cityFilter'), 'NRP empty state should include city context');
+assert.ok(js.includes('function renderNrpForbiddenCityMessage'), 'NRP frontend should render forbidden city messages');
+assert.ok(js.includes('Нет доступа к городу NRP'), 'NRP forbidden city message should be user-facing');
+assert.ok(js.includes('finance-empty-city-scope'), 'NRP forbidden city message should use shared empty-state style');
 assert.ok(salary.includes('function cityScopeBadgeHtml'), 'Salary should use city scope badge helper');
 assert.ok(salary.includes('finance-city-scope-badge'), 'Salary should render city scope badge');
 assert.match(pkg, /tests\/nrpCityScopeMeta\.test\.js/, 'npm test should run NRP city scope regression');

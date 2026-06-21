@@ -2,6 +2,7 @@ const assert = require('assert');
 const http = require('http');
 const path = require('path');
 const express = require('express');
+const { getObservabilitySnapshot } = require('../services/observability');
 
 const dbModulePath = path.resolve(__dirname, '../services/db.js');
 const queries = [];
@@ -43,6 +44,10 @@ require.cache[dbModulePath] = {
 const tasksRouter = require('../routes/tasks');
 const app = express();
 app.use(express.json());
+app.use((req, _res, next) => {
+  req.authUser = { login: 'tasks-msk-manager', role: 'manager', cityScope: ['Москва'] };
+  next();
+});
 app.use('/api/tasks', tasksRouter);
 
 function listen(app) {
@@ -85,6 +90,13 @@ async function request(baseUrl, path, options = {}) {
     assert.strictEqual(res.data[0].display_number, 'A-001');
     assert.strictEqual(res.data[0].city, 'Москва');
 
+    const templateResponse = await fetch(`${baseUrl}/api/tasks/template.csv`);
+    assert.strictEqual(templateResponse.status, 200);
+    const templateCsv = await templateResponse.text();
+    assert.match(templateCsv, /Москва, улица 1/);
+    assert.match(templateCsv, /;Москва$/);
+    assert.doesNotMatch(templateCsv, /Санкт-Петербург/);
+
     res = await request(baseUrl, '/api/tasks', { method: 'POST', body: { displayNumber: '', placeName: 'Точка', status: 'Новая', categoryId: 7 } });
     assert.strictEqual(res.status, 400);
     assert.match(res.data.error, /displayNumber/);
@@ -111,6 +123,13 @@ async function request(baseUrl, path, options = {}) {
     assert.strictEqual(res.data.checked, 1);
     assert.strictEqual(res.data.city, 'Москва');
     assert.ok(auditLogs.some((log) => log.action === 'sync_by_category'));
+
+    const queriesBeforeForbiddenSync = queries.length;
+    res = await request(baseUrl, '/api/tasks/sync/by-category', { method: 'POST', body: { categoryId: 7, city: 'Санкт-Петербург' } });
+    assert.strictEqual(res.status, 403);
+    assert.match(res.data.error, /Нет доступа/);
+    assert.strictEqual(queries.length, queriesBeforeForbiddenSync);
+    assert.strictEqual(getObservabilitySnapshot().cityScopeDeniedByTarget['tasks|/sync/by-category|Санкт-Петербург'], 1);
 
     res = await request(baseUrl, '/api/tasks/bulk', { method: 'DELETE', body: { ids: [] } });
     assert.strictEqual(res.status, 400);
