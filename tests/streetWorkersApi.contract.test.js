@@ -5,6 +5,7 @@ const os = require('os');
 const path = require('path');
 const express = require('express');
 const router = require('../routes/streetWorkers');
+const { getObservabilitySnapshot } = require('../services/observability');
 
 function listen(app) { return new Promise((resolve) => { const server = app.listen(0, '127.0.0.1', () => resolve(server)); }); }
 async function request(baseUrl, route, options = {}) {
@@ -29,6 +30,10 @@ async function textRequest(baseUrl, route) {
   const app = express();
   app.use(express.json());
   app.locals.streetWorkersDataDir = dir;
+  app.use((req, _res, next) => {
+    req.authUser = { login: 'street-msk-manager', role: 'manager', cityScope: ['Москва'] };
+    next();
+  });
   app.use('/api/street-workers', router);
   const server = await listen(app);
   try {
@@ -56,6 +61,51 @@ async function textRequest(baseUrl, route) {
     res = await request(baseUrl, '/api/street-workers/machines', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ city: 'Москва', displayNumber: '12345' }) });
     assert.strictEqual(res.status, 400);
     assert.match(res.data.error, /База данных недоступна/);
+
+    const forbiddenFsAccess = [];
+    const originalFs = {
+      existsSync: fs.existsSync,
+      readdirSync: fs.readdirSync,
+      readFileSync: fs.readFileSync,
+      statSync: fs.statSync,
+      writeFileSync: fs.writeFileSync,
+      mkdirSync: fs.mkdirSync
+    };
+    const trackForbiddenPath = (method, targetPath) => {
+      if (String(targetPath).includes(`${path.sep}spb${path.sep}`) || String(targetPath).endsWith(`${path.sep}spb`)) {
+        forbiddenFsAccess.push(`${method}:${targetPath}`);
+      }
+    };
+    for (const method of Object.keys(originalFs)) {
+      fs[method] = (...args) => {
+        trackForbiddenPath(method, args[0]);
+        return originalFs[method](...args);
+      };
+    }
+    try {
+      res = await request(baseUrl, '/api/street-workers/machines?city=Санкт-Петербург');
+      assert.strictEqual(res.status, 403);
+      assert.match(res.data.error, /Нет доступа/);
+
+      const forbiddenCsv = await textRequest(baseUrl, '/api/street-workers/machines/export.csv?city=Санкт-Петербург');
+      assert.strictEqual(forbiddenCsv.status, 403);
+
+      res = await request(baseUrl, '/api/street-workers/machines', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ city: 'Санкт-Петербург', displayNumber: '12345' }) });
+      assert.strictEqual(res.status, 403);
+      assert.match(res.data.error, /Нет доступа/);
+
+      res = await request(baseUrl, '/api/street-workers/machines/12345?city=Санкт-Петербург', { method: 'DELETE' });
+      assert.strictEqual(res.status, 403);
+      assert.match(res.data.error, /Нет доступа/);
+    } finally {
+      Object.assign(fs, originalFs);
+    }
+    assert.deepStrictEqual(forbiddenFsAccess, []);
+
+    const observability = getObservabilitySnapshot();
+    assert.strictEqual(observability.cityScopeDeniedByTarget['street-workers|/machines|Санкт-Петербург'], 2);
+    assert.strictEqual(observability.cityScopeDeniedByTarget['street-workers|/machines/export.csv|Санкт-Петербург'], 1);
+    assert.strictEqual(observability.cityScopeDeniedByTarget['street-workers|/machines/:displayNumber|Санкт-Петербург'], 1);
   } finally { server.close(); }
   console.log('streetWorkersApi.contract.test.js passed');
 })().catch((error) => { console.error(error); process.exit(1); });

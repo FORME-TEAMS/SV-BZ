@@ -5,6 +5,7 @@ const { resolveCity } = require('../services/cityDirectory');
 const { resolveCityDataDir } = require('../services/polygonCityService');
 const { buildStreetWorkersView, addStreetWorkerMachine, removeStreetWorkerMachine, buildStreetWorkersCsv, DEFAULT_CITY } = require('../services/streetWorkersService');
 const { logAudit } = require('../services/auditService');
+const { recordCityScopeDenied } = require('../services/observability');
 
 const router = express.Router();
 
@@ -12,7 +13,17 @@ function cityScopeLabel(scope = []) { return Array.isArray(scope) && scope.lengt
 function allowedCity(req, rawCity = req.query.city || req.body?.city || '') {
   const scope = cityScopeForQuery(req.authUser);
   const city = resolveCity(rawCity || scope[0] || DEFAULT_CITY);
-  if (!canAccessCity(req.authUser, city)) { const error = new Error('Нет доступа к выбранному городу'); error.status = 403; throw error; }
+  if (!canAccessCity(req.authUser, city)) {
+    recordCityScopeDenied({
+      module: 'street-workers',
+      route: req.route?.path || req.path || req.originalUrl || 'unknown',
+      city,
+      user: req.authUser?.login || req.authUser?.username || ''
+    });
+    const error = new Error('Нет доступа к выбранному городу');
+    error.status = 403;
+    throw error;
+  }
   return city;
 }
 function streetWorkersCityMeta(city) { return { cityScope: [city], cityScopeLabel: cityScopeLabel([city]), cityFilter: city }; }
