@@ -200,3 +200,4 @@
 - 2026-06-21: закрыта основа пунктов 85–86 — Heatmap UI и Availability UI показывают applied city badge отдельно для preview и GeoJSON export, обновляя export badge перед скачиванием.
 - 2026-06-21: закрыта основа пункта 87 — Settings city diagnostics показывает ссылку на `Public map diagnostics` с выбранным городом и state=problem.
 - 2026-06-21: закрыта основа пункта 88 — Settings city diagnostics включает `observability.cityScopeDenied` с counters по module и target для выбранного города.
+- 2026-06-21: закрыта основа пункта 89 — polygon-stats operational exports пишут audit events с applied city scope, city filter, exportedCities/files и количеством строк.

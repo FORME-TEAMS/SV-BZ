@@ -6,6 +6,7 @@ const cityScopeForQuery = authService.cityScopeForQuery || (() => []);
 const { listCities, resolveCity } = require('../services/cityDirectory');
 const { cityMeta } = require('../services/cityMeta');
 const { recordOperationDuration, timeAsyncOperation } = require('../services/observability');
+const { logAudit } = require('../services/auditService');
 
 const polygonStatsService = require('../services/polygonStatsService');
 const {
@@ -81,6 +82,27 @@ function polygonStatsOptions(req) {
     historyPath: req.app.locals.polygonStatsHistoryPath,
     monthlyPath: req.app.locals.polygonStatsMonthlyAveragesPath
   };
+}
+
+function auditUser(req) {
+  return req.authUser?.login || req.authUser?.username || req.authUser?.name || '';
+}
+
+async function auditPolygonStatsExport(req, action, exports) {
+  const meta = polygonStatsCityMeta(req);
+  await logAudit({
+    entityType: 'polygon_stats',
+    entityId: action,
+    action,
+    createdBy: auditUser(req),
+    after: {
+      ...meta,
+      polygon: req.query.polygon || '',
+      exportedCities: exports.map((item) => item.city).filter(Boolean),
+      files: exports.map((item) => item.fileName || '').filter(Boolean),
+      rows: exports.reduce((sum, item) => sum + Math.max((item.csv || '').split(/\n/).length - 1, 0), 0)
+    }
+  });
 }
 
 router.get('/polygons', (req, res) => {
@@ -379,6 +401,7 @@ async function buildExcludedExportsForRequest(req, builder) {
 router.get('/excluded-machines/export.csv', async (req, res) => {
   try {
     const exports = await buildExcludedExportsForRequest(req, buildExcludedMachinesExport);
+    await auditPolygonStatsExport(req, 'export_excluded_machines_csv', exports);
     const header = exports[0]?.headers || ['applied_city_scope', 'applied_city_filter', 'excluded_reason'];
     const body = exports.flatMap((item) => item.csv.split(/\n/).slice(1));
     const csv = [header.join(';'), ...body].join('\n');
@@ -393,6 +416,7 @@ router.get('/excluded-machines/export.csv', async (req, res) => {
 router.get('/hidden-machines/export.csv', async (req, res) => {
   try {
     const exports = await buildExcludedExportsForRequest(req, buildHiddenMachinesExport);
+    await auditPolygonStatsExport(req, 'export_hidden_machines_csv', exports);
     const header = exports[0]?.headers || ['applied_city_scope', 'applied_city_filter', 'excluded_reason'];
     const body = exports.flatMap((item) => item.csv.split(/\n/).slice(1));
     const csv = [header.join(';'), ...body].join('\n');
