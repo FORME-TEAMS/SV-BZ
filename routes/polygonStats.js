@@ -120,10 +120,27 @@ router.get('/polygons', (req, res) => {
 });
 
 
+function publicIsNasMachine(item) {
+  const haystack = [item.displayNumber, item.vendingType].map((value) => String(value || '').trim().toLowerCase());
+  return haystack.some((value) => value === 'nas' || value === 'nas_rus' || /^nas(?:[_-]|\d|$)/.test(value));
+}
+
+function publicHasValidCells(item) {
+  return Number.isFinite(Number(item.totalCells)) && Number.isFinite(Number(item.freeCells)) && Number(item.totalCells) > 0;
+}
+
+function publicIsFullMachine(item) {
+  return item.status !== 'not_responding' && !publicIsNasMachine(item) && publicHasValidCells(item) && Number(item.freeCells) === 0;
+}
+
+function publicIsEmptyMachine(item) {
+  return item.status !== 'not_responding' && !publicIsNasMachine(item) && publicHasValidCells(item) && Number(item.freeCells) === Number(item.totalCells);
+}
+
 function publicState(item) {
   if (item.status === 'not_responding') return 'offline';
-  if (item.isFull) return 'full';
-  if (item.isEmpty) return 'empty';
+  if (publicIsFullMachine(item)) return 'full';
+  if (publicIsEmptyMachine(item)) return 'empty';
   return 'partial';
 }
 
@@ -132,9 +149,9 @@ function publicMachineMatchesState(item, state) {
   if (normalized === 'all') return true;
   if (normalized === 'problem') return item.status === 'not_responding' && item.isOfflineOver24h === true;
   if (normalized === 'offline') return item.status === 'not_responding' && item.isOfflineOver24h === true;
-  if (normalized === 'full') return item.isFull === true;
-  if (normalized === 'empty') return item.isEmpty === true;
-  if (normalized === 'partial') return !item.isFull && !item.isEmpty && item.status !== 'not_responding';
+  if (normalized === 'full') return publicIsFullMachine(item);
+  if (normalized === 'empty') return publicIsEmptyMachine(item);
+  if (normalized === 'partial') return !publicIsFullMachine(item) && !publicIsEmptyMachine(item) && item.status !== 'not_responding';
   return item.status === 'not_responding' && item.isOfflineOver24h === true;
 }
 
