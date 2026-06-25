@@ -34,28 +34,37 @@
   function option(label, value, selected = false) {
     return `<option value="${escapeHtml(value)}"${selected ? ' selected' : ''}>${escapeHtml(label)}</option>`;
   }
+  function defaultCity(cities = []) {
+    return cities.find((city) => String(city || '').toLowerCase() === 'москва') || cities[0] || 'Москва';
+  }
+  function isDefaultPolygonForCity(polygon, city) {
+    const name = String(polygon || '').toLowerCase();
+    return String(city || '').toLowerCase() === 'москва' ? /катки/i.test(name) : /корецкий/i.test(name);
+  }
+  function renderPolygonOptions(polygons = [], city = '') {
+    const fallback = String(city || '').toLowerCase() === 'москва' ? 'Катки' : 'Корецкий';
+    return polygons.map((polygon) => option(polygon.replace(/\.geojson$/i, ''), polygon, isDefaultPolygonForCity(polygon, city))).join('') || option(fallback, '');
+  }
   async function loadFilters() {
     if (filtersLoaded) return;
     filtersLoaded = true;
     const citySelect = byId('publicPolygonMapCity');
-    const polygonSelect = byId('publicPolygonMapPolygon');
     const meta = await apiJson('/api/polygon-stats/polygons');
     const cities = Array.isArray(meta.cities) ? meta.cities : [];
+    const selectedCity = defaultCity(cities);
     if (citySelect) {
-      citySelect.innerHTML = cities.map((city, index) => option(city, city, index === 0)).join('');
+      citySelect.innerHTML = cities.map((city) => option(city, city, city === selectedCity)).join('') || option(selectedCity, selectedCity, true);
+      citySelect.value = selectedCity;
     }
-    const polygons = Array.isArray(meta.polygons) ? meta.polygons : [];
-    if (polygonSelect) {
-      polygonSelect.innerHTML = polygons.map((polygon) => option(polygon.replace(/\.geojson$/i, ''), polygon, /корецкий/i.test(polygon))).join('') || option('Корецкий', '');
-    }
+    await refreshPolygonsForCity(selectedCity);
   }
-  async function refreshPolygonsForCity() {
-    const city = byId('publicPolygonMapCity')?.value || '';
+  async function refreshPolygonsForCity(cityValue = '') {
+    const city = cityValue || byId('publicPolygonMapCity')?.value || defaultCity();
     const polygonSelect = byId('publicPolygonMapPolygon');
     if (!polygonSelect) return;
     const meta = await apiJson(`/api/polygon-stats/polygons?city=${encodeURIComponent(city)}`);
     const polygons = Array.isArray(meta.polygons) ? meta.polygons : [];
-    polygonSelect.innerHTML = polygons.map((polygon) => option(polygon.replace(/\.geojson$/i, ''), polygon, /корецкий/i.test(polygon))).join('') || option('Корецкий', '');
+    polygonSelect.innerHTML = renderPolygonOptions(polygons, city);
   }
   function renderMap(machines) {
     const el = byId('publicPolygonMap');

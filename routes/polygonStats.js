@@ -24,6 +24,7 @@ const resolveCityPolygonsDir = polygonStatsService.resolveCityPolygonsDir || ((p
 
 const router = express.Router();
 const PUBLIC_MAP_POLYGON = 'Корецкий';
+const PUBLIC_MAP_MOSCOW_POLYGON = 'Катки';
 const PUBLIC_MAP_CACHE_TTL_MS = Number(process.env.POLYGON_STATS_PUBLIC_MAP_CACHE_TTL_MS || 60 * 1000);
 const publicMapCache = new Map();
 
@@ -135,17 +136,24 @@ function publicMachineMatchesState(item, state) {
   return item.status === 'not_responding' && item.isOfflineOver24h === true;
 }
 
-function publicMapPolygon(polygonsDir, requestedPolygon = '') {
+function preferredPublicMapPolygon(city = '') {
+  return resolveCity(city || 'Москва') === 'Москва' ? PUBLIC_MAP_MOSCOW_POLYGON : PUBLIC_MAP_POLYGON;
+}
+
+function findPolygonByName(polygons, requestedPolygon = '') {
+  const requested = String(requestedPolygon || '').trim();
+  if (!requested) return '';
+  return polygons.find((name) => String(name || '').toLowerCase() === requested.toLowerCase())
+    || polygons.find((name) => String(name || '').toLowerCase().includes(requested.toLowerCase()))
+    || '';
+}
+
+function publicMapPolygon(polygonsDir, requestedPolygon = '', city = '') {
   const polygons = listPolygonFiles(polygonsDir);
   const requested = String(requestedPolygon || '').trim();
-  if (requested) {
-    return polygons.find((name) => String(name || '').toLowerCase() === requested.toLowerCase())
-      || polygons.find((name) => String(name || '').toLowerCase().includes(requested.toLowerCase()))
-      || requested;
-  }
-  return polygons.find((name) => String(name || '').toLowerCase() === PUBLIC_MAP_POLYGON.toLowerCase())
-    || polygons.find((name) => String(name || '').toLowerCase().includes(PUBLIC_MAP_POLYGON.toLowerCase()))
-    || PUBLIC_MAP_POLYGON;
+  if (requested) return findPolygonByName(polygons, requested) || requested;
+  const preferred = preferredPublicMapPolygon(city);
+  return findPolygonByName(polygons, preferred) || findPolygonByName(polygons, PUBLIC_MAP_POLYGON) || preferred;
 }
 
 
@@ -194,7 +202,7 @@ function publicMapCacheKey(req, state) {
     city: requestedCity(req),
     dataDir: req.app.locals.polygonStatsDataDir || '',
     polygonsDir: req.app.locals.polygonStatsPolygonsDir || '',
-    polygon: String(req.query.polygon || PUBLIC_MAP_POLYGON),
+    polygon: String(req.query.polygon || preferredPublicMapPolygon(requestedCity(req))),
   });
 }
 
@@ -233,7 +241,7 @@ async function buildPublicMapPayload(req, state) {
   const cityConfig = cityOptions(req);
   const nrpNumbers = await activeNrpDisplayNumbers([cityConfig.city]);
   const data = buildPolygonStats({
-    polygon: publicMapPolygon(cityConfig.polygonsDir, requestedPolygon),
+    polygon: publicMapPolygon(cityConfig.polygonsDir, requestedPolygon, cityConfig.city),
     city: cityConfig.city,
     dataDir: cityConfig.dataDir,
     polygonsDir: cityConfig.polygonsDir,

@@ -29,6 +29,8 @@ async function request(baseUrl, route) {
   fs.mkdirSync(polygonsDir, { recursive: true });
   fs.mkdirSync(mskPolygonsDir, { recursive: true });
   fs.writeFileSync(path.join(mskPolygonsDir, 'Корецкий.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37,55],[37,56],[38,56],[38,55],[37,55]]] }, properties: {} }));
+  fs.writeFileSync(path.join(mskPolygonsDir, 'Катки.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37,55],[37,56],[38,56],[38,55],[37,55]]] }, properties: {} }));
+  fs.writeFileSync(path.join(polygonsDir, 'Общий.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[30,50],[30,51],[31,51],[31,50],[30,50]]] }, properties: {} }));
   fs.writeFileSync(path.join(mskDir, 'vendings.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections\n9999;Старый файл;8;8;ok;55.5;37.5;0;');
   fs.writeFileSync(path.join(dir, 'vendings (2).csv'), [
     'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections',
@@ -46,10 +48,13 @@ async function request(baseUrl, route) {
   const server = await listen(app);
   try {
     const baseUrl = `http://127.0.0.1:${server.address().port}`;
-    let res = await request(baseUrl, '/api/polygon-stats/public-map?state=problem');
+    let res = await request(baseUrl, '/api/polygon-stats/polygons?city=Москва');
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(res.data.polygons.sort(), ['Катки.geojson', 'Корецкий.geojson']);
+    res = await request(baseUrl, '/api/polygon-stats/public-map?state=problem');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.vendingsFile, 'vendings (2).csv');
-    assert.strictEqual(res.data.selectedPolygon, 'Корецкий.geojson');
+    assert.strictEqual(res.data.selectedPolygon, 'Катки.geojson');
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2003']);
     assert.strictEqual(res.data.excludedNrpCount, 1);
     assert.strictEqual(res.data.stats.availabilityPercent, 66.67);
@@ -79,7 +84,7 @@ async function request(baseUrl, route) {
     assert.deepStrictEqual(res.data, {
       city: 'Москва',
       vendingsFile: 'vendings (2).csv',
-      selectedPolygon: 'Корецкий.geojson',
+      selectedPolygon: 'Катки.geojson',
       hiddenNrp: 1,
       offlineUnder24h: 1,
       offlineOver24hWithoutNrp: 1,

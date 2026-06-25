@@ -24,6 +24,8 @@ assert.ok(js.includes('new ymaps.Map'));
 assert.ok(js.includes('new ymaps.Clusterer'));
 assert.ok(js.includes('excludedNrpCount'));
 assert.ok(js.includes('/api/polygon-stats/polygons'));
+assert.ok(js.includes('refreshPolygonsForCity(selectedCity)'));
+assert.ok(js.includes('Катки'));
 assert.ok(js.includes('URLSearchParams'));
 assert.ok(js.includes('mapInfo'));
 assert.ok(js.includes('аппаратов >24ч без NRP'));
