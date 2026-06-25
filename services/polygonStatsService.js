@@ -19,6 +19,7 @@ const EXCLUDED_MACHINE_PREFIX_LABEL = 'ldx/LDX/nas_rus';
 const EXCLUDED_VENDING_TYPES = ['ldx', 'nas_rus'];
 const EXCLUDED_TAXI_KEYWORDS = ['такси', 'taxi'];
 const EXCLUDED_AVAILABILITY_KEYWORDS = ['вэб арена', 'veb arena', 'web arena'];
+const EXCLUDED_STATS_LOCATION_KEYWORDS = ['ммнкц им с п боткина', 'семья мерман', 'синергия сокол'];
 const NRP_COMMERCE_FRANCHISEE = 'нрп коммерция';
 const VENDINGS_PARSE_CACHE_LIMIT = Number(process.env.POLYGON_STATS_VENDINGS_PARSE_CACHE_LIMIT || 6);
 const vendingsParseCache = new Map();
@@ -321,6 +322,13 @@ function isAvailabilityExcludedLocation(machine) {
   return hasKeyword(machine, EXCLUDED_AVAILABILITY_KEYWORDS);
 }
 
+function isStatsExcludedLocation(machine) {
+  if (machine && typeof machine === 'object') {
+    return machineFields(machine).some((value) => hasKeyword(value, EXCLUDED_STATS_LOCATION_KEYWORDS));
+  }
+  return hasKeyword(machine, EXCLUDED_STATS_LOCATION_KEYWORDS);
+}
+
 function isNrpCommerceMachine(row = {}) {
   return String(row.franchiseeName || '').trim().toLowerCase() === NRP_COMMERCE_FRANCHISEE;
 }
@@ -423,6 +431,7 @@ function machineVisibilityReason(row, nrpDisplayNumbers = null) {
   if (isExcludedVendingType(row.vendingType)) return 'hidden: excluded vending type';
   if (isExcludedMachine(row)) return 'hidden: excluded machine prefix';
   if (isTaxiMachine(row)) return 'hidden: taxi';
+  if (isStatsExcludedLocation(row)) return 'hidden: excluded location';
   if (isHiddenLocation(row.placeName) || row.isHiddenInVendings) return 'hidden: hidden location';
   if (shouldHideNotRespondingFromPolygonStats(row)) return nrpNumbers?.has(normalizeText(row.displayNumber)) ? 'visible on map: hidden from stats because NRP in DB' : 'visible on map: offline >24h without NRP';
   if (isAvailabilityExcludedLocation(row)) return 'included: excluded from availability';
@@ -450,7 +459,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   const notRespondingSources = notRespondingSourceStats(selectedPolygonRows, nrpDisplayNumbers);
   const nrpPolygonScope = nrpPolygonScopeStats(rows, allPolygons, selectedPolygon, nrpDisplayNumbers);
   const nrpInfo = nrpInfoStats(selectedPolygonRows, nrpDisplayNumbers);
-  const excluded = { vendingType: 0, machinePrefix: 0, taxi: 0, webArena: 0, notResponding: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
+  const excluded = { vendingType: 0, machinePrefix: 0, taxi: 0, statsLocation: 0, webArena: 0, notResponding: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
   const availabilityMachines = [];
   const machines = [];
   const viewMachines = [];
@@ -476,6 +485,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
     if (isExcludedVendingType(row.vendingType)) { excluded.vendingType += 1; return; }
     if (isExcludedMachine(row)) { excluded.machinePrefix += 1; return; }
     if (isTaxiMachine(row)) { excluded.taxi += 1; return; }
+    if (isStatsExcludedLocation(row)) { excluded.statsLocation += 1; return; }
     if (isHiddenLocation(row.placeName) || row.isHiddenInVendings) { excluded.hiddenLocation += 1; return; }
     if (isNrpCommerceMachine(row)) {
       totalMachinesCount += 1;
@@ -594,6 +604,7 @@ function excludedMachineEntries({ rows = [], selectedPolygon = null } = {}) {
     if (isExcludedVendingType(row.vendingType)) { entries.push({ reason: 'VendingType', row }); return; }
     if (isExcludedMachine(row)) { entries.push({ reason: EXCLUDED_MACHINE_PREFIX_LABEL, row }); return; }
     if (isTaxiMachine(row)) { entries.push({ reason: 'Такси', row }); return; }
+    if (isStatsExcludedLocation(row)) { entries.push({ reason: 'Исключенная локация', row }); return; }
     if (isHiddenLocation(row.placeName) || row.isHiddenInVendings) { entries.push({ reason: isHiddenLocation(row.placeName) ? '@' : 'Hidden=true', row }); return; }
     const reasons = [];
     if (isAvailabilityExcludedLocation(row)) reasons.push('ВЭБ Арена из доступности');

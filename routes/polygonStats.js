@@ -310,7 +310,7 @@ async function buildPublicMapPayload(req, state) {
 
 
 function emptyExcluded() {
-  return { vendingType: 0, machinePrefix: 0, taxi: 0, webArena: 0, notResponding: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
+  return { vendingType: 0, machinePrefix: 0, taxi: 0, statsLocation: 0, webArena: 0, notResponding: 0, hiddenLocation: 0, invalidCoordinates: 0, outsidePolygon: 0 };
 }
 
 function emptyNotRespondingSources() {

@@ -43,7 +43,10 @@ async function request(baseUrl, route) {
     'nas001;NAS полный;8;0;ok;55.56;37.56;100;',
     'nas_rus001;NAS RUS пустой;8;8;ok;55.57;37.57;0;',
     '2009.0;NRP номер с форматом;8;4;not_responding;55.58;37.58;50;"[{""disconnection_time"":""2026-06-01T10:00:00+03:00""}]";',
-    '2010;НРП Коммерция полный;8;0;ok;55.59;37.59;100;;НРП Коммерция'
+    '2010;НРП Коммерция полный;8;0;ok;55.59;37.59;100;;НРП Коммерция',
+    '2011;ММНКЦ им. С.П. Боткина пустой;8;8;ok;55.51;37.51;0;',
+    '2012;Семья Мерман полный;8;0;ok;55.52;37.52;100;',
+    '2013;Обычная точка Синергия Сокол;8;8;ok;55.53;37.53;0;'
   ].join('\n'));
   fs.writeFileSync(path.join(mskDir, 'vendings (2).csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections;FranchiseeName\n9998;Городской файл не брать;8;0;ok;55.5;37.5;100;');
   const app = express();
@@ -69,6 +72,7 @@ async function request(baseUrl, route) {
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2003', '2006']);
     assert.ok(!res.data.machines.some((item) => item.displayNumber === '9998'));
     assert.strictEqual(res.data.stats.total, 7);
+    assert.strictEqual(res.data.stats.excluded.statsLocation, 3);
     assert.strictEqual(res.data.excludedNrpCount, 1);
     assert.strictEqual(res.data.stats.availabilityPercent, 50);
     assert.strictEqual(res.data.stats.notResponding, 3);
@@ -83,6 +87,7 @@ async function request(baseUrl, route) {
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['2002']);
     assert.ok(!res.data.machines.some((item) => item.displayNumber === '2010'));
+    assert.ok(!res.data.machines.some((item) => ['2011', '2012', '2013'].includes(item.displayNumber)));
     assert.strictEqual(res.data.cache.hit, false);
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=all&polygon=Корецкий.geojson&city=Москва');
     assert.strictEqual(res.status, 200);
@@ -90,6 +95,7 @@ async function request(baseUrl, route) {
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=empty&polygon=Корецкий.geojson&city=Москва');
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['2001']);
+    assert.ok(!res.data.machines.some((item) => ['2011', '2013'].includes(item.displayNumber)));
     assert.strictEqual(res.data.city, 'Москва');
     assert.strictEqual(res.data.mapInfo.state, 'empty');
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=offline');
