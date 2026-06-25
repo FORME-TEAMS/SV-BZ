@@ -45,7 +45,7 @@ assert.ok(accessRoutes.includes("'/polygon-stats-map.js'"));
 assert.ok(accessRoutes.includes("'/api/polygon-stats/polygons'"));
 assert.ok(route.includes("router.get('/public-map'"));
 assert.ok(route.includes('nrpRepository.listActiveRecords'));
-assert.ok(route.includes('!nrpNumbers.has'));
+assert.ok(route.includes('publicNrpNumberMatches'));
 assert.ok(route.includes('normalizePublicMapState'));
 assert.ok(route.includes('visibleOfflineOver24hWithoutNrp'));
 assert.ok(route.includes("PUBLIC_MAP_POLYGON = 'Корецкий'"));

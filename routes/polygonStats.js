@@ -176,14 +176,30 @@ function publicMapPolygon(polygonsDir, requestedPolygon = '', city = '') {
 }
 
 
+
+function publicDisplayNumberKey(value) {
+  const compact = String(value || '').trim().replace(/\s+/g, '').replace(/\.0+$/, '');
+  const digits = compact.replace(/\D+/g, '');
+  return digits ? digits.replace(/^0+(?=\d)/, '') : compact.toLowerCase();
+}
+
+function publicNrpNumberMatches(nrpNumbers, displayNumber) {
+  const raw = String(displayNumber || '').trim();
+  const key = publicDisplayNumberKey(raw);
+  return nrpNumbers.has(raw) || (key && nrpNumbers.has(key));
+}
+
 async function activeNrpDisplayNumbers(cityScope = []) {
   try {
     const scopedCities = new Set((Array.isArray(cityScope) ? cityScope : [cityScope]).map((city) => resolveCity(city)).filter(Boolean));
     const records = await nrpRepository.listActiveRecords({ sorted: false });
     return new Set((records || [])
       .filter((record) => !scopedCities.size || !record.city || scopedCities.has(resolveCity(record.city || '')))
-      .map((record) => String(record.displayNumber || '').trim())
-      .filter(Boolean));
+      .flatMap((record) => {
+        const raw = String(record.displayNumber || '').trim();
+        const key = publicDisplayNumberKey(raw);
+        return [raw, key].filter(Boolean);
+      }));
   } catch (error) {
     console.error('Polygon stats NRP lookup failed:', error.message);
     return new Set();
@@ -270,7 +286,7 @@ async function buildPublicMapPayload(req, state) {
   });
   const machines = (data.machines || [])
     .filter((item) => Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lon)))
-    .filter((item) => !['offline', 'problem'].includes(normalizedState) || !nrpNumbers.has(String(item.displayNumber || '').trim()))
+    .filter((item) => !['offline', 'problem'].includes(normalizedState) || !publicNrpNumberMatches(nrpNumbers, item.displayNumber))
     .filter((item) => publicMachineMatchesState(item, normalizedState))
     .map(publicMachinePayload);
   return {

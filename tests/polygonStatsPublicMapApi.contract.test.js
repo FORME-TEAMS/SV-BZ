@@ -10,7 +10,7 @@ require.cache[nrpPath] = {
   id: nrpPath,
   filename: nrpPath,
   loaded: true,
-  exports: { listActiveRecords: async () => [{ displayNumber: '2002' }, { displayNumber: '2005' }] }
+  exports: { listActiveRecords: async () => [{ displayNumber: '2002' }, { displayNumber: '2005' }, { displayNumber: '02009' }] }
 };
 const polygonStatsRouter = require('../routes/polygonStats');
 
@@ -41,7 +41,8 @@ async function request(baseUrl, route) {
     '2005;Старый в NRP;8;4;not_responding;55.9;37.9;50;"[{""disconnection_time"":""2026-06-01T10:00:00+03:00""}]"',
     '2006;Офлайн полный;8;0;not_responding;55.55;37.55;100;"[{""disconnection_time"":""2026-06-01T10:00:00+03:00""}]"',
     'nas001;NAS полный;8;0;ok;55.56;37.56;100;',
-    'nas_rus001;NAS RUS пустой;8;8;ok;55.57;37.57;0;'
+    'nas_rus001;NAS RUS пустой;8;8;ok;55.57;37.57;0;',
+    '2009.0;NRP номер с форматом;8;4;not_responding;55.58;37.58;50;"[{""disconnection_time"":""2026-06-01T10:00:00+03:00""}]"'
   ].join('\n'));
   fs.copyFileSync(path.join(dir, 'vendings (2).csv'), path.join(mskDir, 'vendings (2).csv'));
   const app = express();
@@ -66,8 +67,8 @@ async function request(baseUrl, route) {
     assert.strictEqual(res.data.selectedPolygon, 'Катки.geojson');
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2003', '2006']);
     assert.strictEqual(res.data.excludedNrpCount, 1);
-    assert.strictEqual(res.data.stats.availabilityPercent, 60);
-    assert.strictEqual(res.data.stats.notResponding, 2);
+    assert.strictEqual(res.data.stats.availabilityPercent, 50);
+    assert.strictEqual(res.data.stats.notResponding, 3);
     assert.deepStrictEqual(res.data.mapInfo, { state: 'offline', visibleOfflineOver24hWithoutNrp: 2, hiddenInNrp: 1, offlineOver24hInNrp: 1, offlineUnder24h: 1 });
     assert.strictEqual(res.data.cache.hit, false);
     assert.strictEqual(res.data.cache.ttlSeconds, 60);
