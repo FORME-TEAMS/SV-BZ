@@ -30,8 +30,10 @@ const publicMapCache = new Map();
 
 
 function allowedCities(req) {
+  const activeCities = listCities().filter((city) => city.isActive !== false).map((city) => city.name);
+  if (!req.authUser) return activeCities;
   const scope = cityScopeForQuery(req.authUser);
-  const names = scope.length ? scope : listCities().filter((city) => city.isActive !== false).map((city) => city.name);
+  const names = scope.length ? scope : activeCities;
   return names.filter((city) => canAccessCity(req.authUser, city));
 }
 

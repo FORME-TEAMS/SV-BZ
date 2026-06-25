@@ -48,7 +48,13 @@ async function request(baseUrl, route) {
   const server = await listen(app);
   try {
     const baseUrl = `http://127.0.0.1:${server.address().port}`;
-    let res = await request(baseUrl, '/api/polygon-stats/polygons?city=Москва');
+    let res = await request(baseUrl, '/api/polygon-stats/polygons');
+    assert.strictEqual(res.status, 200);
+    assert.ok(res.data.cities.includes('Москва'));
+    assert.ok(res.data.cities.includes('Санкт-Петербург'));
+    assert.ok(res.data.polygons.includes('Катки.geojson'));
+    assert.ok(res.data.polygons.includes('Корецкий.geojson'));
+    res = await request(baseUrl, '/api/polygon-stats/polygons?city=Москва');
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.polygons.sort(), ['Катки.geojson', 'Корецкий.geojson']);
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=problem');
