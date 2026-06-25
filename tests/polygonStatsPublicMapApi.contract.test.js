@@ -63,8 +63,13 @@ async function request(baseUrl, route) {
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2003']);
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=full');
     assert.strictEqual(res.status, 200);
-    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['2003']);
-    assert.strictEqual(res.data.cache.hit, true);
+    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['2002']);
+    assert.strictEqual(res.data.cache.hit, false);
+    res = await request(baseUrl, '/api/polygon-stats/public-map?state=empty&polygon=Корецкий.geojson&city=Москва');
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['2001']);
+    assert.strictEqual(res.data.city, 'Москва');
+    assert.strictEqual(res.data.mapInfo.state, 'empty');
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=offline');
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['2003']);
