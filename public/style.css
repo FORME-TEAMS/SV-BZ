@@ -2722,3 +2722,8 @@ body[data-page="polygon-stats"] .polygon-stats-source-note code{color:#fff;backg
   font-size: 13px;
   font-weight: 900;
 }
+
+
+.public-polygon-map-controls{display:grid;grid-template-columns:repeat(3,minmax(240px,1fr)) minmax(190px,auto) minmax(150px,auto);align-items:end;gap:16px;position:relative;z-index:80;overflow:visible}.public-polygon-map-controls .app-field{min-width:0}.public-polygon-map-controls .app-mobile-select{width:100%;min-height:52px;color:#0f172a;background-color:#fff}.public-polygon-map-controls .polygon-stats-counter{min-height:52px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}.public-polygon-map-card:has(.public-polygon-map){position:relative;z-index:1}#publicPolygonMapRefresh{width:100%;min-width:190px;min-height:52px;padding:0 28px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;overflow:visible}@media(max-width:1280px){.public-polygon-map-controls{grid-template-columns:repeat(2,minmax(240px,1fr))}.public-polygon-map-controls .polygon-stats-counter{justify-content:flex-start}}@media(max-width:768px){.public-polygon-map-controls{grid-template-columns:1fr;gap:12px}#publicPolygonMapRefresh{min-width:0;width:100%}}
+
+.public-polygon-map-page,.public-polygon-map-card,.public-polygon-map-controls,.public-polygon-map-controls .app-field{overflow:visible}.public-polygon-map-controls{z-index:1000;isolation:isolate}.public-polygon-map-card:has(.public-polygon-map){z-index:0}

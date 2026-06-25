@@ -20,6 +20,7 @@ const PUBLIC_API_PREFIXES = [
 
 const PUBLIC_API_PATHS = new Set([
   '/api/polygon-stats/public-map',
+  '/api/polygon-stats/polygons',
 ]);
 
 const ACTION_AUTH_BYPASS_PREFIXES = [
@@ -32,6 +33,7 @@ const ACTION_AUTH_BYPASS_PATHS = new Set([
   '/login',
   '/logout',
   '/polygon-stats/public-map',
+  '/polygon-stats/polygons',
   ...PUBLIC_API_PATHS,
 ]);
 
