@@ -32,6 +32,8 @@ assert.ok(js.includes('аппаратов >24ч без NRP'));
 assert.ok(js.includes('data.cache'));
 assert.ok(js.includes('кэш:'));
 assert.ok(css.includes('.public-polygon-map'));
+assert.ok(css.includes('#publicPolygonMapRefresh'));
+assert.ok(css.includes('z-index:40'));
 assert.ok(server.includes("'/polygon-stats-map'"));
 assert.ok(accessRoutes.includes("'/polygon-stats-map.js'"));
 assert.ok(route.includes("router.get('/public-map'"));

@@ -2722,3 +2722,5 @@ body[data-page="polygon-stats"] .polygon-stats-source-note code{color:#fff;backg
   font-size: 13px;
   font-weight: 900;
 }
+
+.public-polygon-map-controls{position:relative;z-index:40;overflow:visible}.public-polygon-map-controls .app-field,.public-polygon-map-controls .app-mobile-select{position:relative;z-index:41}.public-polygon-map{position:relative;z-index:1}#publicPolygonMapRefresh{min-height:46px;border:0;border-radius:999px;background:linear-gradient(135deg,#fde047,#f59e0b);color:#713f12;font-size:13px;font-weight:950;letter-spacing:.01em;box-shadow:0 16px 30px rgba(245,158,11,.28),inset 0 1px 0 rgba(255,255,255,.55);transition:transform .16s ease,box-shadow .16s ease,filter .16s ease}#publicPolygonMapRefresh:hover{transform:translateY(-1px);filter:saturate(1.06);box-shadow:0 20px 36px rgba(245,158,11,.34),inset 0 1px 0 rgba(255,255,255,.62)}#publicPolygonMapRefresh:active{transform:translateY(0);box-shadow:0 10px 20px rgba(245,158,11,.24),inset 0 1px 0 rgba(255,255,255,.45)}@media(max-width:768px){#publicPolygonMapRefresh{width:100%}}
