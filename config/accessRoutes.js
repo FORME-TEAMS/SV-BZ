@@ -33,6 +33,7 @@ const ACTION_AUTH_BYPASS_PATHS = new Set([
   '/login',
   '/logout',
   '/polygon-stats/public-map',
+  '/polygon-stats/polygons',
   ...PUBLIC_API_PATHS,
 ]);
 

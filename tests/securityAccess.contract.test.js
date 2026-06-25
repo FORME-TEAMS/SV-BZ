@@ -67,6 +67,7 @@ function cookieFor(user) {
   assert.strictEqual(isPublicPageAsset('/polygon-stats-map'), true);
   assert.strictEqual(isActionAuthBypassPath('/api/polygon-stats/public-map'), true);
   assert.strictEqual(isActionAuthBypassPath('/api/polygon-stats/polygons'), true);
+  assert.strictEqual(isActionAuthBypassPath('/polygon-stats/polygons'), true);
   const staleToken = signAuth(users.red);
   users.red.sessionVersion = 6;
   assert.strictEqual(await verifyAuthToken(staleToken), null);
@@ -75,7 +76,11 @@ function cookieFor(user) {
   const server = await listen(app);
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   try {
-    let res = await request(baseUrl, '/api/red-list', { headers: { Cookie: cookieFor(users.viewer) } });
+    let res = await request(baseUrl, '/api/polygon-stats/polygons');
+    assert.strictEqual(res.status, 200);
+    assert.ok(Array.isArray(res.data.cities));
+
+    res = await request(baseUrl, '/api/red-list', { headers: { Cookie: cookieFor(users.viewer) } });
     assert.strictEqual(res.status, 403);
     assert.match(res.data.error, /Нет доступа/);
 
