@@ -42,6 +42,7 @@ assert.ok(css.includes('grid-template-columns:repeat(3,minmax(240px,1fr))'));
 assert.ok(css.includes('white-space:nowrap'));
 assert.ok(server.includes("'/polygon-stats-map'"));
 assert.ok(accessRoutes.includes("'/polygon-stats-map.js'"));
+assert.ok(accessRoutes.includes("'/api/polygon-stats/polygons'"));
 assert.ok(route.includes("router.get('/public-map'"));
 assert.ok(route.includes('nrpRepository.listActiveRecords'));
 assert.ok(route.includes('!nrpNumbers.has'));

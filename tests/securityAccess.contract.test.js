@@ -63,8 +63,10 @@ function cookieFor(user) {
   assert.strictEqual(isPublicApiPath('/api/public/report-form/config'), true);
   assert.strictEqual(isPublicApiPath('/api/public/location-bookings/availability'), true);
   assert.strictEqual(isPublicApiPath('/api/polygon-stats/public-map'), true);
+  assert.strictEqual(isPublicApiPath('/api/polygon-stats/polygons'), true);
   assert.strictEqual(isPublicPageAsset('/polygon-stats-map'), true);
   assert.strictEqual(isActionAuthBypassPath('/api/polygon-stats/public-map'), true);
+  assert.strictEqual(isActionAuthBypassPath('/api/polygon-stats/polygons'), true);
   const staleToken = signAuth(users.red);
   users.red.sessionVersion = 6;
   assert.strictEqual(await verifyAuthToken(staleToken), null);
