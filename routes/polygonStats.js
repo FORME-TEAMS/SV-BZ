@@ -24,13 +24,16 @@ const resolveCityPolygonsDir = polygonStatsService.resolveCityPolygonsDir || ((p
 
 const router = express.Router();
 const PUBLIC_MAP_POLYGON = 'Корецкий';
+const PUBLIC_MAP_MOSCOW_POLYGON = 'Катки';
 const PUBLIC_MAP_CACHE_TTL_MS = Number(process.env.POLYGON_STATS_PUBLIC_MAP_CACHE_TTL_MS || 60 * 1000);
 const publicMapCache = new Map();
 
 
 function allowedCities(req) {
+  const activeCities = listCities().filter((city) => city.isActive !== false).map((city) => city.name);
+  if (!req.authUser) return activeCities;
   const scope = cityScopeForQuery(req.authUser);
-  const names = scope.length ? scope : listCities().filter((city) => city.isActive !== false).map((city) => city.name);
+  const names = scope.length ? scope : activeCities;
   return names.filter((city) => canAccessCity(req.authUser, city));
 }
 
@@ -117,24 +120,74 @@ router.get('/polygons', (req, res) => {
 });
 
 
+function publicIsNasMachine(item) {
+  const haystack = [item.displayNumber, item.vendingType].map((value) => String(value || '').trim().toLowerCase());
+  return haystack.some((value) => value === 'nas' || value === 'nas_rus' || /^nas(?:[_-]|\d|$)/.test(value));
+}
+
+function publicHasValidCells(item) {
+  return Number.isFinite(Number(item.totalCells)) && Number.isFinite(Number(item.freeCells)) && Number(item.totalCells) > 0;
+}
+
+function publicIsFullMachine(item) {
+  return item.status !== 'not_responding' && !publicIsNasMachine(item) && publicHasValidCells(item) && Number(item.freeCells) === 0;
+}
+
+function publicIsEmptyMachine(item) {
+  return item.status !== 'not_responding' && !publicIsNasMachine(item) && publicHasValidCells(item) && Number(item.freeCells) === Number(item.totalCells);
+}
+
 function publicState(item) {
   if (item.status === 'not_responding') return 'offline';
-  if (item.isFull) return 'full';
-  if (item.isEmpty) return 'empty';
+  if (publicIsFullMachine(item)) return 'full';
+  if (publicIsEmptyMachine(item)) return 'empty';
   return 'partial';
 }
 
-function publicMachineMatchesState(item, _state) {
+function publicMachineMatchesState(item, state) {
+  const normalized = normalizePublicMapState(state);
+  if (normalized === 'all') return true;
+  if (normalized === 'problem') return item.status === 'not_responding' && item.isOfflineOver24h === true;
+  if (normalized === 'offline') return item.status === 'not_responding' && item.isOfflineOver24h === true;
+  if (normalized === 'full') return publicIsFullMachine(item);
+  if (normalized === 'empty') return publicIsEmptyMachine(item);
+  if (normalized === 'partial') return !publicIsFullMachine(item) && !publicIsEmptyMachine(item) && item.status !== 'not_responding';
   return item.status === 'not_responding' && item.isOfflineOver24h === true;
 }
 
-function publicMapPolygon(polygonsDir) {
-  const polygons = listPolygonFiles(polygonsDir);
-  return polygons.find((name) => String(name || '').toLowerCase() === PUBLIC_MAP_POLYGON.toLowerCase())
-    || polygons.find((name) => String(name || '').toLowerCase().includes(PUBLIC_MAP_POLYGON.toLowerCase()))
-    || PUBLIC_MAP_POLYGON;
+function preferredPublicMapPolygon(city = '') {
+  return resolveCity(city || 'Москва') === 'Москва' ? PUBLIC_MAP_MOSCOW_POLYGON : PUBLIC_MAP_POLYGON;
 }
 
+function findPolygonByName(polygons, requestedPolygon = '') {
+  const requested = String(requestedPolygon || '').trim();
+  if (!requested) return '';
+  return polygons.find((name) => String(name || '').toLowerCase() === requested.toLowerCase())
+    || polygons.find((name) => String(name || '').toLowerCase().includes(requested.toLowerCase()))
+    || '';
+}
+
+function publicMapPolygon(polygonsDir, requestedPolygon = '', city = '') {
+  const polygons = listPolygonFiles(polygonsDir);
+  const requested = String(requestedPolygon || '').trim();
+  if (requested) return findPolygonByName(polygons, requested) || requested;
+  const preferred = preferredPublicMapPolygon(city);
+  return findPolygonByName(polygons, preferred) || findPolygonByName(polygons, PUBLIC_MAP_POLYGON) || preferred;
+}
+
+
+
+function publicDisplayNumberKey(value) {
+  const compact = String(value || '').trim().replace(/\s+/g, '').replace(/\.0+$/, '');
+  const digits = compact.replace(/\D+/g, '');
+  return digits ? digits.replace(/^0+(?=\d)/, '') : compact.toLowerCase();
+}
+
+function publicNrpNumberMatches(nrpNumbers, displayNumber) {
+  const raw = String(displayNumber || '').trim();
+  const key = publicDisplayNumberKey(raw);
+  return nrpNumbers.has(raw) || (key && nrpNumbers.has(key));
+}
 
 async function activeNrpDisplayNumbers(cityScope = []) {
   try {
@@ -142,8 +195,11 @@ async function activeNrpDisplayNumbers(cityScope = []) {
     const records = await nrpRepository.listActiveRecords({ sorted: false });
     return new Set((records || [])
       .filter((record) => !scopedCities.size || !record.city || scopedCities.has(resolveCity(record.city || '')))
-      .map((record) => String(record.displayNumber || '').trim())
-      .filter(Boolean));
+      .flatMap((record) => {
+        const raw = String(record.displayNumber || '').trim();
+        const key = publicDisplayNumberKey(raw);
+        return [raw, key].filter(Boolean);
+      }));
   } catch (error) {
     console.error('Polygon stats NRP lookup failed:', error.message);
     return new Set();
@@ -169,8 +225,10 @@ function publicMachinePayload(item) {
   };
 }
 
-function normalizePublicMapState(_state) {
-  return 'offline';
+function normalizePublicMapState(state) {
+  const value = String(state || '').trim().toLowerCase();
+  if (value === 'problem') return 'offline';
+  return ['all', 'offline', 'full', 'empty', 'partial'].includes(value) ? value : 'offline';
 }
 
 function publicMapCacheKey(req, state) {
@@ -179,7 +237,7 @@ function publicMapCacheKey(req, state) {
     city: requestedCity(req),
     dataDir: req.app.locals.polygonStatsDataDir || '',
     polygonsDir: req.app.locals.polygonStatsPolygonsDir || '',
-    polygon: PUBLIC_MAP_POLYGON,
+    polygon: String(req.query.polygon || preferredPublicMapPolygon(requestedCity(req))),
   });
 }
 
@@ -214,10 +272,11 @@ function writePublicMapCache(key, payload, now = Date.now()) {
 
 async function buildPublicMapPayload(req, state) {
   const normalizedState = normalizePublicMapState(state);
+  const requestedPolygon = String(req.query.polygon || '');
   const cityConfig = cityOptions(req);
   const nrpNumbers = await activeNrpDisplayNumbers([cityConfig.city]);
   const data = buildPolygonStats({
-    polygon: publicMapPolygon(cityConfig.polygonsDir),
+    polygon: publicMapPolygon(cityConfig.polygonsDir, requestedPolygon, cityConfig.city),
     city: cityConfig.city,
     dataDir: cityConfig.dataDir,
     polygonsDir: cityConfig.polygonsDir,
@@ -227,11 +286,12 @@ async function buildPublicMapPayload(req, state) {
   });
   const machines = (data.machines || [])
     .filter((item) => Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lon)))
-    .filter((item) => !nrpNumbers.has(String(item.displayNumber || '').trim()))
+    .filter((item) => !['offline', 'problem'].includes(normalizedState) || !publicNrpNumberMatches(nrpNumbers, item.displayNumber))
     .filter((item) => publicMachineMatchesState(item, normalizedState))
     .map(publicMachinePayload);
   return {
     success: true,
+    city: cityConfig.city,
     vendingsFile: data.vendingsFile,
     selectedPolygon: data.selectedPolygon,
     excludedNrpCount: Number(data.stats?.nrpInfo?.inDbNotResponding || data.stats?.excluded?.notResponding || 0),
