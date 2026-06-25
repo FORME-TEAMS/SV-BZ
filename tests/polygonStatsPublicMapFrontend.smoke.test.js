@@ -39,6 +39,7 @@ assert.ok(css.includes('z-index:80'));
 assert.ok(css.includes('z-index:1000'));
 assert.ok(css.includes(':has(.app-mobile-select:focus)'));
 assert.ok(css.includes('margin-bottom:220px'));
+assert.ok(css.includes('padding-bottom:240px'));
 assert.ok(css.includes('overflow:visible'));
 assert.ok(css.includes('grid-template-columns:repeat(3,minmax(240px,1fr))'));
 assert.ok(css.includes('white-space:nowrap'));
