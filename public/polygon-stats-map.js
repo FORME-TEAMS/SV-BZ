@@ -35,7 +35,8 @@
     return `<option value="${escapeHtml(value)}"${selected ? ' selected' : ''}>${escapeHtml(label)}</option>`;
   }
   function defaultCity(cities = []) {
-    return cities.find((city) => String(city || '').toLowerCase() === 'москва') || cities[0] || 'Москва';
+    const cleanCities = (Array.isArray(cities) ? cities : []).map((city) => String(city || '').trim()).filter(Boolean);
+    return cleanCities.find((city) => city.toLowerCase() === 'москва') || cleanCities[0] || 'Москва';
   }
   function isDefaultPolygonForCity(polygon, city) {
     const name = String(polygon || '').toLowerCase();
@@ -50,7 +51,7 @@
     filtersLoaded = true;
     const citySelect = byId('publicPolygonMapCity');
     const meta = await apiJson('/api/polygon-stats/polygons');
-    const cities = Array.isArray(meta.cities) ? meta.cities : [];
+    const cities = Array.isArray(meta.cities) ? meta.cities.map((city) => String(city || '').trim()).filter(Boolean) : [];
     const selectedCity = defaultCity(cities);
     if (citySelect) {
       citySelect.innerHTML = cities.map((city) => option(city, city, city === selectedCity)).join('') || option(selectedCity, selectedCity, true);
