@@ -61,7 +61,7 @@ function cookieFor(user) {
   assert.strictEqual(moduleForPath('/uploads/report-form/photo.jpg'), 'reportForms');
   assert.strictEqual(moduleForPath('/api/polygon-stats/public-map'), 'heatmap');
   assert.strictEqual(isPublicApiPath('/api/public/report-form/config'), true);
-  assert.strictEqual(isPublicApiPath('/api/public/location-bookings/availability'), true);
+  assert.strictEqual(isPublicApiPath('/api/public/location-bookings/availability'), false);
   assert.strictEqual(isPublicApiPath('/api/polygon-stats/public-map'), true);
   assert.strictEqual(isPublicApiPath('/api/polygon-stats/polygons'), true);
   assert.strictEqual(isPublicPageAsset('/polygon-stats-map'), true);

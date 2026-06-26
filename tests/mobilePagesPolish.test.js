@@ -2,7 +2,6 @@ const assert = require('assert');
 const fs = require('fs');
 
 const pages = {
-  tasks: fs.readFileSync('public/tasks.html', 'utf8'),
   settings: fs.readFileSync('public/settings.html', 'utf8'),
   nrp: fs.readFileSync('public/nrp.html', 'utf8'),
   salary: fs.readFileSync('public/salary.html', 'utf8'),
@@ -14,7 +13,6 @@ const pages = {
 };
 
 const expectations = {
-  tasks: ['task-action-panel app-mobile-actions app-mobile-filter-grid', 'task-import-grid app-mobile-filter-grid', 'task-toolbar task-toolbar-spaced app-mobile-actions', 'task-card app-mobile-card'],
   settings: ['settings-card app-mobile-card', 'settings-grid app-mobile-filter-grid', 'settings-btn app-mobile-action'],
   nrp: ['nrp-card app-mobile-card', 'nrp-actions app-mobile-actions', 'nrp-tabs app-mobile-chip-rail', 'nrp-tab-btn app-mobile-chip'],
   salary: ['upload-card app-mobile-card', 'settings-bar app-mobile-actions app-mobile-filter-grid', 'btn-calculate app-mobile-action', 'rate-info app-mobile-chip-rail'],
@@ -29,7 +27,6 @@ Object.entries(expectations).forEach(([page, tokens])=>{
   tokens.forEach((token)=>assert.ok(pages[page].includes(token), `${page} should include ${token}`));
 });
 
-assert.ok(pages.tasks.includes('id="importInfo" role="status" aria-live="polite"'));
 assert.ok(pages.settings.includes('users-settings-table'));
 assert.ok(pages.nrp.includes('id="uploadModalCard" role="dialog" aria-modal="true"'));
 assert.ok(pages.salary.includes('Скачать шаблон зарплаты'));

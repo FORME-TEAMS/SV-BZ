@@ -4,9 +4,6 @@ const PUBLIC_PAGE_ASSET_PATHS = new Set([
   '/report-form-api.js',
   '/apiClient.js',
   '/report-form.js',
-  '/location-booking',
-  '/location-booking.html',
-  '/location-booking.js',
   '/polygon-stats-map',
   '/polygon-stats-map.html',
   '/polygon-stats-map.js',
@@ -15,7 +12,6 @@ const PUBLIC_PAGE_ASSET_PATHS = new Set([
 
 const PUBLIC_API_PREFIXES = [
   '/api/public/report-form',
-  '/api/public/location-bookings',
 ];
 
 const PUBLIC_API_PATHS = new Set([
@@ -25,7 +21,6 @@ const PUBLIC_API_PATHS = new Set([
 
 const ACTION_AUTH_BYPASS_PREFIXES = [
   '/public/report-form',
-  '/public/location-bookings',
   ...PUBLIC_API_PREFIXES,
 ];
 
@@ -42,19 +37,17 @@ const MODULE_RULES = [
   { module: 'nrp', prefixes: ['/api/nrp'], paths: ['/nrp', '/nrp.html'] },
   {
     module: 'heatmap',
-    prefixes: ['/api/heatmap', '/api/availability-map', '/api/polygon-stats', '/api/daily-check', '/api/polygon-machine-filter'],
+    prefixes: ['/api/heatmap', '/api/polygon-stats', '/api/polygon-machine-filter'],
     paths: [
       '/heatmap', '/heatmap.html',
-      '/availability-map', '/availability-map.html',
       '/polygon-stats', '/polygon-stats.html',
-      '/daily-check', '/daily-check.html',
       '/polygon-machine-filter', '/polygon-machine-filter.html',
     ],
   },
   {
     module: 'slots',
-    prefixes: ['/api/bookings', '/api/location-bookings'],
-    paths: ['/', '/index.html', '/schedule', '/schedule.html', '/location-booking-admin', '/location-booking-admin.html', '/supervisor-schedule', '/supervisor-schedule.html'],
+    prefixes: ['/api/bookings'],
+    paths: ['/', '/index.html', '/schedule', '/schedule.html', '/supervisor-schedule', '/supervisor-schedule.html'],
   },
   { module: 'salary', prefixes: ['/api/salary'], paths: ['/salary', '/salary.html'] },
   { module: 'compensations', prefixes: ['/api/compensations'], paths: ['/compensations', '/compensations.html'] },

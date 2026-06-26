@@ -4,11 +4,8 @@
       { page: 'slots', label: 'Слоты', path: '/', icon: '▦' },
       { page: 'salary', label: 'Зарплата', path: '/salary', icon: '₽' },
       { page: 'schedule', label: 'Расписание', path: '/schedule', icon: '◷' },
-      { page: 'location-booking-admin', label: 'Записи локаций', path: '/location-booking-admin', icon: '📍' },
-      { page: 'tasks', label: 'Задачи', path: '/tasks', icon: '☑' },
       { page: 'nrp', label: 'NRP', path: '/nrp', icon: '▤' },
       { page: 'heatmap', label: 'Теплокарта', path: '/heatmap', icon: '◉' },
-      { page: 'availability-map', label: 'Карта SLA', path: '/availability-map', icon: '◌' },
       { page: 'street-workers', label: 'Уличники', path: '/street-workers', icon: '☷' },
     ] },
     { title: 'Управление', items: [
