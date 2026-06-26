@@ -19,7 +19,7 @@ const EXCLUDED_MACHINE_PREFIX_LABEL = 'ldx/LDX/nas_rus';
 const EXCLUDED_VENDING_TYPES = ['ldx', 'nas_rus'];
 const EXCLUDED_TAXI_KEYWORDS = ['такси', 'taxi'];
 const EXCLUDED_AVAILABILITY_KEYWORDS = ['вэб арена', 'veb arena', 'web arena'];
-const EXCLUDED_STATS_LOCATION_KEYWORDS = ['ммнкц им с п боткина', 'семья мерман', 'синергия сокол'];
+const EXCLUDED_STATS_LOCATION_KEYWORDS = ['ммнкц им с п боткина', 'московский многопрофильный научно клинический центр им с п боткина', 'семья мерман', 'синергия сокол'];
 const NRP_COMMERCE_FRANCHISEE = 'нрп коммерция';
 const VENDINGS_PARSE_CACHE_LIMIT = Number(process.env.POLYGON_STATS_VENDINGS_PARSE_CACHE_LIMIT || 6);
 const vendingsParseCache = new Map();
@@ -465,7 +465,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   const viewMachines = [];
   let totalMachinesCount = 0;
   const polygonBuckets = new Map(allPolygons.map((item) => [item.name, { polygon: item.name, sourceRows: [], availabilityMachines: [], machines: [], totalCount: 0 }]));
-  const addToPolygonBucket = (row, { totalOnly = false } = {}) => {
+  const addToPolygonBucket = (row, { totalOnly = false, hideFromMachineStats = false } = {}) => {
     const matched = allPolygons.find((item) => pointInPolygonGeometry(row.lon, row.lat, item.geometry));
     if (!matched) return;
     const bucket = polygonBuckets.get(matched.name);
@@ -474,7 +474,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
     if (shouldHideNotRespondingFromPolygonStats(row)) return;
     bucket.totalCount += 1;
     if (!isAvailabilityExcludedLocation(row)) bucket.availabilityMachines.push(row);
-    bucket.machines.push(row);
+    if (!hideFromMachineStats) bucket.machines.push(row);
   };
 
   rows.forEach((row) => {
@@ -485,7 +485,13 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
     if (isExcludedVendingType(row.vendingType)) { excluded.vendingType += 1; return; }
     if (isExcludedMachine(row)) { excluded.machinePrefix += 1; return; }
     if (isTaxiMachine(row)) { excluded.taxi += 1; return; }
-    if (isStatsExcludedLocation(row)) { excluded.statsLocation += 1; return; }
+    if (isStatsExcludedLocation(row)) {
+      excluded.statsLocation += 1;
+      totalMachinesCount += 1;
+      addToPolygonBucket(row, { hideFromMachineStats: true });
+      if (isAvailabilityExcludedLocation(row)) excluded.webArena += 1; else availabilityMachines.push(row);
+      return;
+    }
     if (isHiddenLocation(row.placeName) || row.isHiddenInVendings) { excluded.hiddenLocation += 1; return; }
     if (isNrpCommerceMachine(row)) {
       totalMachinesCount += 1;

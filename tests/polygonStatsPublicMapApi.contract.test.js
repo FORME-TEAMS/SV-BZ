@@ -44,7 +44,7 @@ async function request(baseUrl, route) {
     'nas_rus001;NAS RUS пустой;8;8;ok;55.57;37.57;0;',
     '2009.0;NRP номер с форматом;8;4;not_responding;55.58;37.58;50;"[{""disconnection_time"":""2026-06-01T10:00:00+03:00""}]";',
     '2010;НРП Коммерция полный;8;0;ok;55.59;37.59;100;;НРП Коммерция',
-    '2011;ММНКЦ им. С.П. Боткина пустой;8;8;ok;55.51;37.51;0;',
+    '2011;Московский многопрофильный научно-клинический центр им. С. П. Боткина пустой;8;8;ok;55.51;37.51;0;',
     '2012;Семья Мерман полный;8;0;ok;55.52;37.52;100;',
     '2013;Обычная точка Синергия Сокол;8;8;ok;55.53;37.53;0;'
   ].join('\n'));
@@ -71,10 +71,10 @@ async function request(baseUrl, route) {
     assert.strictEqual(res.data.selectedPolygon, 'Катки.geojson');
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2003', '2006']);
     assert.ok(!res.data.machines.some((item) => item.displayNumber === '9998'));
-    assert.strictEqual(res.data.stats.total, 7);
+    assert.strictEqual(res.data.stats.total, 10);
     assert.strictEqual(res.data.stats.excluded.statsLocation, 3);
     assert.strictEqual(res.data.excludedNrpCount, 1);
-    assert.strictEqual(res.data.stats.availabilityPercent, 50);
+    assert.strictEqual(res.data.stats.availabilityPercent, 66.67);
     assert.strictEqual(res.data.stats.notResponding, 3);
     assert.deepStrictEqual(res.data.mapInfo, { state: 'offline', visibleOfflineOver24hWithoutNrp: 2, hiddenInNrp: 1, offlineOver24hInNrp: 1, offlineUnder24h: 1 });
     assert.strictEqual(res.data.cache.hit, false);
