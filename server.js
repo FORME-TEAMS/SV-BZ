@@ -294,7 +294,7 @@ async function requireAdminPage(req, res, next) {
 
 // Настройка путей
 app.locals.csvPath = path.join(__dirname, 'data', 'bookings.csv');
-app.locals.workshiftsDir = process.env.WORKSHIFTS_DIR || 'C:\\Users\\Администратор\\Downloads';
+app.locals.workshiftsDir = process.env.WORKSHIFTS_DIR || path.join(__dirname, 'data');
 app.locals.polygonStatsDataDir = process.env.POLYGON_STATS_DATA_DIR || path.join(__dirname, 'data');
 app.locals.polygonStatsPolygonsDir = process.env.POLYGON_STATS_POLYGONS_DIR || path.join(app.locals.polygonStatsDataDir, 'polygons');
 app.locals.polygonStatsHistoryPath = process.env.POLYGON_STATS_HISTORY_PATH || path.join(app.locals.polygonStatsDataDir, 'polygon-stats-history.json');

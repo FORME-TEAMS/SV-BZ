@@ -5,7 +5,8 @@ const https = require('https');
 
 const WORKSHIFTS_PREFIX = 'workshifts_';
 const WORKSHIFTS_EXTENSIONS = ['.csv', '.cvs'];
-const REMOTE_CACHE_DIR = path.join(__dirname, '../uploads/remote_workshifts');
+const DEFAULT_WORKSHIFTS_DIR = path.join(__dirname, '../data');
+const REMOTE_CACHE_DIR = path.join(DEFAULT_WORKSHIFTS_DIR, 'remote_workshifts');
 
 function fileMeta(fullPath = '') {
     if (!fullPath || !fs.existsSync(fullPath)) return { exists: false, path: fullPath || '', name: '', size: 0, mtimeMs: 0, mtime: '' };
@@ -25,14 +26,13 @@ function isWorkshiftsFile(name = '') {
     return lower.startsWith(WORKSHIFTS_PREFIX) && WORKSHIFTS_EXTENSIONS.some((ext) => lower.endsWith(ext));
 }
 
-function getLocalCandidateDirs(app) {
-    return [
-        app.locals.workshiftsDir,
+function getLocalCandidateDirs(app = { locals: {} }) {
+    const locals = app.locals || {};
+    return Array.from(new Set([
+        locals.workshiftsDir,
         process.env.WORKSHIFTS_DIR,
-        process.env.USERPROFILE ? path.join(process.env.USERPROFILE, 'Downloads') : null,
-        'C:\\Users\\Администратор\\Downloads',
-        'C:\\Users\\Administrator\\Downloads'
-    ].filter(Boolean);
+        DEFAULT_WORKSHIFTS_DIR
+    ].filter(Boolean).map((dir) => path.resolve(dir))));
 }
 
 function findNewestLocalWorkshiftsFile(app) {
@@ -138,6 +138,7 @@ async function downloadRemoteWorkshiftsFile(fileUrl, app) {
 module.exports = {
     WORKSHIFTS_PREFIX,
     WORKSHIFTS_EXTENSIONS,
+    DEFAULT_WORKSHIFTS_DIR,
     REMOTE_CACHE_DIR,
     isWorkshiftsFile,
     fileMeta,
