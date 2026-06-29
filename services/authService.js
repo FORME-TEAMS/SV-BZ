@@ -11,8 +11,8 @@ const ROLES = ['admin', 'manager', 'viewer'];
 const PERMISSIONS = MODULES.map((module) => module.key);
 const ROLE_PERMISSIONS = {
   admin: Object.fromEntries(PERMISSIONS.map((permission) => [permission, true])),
-  manager: { slots: true, heatmap: true, nrp: true, salary: true, compensations: true, consumables: true, redList: true, csvExport: true, deleteRecords: false },
-  viewer: { slots: true, heatmap: true, nrp: true, salary: true, compensations: true, consumables: true, redList: true, csvExport: false, deleteRecords: false }
+  manager: { slots: true, heatmap: true, nrp: true, salary: true, compensations: true, redList: true, csvExport: true, deleteRecords: false },
+  viewer: { slots: true, heatmap: true, nrp: true, salary: true, compensations: true, redList: true, csvExport: false, deleteRecords: false }
 };
 
 let authTablePromise = null;

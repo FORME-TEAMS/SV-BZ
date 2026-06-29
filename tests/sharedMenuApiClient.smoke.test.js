@@ -36,7 +36,6 @@ assert.ok(style.includes('gap:0!important;justify-content:center!important;overf
 const pages = [
   'public/schedule.html',
   'public/red-list.html',
-  'public/consumables.html',
   'public/report-form-admin.html',
   'public/engineers.html',
   'public/nrp.html',

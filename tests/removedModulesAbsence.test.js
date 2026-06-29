@@ -16,7 +16,9 @@ const removedFiles = [
   'routes/availabilityMap.js',
   'routes/dailyCheck.js',
   'services/availabilityMapService.js',
-  'services/dailyCheckService.js'
+  'services/dailyCheckService.js',
+  'public/consumables.html',
+  'routes/consumables.js'
 ];
 removedFiles.forEach((file) => assert.strictEqual(fs.existsSync(file), false, `${file} should be removed`));
 
@@ -32,7 +34,6 @@ const publicShells = [
   'public/index-dashboard.js',
   'public/salary.html',
   'public/nrp.html',
-  'public/consumables.html',
   'public/red-list.html',
   'public/compensations.html',
   'public/engineers.html'
@@ -43,7 +44,8 @@ const publicShells = [
   '/api/location-bookings',
   '/api/public/location-bookings',
   '/api/availability-map',
-  '/api/daily-check'
+  '/api/daily-check',
+  '/api/consumables'
 ].forEach((token) => {
   assert.ok(!routesIndex.includes(token), `${token} should not be mounted`);
   assert.ok(!accessRoutes.includes(token), `${token} should not be listed in access rules`);
@@ -54,7 +56,8 @@ const publicShells = [
   '/location-booking',
   '/location-booking-admin',
   '/availability-map',
-  '/daily-check'
+  '/daily-check',
+  '/consumables'
 ].forEach((token) => {
   assert.ok(!server.includes(`app.get('${token}'`), `${token} page route should not exist`);
   assert.ok(!sharedMenu.includes(token), `${token} should not be in desktop menu`);
@@ -63,7 +66,7 @@ const publicShells = [
   assert.ok(!publicShells.includes(`data-go="${token}"`) && !publicShells.includes(`data-nav-to="${token}"`) && !publicShells.includes(`'${token}'`), `${token} should not remain in visible shell navigation`);
 });
 
-['Задачи', 'Записи локаций', 'Карта SLA', 'Чекинг дня'].forEach((label) => {
+['Задачи', 'Записи локаций', 'Карта SLA', 'Чекинг дня', 'Расходники'].forEach((label) => {
   assert.ok(!sharedMenu.includes(label), `${label} should not be in desktop menu`);
   assert.ok(!sharedMobileMenu.includes(label), `${label} should not be in mobile menu`);
   assert.ok(!dashboard.includes(label), `${label} should not be in dashboard`);

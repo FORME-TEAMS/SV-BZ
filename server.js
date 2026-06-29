@@ -564,10 +564,6 @@ app.get('/red-list', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'red-list.html'));
 });
 
-app.get('/consumables', (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'consumables.html'));
-});
-
 app.get('/settings', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'settings.html'));
 });
@@ -637,7 +633,6 @@ async function startServer() {
             console.log(`📊 NRP: https://${DOMAIN}:${PORT}/nrp`);
             console.log(`➕ Компенсации: https://${DOMAIN}:${PORT}/compensations`);
             console.log(`🚨 Красный список: https://${DOMAIN}:${PORT}/red-list`);
-            console.log(`📦 Расходники: https://${DOMAIN}:${PORT}/consumables`);
             console.log(`⚙️ Настройки: https://${DOMAIN}:${PORT}/settings`);
             console.log(`📁 SSL key: ${sslKeyPath}`);
             console.log(`📁 SSL cert: ${sslCertPath}\n`);
@@ -652,7 +647,6 @@ async function startServer() {
     console.log(`📊 NRP: http://${DOMAIN}:${PORT}/nrp`);
     console.log(`➕ Компенсации: http://${DOMAIN}:${PORT}/compensations`);
     console.log(`🚨 Красный список: http://${DOMAIN}:${PORT}/red-list`);
-    console.log(`📦 Расходники: http://${DOMAIN}:${PORT}/consumables`);
     console.log(`⚙️ Настройки: http://${DOMAIN}:${PORT}/settings`);
     console.log(`📁 CSV файл ожидается: ${app.locals.csvPath}`);
     console.log(`📁 Workshifts директория: ${app.locals.workshiftsDir}\n`);

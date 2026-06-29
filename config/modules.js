@@ -4,7 +4,6 @@ const MODULES = [
   { key: 'nrp', label: 'NRP' },
   { key: 'salary', label: 'Зарплата' },
   { key: 'compensations', label: 'Компенсации' },
-  { key: 'consumables', label: 'Расходники' },
   { key: 'redList', label: 'Красный список' },
   { key: 'reportForms', label: 'Формы' },
   { key: 'csvExport', label: 'Выгрузка CSV' },

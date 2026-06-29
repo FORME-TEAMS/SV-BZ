@@ -11,7 +11,6 @@
     { title: 'Управление', items: [
       { page: 'compensations', label: 'Компенсации', path: '/compensations', icon: '＋' },
       { page: 'red-list', label: 'Красный список', path: '/red-list', icon: '!' },
-      { page: 'consumables', label: 'Расходники', path: '/consumables', icon: '◫' },
     ] },
     { title: 'Система', items: [
       { page: 'settings', label: 'Настройки', path: '/settings', icon: '⚙' },

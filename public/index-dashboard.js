@@ -3,7 +3,6 @@
     { name:'Зарплата', path:'/salary' },
     { name:'NRP', path:'/nrp' },
     { name:'Компенсации', path:'/compensations' },
-    { name:'Расходники', path:'/consumables' },
     { name:'Красный список', path:'/red-list' },
     { name:'Тепловая карта', path:'/heatmap' },
     { name:'Настройки', path:'/settings' },
