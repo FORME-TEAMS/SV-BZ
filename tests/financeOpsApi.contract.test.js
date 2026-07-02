@@ -13,7 +13,7 @@ const redList = [
   { id: 4, fio: 'Сергей Сергеев', reason: 'Опоздание', specialization: 'Курьер', indicator: 'warning', city: 'Санкт-Петербург', created_at: '2026-05-15 11:30', updated_at: '2026-05-15 11:30' }
 ];
 const compensations = [
-  { id: 3, compensation_date: '2026-05-15', fio: 'Анна Аннова', reason: 'Чеки', specialization: 'Курьер', amount: 150.5, city: 'Москва', created_at: '2026-05-15 12:00', updated_at: '2026-05-15 12:00' },
+  { id: 3, compensation_date: '2026-05-15', fio: 'Анастасия Авдонина', reason: 'Чеки', specialization: 'Курьер', amount: 150.5, city: 'Москва', created_at: '2026-05-15 12:00', updated_at: '2026-05-15 12:00' },
   { id: 6, compensation_date: '2026-05-15', fio: 'Питер Компенсация', reason: 'QR', specialization: 'Курьер', amount: 300, city: 'Санкт-Петербург', created_at: '2026-05-15 12:30', updated_at: '2026-05-15 12:30' }
 ];
 
@@ -208,8 +208,8 @@ async function request(baseUrl, route, options = {}) {
 
     res = await request(baseUrl, '/api/compensations/download?from=2026-05-15&to=2026-05-15');
     assert.strictEqual(res.status, 200);
-    assert.match(res.data, /applied_city_scope;applied_city_filter;ФИО;Город;Роль;NRP/);
-    assert.match(res.data, /Москва;;Анна Аннова;Москва;Курьер/);
+    assert.match(res.data, /applied_city_scope;applied_city_filter;ФИО;Вендор;Город;Роль;NRP/);
+    assert.match(res.data, /Москва;;Анастасия Авдонина;ТД;Москва;Курьер/);
     assert.match(res.data, /Обновление ПО/);
     assert.match(res.headers.get('content-disposition'), /compensations_2026-05-15\.csv/);
     assert.ok(auditLogs.some((log) => log.entityType === 'compensation' && log.action === 'export_csv'));
