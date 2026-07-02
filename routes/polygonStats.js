@@ -10,6 +10,7 @@ const { cityMeta } = require('../services/cityMeta');
 const { recordOperationDuration, timeAsyncOperation } = require('../services/observability');
 const { logAudit } = require('../services/auditService');
 const reportFormDb = require('../services/reportFormDb');
+const { parseCsvText } = require('../services/csvService');
 
 const polygonStatsService = require('../services/polygonStatsService');
 const {
@@ -165,11 +166,6 @@ function voblerCsvPath(req) {
   return path.join(req.app.locals.polygonStatsDataDir || path.join(process.cwd(), 'data'), 'vobler.csv');
 }
 
-function splitVoblerLine(line = '') {
-  const delimiter = line.includes('\t') ? '\t' : (line.includes(';') ? ';' : ',');
-  return String(line || '').split(delimiter).map((value) => String(value || '').trim());
-}
-
 function normalizeVoblerKey(value = '') {
   return String(value || '').trim().replace(/\.0+$/, '').replace(/\D+/g, '').replace(/^0+(?=\d)/, '') || String(value || '').trim().toLowerCase();
 }
@@ -181,16 +177,16 @@ function isVoblerCategory(value = '') {
 function parseVoblerCsv(filePath) {
   if (!fs.existsSync(filePath)) return { header: ['Широта', 'Долгота', 'Описание', 'Подпись'], rows: [], exists: false };
   const text = fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '');
-  const lines = text.split(/\r?\n/).filter((line) => String(line || '').trim());
-  if (!lines.length) return { header: ['Широта', 'Долгота', 'Описание', 'Подпись'], rows: [], exists: true };
-  const header = splitVoblerLine(lines[0]);
-  const lower = header.map((value) => value.toLowerCase());
+  const parsed = parseCsvText(text, { headers: true });
+  const header = parsed.headers.length ? parsed.headers : ['Широта', 'Долгота', 'Описание', 'Подпись'];
+  if (!parsed.headers.length && !parsed.rows.length) return { header, rows: [], exists: true };
+  const lower = header.map((value) => String(value || '').trim().toLowerCase());
   const latIdx = lower.findIndex((value) => value === 'широта' || value === 'lat' || value === 'latitude');
   const lonIdx = lower.findIndex((value) => value === 'долгота' || value === 'lon' || value === 'lng' || value === 'longitude');
   const descriptionIdx = lower.findIndex((value) => value === 'описание' || value === 'description');
   const labelIdx = lower.findIndex((value) => value === 'подпись' || value === 'label' || value === 'displaynumber' || value === 'machine_number');
-  const rows = lines.slice(1).map((line) => {
-    const values = splitVoblerLine(line);
+  const rows = parsed.rows.map((line) => {
+    const values = line.values || [];
     const lat = Number(String(values[latIdx >= 0 ? latIdx : 0] || '').replace(',', '.'));
     const lon = Number(String(values[lonIdx >= 0 ? lonIdx : 1] || '').replace(',', '.'));
     const description = values[descriptionIdx >= 0 ? descriptionIdx : 2] || '';
