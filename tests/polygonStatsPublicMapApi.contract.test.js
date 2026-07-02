@@ -74,12 +74,13 @@ async function request(baseUrl, route) {
     assert.strictEqual(res.data.mapInfo.state, 'vobler');
     assert.strictEqual(res.data.vendingsFile, 'vobler.csv');
     assert.strictEqual(res.data.selectedPolygon, 'Воблер');
-    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['77777']);
+    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['84921', '77777']);
     assert.strictEqual(res.data.mapInfo.removedByReportForm, 1);
-    assert.strictEqual(res.data.mapInfo.removedDuplicates, 2);
+    assert.strictEqual(res.data.mapInfo.removedDuplicates, 1);
     const voblerAfterCleanup = fs.readFileSync(path.join(dir, 'vobler.csv'), 'utf8');
     assert.ok(!voblerAfterCleanup.includes('87984'));
-    assert.ok(!voblerAfterCleanup.includes('84921'));
+    assert.ok(voblerAfterCleanup.includes('84921'));
+    assert.ok(!voblerAfterCleanup.includes('Delicatessen дубль'));
     assert.ok(voblerAfterCleanup.includes('77777'));
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=problem');
     assert.strictEqual(res.status, 200);

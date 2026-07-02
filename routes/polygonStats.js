@@ -232,14 +232,18 @@ async function buildVoblerPublicMapPayload(req, now = Date.now()) {
     return voblerCache.payload;
   }
   const parsed = parseVoblerCsv(filePath);
-  const duplicateCounts = parsed.rows.reduce((acc, row) => {
+  const duplicateSeen = new Set();
+  let duplicateRemovedCount = 0;
+  const rowsWithoutDuplicates = parsed.rows.filter((row) => {
     const key = normalizeVoblerKey(row.label);
-    if (key) acc.set(key, (acc.get(key) || 0) + 1);
-    return acc;
-  }, new Map());
-  const duplicateNumbers = new Set([...duplicateCounts.entries()].filter(([, count]) => count > 1).map(([key]) => key));
-  const rowsWithoutDuplicates = parsed.rows.filter((row) => !duplicateNumbers.has(normalizeVoblerKey(row.label)));
-  const duplicateRemovedCount = parsed.rows.length - rowsWithoutDuplicates.length;
+    if (!key) return true;
+    if (duplicateSeen.has(key)) {
+      duplicateRemovedCount += 1;
+      return false;
+    }
+    duplicateSeen.add(key);
+    return true;
+  });
   const hiddenNumbers = await activeVoblerReportNumbers(req);
   const visibleRows = rowsWithoutDuplicates.filter((row) => !hiddenNumbers.has(normalizeVoblerKey(row.label)));
   const reportFormRemovedCount = rowsWithoutDuplicates.length - visibleRows.length;

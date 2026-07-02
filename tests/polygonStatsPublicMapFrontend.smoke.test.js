@@ -57,6 +57,6 @@ assert.ok(route.includes('visibleOfflineOver24hWithoutNrp'));
 assert.ok(route.includes('parseVoblerCsv'));
 assert.ok(route.includes('report_form_submissions.json'));
 assert.ok(route.includes('VOBLER_REFRESH_INTERVAL_MS'));
-assert.ok(route.includes('duplicateNumbers'));
+assert.ok(route.includes('duplicateSeen'));
 assert.ok(route.includes("PUBLIC_MAP_POLYGON = 'Корецкий'"));
 console.log('polygonStatsPublicMapFrontend.smoke.test.js passed');
