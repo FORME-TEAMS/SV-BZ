@@ -6,6 +6,7 @@ const { pickLatestVendingsFile } = require('../services/vendingsFileService');
 const { parseVendingsForPolygonStats, resolveCityPolygonsDir } = require('../services/polygonStatsService');
 const { readPolygon, pointInPolygonGeometry, listPolygonFiles } = require('../services/heatmapService');
 const { resolveCity } = require('../services/cityDirectory');
+const { readNrpRecords } = require('../services/nrpService');
 
 const router = express.Router();
 const DEFAULT_CITY = 'Москва';
@@ -98,6 +99,17 @@ function taskPolygon(req, city) {
   return { selectedName, selected };
 }
 
+async function nrpStationSet(req) {
+  const localRecords = req.app.locals.tasksMapNrpRecords;
+  try {
+    const records = Array.isArray(localRecords) ? localRecords : await readNrpRecords();
+    return new Set((records || []).map((record) => normalizeNumberKey(record.displayNumber)).filter(Boolean));
+  } catch (error) {
+    console.error('⚠️ Не удалось загрузить NRP для карты задач:', error.message);
+    return new Set();
+  }
+}
+
 function vendingsByStation(req) {
   const dataDir = req.app.locals.polygonStatsDataDir || path.join(process.cwd(), 'data');
   const selected = pickLatestVendingsFile(dataDir);
@@ -110,18 +122,25 @@ function vendingsByStation(req) {
   return { map, vendingsFile: selected?.name || '' };
 }
 
-router.get('/tasks', (req, res) => {
+router.get('/tasks', async (req, res) => {
   try {
     const city = requestedCity(req);
     const { selectedName, selected } = taskPolygon(req, city);
     const taskFile = taskCsvPath(req);
     const parsedTasks = parseTasks(taskFile, req.app.locals.tasksMapNow || new Date());
     const { map: vendings, vendingsFile } = vendingsByStation(req);
+    const nrpStations = await nrpStationSet(req);
     let missingVendings = 0;
     let outsidePolygon = 0;
+    let hiddenNrp = 0;
     const tasks = [];
     for (const task of parsedTasks.rows) {
-      const vending = vendings.get(normalizeNumberKey(task.stationId));
+      const stationKey = normalizeNumberKey(task.stationId);
+      if (nrpStations.has(stationKey)) {
+        hiddenNrp += 1;
+        continue;
+      }
+      const vending = vendings.get(stationKey);
       if (!vending || !Number.isFinite(vending.lat) || !Number.isFinite(vending.lon)) {
         missingVendings += 1;
         continue;
@@ -151,6 +170,7 @@ router.get('/tasks', (req, res) => {
         visible: tasks.length,
         missingVendings,
         outsidePolygon,
+        hiddenNrp,
         green: tasks.filter((item) => item.color === 'green').length,
         yellow: tasks.filter((item) => item.color === 'yellow').length,
         red: tasks.filter((item) => item.color === 'red').length

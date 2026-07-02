@@ -47,14 +47,16 @@ async function requestJson(baseUrl, route) {
       'DisplayNumber;PlaceName;Address;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent',
       '81908;Точка 1;Адрес 1;8;4;ok;55.50;37.50;50',
       '63232;Точка 2;Адрес 2;8;4;ok;55.60;37.60;50',
-      '77777;Точка 3;Адрес 3;8;4;ok;55.70;37.70;50',
-      '99999;Вне полигона;Адрес 4;8;4;ok;59.00;40.00;50',
+      '77777;Точка NRP;Адрес 3;8;4;ok;55.70;37.70;50',
+      '88888;Точка 4;Адрес 4;8;4;ok;55.80;37.80;50',
+      '99999;Вне полигона;Адрес 5;8;4;ok;59.00;40.00;50',
     ].join('\n'));
     write(path.join(dataDir, 'task.csv'), [
       'park_id\ttask_id\tstatus_name\ttask_type\tstation_id\tcharger_id\tcomment\tcontractor_id\tutc_created_dttm\tutc_processing_dttm\tutc_closed_dttm\tresolution',
       'park\tgreen-task\tcreated\tnrp\t81908\t<nil>\tЗеленая задача\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tyellow-task\tcreated\tnrp\t63232\t<nil>\tЖелтая задача\t<nil>\t2026-07-01 09:00:00\t<nil>\t<nil>\t<nil>',
-      'park\tred-task\tcreated\tnrp\t77777\t<nil>\tКрасная задача\t<nil>\t2026-06-29 09:00:00\t<nil>\t<nil>\t<nil>',
+      'park\tnrp-task\tcreated\tnrp\t77777\t<nil>\tСкрыть как NRP\t<nil>\t2026-06-29 09:00:00\t<nil>\t<nil>\t<nil>',
+      'park\tred-task\tcreated\tnrp\t88888\t<nil>\tКрасная задача\t<nil>\t2026-06-29 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tmissing-task\tcreated\tnrp\t12345\t<nil>\tНет vending\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\toutside-task\tcreated\tnrp\t99999\t<nil>\tВне полигона\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tclosed-task\tcreated\tnrp\t81908\t<nil>\tЗакрытая\t<nil>\t2026-07-02 09:00:00\t<nil>\t2026-07-02 10:00:00\tГотово',
@@ -65,6 +67,7 @@ async function requestJson(baseUrl, route) {
     app.locals.polygonStatsPolygonsDir = path.join(dataDir, 'polygons');
     app.locals.tasksMapCsvPath = path.join(dataDir, 'task.csv');
     app.locals.tasksMapNow = new Date('2026-07-02T12:00:00Z');
+    app.locals.tasksMapNrpRecords = [{ displayNumber: '77777' }];
     app.use('/api/tasks-map', tasksMapRouter);
 
     const server = await listen(app);
@@ -78,12 +81,13 @@ async function requestJson(baseUrl, route) {
       assert.strictEqual(res.data.taskFile, 'task.csv');
       assert.strictEqual(res.data.vendingsFile, 'vendings.csv');
       assert.strictEqual(res.data.count, 3);
-      assert.deepStrictEqual(res.data.tasks.map((item) => item.displayNumber).sort(), ['63232', '77777', '81908']);
+      assert.deepStrictEqual(res.data.tasks.map((item) => item.displayNumber).sort(), ['63232', '81908', '88888']);
       assert.deepStrictEqual(res.data.tasks.map((item) => item.color).sort(), ['green', 'red', 'yellow']);
-      assert.strictEqual(res.data.stats.totalTasks, 5);
+      assert.strictEqual(res.data.stats.totalTasks, 6);
       assert.strictEqual(res.data.stats.visible, 3);
       assert.strictEqual(res.data.stats.missingVendings, 1);
       assert.strictEqual(res.data.stats.outsidePolygon, 1);
+      assert.strictEqual(res.data.stats.hiddenNrp, 1);
       assert.strictEqual(res.data.stats.green, 1);
       assert.strictEqual(res.data.stats.yellow, 1);
       assert.strictEqual(res.data.stats.red, 1);

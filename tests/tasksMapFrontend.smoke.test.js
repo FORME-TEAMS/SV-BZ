@@ -14,6 +14,7 @@ assert.ok(html.includes('data/task.csv') && html.includes('data/task.cvs'), 'tas
 assert.ok(html.includes('is-task-green') && html.includes('is-task-yellow') && html.includes('is-task-red'), 'legend should include task age colors');
 assert.ok(js.includes('/api/polygon-stats/polygons?city='), 'frontend should load city polygon filters');
 assert.ok(js.includes('/api/tasks-map/tasks?'), 'frontend should request tasks endpoint');
+assert.ok(fs.readFileSync('routes/tasksMap.js', 'utf8').includes('hiddenNrp'), 'backend should report tasks hidden by NRP');
 assert.ok(js.includes('new ymaps.Placemark'), 'frontend should render Yandex map markers');
 assert.ok(css.includes('.tasks-map-legend .is-task-green') && css.includes('.tasks-map-legend .is-task-yellow') && css.includes('.tasks-map-legend .is-task-red'), 'task legend colors should be styled');
 assert.ok(server.includes("app.get('/tasks-map'"), 'server should expose tasks map page');
