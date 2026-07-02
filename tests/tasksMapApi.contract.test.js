@@ -53,7 +53,7 @@ async function requestJson(baseUrl, route) {
     ].join('\n'));
     write(path.join(dataDir, 'task.csv'), [
       'park_id\ttask_id\tstatus_name\ttask_type\tstation_id\tcharger_id\tcomment\tcontractor_id\tutc_created_dttm\tutc_processing_dttm\tutc_closed_dttm\tresolution',
-      'park\tgreen-task\tcreated\tnrp\t81908\t<nil>\tЗеленая задача\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
+      'park\tgreen-task\tcreated\tcharging_search\t81908\t<nil>\tЗеленая задача\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tyellow-task\tcreated\tnrp\t63232\t<nil>\tЖелтая задача\t<nil>\t2026-07-01 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tnrp-task\tcreated\tnrp\t77777\t<nil>\tСкрыть как NRP\t<nil>\t2026-06-29 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tred-task\tcreated\tnrp\t88888\t<nil>\tКрасная задача\t<nil>\t2026-06-29 09:00:00\t<nil>\t<nil>\t<nil>',
@@ -81,6 +81,8 @@ async function requestJson(baseUrl, route) {
       assert.strictEqual(res.data.taskFile, 'task.csv');
       assert.strictEqual(res.data.vendingsFile, 'vendings.csv');
       assert.strictEqual(res.data.count, 3);
+      assert.ok(res.data.taskTypes.some((item) => item.value === 'charging_search' && item.label === 'Поиск зарядки'));
+      assert.strictEqual(res.data.stats.filteredTasks, 6);
       assert.deepStrictEqual(res.data.tasks.map((item) => item.displayNumber).sort(), ['63232', '81908', '88888']);
       assert.deepStrictEqual(res.data.tasks.map((item) => item.color).sort(), ['green', 'red', 'yellow']);
       assert.strictEqual(res.data.stats.totalTasks, 6);
@@ -92,6 +94,13 @@ async function requestJson(baseUrl, route) {
       assert.strictEqual(res.data.stats.yellow, 1);
       assert.strictEqual(res.data.stats.red, 1);
       assert.strictEqual(res.data.tasks.find((item) => item.displayNumber === '63232').ageDays, 2);
+
+      const filtered = await requestJson(baseUrl, '/api/tasks-map/tasks?city=Москва&polygon=Катки.geojson&taskType=charging_search');
+      assert.strictEqual(filtered.status, 200);
+      assert.strictEqual(filtered.data.taskType, 'charging_search');
+      assert.strictEqual(filtered.data.count, 1);
+      assert.strictEqual(filtered.data.stats.filteredTasks, 1);
+      assert.deepStrictEqual(filtered.data.tasks.map((item) => item.displayNumber), ['81908']);
     } finally {
       server.close();
     }

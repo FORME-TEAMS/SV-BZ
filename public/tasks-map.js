@@ -53,15 +53,18 @@
   async function loadTasks() {
     const city = byId('tasksMapCity')?.value || 'Москва';
     const polygon = byId('tasksMapPolygon')?.value || '';
+    const taskType = byId('tasksMapType')?.value || '';
     setStatus('Загружаем задачи...', 'loading');
     const params = new URLSearchParams({ city });
     if (polygon) params.set('polygon', polygon);
+    if (taskType) params.set('taskType', taskType);
     const data = await apiJson(`/api/tasks-map/tasks?${params.toString()}`);
     render(Array.isArray(data.tasks) ? data.tasks : []);
     setStatus(`Готово: ${fmt(data.count)} задач, 1 день: ${fmt(data.stats?.green)}, 2 дня: ${fmt(data.stats?.yellow)}, 3+ дня: ${fmt(data.stats?.red)}, скрыто NRP: ${fmt(data.stats?.hiddenNrp)}, файл: ${data.taskFile || 'task.csv'}, vendings: ${data.vendingsFile || '—'}`, 'success');
   }
   byId('tasksMapCity')?.addEventListener('change', () => refreshPolygons().then(loadTasks).catch((error) => setStatus(error.message, 'error')));
   byId('tasksMapPolygon')?.addEventListener('change', () => loadTasks().catch((error) => setStatus(error.message, 'error')));
+  byId('tasksMapType')?.addEventListener('change', () => loadTasks().catch((error) => setStatus(error.message, 'error')));
   byId('tasksMapRefresh')?.addEventListener('click', () => loadTasks().catch((error) => setStatus(error.message, 'error')));
   if (window.ymaps) ymaps.ready(() => loadFilters().then(loadTasks).catch((error) => setStatus(error.message, 'error')));
 })();

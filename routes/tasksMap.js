@@ -11,6 +11,14 @@ const { readNrpRecords } = require('../services/nrpService');
 const router = express.Router();
 const DEFAULT_CITY = 'Москва';
 const DEFAULT_POLYGON = 'Катки';
+const TASK_TYPE_LABELS = new Map([
+  ['charging_search', 'Поиск зарядки'],
+  ['nrp', 'NRP'],
+  ['device_diagnostics', 'Диагностика аппарата'],
+  ['wrapping_and_branding', 'Оклейка и брейдинг'],
+  ['modular_repair', 'Модульный ремонт'],
+  ['charging_diagnostics', 'Диагностика зарядки']
+]);
 
 function normalizeText(value = '') {
   const text = String(value ?? '').trim();
@@ -47,6 +55,15 @@ function parseTaskDate(value = '') {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+function normalizeTaskTypeFilter(value = '') {
+  const normalized = String(value || '').trim().toLowerCase();
+  return TASK_TYPE_LABELS.has(normalized) ? normalized : '';
+}
+
+function taskTypeOptions() {
+  return Array.from(TASK_TYPE_LABELS.entries()).map(([value, label]) => ({ value, label }));
+}
+
 function taskAgeInfo(createdAt, now = new Date()) {
   if (!createdAt) return { ageDays: 0, color: 'red', severity: 'unknown' };
   const elapsed = Math.max(0, now.getTime() - createdAt.getTime());
@@ -75,7 +92,7 @@ function parseTasks(filePath, now = new Date()) {
     return {
       taskId: normalizeText(values[taskIdx]),
       statusName: normalizeText(values[statusIdx]),
-      taskType: normalizeText(values[typeIdx]),
+      taskType: normalizeText(values[typeIdx]).toLowerCase(),
       stationId: normalizeText(values[stationIdx]),
       comment: normalizeText(values[commentIdx]),
       createdAt: createdAt ? createdAt.toISOString() : '',
@@ -126,15 +143,17 @@ router.get('/tasks', async (req, res) => {
   try {
     const city = requestedCity(req);
     const { selectedName, selected } = taskPolygon(req, city);
+    const taskType = normalizeTaskTypeFilter(req.query.taskType);
     const taskFile = taskCsvPath(req);
     const parsedTasks = parseTasks(taskFile, req.app.locals.tasksMapNow || new Date());
+    const filteredRows = taskType ? parsedTasks.rows.filter((task) => task.taskType === taskType) : parsedTasks.rows;
     const { map: vendings, vendingsFile } = vendingsByStation(req);
     const nrpStations = await nrpStationSet(req);
     let missingVendings = 0;
     let outsidePolygon = 0;
     let hiddenNrp = 0;
     const tasks = [];
-    for (const task of parsedTasks.rows) {
+    for (const task of filteredRows) {
       const stationKey = normalizeNumberKey(task.stationId);
       if (nrpStations.has(stationKey)) {
         hiddenNrp += 1;
@@ -162,11 +181,14 @@ router.get('/tasks', async (req, res) => {
       success: true,
       city,
       selectedPolygon: selectedName,
+      taskType,
+      taskTypes: taskTypeOptions(),
       taskFile: parsedTasks.fileName,
       vendingsFile,
       count: tasks.length,
       stats: {
         totalTasks: parsedTasks.rows.length,
+        filteredTasks: filteredRows.length,
         visible: tasks.length,
         missingVendings,
         outsidePolygon,

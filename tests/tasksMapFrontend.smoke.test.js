@@ -10,10 +10,17 @@ const access = fs.readFileSync('config/accessRoutes.js', 'utf8');
 
 assert.ok(html.includes('id="tasksMapCity"'), 'city selector should exist');
 assert.ok(html.includes('id="tasksMapPolygon"'), 'polygon selector should exist');
+assert.ok(html.includes('id="tasksMapType"'), 'task type selector should exist');
+assert.ok(html.includes('charging_search') && html.includes('Поиск зарядки'), 'charging_search filter should exist');
+assert.ok(html.includes('device_diagnostics') && html.includes('Диагностика аппарата'), 'device_diagnostics filter should exist');
+assert.ok(html.includes('wrapping_and_branding') && html.includes('Оклейка и брейдинг'), 'wrapping_and_branding filter should exist');
+assert.ok(html.includes('modular_repair') && html.includes('Модульный ремонт'), 'modular_repair filter should exist');
+assert.ok(html.includes('charging_diagnostics') && html.includes('Диагностика зарядки'), 'charging_diagnostics filter should exist');
 assert.ok(html.includes('data/task.csv') && html.includes('data/task.cvs'), 'task source should be documented');
 assert.ok(html.includes('is-task-green') && html.includes('is-task-yellow') && html.includes('is-task-red'), 'legend should include task age colors');
 assert.ok(js.includes('/api/polygon-stats/polygons?city='), 'frontend should load city polygon filters');
 assert.ok(js.includes('/api/tasks-map/tasks?'), 'frontend should request tasks endpoint');
+assert.ok(js.includes("params.set('taskType', taskType)"), 'frontend should pass task type filter');
 assert.ok(fs.readFileSync('routes/tasksMap.js', 'utf8').includes('hiddenNrp'), 'backend should report tasks hidden by NRP');
 assert.ok(js.includes('new ymaps.Placemark'), 'frontend should render Yandex map markers');
 assert.ok(css.includes('.tasks-map-legend .is-task-green') && css.includes('.tasks-map-legend .is-task-yellow') && css.includes('.tasks-map-legend .is-task-red'), 'task legend colors should be styled');
