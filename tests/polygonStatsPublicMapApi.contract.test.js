@@ -49,9 +49,13 @@ async function request(baseUrl, route) {
     '2013;Обычная точка Синергия Сокол;8;8;ok;55.53;37.53;0;'
   ].join('\n'));
   fs.writeFileSync(path.join(mskDir, 'vendings (2).csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections;FranchiseeName\n9998;Городской файл не брать;8;0;ok;55.5;37.5;100;');
+  fs.writeFileSync(path.join(dir, 'vobler.csv'), ['Широта\tДолгота\tОписание\tПодпись', '55.872535705566406\t37.538360595703125\tУ Тоси Всё Вкусно! / 57к1, Бескудниковский бульвар\t87984', '55.772605895996094\t37.61089324951172\tDelicatessen / ул. Садовая-Каретная, д. 20, стр. 2\t84921'].join('\n'));
+  const reportFormSubmissionsPath = path.join(dir, 'report_form_submissions.json');
+  fs.writeFileSync(reportFormSubmissionsPath, JSON.stringify([{ id: 1, machineNumber: '87984', category: 'Воблер', createdAt: '2026-07-02T00:00:00.000Z' }, { id: 2, machineNumber: '11111', category: 'NRP', createdAt: '2026-07-02T00:00:00.000Z' }]));
   const app = express();
   app.locals.polygonStatsDataDir = dir;
   app.locals.polygonStatsPolygonsDir = polygonsDir;
+  app.locals.reportFormSubmissionsPath = reportFormSubmissionsPath;
   app.use('/api/polygon-stats', polygonStatsRouter);
   const server = await listen(app);
   try {
@@ -65,6 +69,14 @@ async function request(baseUrl, route) {
     res = await request(baseUrl, '/api/polygon-stats/polygons?city=Москва');
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.polygons.sort(), ['Катки.geojson', 'Корецкий.geojson']);
+    res = await request(baseUrl, '/api/polygon-stats/public-map?state=vobler');
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.mapInfo.state, 'vobler');
+    assert.strictEqual(res.data.vendingsFile, 'vobler.csv');
+    assert.strictEqual(res.data.selectedPolygon, 'Воблер');
+    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['84921']);
+    assert.strictEqual(res.data.mapInfo.removedByReportForm, 1);
+    assert.ok(!fs.readFileSync(path.join(dir, 'vobler.csv'), 'utf8').includes('87984'));
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=problem');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.vendingsFile, 'vendings (2).csv');

@@ -1,4 +1,6 @@
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
 const nrpRepository = require('../services/nrpRepository');
 const authService = require('../services/authService');
 const canAccessCity = authService.canAccessCity || (() => true);
@@ -7,6 +9,7 @@ const { listCities, resolveCity } = require('../services/cityDirectory');
 const { cityMeta } = require('../services/cityMeta');
 const { recordOperationDuration, timeAsyncOperation } = require('../services/observability');
 const { logAudit } = require('../services/auditService');
+const reportFormDb = require('../services/reportFormDb');
 
 const polygonStatsService = require('../services/polygonStatsService');
 const {
@@ -26,7 +29,9 @@ const router = express.Router();
 const PUBLIC_MAP_POLYGON = 'Корецкий';
 const PUBLIC_MAP_MOSCOW_POLYGON = 'Катки';
 const PUBLIC_MAP_CACHE_TTL_MS = Number(process.env.POLYGON_STATS_PUBLIC_MAP_CACHE_TTL_MS || 60 * 1000);
+const VOBLER_REFRESH_INTERVAL_MS = Number(process.env.POLYGON_STATS_VOBLER_REFRESH_INTERVAL_MS || 5 * 60 * 1000);
 const publicMapCache = new Map();
+const voblerCache = { checkedAt: 0, sourcePath: '', sourceMtimeMs: 0, payload: null };
 
 
 function allowedCities(req) {
@@ -155,6 +160,126 @@ function publicMachineMatchesState(item, state) {
   return item.status === 'not_responding' && item.isOfflineOver24h === true;
 }
 
+
+function voblerCsvPath(req) {
+  return path.join(req.app.locals.polygonStatsDataDir || path.join(process.cwd(), 'data'), 'vobler.csv');
+}
+
+function splitVoblerLine(line = '') {
+  const delimiter = line.includes('\t') ? '\t' : (line.includes(';') ? ';' : ',');
+  return String(line || '').split(delimiter).map((value) => String(value || '').trim());
+}
+
+function normalizeVoblerKey(value = '') {
+  return String(value || '').trim().replace(/\.0+$/, '').replace(/\D+/g, '').replace(/^0+(?=\d)/, '') || String(value || '').trim().toLowerCase();
+}
+
+function isVoblerCategory(value = '') {
+  return String(value || '').trim().toLowerCase() === 'воблер';
+}
+
+function parseVoblerCsv(filePath) {
+  if (!fs.existsSync(filePath)) return { header: ['Широта', 'Долгота', 'Описание', 'Подпись'], rows: [], exists: false };
+  const text = fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '');
+  const lines = text.split(/\r?\n/).filter((line) => String(line || '').trim());
+  if (!lines.length) return { header: ['Широта', 'Долгота', 'Описание', 'Подпись'], rows: [], exists: true };
+  const header = splitVoblerLine(lines[0]);
+  const lower = header.map((value) => value.toLowerCase());
+  const latIdx = lower.findIndex((value) => value === 'широта' || value === 'lat' || value === 'latitude');
+  const lonIdx = lower.findIndex((value) => value === 'долгота' || value === 'lon' || value === 'lng' || value === 'longitude');
+  const descriptionIdx = lower.findIndex((value) => value === 'описание' || value === 'description');
+  const labelIdx = lower.findIndex((value) => value === 'подпись' || value === 'label' || value === 'displaynumber' || value === 'machine_number');
+  const rows = lines.slice(1).map((line) => {
+    const values = splitVoblerLine(line);
+    const lat = Number(String(values[latIdx >= 0 ? latIdx : 0] || '').replace(',', '.'));
+    const lon = Number(String(values[lonIdx >= 0 ? lonIdx : 1] || '').replace(',', '.'));
+    const description = values[descriptionIdx >= 0 ? descriptionIdx : 2] || '';
+    const label = values[labelIdx >= 0 ? labelIdx : 3] || '';
+    return { values, lat, lon, description, label };
+  }).filter((row) => Number.isFinite(row.lat) && Number.isFinite(row.lon) && row.label);
+  return { header, rows, exists: true };
+}
+
+function serializeVoblerCsv(parsed, rows) {
+  return [parsed.header.join('\t'), ...rows.map((row) => row.values.join('\t'))].join('\n') + '\n';
+}
+
+async function activeVoblerReportNumbers(req) {
+  let rows = null;
+  try {
+    if (await reportFormDb.isReady()) rows = await reportFormDb.listSubmissions({ includeDeleted: 'active' });
+  } catch (error) {
+    rows = null;
+  }
+  if (!rows) {
+    const submissionsPath = req?.app?.locals?.reportFormSubmissionsPath || path.join(process.cwd(), 'data', 'report_form_submissions.json');
+    try {
+      rows = JSON.parse(fs.readFileSync(submissionsPath, 'utf8'));
+    } catch (error) {
+      rows = [];
+    }
+  }
+  return new Set((Array.isArray(rows) ? rows : [])
+    .filter((row) => !row.deletedAt && isVoblerCategory(row.category))
+    .map((row) => normalizeVoblerKey(row.machineNumber || row.machine_number || row.displayNumber || ''))
+    .filter(Boolean));
+}
+
+async function buildVoblerPublicMapPayload(req, now = Date.now()) {
+  const filePath = voblerCsvPath(req);
+  const stat = fs.existsSync(filePath) ? fs.statSync(filePath) : null;
+  if (voblerCache.payload && voblerCache.sourcePath === filePath && (now - voblerCache.checkedAt) < VOBLER_REFRESH_INTERVAL_MS && voblerCache.sourceMtimeMs === (stat?.mtimeMs || 0)) {
+    return voblerCache.payload;
+  }
+  const parsed = parseVoblerCsv(filePath);
+  const hiddenNumbers = await activeVoblerReportNumbers(req);
+  const visibleRows = parsed.rows.filter((row) => !hiddenNumbers.has(normalizeVoblerKey(row.label)));
+  const removedCount = parsed.rows.length - visibleRows.length;
+  if (parsed.exists && removedCount > 0) {
+    fs.writeFileSync(filePath, serializeVoblerCsv(parsed, visibleRows));
+  }
+  const machines = visibleRows.map((row) => ({
+    displayNumber: row.label,
+    placeName: row.description,
+    address: '',
+    status: 'vobler',
+    state: 'vobler',
+    totalCells: 0,
+    freeCells: 0,
+    dustPercent: 0,
+    isEmpty: false,
+    isFull: false,
+    isOfflineOver24h: false,
+    offlineHours: 0,
+    lat: row.lat,
+    lon: row.lon
+  }));
+  const payload = {
+    success: true,
+    city: requestedCity(req),
+    vendingsFile: path.basename(filePath),
+    selectedPolygon: 'Воблер',
+    excludedNrpCount: 0,
+    stats: { total: parsed.rows.length, vobler: machines.length, excluded: { voblerReportForm: removedCount } },
+    mapInfo: {
+      state: 'vobler',
+      source: path.basename(filePath),
+      refreshIntervalSeconds: Math.round(VOBLER_REFRESH_INTERVAL_MS / 1000),
+      removedByReportForm: removedCount,
+      hiddenInNrp: 0,
+      offlineUnder24h: 0,
+      visibleOfflineOver24hWithoutNrp: 0
+    },
+    count: machines.length,
+    machines
+  };
+  voblerCache.checkedAt = now;
+  voblerCache.sourcePath = filePath;
+  voblerCache.sourceMtimeMs = fs.existsSync(filePath) ? fs.statSync(filePath).mtimeMs : 0;
+  voblerCache.payload = payload;
+  return payload;
+}
+
 function preferredPublicMapPolygon(city = '') {
   return resolveCity(city || 'Москва') === 'Москва' ? PUBLIC_MAP_MOSCOW_POLYGON : PUBLIC_MAP_POLYGON;
 }
@@ -228,7 +353,7 @@ function publicMachinePayload(item) {
 function normalizePublicMapState(state) {
   const value = String(state || '').trim().toLowerCase();
   if (value === 'problem') return 'offline';
-  return ['all', 'offline', 'full', 'empty', 'partial'].includes(value) ? value : 'offline';
+  return ['all', 'offline', 'full', 'empty', 'partial', 'vobler'].includes(value) ? value : 'offline';
 }
 
 function publicMapCacheKey(req, state) {
@@ -272,6 +397,7 @@ function writePublicMapCache(key, payload, now = Date.now()) {
 
 async function buildPublicMapPayload(req, state) {
   const normalizedState = normalizePublicMapState(state);
+  if (normalizedState === 'vobler') return buildVoblerPublicMapPayload(req);
   const requestedPolygon = String(req.query.polygon || '');
   const cityConfig = cityOptions(req);
   const nrpNumbers = await activeNrpDisplayNumbers([cityConfig.city]);
