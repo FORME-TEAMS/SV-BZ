@@ -217,19 +217,60 @@ function collectOverlapZones(data, performers){
   return overlaps;
 }
 
+function normalizeScheduleZoneKey(value = ''){
+  return String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function slotZoneKey(slot = {}){
+  return normalizeScheduleZoneKey(slot.zoneFull || slot.zone);
+}
+
+function scheduleQueryMatches(query, fields){
+  if (!query) return true;
+  if (window.SharedSearch?.matchesAnyField(query, fields)) return true;
+  return fields.some((field)=>String(field || '').toLowerCase().includes(query));
+}
+
+function buildPolygonRows(data, performers, query = ''){
+  const rows = new Map();
+  (data.zones || []).forEach((zone)=>{
+    const name = zone.name || zone.shortName || '';
+    if (!name) return;
+    const key = normalizeScheduleZoneKey(name);
+    rows.set(key, { key, name, city: zone.city || '', roleType: zone.roleType || data.roleType, days: Object.fromEntries(data.dates.map((date)=>[date, []])), totalSlots: 0 });
+  });
+  performers.forEach((person)=>{
+    data.dates.forEach((date)=>{
+      (person.days?.[date] || []).forEach((slot)=>{
+        const key = slotZoneKey(slot);
+        if (!key) return;
+        if (!rows.has(key)) rows.set(key, { key, name: slot.zoneFull || slot.zone, city: '', roleType: data.roleType, days: Object.fromEntries(data.dates.map((day)=>[day, []])), totalSlots: 0 });
+        const row = rows.get(key);
+        row.days[date].push({ ...slot, workerName: person.fullname, workerRole: person.role || roleLabel(data.roleType) });
+        row.totalSlots += 1;
+      });
+    });
+  });
+  return Array.from(rows.values()).filter((row)=>{
+    if (!query) return true;
+    if (scheduleQueryMatches(query, [row.name, row.city, row.roleType])) return true;
+    return data.dates.some((date)=>(row.days[date] || []).some((slot)=>scheduleQueryMatches(query, [slot.workerName, slot.timeRange, slot.status, slot.zone, slot.zoneFull])));
+  }).sort((a,b)=>a.name.localeCompare(b.name, 'ru'));
+}
+
 function renderData(){
   const data = state.data;
   if(!data) return;
   const query = window.SharedSearch?.normalizeSearchText(document.getElementById('scheduleSearch').value) || document.getElementById('scheduleSearch').value.trim().toLowerCase();
-  const performers = data.performers.filter((person)=>{
+  const polygonRows = buildPolygonRows(data, data.performers, query);
+  const mobilePerformers = data.performers.filter((person)=>{
     if (!query) return true;
-    if (window.SharedSearch?.matchesAnyField(query, [person.fullname])) return true;
-    if ((person.fullname || '').toLowerCase().includes(query)) return true;
+    if (scheduleQueryMatches(query, [person.fullname])) return true;
     for (const date of data.dates) {
       const daySlots = person.days?.[date] || [];
-      if (daySlots.some((slot)=>window.SharedSearch?.matchesAnyField(query, [slot?.zone, slot?.timeRange, slot?.status]) || String(slot?.zone || '').toLowerCase().includes(query))) return true;
-      const dayStatusZone = String(person.dayStatuses?.[date]?.zoneName || '').toLowerCase();
-      if ((window.SharedSearch?.matchesAnyField(query, [dayStatusZone, person.dayStatuses?.[date]?.timeRange, person.dayStatuses?.[date]?.status])) || dayStatusZone.includes(query)) return true;
+      if (daySlots.some((slot)=>scheduleQueryMatches(query, [slot?.zone, slot?.zoneFull, slot?.timeRange, slot?.status]))) return true;
+      const dayStatusZone = person.dayStatuses?.[date]?.zoneName || '';
+      if (scheduleQueryMatches(query, [dayStatusZone, person.dayStatuses?.[date]?.timeRange, person.dayStatuses?.[date]?.status])) return true;
     }
     return false;
   });
@@ -237,21 +278,27 @@ function renderData(){
   document.querySelector('[data-stat="slots"]').textContent = data.stats.totalSlots;
   document.querySelector('[data-stat="working"]').textContent = data.stats.workingToday;
   document.querySelector('[data-stat="off"]').textContent = data.stats.withoutSlotToday;
-  document.getElementById('scheduleCaption').textContent = `${roleLabel(data.roleType)} · ${formatDay(data.dates[0])} — ${formatDay(data.dates[data.dates.length-1])}`;
+  document.getElementById('scheduleCaption').textContent = `${roleLabel(data.roleType)} · полигоны по дням · ${formatDay(data.dates[0])} — ${formatDay(data.dates[data.dates.length-1])}`;
 
-  const overlaps = collectOverlapZones(data, performers);
-  renderScheduleTable(data, performers, overlaps);
-  renderMobileCards(data, performers, overlaps);
+  const overlaps = collectOverlapZones(data, data.performers);
+  renderScheduleTable(data, polygonRows, overlaps);
+  renderMobileCards(data, mobilePerformers, overlaps);
   renderZones(data);
 }
 
-function buildScheduleTableHtml(data, performers, overlaps){
-  const head = `<tr><th>ФИО</th>${data.dates.map((date)=>`<th><span class="schedule-day-head"><span class="schedule-day-name">${escapeHtml(dayName(date))}</span><span class="schedule-day-date">${escapeHtml(formatDay(date))}</span></span></th>`).join('')}</tr>`;
-  const rows = performers.map((person)=>`<tr>
-    <td class="schedule-person"><div class="schedule-person-name">${escapeHtml(person.fullname)}</div><div class="schedule-person-meta">${escapeHtml(person.role || roleLabel(data.roleType))} · ${person.workingDays}/7 дней</div></td>
-    ${data.dates.map((date)=>renderDayCell(person, date, overlaps)).join('')}
+function renderPolygonDayCell(row, date, overlaps){
+  const slots = row.days[date] || [];
+  if (!slots.length) return '<td><div class="schedule-zone-empty"><span>Пусто</span><small>Нет курьера</small></div></td>';
+  return `<td>${slots.map((slot)=>{ const overlapKey = `${date}::${(slot.zone || '').trim().toLowerCase()}`; const overlapClass = overlaps.has(overlapKey) ? ' slot-overlap' : ''; const visualState = getSlotVisualState(slot.status); return `<div class="slot-card ${visualState.cardClass}${overlapClass}"><div class="slot-top"><span class="slot-status ${visualState.badgeClass}">${escapeHtml(visualState.label)}</span><span class="slot-time">${escapeHtml(slot.timeRange || 'время —')}</span></div><div class="slot-zone">${escapeHtml(slot.workerName || 'Курьер не указан')}</div><div class="slot-role">${escapeHtml(slot.status || 'Запланирован')}</div>${overlaps.has(overlapKey) ? '<div class="slot-overlap-badge">Совпадение полигона</div>' : ''}</div>`; }).join('')}</td>`;
+}
+
+function buildScheduleTableHtml(data, polygonRows, overlaps){
+  const head = `<tr><th>Полигон</th>${data.dates.map((date)=>`<th><span class="schedule-day-head"><span class="schedule-day-name">${escapeHtml(dayName(date))}</span><span class="schedule-day-date">${escapeHtml(formatDay(date))}</span></span></th>`).join('')}</tr>`;
+  const rows = polygonRows.map((row)=>`<tr>
+    <td class="schedule-person schedule-zone-cell"><div class="schedule-person-name">${escapeHtml(row.name)}</div><div class="schedule-person-meta">${escapeHtml(row.city || roleLabel(data.roleType))} · ${row.totalSlots} слотов</div></td>
+    ${data.dates.map((date)=>renderPolygonDayCell(row, date, overlaps)).join('')}
   </tr>`).join('');
-  return head + (rows || `<tr><td colspan="8" class="schedule-empty">По фильтру никого не найдено</td></tr>`);
+  return head + (rows || `<tr><td colspan="8" class="schedule-empty">По фильтру полигонов никого не найдено</td></tr>`);
 }
 
 function attachDayStatusHandlers(root = document){
@@ -266,9 +313,9 @@ function attachMobileHandlers(){
   if (list) attachDayStatusHandlers(list);
 }
 
-function renderScheduleTable(data, performers, overlaps){
+function renderScheduleTable(data, polygonRows, overlaps){
   const table = document.getElementById('scheduleTable');
-  table.innerHTML = buildScheduleTableHtml(data, performers, overlaps);
+  table.innerHTML = buildScheduleTableHtml(data, polygonRows, overlaps);
   attachDayStatusHandlers(table);
 }
 
