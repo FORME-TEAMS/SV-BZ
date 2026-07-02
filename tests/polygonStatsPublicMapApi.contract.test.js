@@ -51,7 +51,7 @@ async function request(baseUrl, route) {
   fs.writeFileSync(path.join(mskDir, 'vendings (2).csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections;FranchiseeName\n9998;Городской файл не брать;8;0;ok;55.5;37.5;100;');
   fs.writeFileSync(path.join(dir, 'vobler.csv'), ['Широта\tДолгота\tОписание\tПодпись', '55.872535705566406\t37.538360595703125\tУ Тоси Всё Вкусно! / 57к1, Бескудниковский бульвар\t87984', '55.772605895996094\t37.61089324951172\tDelicatessen / ул. Садовая-Каретная, д. 20, стр. 2\t84921', '55.772705895996094\t37.61099324951172\tDelicatessen дубль / ул. Садовая-Каретная, д. 20, стр. 2\t84921', '55.70\t37.70\tОставшаяся точка\t77777'].join('\n'));
   const reportFormSubmissionsPath = path.join(dir, 'report_form_submissions.json');
-  fs.writeFileSync(reportFormSubmissionsPath, JSON.stringify([{ id: 1, machineNumber: '87984', category: 'Воблеры', createdAt: '2026-07-02T00:00:00.000Z' }, { id: 2, machineNumber: '77777', category: 'NRP', createdAt: '2026-07-02T00:00:00.000Z' }]));
+  fs.writeFileSync(reportFormSubmissionsPath, JSON.stringify([{ id: 1, machineNumber: '87984', category: 'Воблеры', createdAt: '2026-07-02T00:00:00.000Z' }, { id: 2, machineNumber: '77777', category: 'NRP', createdAt: '2026-07-02T00:00:00.000Z' }, { id: 3, machineNumber: '84921', category: 'Воблер', createdAt: '2026-07-02T00:00:00.000Z' }]));
   const app = express();
   app.locals.polygonStatsDataDir = dir;
   app.locals.polygonStatsPolygonsDir = polygonsDir;
