@@ -36,6 +36,8 @@ assert.ok(js.includes('аппаратов >24ч без NRP'));
 assert.ok(js.includes('точек воблера'));
 assert.ok(js.includes('removedByReportForm'));
 assert.ok(js.includes('removedDuplicates'));
+assert.ok(js.includes('sourceRows'));
+assert.ok(js.includes('afterDuplicates'));
 assert.ok(js.includes('data.cache'));
 assert.ok(js.includes('кэш:'));
 assert.ok(css.includes('.public-polygon-map'));

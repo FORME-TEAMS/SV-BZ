@@ -233,11 +233,13 @@ async function buildVoblerPublicMapPayload(req, now = Date.now()) {
   }
   const parsed = parseVoblerCsv(filePath);
   const duplicateSeen = new Set();
+  const duplicateNumberGroups = new Set();
   let duplicateRemovedCount = 0;
   const rowsWithoutDuplicates = parsed.rows.filter((row) => {
     const key = normalizeVoblerKey(row.label);
     if (!key) return true;
     if (duplicateSeen.has(key)) {
+      duplicateNumberGroups.add(key);
       duplicateRemovedCount += 1;
       return false;
     }
@@ -245,6 +247,9 @@ async function buildVoblerPublicMapPayload(req, now = Date.now()) {
     return true;
   });
   const hiddenNumbers = await activeVoblerReportNumbers(req);
+  const sourceRowsCount = parsed.rows.length;
+  const uniqueVoblerNumbersCount = duplicateSeen.size;
+  const duplicateNumberGroupsCount = duplicateNumberGroups.size;
   const visibleRows = rowsWithoutDuplicates.filter((row) => !hiddenNumbers.has(normalizeVoblerKey(row.label)));
   const reportFormRemovedCount = rowsWithoutDuplicates.length - visibleRows.length;
   const removedCount = duplicateRemovedCount + reportFormRemovedCount;
@@ -273,11 +278,17 @@ async function buildVoblerPublicMapPayload(req, now = Date.now()) {
     vendingsFile: path.basename(filePath),
     selectedPolygon: 'Воблер',
     excludedNrpCount: 0,
-    stats: { total: parsed.rows.length, vobler: machines.length, excluded: { voblerReportForm: reportFormRemovedCount, voblerDuplicate: duplicateRemovedCount } },
+    stats: { total: sourceRowsCount, vobler: machines.length, excluded: { voblerReportForm: reportFormRemovedCount, voblerDuplicate: duplicateRemovedCount } },
     mapInfo: {
       state: 'vobler',
       source: path.basename(filePath),
       refreshIntervalSeconds: Math.round(VOBLER_REFRESH_INTERVAL_MS / 1000),
+      sourceRows: sourceRowsCount,
+      uniqueMachineNumbers: uniqueVoblerNumbersCount,
+      duplicateNumberGroups: duplicateNumberGroupsCount,
+      afterDuplicates: rowsWithoutDuplicates.length,
+      reportFormMatches: reportFormRemovedCount,
+      visibleVobler: machines.length,
       removedByReportForm: reportFormRemovedCount,
       removedDuplicates: duplicateRemovedCount,
       hiddenInNrp: 0,

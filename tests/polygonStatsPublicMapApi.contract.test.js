@@ -75,6 +75,12 @@ async function request(baseUrl, route) {
     assert.strictEqual(res.data.vendingsFile, 'vobler.csv');
     assert.strictEqual(res.data.selectedPolygon, 'Воблер');
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['84921', '77777']);
+    assert.strictEqual(res.data.mapInfo.sourceRows, 4);
+    assert.strictEqual(res.data.mapInfo.uniqueMachineNumbers, 3);
+    assert.strictEqual(res.data.mapInfo.duplicateNumberGroups, 1);
+    assert.strictEqual(res.data.mapInfo.afterDuplicates, 3);
+    assert.strictEqual(res.data.mapInfo.reportFormMatches, 1);
+    assert.strictEqual(res.data.mapInfo.visibleVobler, 2);
     assert.strictEqual(res.data.mapInfo.removedByReportForm, 1);
     assert.strictEqual(res.data.mapInfo.removedDuplicates, 1);
     const voblerAfterCleanup = fs.readFileSync(path.join(dir, 'vobler.csv'), 'utf8');
