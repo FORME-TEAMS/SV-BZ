@@ -64,10 +64,12 @@ function cookieFor(user) {
   assert.strictEqual(isPublicApiPath('/api/public/location-bookings/availability'), false);
   assert.strictEqual(isPublicApiPath('/api/polygon-stats/public-map'), true);
   assert.strictEqual(isPublicApiPath('/api/polygon-stats/polygons'), true);
+  assert.strictEqual(isPublicApiPath('/api/tasks-map/tasks'), true);
   assert.strictEqual(isPublicPageAsset('/polygon-stats-map'), true);
   assert.strictEqual(isActionAuthBypassPath('/api/polygon-stats/public-map'), true);
   assert.strictEqual(isActionAuthBypassPath('/api/polygon-stats/polygons'), true);
   assert.strictEqual(isActionAuthBypassPath('/polygon-stats/polygons'), true);
+  assert.strictEqual(isActionAuthBypassPath('/tasks-map/tasks'), true);
   const staleToken = signAuth(users.red);
   users.red.sessionVersion = 6;
   assert.strictEqual(await verifyAuthToken(staleToken), null);

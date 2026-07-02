@@ -19,6 +19,7 @@ const settingsRouter = require('./settings');
 const heatmapRouter = require('./heatmap');
 const polygonStatsRouter = require('./polygonStats');
 const polygonMachineFilterRouter = require('./polygonMachineFilter');
+const tasksMapRouter = require('./tasksMap');
 const reportFormRouter = require('./reportForm');
 const streetWorkersRouter = require('./streetWorkers');
 const { canAccessModule } = require('../services/authService');
@@ -32,6 +33,7 @@ router.use('/api/settings', settingsRouter);
 router.use('/api/heatmap', requireModule('heatmap'), heatmapRouter);
 router.use('/api/polygon-stats', requireModule('heatmap'), polygonStatsRouter);
 router.use('/api/polygon-machine-filter', requireModule('heatmap'), polygonMachineFilterRouter);
+router.use('/api/tasks-map', requireModule('heatmap'), tasksMapRouter);
 router.use('/api/street-workers', requireModule('heatmap'), streetWorkersRouter);
 router.use('/api', reportFormRouter);
 

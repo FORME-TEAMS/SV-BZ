@@ -580,6 +580,10 @@ app.get('/polygon-stats-map', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'polygon-stats-map.html'));
 });
 
+app.get('/tasks-map', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'tasks-map.html'));
+});
+
 app.get('/polygon-machine-filter', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'polygon-machine-filter.html'));
 });

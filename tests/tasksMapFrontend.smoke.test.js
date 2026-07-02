@@ -1,0 +1,23 @@
+const assert = require('assert');
+const fs = require('fs');
+
+const html = fs.readFileSync('public/tasks-map.html', 'utf8');
+const js = fs.readFileSync('public/tasks-map.js', 'utf8');
+const css = fs.readFileSync('public/style.css', 'utf8');
+const server = fs.readFileSync('server.js', 'utf8');
+const routes = fs.readFileSync('routes/index.js', 'utf8');
+const access = fs.readFileSync('config/accessRoutes.js', 'utf8');
+
+assert.ok(html.includes('id="tasksMapCity"'), 'city selector should exist');
+assert.ok(html.includes('id="tasksMapPolygon"'), 'polygon selector should exist');
+assert.ok(html.includes('data/task.csv') && html.includes('data/task.cvs'), 'task source should be documented');
+assert.ok(html.includes('is-task-green') && html.includes('is-task-yellow') && html.includes('is-task-red'), 'legend should include task age colors');
+assert.ok(js.includes('/api/polygon-stats/polygons?city='), 'frontend should load city polygon filters');
+assert.ok(js.includes('/api/tasks-map/tasks?'), 'frontend should request tasks endpoint');
+assert.ok(js.includes('new ymaps.Placemark'), 'frontend should render Yandex map markers');
+assert.ok(css.includes('.tasks-map-legend .is-task-green') && css.includes('.tasks-map-legend .is-task-yellow') && css.includes('.tasks-map-legend .is-task-red'), 'task legend colors should be styled');
+assert.ok(server.includes("app.get('/tasks-map'"), 'server should expose tasks map page');
+assert.ok(routes.includes("router.use('/api/tasks-map'"), 'router should mount tasks map API');
+assert.ok(access.includes("'/api/tasks-map/tasks'") && access.includes("'/tasks-map/tasks'"), 'tasks map API should be public');
+
+console.log('tasksMapFrontend.smoke.test.js passed');

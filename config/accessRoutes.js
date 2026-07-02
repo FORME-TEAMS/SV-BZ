@@ -7,6 +7,9 @@ const PUBLIC_PAGE_ASSET_PATHS = new Set([
   '/polygon-stats-map',
   '/polygon-stats-map.html',
   '/polygon-stats-map.js',
+  '/tasks-map',
+  '/tasks-map.html',
+  '/tasks-map.js',
   '/style.css',
 ]);
 
@@ -17,6 +20,7 @@ const PUBLIC_API_PREFIXES = [
 const PUBLIC_API_PATHS = new Set([
   '/api/polygon-stats/public-map',
   '/api/polygon-stats/polygons',
+  '/api/tasks-map/tasks',
 ]);
 
 const ACTION_AUTH_BYPASS_PREFIXES = [
@@ -29,6 +33,7 @@ const ACTION_AUTH_BYPASS_PATHS = new Set([
   '/logout',
   '/polygon-stats/public-map',
   '/polygon-stats/polygons',
+  '/tasks-map/tasks',
   ...PUBLIC_API_PATHS,
 ]);
 

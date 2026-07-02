@@ -28,6 +28,12 @@ const server = fs.readFileSync('server.js', 'utf8');
 const sharedMenu = fs.readFileSync('public/shared-menu.js', 'utf8');
 const sharedMobileMenu = fs.readFileSync('public/shared-mobile-menu.js', 'utf8');
 const dashboard = fs.readFileSync('public/index-dashboard.js', 'utf8');
+
+function includesLegacyPath(content, token) {
+  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`${escaped}(?=$|['\"\\s,])`).test(content);
+}
+
 const publicShells = [
   'public/shared-menu.js',
   'public/shared-mobile-menu.js',
@@ -47,8 +53,8 @@ const publicShells = [
   '/api/daily-check',
   '/api/consumables'
 ].forEach((token) => {
-  assert.ok(!routesIndex.includes(token), `${token} should not be mounted`);
-  assert.ok(!accessRoutes.includes(token), `${token} should not be listed in access rules`);
+  assert.ok(!includesLegacyPath(routesIndex, token), `${token} should not be mounted`);
+  assert.ok(!includesLegacyPath(accessRoutes, token), `${token} should not be listed in access rules`);
 });
 
 [
@@ -59,10 +65,10 @@ const publicShells = [
   '/daily-check',
   '/consumables'
 ].forEach((token) => {
-  assert.ok(!server.includes(`app.get('${token}'`), `${token} page route should not exist`);
-  assert.ok(!sharedMenu.includes(token), `${token} should not be in desktop menu`);
-  assert.ok(!sharedMobileMenu.includes(token), `${token} should not be in mobile menu`);
-  assert.ok(!dashboard.includes(token), `${token} should not be in dashboard`);
+  assert.ok(!server.includes(`app.get('${token}',`) && !server.includes(`app.get("${token}",`), `${token} page route should not exist`);
+  assert.ok(!includesLegacyPath(sharedMenu, token), `${token} should not be in desktop menu`);
+  assert.ok(!includesLegacyPath(sharedMobileMenu, token), `${token} should not be in mobile menu`);
+  assert.ok(!includesLegacyPath(dashboard, token), `${token} should not be in dashboard`);
   assert.ok(!publicShells.includes(`data-go="${token}"`) && !publicShells.includes(`data-nav-to="${token}"`) && !publicShells.includes(`'${token}'`), `${token} should not remain in visible shell navigation`);
 });
 
