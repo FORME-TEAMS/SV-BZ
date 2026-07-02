@@ -19,6 +19,18 @@
   function balloon(task) {
     return `<div class="polygon-stats-map-balloon"><b>${escapeHtml(task.displayNumber || task.stationId)}</b><span>${escapeHtml(task.placeName || task.address || 'Адрес не указан')}</span><dl><dt>Возраст</dt><dd>${fmt(task.ageDays)} дн.</dd><dt>Тип</dt><dd>${escapeHtml(task.taskType || '—')}</dd><dt>Статус</dt><dd>${escapeHtml(task.statusName || '—')}</dd><dt>Комментарий</dt><dd>${escapeHtml(task.comment || '—')}</dd></dl></div>`;
   }
+  function fitTaskBounds(bounds) {
+    if (!bounds.length) return;
+    if (bounds.length === 1) {
+      map.setCenter(bounds[0], 13, { checkZoomRange: true });
+      return;
+    }
+    const result = map.setBounds(bounds, { checkZoomRange: true, zoomMargin: 40 });
+    Promise.resolve(result).then(() => {
+      if (map.getZoom && map.getZoom() < 10) map.setZoom(10, { checkZoomRange: true });
+    });
+  }
+
   function render(tasks = []) {
     const el = byId('tasksMap');
     if (!el || !window.ymaps) return;
@@ -33,7 +45,7 @@
       bounds.push(coords);
       map.geoObjects.add(new ymaps.Placemark(coords, { balloonContent: balloon(task), hintContent: `${task.displayNumber || task.stationId}: ${task.ageDays} дн.` }, { preset: 'islands#circleIcon', iconColor: color(task) }));
     });
-    if (bounds.length) map.setBounds(bounds, { checkZoomRange: true, zoomMargin: 40 });
+    fitTaskBounds(bounds);
   }
   async function loadFilters() {
     const meta = await apiJson('/api/polygon-stats/polygons?city=Москва');

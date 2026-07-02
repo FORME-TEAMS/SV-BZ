@@ -23,6 +23,7 @@ assert.ok(js.includes('/api/tasks-map/tasks?'), 'frontend should request tasks e
 assert.ok(js.includes("params.set('taskType', taskType)"), 'frontend should pass task type filter');
 assert.ok(fs.readFileSync('routes/tasksMap.js', 'utf8').includes('hiddenNrp'), 'backend should report tasks hidden by NRP');
 assert.ok(js.includes('new ymaps.Placemark'), 'frontend should render Yandex map markers');
+assert.ok(js.includes('function fitTaskBounds') && js.includes('map.setCenter(bounds[0], 13') && js.includes('map.setZoom(10'), 'map should not zoom out too far when filters leave few points');
 assert.ok(css.includes('.tasks-map-legend .is-task-green') && css.includes('.tasks-map-legend .is-task-yellow') && css.includes('.tasks-map-legend .is-task-red'), 'task legend colors should be styled');
 assert.ok(server.includes("app.get('/tasks-map'"), 'server should expose tasks map page');
 assert.ok(routes.includes("router.use('/api/tasks-map'"), 'router should mount tasks map API');
