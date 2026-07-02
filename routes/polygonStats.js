@@ -232,9 +232,18 @@ async function buildVoblerPublicMapPayload(req, now = Date.now()) {
     return voblerCache.payload;
   }
   const parsed = parseVoblerCsv(filePath);
+  const duplicateCounts = parsed.rows.reduce((acc, row) => {
+    const key = normalizeVoblerKey(row.label);
+    if (key) acc.set(key, (acc.get(key) || 0) + 1);
+    return acc;
+  }, new Map());
+  const duplicateNumbers = new Set([...duplicateCounts.entries()].filter(([, count]) => count > 1).map(([key]) => key));
+  const rowsWithoutDuplicates = parsed.rows.filter((row) => !duplicateNumbers.has(normalizeVoblerKey(row.label)));
+  const duplicateRemovedCount = parsed.rows.length - rowsWithoutDuplicates.length;
   const hiddenNumbers = await activeVoblerReportNumbers(req);
-  const visibleRows = parsed.rows.filter((row) => !hiddenNumbers.has(normalizeVoblerKey(row.label)));
-  const removedCount = parsed.rows.length - visibleRows.length;
+  const visibleRows = rowsWithoutDuplicates.filter((row) => !hiddenNumbers.has(normalizeVoblerKey(row.label)));
+  const reportFormRemovedCount = rowsWithoutDuplicates.length - visibleRows.length;
+  const removedCount = duplicateRemovedCount + reportFormRemovedCount;
   if (parsed.exists && removedCount > 0) {
     fs.writeFileSync(filePath, serializeVoblerCsv(parsed, visibleRows));
   }
@@ -260,12 +269,13 @@ async function buildVoblerPublicMapPayload(req, now = Date.now()) {
     vendingsFile: path.basename(filePath),
     selectedPolygon: 'Воблер',
     excludedNrpCount: 0,
-    stats: { total: parsed.rows.length, vobler: machines.length, excluded: { voblerReportForm: removedCount } },
+    stats: { total: parsed.rows.length, vobler: machines.length, excluded: { voblerReportForm: reportFormRemovedCount, voblerDuplicate: duplicateRemovedCount } },
     mapInfo: {
       state: 'vobler',
       source: path.basename(filePath),
       refreshIntervalSeconds: Math.round(VOBLER_REFRESH_INTERVAL_MS / 1000),
-      removedByReportForm: removedCount,
+      removedByReportForm: reportFormRemovedCount,
+      removedDuplicates: duplicateRemovedCount,
       hiddenInNrp: 0,
       offlineUnder24h: 0,
       visibleOfflineOver24hWithoutNrp: 0
