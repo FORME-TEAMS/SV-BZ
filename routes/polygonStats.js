@@ -175,7 +175,7 @@ function normalizeVoblerKey(value = '') {
 }
 
 function isVoblerCategory(value = '') {
-  return String(value || '').trim().toLowerCase() === 'воблер';
+  return ['воблеры', 'воблер'].includes(String(value || '').trim().toLowerCase());
 }
 
 function parseVoblerCsv(filePath) {
