@@ -96,14 +96,21 @@ function matchedOriginalRows(upload, matchedKeys) {
     return true;
   });
 }
-function buildFilteredOriginalCsv(upload, matchedKeys) {
+function coordinatePrefix(row, machinesByKey = new Map(), delimiter = ',') {
+  const machine = machinesByKey.get(normalizeMachine(row.stationId)) || {};
+  const lat = Number.isFinite(machine.lat) ? String(machine.lat) : '';
+  const lon = Number.isFinite(machine.lon) ? String(machine.lon) : '';
+  return `${lat}${delimiter}${lon}${delimiter}`;
+}
+function buildFilteredOriginalCsv(upload, matchedKeys, machinesByKey = new Map()) {
+  const delimiter = upload.delimiter || ',';
   const chunks = [];
   if (upload.hasBom) chunks.push('\uFEFF');
-  chunks.push(upload.headerRaw || (upload.headers || []).join(upload.delimiter || ','));
+  chunks.push(`Широта${delimiter}Долгота${delimiter}${upload.headerRaw || (upload.headers || []).join(delimiter)}`);
   const matchedRows = matchedOriginalRows(upload, matchedKeys);
   if (matchedRows.length) chunks.push(upload.headerSeparator || '\n');
   matchedRows.forEach((row, index) => {
-    chunks.push(row.raw);
+    chunks.push(`${coordinatePrefix(row, machinesByKey, delimiter)}${row.raw}`);
     if (index < matchedRows.length - 1) chunks.push(row.separator || '\n');
   });
   return chunks.join('');
@@ -162,6 +169,7 @@ function buildPolygonMachineFilter({ selectedPolygons = [], uploadBuffer, upload
 
   const matched = [];
   const matchedKeys = new Set();
+  const matchedByKey = new Map();
   const outsidePolygon = [];
   const missingInVendings = [];
   const invalidCoordinates = [];
@@ -176,6 +184,7 @@ function buildPolygonMachineFilter({ selectedPolygons = [], uploadBuffer, upload
     const machine = { ...vending, polygon: polygon.name };
     matched.push(machine);
     matchedKeys.add(vending.key);
+    if (!matchedByKey.has(vending.key)) matchedByKey.set(vending.key, machine);
     const bucket = byPolygon.get(polygon.name);
     bucket.total += 1;
     bucket.machines.push(machine);
@@ -196,7 +205,7 @@ function buildPolygonMachineFilter({ selectedPolygons = [], uploadBuffer, upload
     invalidCoordinatesCount: invalidCoordinates.length,
     polygons: polygonResults,
     machines: matched.sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru') || normalizeMachine(a.displayNumber).localeCompare(normalizeMachine(b.displayNumber), 'ru', { numeric: true })),
-    filteredCsv: buildFilteredOriginalCsv(upload, matchedKeys),
+    filteredCsv: buildFilteredOriginalCsv(upload, matchedKeys, matchedByKey),
     originalFileName: upload.fileName,
     originalHeaders: upload.headers,
     stationColumnIndex: upload.stationIdx,
