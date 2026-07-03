@@ -21,7 +21,10 @@ assert.ok(html.includes('is-task-green') && html.includes('is-task-yellow') && h
 assert.ok(js.includes('/api/polygon-stats/polygons?city='), 'frontend should load city polygon filters');
 assert.ok(js.includes('/api/tasks-map/tasks?'), 'frontend should request tasks endpoint');
 assert.ok(js.includes("params.set('taskType', taskType)"), 'frontend should pass task type filter');
-assert.ok(!fs.readFileSync('routes/tasksMap.js', 'utf8').includes('hiddenNrp'), 'backend should not hide tasks by NRP');
+const routeSource = fs.readFileSync('routes/tasksMap.js', 'utf8');
+assert.ok(!routeSource.includes('hiddenNrp'), 'backend should not hide tasks by NRP');
+assert.ok(routeSource.includes('resolveCityDataDir'), 'backend should resolve city-specific vendings directories');
+assert.ok(routeSource.includes('vendingsByStation(req, city)'), 'backend should pick vendings for the selected city');
 assert.ok(js.includes('new ymaps.Placemark'), 'frontend should render Yandex map markers');
 assert.ok(js.includes('function fitTaskBounds') && js.includes('map.setCenter(bounds[0], 13') && js.includes('map.setZoom(10'), 'map should not zoom out too far when filters leave few points');
 assert.ok(css.includes('.tasks-map-legend .is-task-green') && css.includes('.tasks-map-legend .is-task-yellow') && css.includes('.tasks-map-legend .is-task-red'), 'task legend colors should be styled');

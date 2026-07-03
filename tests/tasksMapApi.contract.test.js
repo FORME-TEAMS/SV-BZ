@@ -30,6 +30,7 @@ async function requestJson(baseUrl, route) {
   try {
     const dataDir = path.join(tmp, 'data');
     const polygonsDir = path.join(dataDir, 'msk', 'polygons');
+    const spbPolygonsDir = path.join(dataDir, 'spb', 'polygons');
     write(path.join(polygonsDir, 'Катки.geojson'), JSON.stringify({
       type: 'FeatureCollection',
       features: [{
@@ -43,6 +44,23 @@ async function requestJson(baseUrl, route) {
         }
       }]
     }));
+    write(path.join(spbPolygonsDir, 'СВ _Милада.geojson'), JSON.stringify({
+      type: 'FeatureCollection',
+      features: [{
+        type: 'Feature',
+        properties: { name: 'СВ _Милада' },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [[
+            [30.0, 59.0], [31.0, 59.0], [31.0, 60.0], [30.0, 60.0], [30.0, 59.0]
+          ]]
+        }
+      }]
+    }));
+    write(path.join(dataDir, 'spb', 'vendings (3).csv'), [
+      'DisplayNumber;PlaceName;Address;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent',
+      '42424;СПБ точка;СПБ адрес;8;4;ok;59.50;30.50;50',
+    ].join('\n'));
     write(path.join(dataDir, 'vendings.csv'), [
       'DisplayNumber;PlaceName;Address;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent',
       '81908;Точка 1;Адрес 1;8;4;ok;55.50;37.50;50',
@@ -59,6 +77,7 @@ async function requestJson(baseUrl, route) {
       'park\tred-task\tcreated\tnrp\t88888\t<nil>\tКрасная задача\t<nil>\t2026-06-29 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tmissing-task\tcreated\tnrp\t12345\t<nil>\tНет vending\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\toutside-task\tcreated\tnrp\t99999\t<nil>\tВне полигона\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
+      'park\tspb-task\tcreated\tdevice_diagnostics\t42424\t<nil>\tСПБ задача\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tclosed-task\tcreated\tnrp\t81908\t<nil>\tЗакрытая\t<nil>\t2026-07-02 09:00:00\t<nil>\t2026-07-02 10:00:00\tГотово',
     ].join('\n'));
 
@@ -81,12 +100,12 @@ async function requestJson(baseUrl, route) {
       assert.strictEqual(res.data.vendingsFile, 'vendings.csv');
       assert.strictEqual(res.data.count, 4);
       assert.ok(res.data.taskTypes.some((item) => item.value === 'charging_search' && item.label === 'Поиск зарядки'));
-      assert.strictEqual(res.data.stats.filteredTasks, 6);
+      assert.strictEqual(res.data.stats.filteredTasks, 7);
       assert.deepStrictEqual(res.data.tasks.map((item) => item.displayNumber).sort(), ['63232', '77777', '81908', '88888']);
       assert.deepStrictEqual(res.data.tasks.map((item) => item.color).sort(), ['green', 'red', 'red', 'yellow']);
-      assert.strictEqual(res.data.stats.totalTasks, 6);
+      assert.strictEqual(res.data.stats.totalTasks, 7);
       assert.strictEqual(res.data.stats.visible, 4);
-      assert.strictEqual(res.data.stats.missingVendings, 1);
+      assert.strictEqual(res.data.stats.missingVendings, 2);
       assert.strictEqual(res.data.stats.outsidePolygon, 1);
       assert.strictEqual(res.data.stats.green, 1);
       assert.strictEqual(res.data.stats.yellow, 1);
@@ -99,6 +118,14 @@ async function requestJson(baseUrl, route) {
       assert.strictEqual(filtered.data.count, 1);
       assert.strictEqual(filtered.data.stats.filteredTasks, 1);
       assert.deepStrictEqual(filtered.data.tasks.map((item) => item.displayNumber), ['81908']);
+
+      const spb = await requestJson(baseUrl, '/api/tasks-map/tasks?city=Санкт-Петербург&polygon=СВ%20_Милада.geojson');
+      assert.strictEqual(spb.status, 200);
+      assert.strictEqual(spb.data.city, 'Санкт-Петербург');
+      assert.strictEqual(spb.data.selectedPolygon, 'СВ _Милада.geojson');
+      assert.strictEqual(spb.data.vendingsFile, 'vendings (3).csv');
+      assert.strictEqual(spb.data.count, 1);
+      assert.deepStrictEqual(spb.data.tasks.map((item) => item.displayNumber), ['42424']);
     } finally {
       server.close();
     }

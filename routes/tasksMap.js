@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { parseCsvFile } = require('../services/csvService');
 const { pickLatestVendingsFile } = require('../services/vendingsFileService');
-const { parseVendingsForPolygonStats, resolveCityPolygonsDir } = require('../services/polygonStatsService');
+const { parseVendingsForPolygonStats, resolveCityDataDir, resolveCityPolygonsDir } = require('../services/polygonStatsService');
 const { readPolygon, pointInPolygonGeometry, listPolygonFiles } = require('../services/heatmapService');
 const { resolveCity } = require('../services/cityDirectory');
 
@@ -115,9 +115,10 @@ function taskPolygon(req, city) {
   return { selectedName, selected };
 }
 
-function vendingsByStation(req) {
+function vendingsByStation(req, city) {
   const dataDir = req.app.locals.polygonStatsDataDir || path.join(process.cwd(), 'data');
-  const selected = pickLatestVendingsFile(dataDir);
+  const cityDataDir = resolveCityDataDir(dataDir, city);
+  const selected = pickLatestVendingsFile(cityDataDir) || pickLatestVendingsFile(dataDir);
   const rows = selected?.fullPath ? parseVendingsForPolygonStats(selected.fullPath, { includeRawValues: false, cache: true }) : [];
   const map = new Map();
   for (const row of rows) {
@@ -135,7 +136,7 @@ router.get('/tasks', async (req, res) => {
     const taskFile = taskCsvPath(req);
     const parsedTasks = parseTasks(taskFile, req.app.locals.tasksMapNow || new Date());
     const filteredRows = taskType ? parsedTasks.rows.filter((task) => task.taskType === taskType) : parsedTasks.rows;
-    const { map: vendings, vendingsFile } = vendingsByStation(req);
+    const { map: vendings, vendingsFile } = vendingsByStation(req, city);
     let missingVendings = 0;
     let outsidePolygon = 0;
     const tasks = [];
