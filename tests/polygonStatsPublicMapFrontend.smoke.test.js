@@ -52,6 +52,8 @@ assert.ok(server.includes("'/polygon-stats-map'"));
 assert.ok(accessRoutes.includes("'/polygon-stats-map.js'"));
 assert.ok(accessRoutes.includes("'/api/polygon-stats/polygons'"));
 assert.ok(route.includes("router.get('/public-map'"));
+assert.ok(route.includes('function isPublicPolygonStatsRequest(req)'));
+assert.ok(route.includes("['/polygons', '/public-map', '/public-map/diagnostics']"));
 assert.ok(route.includes('nrpRepository.listActiveRecords'));
 assert.ok(route.includes('publicNrpNumberMatches'));
 assert.ok(route.includes('normalizePublicMapState'));

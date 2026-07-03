@@ -35,9 +35,13 @@ const publicMapCache = new Map();
 const voblerCache = { checkedAt: 0, sourcePath: '', sourceMtimeMs: 0, payload: null };
 
 
+function isPublicPolygonStatsRequest(req) {
+  return req.method === 'GET' && ['/polygons', '/public-map', '/public-map/diagnostics'].includes(req.path);
+}
+
 function allowedCities(req) {
   const activeCities = listCities().filter((city) => city.isActive !== false).map((city) => city.name);
-  if (!req.authUser) return activeCities;
+  if (!req.authUser || isPublicPolygonStatsRequest(req)) return activeCities;
   const scope = cityScopeForQuery(req.authUser);
   const names = scope.length ? scope : activeCities;
   return names.filter((city) => canAccessCity(req.authUser, city));
@@ -47,7 +51,7 @@ function requestedCity(req) {
   const raw = req.query.city || req.body?.city || '';
   const fallback = cityScopeForQuery(req.authUser)[0] || allowedCities(req)[0] || 'Москва';
   const requested = resolveCity(raw || fallback);
-  if (!canAccessCity(req.authUser, requested)) {
+  if (!isPublicPolygonStatsRequest(req) && !canAccessCity(req.authUser, requested)) {
     const error = new Error('Нет доступа к статистике полигонов выбранного города');
     error.status = 403;
     throw error;
