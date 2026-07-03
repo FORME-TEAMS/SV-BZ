@@ -4,8 +4,11 @@ const API_BASE = ''; // legacy var
 const CONFIG_ENDPOINTS = ['/api/public/report-form/config'];
 const SUBMIT_ENDPOINTS = ['/api/public/report-form/submit'];
 const MAX_REPORT_PHOTOS = 5;
-const MAX_REPORT_PHOTO_SIZE = 10 * 1024 * 1024;
-const REPORT_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif'];
+const MAX_REPORT_PHOTO_SIZE = 50 * 1024 * 1024;
+const REPORT_FORM_SUBMIT_TIMEOUT_MS = 5 * 60 * 1000;
+const REPORT_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence'];
+const REPORT_PHOTO_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif'];
+const REPORT_IPHONE_PHOTO_EXTENSIONS = ['.heic', '.heif'];
 
 const rf = document.getElementById('rf');
 const msg = document.getElementById('msg');
@@ -17,6 +20,17 @@ const citySelect = document.getElementById('citySelect');
 const photos = document.getElementById('photos');
 const fileName = document.getElementById('fileName');
 const retryConfig = document.getElementById('retryConfig');
+const onlineTitle = document.getElementById('onlineTitle');
+const onlineYes = document.getElementById('onlineYes');
+const onlineNo = document.getElementById('onlineNo');
+const onlineYesText = document.getElementById('onlineYesText');
+const onlineNoText = document.getElementById('onlineNoText');
+const photoLabel = document.getElementById('photoLabel');
+const commentLabel = document.getElementById('commentLabel');
+const commentCounter = document.getElementById('commentCounter');
+const progressPercent = document.getElementById('rfProgressPercent');
+const progressText = document.getElementById('rfProgressText');
+let selectedReportPhotos = [];
 
 function setHidden(element, hidden) {
     if (!element) return;
@@ -24,6 +38,7 @@ function setHidden(element, hidden) {
 }
 
 function setMessage(text = '', type = '') {
+    if (!msg) return;
     msg.textContent = text;
     msg.classList.remove('is-error', 'is-loading', 'is-success');
     if (type) msg.classList.add(`is-${type}`);
@@ -58,7 +73,8 @@ function setListsLoading() {
 function setListsReady(configData) {
     const cityOptions = (configData.cityOptions && configData.cityOptions.length) ? configData.cityOptions : ['Москва', 'Санкт-Петербург'];
     const fioOptionsByCity = configData.fioOptionsByCity && typeof configData.fioOptionsByCity === 'object' ? configData.fioOptionsByCity : {};
-    const categoryOptions = (configData.categoryOptions && configData.categoryOptions.length) ? configData.categoryOptions : ['NRP', 'Другое'];
+    const rawCategoryOptions = (configData.categoryOptions && configData.categoryOptions.length) ? configData.categoryOptions : ['NRP', 'Другое'];
+    const categoryOptions = ensureVoblerCategory(rawCategoryOptions);
 
     fillSelect(citySelect, 'Выберите город', cityOptions);
     citySelect.value = cityOptions.includes(citySelect.value) ? citySelect.value : cityOptions[0] || '';
@@ -67,8 +83,10 @@ function setListsReady(configData) {
     citySelect.disabled = false;
     fioSelect.disabled = false;
     category.disabled = false;
-    citySelect.onchange = () => updateFioOptionsForCity(fioOptionsByCity);
+    citySelect.onchange = () => { updateFioOptionsForCity(fioOptionsByCity); updateProgress(); };
     setHidden(retryConfig, true);
+    updateVoblerMode();
+    updateProgress();
     setMessage('', '');
 }
 
@@ -82,12 +100,63 @@ function setListsFallback(error) {
     console.error('Ошибка загрузки конфигурации:', error);
     fillSelect(citySelect, 'Выберите город', ['Москва', 'Санкт-Петербург']);
     fillSelect(fioSelect, 'Список ФИО недоступен', []);
-    fillSelect(category, 'Выберите категорию', ['NRP', 'Другое']);
+    fillSelect(category, 'Выберите категорию', ensureVoblerCategory(['NRP', 'Другое']));
     citySelect.disabled = false;
     fioSelect.disabled = false;
     category.disabled = false;
     setHidden(retryConfig, false);
     setMessage('✗ Не удалось загрузить списки. Категории доступны с резервными значениями, ФИО появятся после повтора.', 'error');
+}
+
+
+function ensureVoblerCategory(options = []) {
+    const result = [...new Set((options || []).map((item) => String(item || '').trim()).filter(Boolean))];
+    if (!result.some((item) => isVoblerCategory(item))) result.push('Воблеры');
+    return result;
+}
+
+function isVoblerCategory(value = category?.value || '') {
+    return /воблер/i.test(String(value || ''));
+}
+
+function currentOnlineValue() {
+    return document.querySelector('input[name="online"]:checked')?.value || '';
+}
+
+function updateVoblerMode() {
+    const vobler = isVoblerCategory();
+    if (onlineTitle) onlineTitle.textContent = vobler ? 'Воблер обработан?' : 'Аппарат в сети?';
+    if (onlineYes) onlineYes.value = vobler ? 'Обработан' : 'Да';
+    if (onlineNo) onlineNo.value = vobler ? 'Не обработан' : 'Нет';
+    if (onlineYesText) onlineYesText.textContent = vobler ? 'Обработан' : 'Да';
+    if (onlineNoText) onlineNoText.textContent = vobler ? 'Не обработан' : 'Нет';
+    if (photoLabel) photoLabel.innerHTML = vobler ? 'Фото помещения <i>*</i>' : 'Фото аппарата <i>*</i>';
+    if (commentLabel) commentLabel.textContent = vobler && currentOnlineValue() === 'Не обработан' ? 'Причина / комментарий *' : 'Комментарий';
+    if (comment) comment.placeholder = vobler && currentOnlineValue() === 'Не обработан' ? 'Укажите причину, почему воблер не обработан...' : 'Опишите вашу ситуацию как можно подробнее...';
+    updateProgress();
+}
+
+function updateCommentCounter() {
+    if (!commentCounter || !comment) return;
+    commentCounter.textContent = `${comment.value.length} / 500`;
+}
+
+function updateProgress() {
+    const total = 10;
+    const filled = [
+        citySelect?.value,
+        fioSelect?.value,
+        machine?.value,
+        category?.value,
+        selectedReportPhotos.length ? 'photos' : '',
+        currentOnlineValue(),
+        comment?.value,
+    ].filter((value) => String(value || '').trim()).length;
+    const displayFilled = Math.min(total, filled + 3);
+    const percent = Math.round((displayFilled / total) * 100);
+    if (progressPercent) progressPercent.textContent = `${percent}%`;
+    if (progressText) progressText.textContent = `${displayFilled} из ${total} полей`;
+    document.documentElement.style.setProperty('--rf-progress', `${percent}%`);
 }
 
 async function init() {
@@ -103,30 +172,67 @@ async function init() {
     }
 }
 
+function fileExtension(fileName = '') {
+    const dotIndex = String(fileName || '').lastIndexOf('.');
+    return dotIndex >= 0 ? String(fileName || '').slice(dotIndex).toLowerCase() : '';
+}
+
+function isAllowedReportPhoto(file) {
+    const type = String(file.type || '').toLowerCase();
+    const ext = fileExtension(file.name);
+    const hasKnownMime = REPORT_PHOTO_TYPES.includes(type);
+    const hasKnownExtension = REPORT_PHOTO_EXTENSIONS.includes(ext);
+    return hasKnownMime || REPORT_IPHONE_PHOTO_EXTENSIONS.includes(ext) || (type.startsWith('image/') && hasKnownExtension);
+}
+
+function photoIdentity(file) {
+    return [file.name || '', file.size || 0, file.lastModified || 0, file.type || ''].join('|');
+}
+
+function mergePhotoSelection(currentFiles, nextFiles) {
+    const merged = [...currentFiles];
+    const seen = new Set(merged.map(photoIdentity));
+    [...nextFiles].forEach((file) => {
+        const key = photoIdentity(file);
+        if (!seen.has(key)) {
+            seen.add(key);
+            merged.push(file);
+        }
+    });
+    return merged;
+}
+
+function renderSelectedPhotos(files = selectedReportPhotos) {
+    if (files.length) {
+        fileName.textContent = `${files.length} файл(ов): ${files.map(f => f.name || 'photo').join(', ')}`;
+    } else {
+        fileName.textContent = 'Файлы не выбраны';
+    }
+}
+
 function validatePhotos(fileList) {
     const files = [...fileList];
     if (files.length > MAX_REPORT_PHOTOS) {
         return { valid: false, files: files.slice(0, MAX_REPORT_PHOTOS), message: `✗ Можно прикрепить не больше ${MAX_REPORT_PHOTOS} фото` };
     }
-    const invalidType = files.find(file => !REPORT_PHOTO_TYPES.includes(file.type));
+    const invalidType = files.find(file => !isAllowedReportPhoto(file));
     if (invalidType) {
-        return { valid: false, files, message: `✗ ${invalidType.name}: можно загружать только изображения JPG, PNG, WEBP, GIF или HEIC` };
+        return { valid: false, files, message: `✗ ${invalidType.name}: можно загружать только изображения JPG, PNG, WEBP, GIF, HEIC или HEIF` };
     }
     const oversized = files.find(file => file.size > MAX_REPORT_PHOTO_SIZE);
     if (oversized) {
-        return { valid: false, files, message: `✗ ${oversized.name}: фото больше 10 МБ` };
+        return { valid: false, files, message: `✗ ${oversized.name}: фото больше 50 МБ` };
     }
     return { valid: true, files, message: '' };
 }
 
 photos.addEventListener('change', () => {
-    const validation = validatePhotos(photos.files);
-    const fileList = validation.files;
-    if (fileList.length) {
-        fileName.textContent = `${fileList.length} файл(ов): ${fileList.map(f => f.name).join(', ')}`;
-    } else {
-        fileName.textContent = 'Файлы не выбраны';
-    }
+    const mergedFiles = mergePhotoSelection(selectedReportPhotos, photos.files);
+    const validation = validatePhotos(mergedFiles);
+    selectedReportPhotos = validation.files;
+    renderSelectedPhotos();
+    photos.value = '';
+    updateProgress();
     if (!validation.valid) setMessage(validation.message, 'error');
 });
 
@@ -153,10 +259,11 @@ async function submitReportForm(e) {
     const selectedFio = fioSelect.value.trim();
     const selectedCity = citySelect.value.trim();
     const online = document.querySelector('input[name="online"]:checked');
-    const photoValidation = validatePhotos(photos.files);
+    const photoValidation = validatePhotos(selectedReportPhotos);
     const files = photoValidation.files;
     const machineNumber = machine.value.trim();
     const categoryValue = category.value;
+    const isVobler = isVoblerCategory(categoryValue);
 
     if (!selectedCity) {
         showError(citySelect, '✗ Выберите город');
@@ -189,7 +296,12 @@ async function submitReportForm(e) {
     }
 
     if (!online) {
-        setMessage('✗ Укажите, в сети ли аппарат', 'error');
+        setMessage(isVobler ? '✗ Укажите, обработан ли воблер' : '✗ Укажите, в сети ли аппарат', 'error');
+        return;
+    }
+
+    if (isVobler && online.value === 'Не обработан' && !comment.value.trim()) {
+        showError(comment, '✗ Укажите причину в комментарии');
         return;
     }
 
@@ -208,25 +320,37 @@ async function submitReportForm(e) {
     setMessage('⏳ Отправляем...', 'loading');
 
     try {
-        const submitResult = await ReportFormApi.requestJsonWithFallback(SUBMIT_ENDPOINTS, { method: 'POST', body: formData });
+        const submitResult = await ReportFormApi.requestJsonWithFallback(SUBMIT_ENDPOINTS, { method: 'POST', body: formData, timeout: REPORT_FORM_SUBMIT_TIMEOUT_MS });
         const result = submitResult.data || {};
 
         if (submitResult.ok && result.success) {
             setMessage('✓ Форма успешно отправлена!', 'success');
             showToast('✅ Форма успешно отправлена');
             rf.reset();
-            fileName.textContent = 'Файлы не выбраны';
+            selectedReportPhotos = [];
+            photos.value = '';
+            renderSelectedPhotos();
+            updateCommentCounter();
+            updateVoblerMode();
             setTimeout(() => init(), 1000);
         } else {
             setMessage('✗ ' + (result.error || 'Ошибка при отправке формы'), 'error');
         }
     } catch (error) {
         console.error('Ошибка отправки:', error);
-        setMessage('✗ Ошибка соединения с сервером', 'error');
+        setMessage(error?.message ? `✗ ${error.message}` : '✗ Ошибка соединения с сервером', 'error');
     }
 }
 
 rf.addEventListener('submit', submitReportForm);
+category?.addEventListener('change', updateVoblerMode);
+comment?.addEventListener('input', () => { updateCommentCounter(); updateVoblerMode(); });
+machine?.addEventListener('input', updateProgress);
+fioSelect?.addEventListener('change', updateProgress);
+citySelect?.addEventListener('change', updateProgress);
+onlineYes?.addEventListener('change', updateVoblerMode);
+onlineNo?.addEventListener('change', updateVoblerMode);
 if (retryConfig) retryConfig.addEventListener('click', init);
-
+updateCommentCounter();
+updateProgress();
 init();

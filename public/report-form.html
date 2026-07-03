@@ -5,64 +5,81 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Форма обращения</title>
     <link rel="stylesheet" href="/style.css">
-    
 </head>
-<body>
-<main class="rf-wrap">
-    <section class="rf-card app-mobile-card">
-        <h2 class="rf-title">Форма обращения</h2>
-        <div class="settings-subtitle rf-subtitle">Используется общий стиль сайта: поля, кнопки, загрузка файлов.</div>
-        
-        <form id="rf" class="rf-grid app-mobile-filter-grid">
-            <div>
-                <label class="rf-label">* Город</label>
-                <select id="citySelect" class="rf-select app-mobile-select" required aria-describedby="msg"><option value="">Загрузка городов...</option></select>
-            </div>
-
-            <div>
-                <label class="rf-label">* ФИО</label>
-                <select id="fioSelect" class="rf-select app-mobile-select" required aria-describedby="msg"><option value="">Загрузка списка ФИО...</option></select>
-            </div>
-            
-            <div>
-                <label class="rf-label">* Номер аппарата</label>
-                <input id="machine" class="rf-input app-mobile-input" required>
-            </div>
-            
-            <div>
-                <label class="rf-label">* Категория</label>
-                <select id="category" class="rf-select app-mobile-select" required aria-describedby="msg"><option value="">Загрузка категорий...</option></select>
-            </div>
-            
-            <div class="full">
-                <label class="rf-label">* Фото аппарата</label>
-                <div class="rf-file">
-                    <label for="photos" class="rf-file-btn">📎 Прикрепить фото</label>
-                    <input id="photos" type="file" accept="image/*" multiple required>
-                    <span id="fileName" class="settings-subtitle">Файлы не выбраны</span>
-                </div>
-            </div>
-            
-            <div class="full">
-                <label class="rf-label">* Аппарат в сети?</label>
-                <div class="rf-radio">
-                    <label><input type="radio" name="online" value="Да" required> Да</label>
-                    <label><input type="radio" name="online" value="Нет"> Нет</label>
-                </div>
-            </div>
-            
-            <div class="full">
-                <label class="rf-label">Комментарий</label>
-                <textarea id="comment" class="rf-text"></textarea>
-            </div>
-            
-            <div class="full">
-                <button class="rf-submit app-mobile-action" type="submit">Отправить</button>
-                <div id="msg" class="rf-msg" role="status" aria-live="polite"></div>
-                <button id="retryConfig" class="rf-submit rf-retry is-hidden app-mobile-action" type="button">Повторить загрузку списков</button>
-            </div>
-        </form>
+<body class="rf-page">
+<main class="rf-wrap rf-modern-wrap">
+    <section class="rf-hero">
+        <div class="rf-hero-icon" aria-hidden="true">📋</div>
+        <div class="rf-hero-text">
+            <h1 class="rf-title">Форма обращения</h1>
+            <p class="rf-subtitle">Заполните форму ниже, чтобы отправить обращение в поддержку</p>
+        </div>
+        <div class="rf-progress-card" aria-live="polite">
+            <div class="rf-progress-ring"><span id="rfProgressPercent">0%</span></div>
+            <div><b>Заполнено</b><span id="rfProgressText">0 из 10 полей</span></div>
+        </div>
     </section>
+
+    <form id="rf" class="rf-modern-form" novalidate>
+        <section class="rf-section-card app-mobile-card">
+            <header class="rf-section-head">
+                <span class="rf-section-icon">📍</span>
+                <span><b>Основная информация</b><small>Укажите ваш город и ФИО</small></span>
+            </header>
+            <div class="rf-two-grid">
+                <label class="rf-field"><span class="rf-label">Город <i>*</i></span><span class="rf-control-icon">🏢</span><select id="citySelect" class="rf-select app-mobile-select" required aria-describedby="msg"><option value="">Загрузка городов...</option></select></label>
+                <label class="rf-field"><span class="rf-label">ФИО <i>*</i></span><span class="rf-control-icon">👤</span><select id="fioSelect" class="rf-select app-mobile-select" required aria-describedby="msg"><option value="">Загрузка списка ФИО...</option></select></label>
+            </div>
+        </section>
+
+        <section class="rf-section-card app-mobile-card">
+            <header class="rf-section-head">
+                <span class="rf-section-icon">🖥️</span>
+                <span><b>Информация об аппарате</b><small>Данные о вашем аппарате</small></span>
+            </header>
+            <div class="rf-two-grid">
+                <label class="rf-field"><span class="rf-label">Номер аппарата</span><span class="rf-control-icon">#</span><input id="machine" class="rf-input app-mobile-input" placeholder="Введите номер аппарата"></label>
+                <label class="rf-field"><span class="rf-label">Категория <i>*</i></span><span class="rf-control-icon">🏷️</span><select id="category" class="rf-select app-mobile-select" required aria-describedby="msg"><option value="">Загрузка категорий...</option></select></label>
+            </div>
+            <div class="rf-media-grid">
+                <div>
+                    <label id="photoLabel" class="rf-label">Фото аппарата <i>*</i></label>
+                    <label for="photos" class="rf-dropzone" id="photoDropzone">
+                        <span class="rf-upload-icon">☁️</span>
+                        <b>Перетащите фото сюда</b>
+                        <small>или</small>
+                        <span class="rf-file-btn">Выбрать файл</span>
+                    </label>
+                    <input id="photos" type="file" accept="image/*,.heic,.heif" multiple>
+                    <span id="fileName" class="rf-file-name">Файлы не выбраны</span>
+                </div>
+                <aside class="rf-requirements">
+                    <b>ⓘ Требования к фото</b>
+                    <ul><li>Формат: JPG, PNG, WEBP, GIF, HEIC/HEIF</li><li>Размер: не более 50 МБ</li><li>Можно прикрепить до 5 фото</li></ul>
+                </aside>
+            </div>
+            <div class="rf-status-block">
+                <span id="onlineTitle" class="rf-label">Аппарат в сети?</span>
+                <div class="rf-radio" role="radiogroup" aria-labelledby="onlineTitle">
+                    <label class="rf-choice"><input id="onlineYes" type="radio" name="online" value="Да" required><span>✓</span><b id="onlineYesText">Да</b></label>
+                    <label class="rf-choice"><input id="onlineNo" type="radio" name="online" value="Нет"><span>×</span><b id="onlineNoText">Нет</b></label>
+                </div>
+            </div>
+        </section>
+
+        <section class="rf-section-card app-mobile-card">
+            <header class="rf-section-head">
+                <span class="rf-section-icon is-purple">💬</span>
+                <span><b>Дополнительная информация</b><small>Расскажите подробнее о вашем обращении</small></span>
+            </header>
+            <label class="rf-field is-textarea"><span id="commentLabel" class="rf-label">Комментарий</span><textarea id="comment" class="rf-text" maxlength="500" placeholder="Опишите вашу ситуацию как можно подробнее..."></textarea><em id="commentCounter">0 / 500</em></label>
+        </section>
+
+        <button class="rf-submit app-mobile-action" type="submit">✈️ Отправить обращение</button>
+        <div id="msg" class="rf-msg" role="status" aria-live="polite"></div>
+        <button id="retryConfig" class="rf-submit rf-retry is-hidden app-mobile-action" type="button">Повторить загрузку списков</button>
+        <div class="rf-safe-note">🔒 Ваши данные защищены и не передаются третьим лицам</div>
+    </form>
 </main>
 <div id="rfToast" class="rf-toast" role="status" aria-live="polite"></div>
 

@@ -1,0 +1,26 @@
+<!DOCTYPE html><html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Карта задач</title><link rel="stylesheet" href="/style.css">
+<script src="https://api-maps.yandex.ru/2.1/?apikey=7e1bbcc2-e14b-4fc1-8585-6e8a5dd8cca4&lang=ru_RU"></script>
+</head><body data-page="tasks-map-public">
+  <main class="public-polygon-map-page">
+    <section class="public-polygon-map-card">
+      <div class="public-map-hero">
+        <p class="public-map-kicker">Карта задач</p>
+        <h1>Задачи по полигонам</h1>
+        <p>Источник задач — <code>data/task.csv</code> или <code>data/task.cvs</code>, координаты подтягиваются из свежего <code>vendings*.csv</code>.</p>
+      </div>
+      <div class="public-polygon-map-controls">
+        <label class="app-field">Город<select id="tasksMapCity" class="app-mobile-select"><option value="Москва" selected>Москва</option></select></label>
+        <label class="app-field">Полигон<select id="tasksMapPolygon" class="app-mobile-select"><option value="Катки.geojson" selected>Катки</option></select></label>
+        <label class="app-field">Тип задачи<select id="tasksMapType" class="app-mobile-select"><option value="" selected>Все задачи</option><option value="charging_search">Поиск зарядки</option><option value="nrp">NRP</option><option value="device_diagnostics">Диагностика аппарата</option><option value="wrapping_and_branding">Оклейка и брейдинг</option><option value="modular_repair">Модульный ремонт</option><option value="charging_diagnostics">Диагностика зарядки</option></select></label>
+        <button id="tasksMapRefresh" class="nrp-btn public-map-refresh app-mobile-action" type="button">Обновить карту</button>
+        <span id="tasksMapStatus" class="nrp-table-status" role="status" aria-live="polite">Загружаем фильтры...</span>
+      </div>
+      <div id="tasksMap" class="public-polygon-map" role="img" aria-label="Карта задач по выбранному полигону"></div>
+      <div class="polygon-stats-map-legend tasks-map-legend"><span><i class="is-task-green"></i>1 день</span><span><i class="is-task-yellow"></i>2 дня</span><span><i class="is-task-red"></i>3+ дня</span></div>
+    </section>
+  </main>
+<script src="/apiClient.js"></script>
+<script src="/tasks-map.js"></script>
+</body></html>

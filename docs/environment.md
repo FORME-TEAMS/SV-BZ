@@ -25,6 +25,6 @@
 
 ## Paths and env loading
 
-- `WORKSHIFTS_DIR` — каталог источника workshifts, по умолчанию Windows downloads path.
+- `WORKSHIFTS_DIR` — каталог источника workshifts, по умолчанию `data/` в корне проекта.
 - `ENV_FILE` / `DOTENV_CONFIG_PATH` — явный путь к `.env`.
 - `APP_ROOT` / `PROJECT_ROOT` — дополнительные корни для поиска `.env`.

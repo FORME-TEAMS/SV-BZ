@@ -5,7 +5,7 @@ const vm = require('vm');
 function loadWithSearch(search) {
   const context = {
     window: {
-      location: { search, pathname: '/tasks.html' },
+      location: { search, pathname: '/red-list.html' },
       history: {
         replaceState(_a, _b, url) {
           context._lastUrl = url;

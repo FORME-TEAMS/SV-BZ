@@ -117,7 +117,7 @@ async function requestText(baseUrl, route, options = {}) {
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.fioOptionsByCity['Москва'], ['Иван Иванов']);
     assert.deepStrictEqual(res.data.fioOptionsByCity['Санкт-Петербург'], ['Петр Петров']);
-    assert.deepStrictEqual(res.data.categoryOptions, config.categoryOptions);
+    assert.deepStrictEqual(res.data.categoryOptions, ['NRP', 'Другое', 'Воблеры']);
     assert.ok(res.data.cityOptions.includes('Москва'));
     assert.strictEqual(res.data.citySource, 'cityDirectory');
     assert.ok(res.data.cityDirectory.some((city) => city.key === 'moscow' && city.name === 'Москва'));
@@ -183,6 +183,7 @@ async function requestText(baseUrl, route, options = {}) {
     res = await request(baseUrl, '/api/report-form/config', { method: 'PUT', body: { fioOptionsByCity: { 'Москва': ['Иван Иванов'], 'Санкт-Петербург': ['Петр Петров'], 'Сочи': [] }, categoryOptions: ['NRP'] } });
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.config.cityOptions, ['Москва', 'Санкт-Петербург', 'Сочи']);
+    assert.deepStrictEqual(res.data.config.categoryOptions, ['NRP', 'Воблеры']);
     assert.ok(auditLogs.some((log) => log.entityType === 'report_form_config' && log.action === 'update'));
 
     res = await request(baseUrl, '/api/report-form/submissions/1/status', { method: 'PATCH', body: { status: 'in_progress' } });
@@ -221,7 +222,7 @@ async function requestText(baseUrl, route, options = {}) {
     wrongCityFioForm.append('machineNumber', 'B-003');
     wrongCityFioForm.append('category', 'NRP');
     wrongCityFioForm.append('online', 'Да');
-    wrongCityFioForm.append('photos', new Blob(['fake png'], { type: 'image/png' }), 'photo.png');
+    wrongCityFioForm.append('photos', new Blob(['fake heic'], { type: 'application/octet-stream' }), 'photo.HEIC');
     res = await request(baseUrl, '/api/public/report-form/submit', { method: 'POST', body: wrongCityFioForm, headers: { 'x-forwarded-for': '198.51.100.2' } });
     assert.strictEqual(res.status, 400);
     assert.match(res.data.error, /ФИО не относится/);
@@ -246,7 +247,7 @@ async function requestText(baseUrl, route, options = {}) {
     validSubmitForm.append('category', ' NRP ');
     validSubmitForm.append('online', 'Да');
     validSubmitForm.append('description', ' trim check ');
-    validSubmitForm.append('photos', new Blob(['fake png'], { type: 'image/png' }), 'photo.png');
+    validSubmitForm.append('photos', new Blob(['fake jpeg without ext'], { type: 'image/jpeg' }), 'blob');
     res = await request(baseUrl, '/api/public/report-form/submit', { method: 'POST', body: validSubmitForm, headers: { 'x-forwarded-for': '198.51.100.4' } });
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.city, 'Москва');

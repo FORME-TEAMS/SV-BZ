@@ -96,17 +96,29 @@ function matchedOriginalRows(upload, matchedKeys) {
     return true;
   });
 }
-function buildFilteredOriginalCsv(upload, matchedKeys) {
-  const chunks = [];
-  if (upload.hasBom) chunks.push('\uFEFF');
-  chunks.push(upload.headerRaw || (upload.headers || []).join(upload.delimiter || ','));
-  const matchedRows = matchedOriginalRows(upload, matchedKeys);
-  if (matchedRows.length) chunks.push(upload.headerSeparator || '\n');
-  matchedRows.forEach((row, index) => {
-    chunks.push(row.raw);
-    if (index < matchedRows.length - 1) chunks.push(row.separator || '\n');
+function mapExportCell(value = '') {
+  const text = normalizeText(value).replace(/[\r\n]+/g, ' ');
+  return /[",]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+function mapExportDescription(machine = {}) {
+  const title = machine.placeName || machine.name || '';
+  const address = machine.address || '';
+  if (title && address) return `${title} / ${address}`;
+  return title || address || '';
+}
+function buildFilteredOriginalCsv(_upload, _matchedKeys, machines = []) {
+  const rows = ['Широта,Долгота,Описание,Подпись'];
+  machines.forEach((machine) => {
+    const lat = Number.isFinite(machine.lat) ? String(machine.lat) : '';
+    const lon = Number.isFinite(machine.lon) ? String(machine.lon) : '';
+    rows.push([
+      lat,
+      lon,
+      mapExportCell(mapExportDescription(machine)),
+      mapExportCell(machine.displayNumber)
+    ].join(','));
   });
-  return chunks.join('');
+  return rows.join('\n');
 }
 function parseVendings(filePath) {
   const parsed = parseCsvFileCached(filePath, { headers: true });
@@ -183,6 +195,7 @@ function buildPolygonMachineFilter({ selectedPolygons = [], uploadBuffer, upload
 
   const polygonResults = Array.from(byPolygon.values()).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru'));
   const filteredRows = matchedOriginalRows(upload, matchedKeys);
+  const sortedMachines = matched.sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru') || normalizeMachine(a.displayNumber).localeCompare(normalizeMachine(b.displayNumber), 'ru', { numeric: true }));
   return {
     success: true,
     vendingsFile: vendings.name,
@@ -195,8 +208,8 @@ function buildPolygonMachineFilter({ selectedPolygons = [], uploadBuffer, upload
     missingInVendingsCount: missingInVendings.length,
     invalidCoordinatesCount: invalidCoordinates.length,
     polygons: polygonResults,
-    machines: matched.sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru') || normalizeMachine(a.displayNumber).localeCompare(normalizeMachine(b.displayNumber), 'ru', { numeric: true })),
-    filteredCsv: buildFilteredOriginalCsv(upload, matchedKeys),
+    machines: sortedMachines,
+    filteredCsv: buildFilteredOriginalCsv(upload, matchedKeys, sortedMachines),
     originalFileName: upload.fileName,
     originalHeaders: upload.headers,
     stationColumnIndex: upload.stationIdx,

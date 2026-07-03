@@ -4,27 +4,27 @@ const PUBLIC_PAGE_ASSET_PATHS = new Set([
   '/report-form-api.js',
   '/apiClient.js',
   '/report-form.js',
-  '/location-booking',
-  '/location-booking.html',
-  '/location-booking.js',
   '/polygon-stats-map',
   '/polygon-stats-map.html',
   '/polygon-stats-map.js',
+  '/tasks-map',
+  '/tasks-map.html',
+  '/tasks-map.js',
   '/style.css',
 ]);
 
 const PUBLIC_API_PREFIXES = [
   '/api/public/report-form',
-  '/api/public/location-bookings',
 ];
 
 const PUBLIC_API_PATHS = new Set([
   '/api/polygon-stats/public-map',
+  '/api/polygon-stats/polygons',
+  '/api/tasks-map/tasks',
 ]);
 
 const ACTION_AUTH_BYPASS_PREFIXES = [
   '/public/report-form',
-  '/public/location-bookings',
   ...PUBLIC_API_PREFIXES,
 ];
 
@@ -32,6 +32,8 @@ const ACTION_AUTH_BYPASS_PATHS = new Set([
   '/login',
   '/logout',
   '/polygon-stats/public-map',
+  '/polygon-stats/polygons',
+  '/tasks-map/tasks',
   ...PUBLIC_API_PATHS,
 ]);
 
@@ -40,23 +42,20 @@ const MODULE_RULES = [
   { module: 'nrp', prefixes: ['/api/nrp'], paths: ['/nrp', '/nrp.html'] },
   {
     module: 'heatmap',
-    prefixes: ['/api/heatmap', '/api/availability-map', '/api/polygon-stats', '/api/daily-check', '/api/polygon-machine-filter'],
+    prefixes: ['/api/heatmap', '/api/polygon-stats', '/api/polygon-machine-filter'],
     paths: [
       '/heatmap', '/heatmap.html',
-      '/availability-map', '/availability-map.html',
       '/polygon-stats', '/polygon-stats.html',
-      '/daily-check', '/daily-check.html',
       '/polygon-machine-filter', '/polygon-machine-filter.html',
     ],
   },
   {
     module: 'slots',
-    prefixes: ['/api/bookings', '/api/location-bookings'],
-    paths: ['/', '/index.html', '/schedule', '/schedule.html', '/location-booking-admin', '/location-booking-admin.html', '/supervisor-schedule', '/supervisor-schedule.html'],
+    prefixes: ['/api/bookings'],
+    paths: ['/', '/index.html', '/schedule', '/schedule.html', '/supervisor-schedule', '/supervisor-schedule.html'],
   },
   { module: 'salary', prefixes: ['/api/salary'], paths: ['/salary', '/salary.html'] },
   { module: 'compensations', prefixes: ['/api/compensations'], paths: ['/compensations', '/compensations.html'] },
-  { module: 'consumables', prefixes: ['/api/consumables'], paths: ['/consumables', '/consumables.html'] },
   { module: 'redList', prefixes: ['/api/red-list'], paths: ['/red-list', '/red-list.html'] },
   { module: 'reportForms', prefixes: ['/api/report-form'], paths: ['/report-form-admin', '/report-form-admin.html'] },
 ];

@@ -18,9 +18,7 @@
       salary: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="M11 9.5h1.5A1.5 1.5 0 0 1 14 11m-3-1.5H9.5A1.5 1.5 0 0 0 8 11v.5A1.5 1.5 0 0 0 9.5 13h3a1.5 1.5 0 0 1 1.5 1.5v.5a1.5 1.5 0 0 1-1.5 1.5H11m0-7V8m0 8.5H9.5A1.5 1.5 0 0 1 8 15m3 1.5V18"/><path d="M12 4.055A9 9 0 1 0 19.945 12M18.5 2v7M22 5.5h-7"/></g></svg>',
       supervisorSchedule: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M8 4h8M6 8h12M7 12h10M9 16h6M10 20h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M5 4h14v16H5z" stroke="currentColor" stroke-width="1.8"/></svg>',
       schedule: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="16" height="15" rx="3" stroke="currentColor" stroke-width="1.8"/><path d="M8 3v4M16 3v4M4 10h16M8 14h3M13 14h3M8 17h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-      tasks: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M8 7h8M8 12h8M8 17h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="4" y="3" width="16" height="18" rx="3" stroke="currentColor" stroke-width="1.8"/></svg>',
       compensations: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 3v18M8 7.5h5.5a2.5 2.5 0 0 1 0 5H10.5a2.5 2.5 0 0 0 0 5H16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-      consumables: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 7.5 12 12l8-4.5M12 12v9" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
       red: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 3l9 16H3L12 3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="16" r="1" fill="currentColor"/></svg>',
       nrp: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"><circle cx="12" cy="12" r="10"/><path d="M9 16h6m-5-5L8.5 9.5m0 0L7 8m1.5 1.5L7 11m1.5-1.5L10 8m7 3l-1.5-1.5m0 0L14 8m1.5 1.5L14 11m1.5-1.5L17 8"/></g></svg>',
       heatmap: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>',
@@ -32,23 +30,18 @@
     const groups = [
       { title: 'Операции', items: [
         ['navSlotsNrp', 'slots', 'Слоты', '/', 'slots', true],
-        ['navTasksDesktop', 'tasks', 'Задачи', '/tasks', 'tasks', true],
         ['navScheduleDesktop', 'schedule', 'График', '/schedule', 'schedule', true],
         ['navSupervisorScheduleDesktop', 'supervisor-schedule', 'График СВ', '/supervisor-schedule', 'supervisorSchedule', true],
-        ['navLocationBookingsDesktop', 'location-booking-admin', 'Записи локаций', '/location-booking-admin', 'availability', false],
         ['navNrpDesktop', 'nrp', 'NRP', '/nrp', 'nrp', true]
       ]},
       { title: 'Деньги и склад', items: [
         ['navSalaryNrp', 'salary', 'Зарплата', '/salary', 'salary', false],
         ['navCompensationsDesktop', 'compensations', 'Компенсации', '/compensations', 'compensations', false],
-        ['navConsumablesDesktop', 'consumables', 'Расходники', '/consumables', 'consumables', false],
         ['navRedListDesktop', 'red-list', 'Красный список', '/red-list', 'red', false]
       ]},
       { title: 'Карты и аналитика', items: [
         ['navHeatmapDesktop', 'heatmap', 'Тепловая карта', '/heatmap', 'heatmap', true],
-        ['navAvailabilityMapDesktop', 'availability-map', 'Карта SLA', '/availability-map', 'availability', false],
         ['navPolygonStatsDesktop', 'polygon-stats', 'Статистика полигонов', '/polygon-stats', 'stats', false],
-        ['navDailyCheckDesktop', 'daily-check', 'Чекинг дня', '/daily-check', 'availability', false],
         ['navStreetWorkersDesktop', 'street-workers', 'Уличники', '/street-workers', 'availability', false]
       ]},
       { title: 'Администрирование', items: [

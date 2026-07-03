@@ -15,10 +15,22 @@ const dataDir = path.join(process.cwd(), 'data');
 const uploadsDir = path.join(process.cwd(), 'uploads', 'report-form');
 const submissionsPath = path.join(dataDir, 'report_form_submissions.json');
 const MAX_REPORT_PHOTOS = 5;
-const MAX_REPORT_PHOTO_SIZE = 10 * 1024 * 1024;
+const MAX_REPORT_PHOTO_SIZE = 50 * 1024 * 1024;
 const REPORT_FORM_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const REPORT_FORM_RATE_LIMIT_MAX = 10;
 const ALLOWED_PHOTO_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif']);
+const IPHONE_PHOTO_EXTENSIONS = new Set(['.heic', '.heif']);
+const PHOTO_MIME_EXTENSIONS = {
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'image/heic': '.heic',
+  'image/heif': '.heif',
+  'image/heic-sequence': '.heic',
+  'image/heif-sequence': '.heif',
+};
 const submitRateBuckets = new Map();
 const SUBMISSION_STATUSES = reportFormDb.SUBMISSION_STATUSES || ['new', 'in_progress', 'done', 'rejected'];
 
@@ -242,6 +254,16 @@ function publicReportFormConfig(config = {}) {
   };
 }
 
+function ensureReportCategoryOptions(options = []) {
+  const values = [...new Set((options || []).map((v)=>String(v||'').trim()).filter(Boolean))];
+  if (!values.some((value) => /воблер/i.test(value))) values.push('Воблеры');
+  return values;
+}
+
+function isVoblerCategory(value = '') {
+  return /воблер/i.test(String(value || ''));
+}
+
 function normalizeConfig(config){
   const fioOptionsByCity = normalizeFioOptionsByCity(config);
   const fioOptions = flattenFioOptionsByCity(fioOptionsByCity);
@@ -250,7 +272,7 @@ function normalizeConfig(config){
     fioOptions,
     fioOptionsByCity,
     cityOptions: reportFormCities(),
-    categoryOptions: categoryOptions.length ? [...new Set(categoryOptions)] : ['NRP', 'Другое'],
+    categoryOptions: ensureReportCategoryOptions(categoryOptions.length ? categoryOptions : ['NRP', 'Другое']),
   };
   normalized.citySource = 'cityDirectory';
   normalized.cityDirectory = reportFormCityDirectorySnapshot();
@@ -262,13 +284,23 @@ function normalizeConfig(config){
 }
 fs.mkdirSync(uploadsDir, { recursive: true });
 
+function reportPhotoExtension(file = {}) {
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  if (ALLOWED_PHOTO_EXTENSIONS.has(ext)) return ext;
+  return PHOTO_MIME_EXTENSIONS[String(file.mimetype || '').toLowerCase()] || '';
+}
+
 const upload = multer({
-  storage: multer.diskStorage({ destination: (_r,_f,cb)=>cb(null,uploadsDir), filename: (_r,f,cb)=>cb(null, `${Date.now()}_${Math.random().toString(36).slice(2)}${path.extname(f.originalname||'')}`) }),
+  storage: multer.diskStorage({ destination: (_r,_f,cb)=>cb(null,uploadsDir), filename: (_r,f,cb)=>cb(null, `${Date.now()}_${Math.random().toString(36).slice(2)}${reportPhotoExtension(f)}`) }),
   limits: { fileSize: MAX_REPORT_PHOTO_SIZE, files: MAX_REPORT_PHOTOS },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase();
-    if (!String(file.mimetype || '').startsWith('image/') || !ALLOWED_PHOTO_EXTENSIONS.has(ext)) {
-      return cb(new Error('Можно загружать только изображения JPG, PNG, WEBP, GIF или HEIC'));
+    const mime = String(file.mimetype || '').toLowerCase();
+    const hasAllowedExtension = ALLOWED_PHOTO_EXTENSIONS.has(ext);
+    const hasAllowedMime = Boolean(PHOTO_MIME_EXTENSIONS[mime]);
+    const isIphonePhoto = IPHONE_PHOTO_EXTENSIONS.has(ext);
+    if ((!hasAllowedExtension && !hasAllowedMime) || (!hasAllowedMime && !isIphonePhoto)) {
+      return cb(new Error('Можно загружать только изображения JPG, PNG, WEBP, GIF или HEIC/HEIF'));
     }
     cb(null, true);
   }
@@ -311,7 +343,7 @@ async function loadConfig() {
   if (await reportFormDb.isReady()) {
     return normalizeConfig(await reportFormDb.getConfig());
   }
-  return normalizeConfig(readJson(legacyConfigPath, { fioOptions: [], categoryOptions: ['NRP', 'Другое'] }));
+  return normalizeConfig(readJson(legacyConfigPath, { fioOptions: [], categoryOptions: ['NRP', 'Другое', 'Воблеры'] }));
 }
 
 async function saveConfig(config) {
@@ -357,6 +389,11 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   if (!photos.length) {
     await auditPublicSubmit(req, 'validation_error', { reason: 'missing_photo', city: normalizedCity });
     return res.status(400).json({ error:'Минимум 1 фото обязательно' });
+  }
+  if (isVoblerCategory(categoryValue) && onlineValue === 'Не обработан' && !descriptionValue) {
+    cleanupUploadedFiles(req.files || []);
+    await auditPublicSubmit(req, 'validation_error', { reason: 'vobler_unprocessed_reason_required', city: normalizedCity, category: categoryValue });
+    return res.status(400).json({ error:'Укажите причину в комментарии для необработанного воблера' });
   }
   const config = await loadConfig();
   const cityOptions = Array.isArray(config.cityOptions) ? config.cityOptions : [];
@@ -493,7 +530,7 @@ router.put('/report-form/config', async (req,res)=>{
     const c = {
       fioOptionsByCity: submittedFioByCity || current.fioOptionsByCity || {},
       fioOptions: submittedFio && submittedFio.length ? submittedFio : (current.fioOptions || []),
-      categoryOptions: submittedCategories && submittedCategories.length ? submittedCategories : (current.categoryOptions || ['NRP', 'Другое']),
+      categoryOptions: submittedCategories && submittedCategories.length ? submittedCategories : ensureReportCategoryOptions(current.categoryOptions || ['NRP', 'Другое']),
     };
 
     const config = await saveConfig(c);

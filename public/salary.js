@@ -50,14 +50,14 @@
         if (!emp.dailyData || emp.dailyData.length === 0) {
             return '<div class="daily-details"><div class="daily-title">Нет данных по дням</div></div>';
         }
-        
+
         // Сортируем даты по убыванию
         const sortedDaily = [...emp.dailyData].sort((a, b) => {
             const [da, ma, ya] = a.date.split('.');
             const [db, mb, yb] = b.date.split('.');
             return new Date(yb, mb - 1, db) - new Date(ya, ma - 1, da);
         });
-        
+
         return `
             <div class="daily-details">
                 <div class="daily-title">
@@ -103,22 +103,22 @@
 
     async function calculateSalary(interval, fileType, city, calculateBtn, statsContainer, resultsContainer, isMobile = false) {
         if (!salaryState.currentFile) return;
-        
+
         const validation = window.SalaryEvents.validateSalaryFile(salaryState.currentFile);
         if (!validation.valid) {
             AppUI.notify(validation.message, 'warning');
             window.SalaryRender.renderSalaryEmptyState(resultsContainer, validation.message);
             return;
         }
-        
+
         resultsContainer.innerHTML = `<div class="loading-state">⏳ Рассчитываем зарплату...<br>${renderSalaryCityPreviewHtml(city, fileType, salaryState.currentFile)}</div>`;
-        
+
         try {
             const uploadAction = () => window.SalaryApi.uploadSalaryFile({ file: salaryState.currentFile, interval, fileType, city });
             const data = window.AppRuntime?.withApiAction
                 ? await window.AppRuntime.withApiAction(uploadAction, { button: calculateBtn, loadingText: 'Рассчитываем...' })
                 : await uploadAction();
-            
+
             if (data.success) {
                 salaryState.currentReportData = data;
                 salaryState.expandedRows.clear();
@@ -187,7 +187,7 @@
         const hours = Math.floor(stats.totalExecutionTime / 60);
         const minutes = stats.totalExecutionTime % 60;
         const timeStr = hours > 0 ? `${hours}ч ${minutes}м` : `${minutes}м`;
-        
+
         container.innerHTML = `
             <div class="salary-source-info">${window.SalaryRender.renderSalarySourceInfo(salaryState.currentReportData?.salarySettings, salaryState.currentReportData?.salarySettingsSource)}</div>
             ${renderCityStats(salaryState.currentReportData)}
@@ -251,19 +251,19 @@
                         </thead>
                         <tbody>
         `;
-        
+
         for (const emp of data.employees) {
             const hoursEmp = Math.floor(emp.totalExecutionTime / 60);
             const minutesEmp = emp.totalExecutionTime % 60;
             const timeStr = hoursEmp > 0 ? `${hoursEmp}ч ${minutesEmp}м` : `${minutesEmp}м`;
             const isExpanded = salaryState.expandedRows.has(emp.fio);
-            
+
             let specShort = '';
             if (emp.specialization === 'engineering') specShort = 'ИНЖ';
             else if (emp.specialization === 'iot') specShort = 'IoT';
             else if (emp.specialization === 'courier') specShort = 'КУР';
             else specShort = 'МУВ';
-            
+
             employeesHtml += `
                 <tr class="employee-row" data-fio="${escapeHtml(emp.fio)}" >
                     <td class="expand-icon-cell">
@@ -284,7 +284,7 @@
                     <td><strong>${emp.totalSum.toLocaleString()} ₽</strong></td>
                 </tr>
             `;
-            
+
             if (isExpanded && emp.dailyData && emp.dailyData.length > 0) {
                 employeesHtml += `
                     <tr class="details-row">
@@ -295,7 +295,7 @@
                 `;
             }
         }
-        
+
         employeesHtml += `
                         </tbody>
                     </table>
@@ -303,7 +303,7 @@
                 <button class="download-btn-salary" type="button" data-salary-download>📥 Скачать отчет CSV</button>
             </div>
         `;
-        
+
         container.innerHTML = employeesHtml;
     }
 
@@ -382,26 +382,26 @@
     const desktopTelegram = document.getElementById('desktopTelegramSalary');
     const desktopNrp = document.getElementById('navNrpDesktop');
     const sidebarTelegram = document.getElementById('sidebarTelegramSalary');
-    
+
     if (desktopSlotsMenu) {
         desktopSlotsMenu.addEventListener('click', (e) => {
             e.stopPropagation();
             desktopSlotsMenu.classList.toggle('open');
         });
     }
-    
+
     if (desktopSlotCourier) {
         desktopSlotCourier.addEventListener('click', () => goToSlots('courier'));
     }
-    
+
     if (desktopSlotEngineer) {
         desktopSlotEngineer.addEventListener('click', () => goToSlots('engineer'));
     }
-    
+
     if (desktopTelegram) desktopTelegram.addEventListener('click', openTelegram);
     if (desktopNrp) desktopNrp.addEventListener('click', goToNrp);
     if (sidebarTelegram) sidebarTelegram.addEventListener('click', openTelegram);
-    
+
     // Mobile navigation
     const mobileSlotsMenu = document.getElementById('mobileSlotsMenuSalary');
     const mobileSlotCourier = document.getElementById('mobileSlotCourierSalary');
@@ -413,47 +413,46 @@
     const mobileSidebar = document.getElementById('mobileSidebarSalary');
     const mobileOverlay = document.getElementById('mobileSidebarOverlaySalary');
     const closeSidebar = document.getElementById('closeSidebarSalary');
-    
+
     if (mobileSlotsMenu) {
         mobileSlotsMenu.addEventListener('click', (e) => {
             e.stopPropagation();
             mobileSlotsMenu.classList.toggle('open');
         });
     }
-    
+
     if (mobileSlotCourier) {
         mobileSlotCourier.addEventListener('click', () => goToSlots('courier'));
     }
-    
+
     if (mobileSlotEngineer) {
         mobileSlotEngineer.addEventListener('click', () => goToSlots('engineer'));
     }
-    
+
     if (mobileTelegram) mobileTelegram.addEventListener('click', openTelegram);
     if (mobileNrp) mobileNrp.addEventListener('click', goToNrp);
-    if (mobileTasks) mobileTasks.addEventListener('click', () => window.location.href = '/tasks');
-    
+
     if (mobileMenuBtn) {
         mobileMenuBtn.addEventListener('click', () => {
             if (mobileSidebar) mobileSidebar.classList.add('open');
             if (mobileOverlay) mobileOverlay.classList.add('open');
         });
     }
-    
+
     if (closeSidebar) {
         closeSidebar.addEventListener('click', () => {
             if (mobileSidebar) mobileSidebar.classList.remove('open');
             if (mobileOverlay) mobileOverlay.classList.remove('open');
         });
     }
-    
+
     if (mobileOverlay) {
         mobileOverlay.addEventListener('click', () => {
             if (mobileSidebar) mobileSidebar.classList.remove('open');
             if (mobileOverlay) mobileOverlay.classList.remove('open');
         });
     }
-    
+
     // Закрытие по Escape
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
