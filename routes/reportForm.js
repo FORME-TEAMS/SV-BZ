@@ -254,6 +254,16 @@ function publicReportFormConfig(config = {}) {
   };
 }
 
+function ensureReportCategoryOptions(options = []) {
+  const values = [...new Set((options || []).map((v)=>String(v||'').trim()).filter(Boolean))];
+  if (!values.some((value) => /воблер/i.test(value))) values.push('Воблеры');
+  return values;
+}
+
+function isVoblerCategory(value = '') {
+  return /воблер/i.test(String(value || ''));
+}
+
 function normalizeConfig(config){
   const fioOptionsByCity = normalizeFioOptionsByCity(config);
   const fioOptions = flattenFioOptionsByCity(fioOptionsByCity);
@@ -262,7 +272,7 @@ function normalizeConfig(config){
     fioOptions,
     fioOptionsByCity,
     cityOptions: reportFormCities(),
-    categoryOptions: categoryOptions.length ? [...new Set(categoryOptions)] : ['NRP', 'Другое'],
+    categoryOptions: ensureReportCategoryOptions(categoryOptions.length ? categoryOptions : ['NRP', 'Другое']),
   };
   normalized.citySource = 'cityDirectory';
   normalized.cityDirectory = reportFormCityDirectorySnapshot();
@@ -333,7 +343,7 @@ async function loadConfig() {
   if (await reportFormDb.isReady()) {
     return normalizeConfig(await reportFormDb.getConfig());
   }
-  return normalizeConfig(readJson(legacyConfigPath, { fioOptions: [], categoryOptions: ['NRP', 'Другое'] }));
+  return normalizeConfig(readJson(legacyConfigPath, { fioOptions: [], categoryOptions: ['NRP', 'Другое', 'Воблеры'] }));
 }
 
 async function saveConfig(config) {
@@ -379,6 +389,11 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   if (!photos.length) {
     await auditPublicSubmit(req, 'validation_error', { reason: 'missing_photo', city: normalizedCity });
     return res.status(400).json({ error:'Минимум 1 фото обязательно' });
+  }
+  if (isVoblerCategory(categoryValue) && onlineValue === 'Не обработан' && !descriptionValue) {
+    cleanupUploadedFiles(req.files || []);
+    await auditPublicSubmit(req, 'validation_error', { reason: 'vobler_unprocessed_reason_required', city: normalizedCity, category: categoryValue });
+    return res.status(400).json({ error:'Укажите причину в комментарии для необработанного воблера' });
   }
   const config = await loadConfig();
   const cityOptions = Array.isArray(config.cityOptions) ? config.cityOptions : [];
@@ -515,7 +530,7 @@ router.put('/report-form/config', async (req,res)=>{
     const c = {
       fioOptionsByCity: submittedFioByCity || current.fioOptionsByCity || {},
       fioOptions: submittedFio && submittedFio.length ? submittedFio : (current.fioOptions || []),
-      categoryOptions: submittedCategories && submittedCategories.length ? submittedCategories : (current.categoryOptions || ['NRP', 'Другое']),
+      categoryOptions: submittedCategories && submittedCategories.length ? submittedCategories : ensureReportCategoryOptions(current.categoryOptions || ['NRP', 'Другое']),
     };
 
     const config = await saveConfig(c);
