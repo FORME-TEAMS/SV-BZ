@@ -6,6 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const bookingsRouter = require('../routes/bookings');
+const { DEFAULT_WORKSHIFTS_DIR } = require('../services/workshiftsSource');
 const { getObservabilitySnapshot } = require('../services/observability');
 
 function listen(app) {
@@ -33,6 +34,7 @@ async function request(baseUrl, route, options = {}) {
     assert.strictEqual(res.data.source, 'local');
     assert.strictEqual(res.data.file.name, 'workshifts_2026_05_15.csv');
     assert.strictEqual(res.data.file.exists, true);
+    assert.ok(!String(res.data.file.path || '').toLowerCase().includes('downloads'));
 
     let zones = await request(`http://127.0.0.1:${server.address().port}`, '/api/bookings/schedule/zones?roleType=engineer');
     assert.strictEqual(zones.status, 200);
@@ -45,6 +47,22 @@ async function request(baseUrl, route, options = {}) {
   } finally {
     server.close();
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  const dataBackedApp = express();
+  const dataCsv = path.join(DEFAULT_WORKSHIFTS_DIR, `workshifts_2099_01_01_${process.pid}.csv`);
+  fs.writeFileSync(dataCsv, 'date;name\n');
+  dataBackedApp.use('/api/bookings', bookingsRouter);
+  const dataBackedServer = await listen(dataBackedApp);
+  try {
+    const dataSource = await request(`http://127.0.0.1:${dataBackedServer.address().port}`, '/api/bookings/source');
+    assert.strictEqual(dataSource.status, 200);
+    assert.strictEqual(dataSource.data.source, 'local');
+    assert.strictEqual(dataSource.data.file.name, path.basename(dataCsv));
+    assert.strictEqual(path.dirname(dataSource.data.file.path), path.resolve(DEFAULT_WORKSHIFTS_DIR));
+  } finally {
+    dataBackedServer.close();
+    fs.rmSync(dataCsv, { force: true });
   }
 
   const globalApp = express();

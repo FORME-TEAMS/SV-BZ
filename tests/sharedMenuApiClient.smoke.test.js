@@ -34,10 +34,8 @@ assert.ok(style.includes('.shared-desktop-nav-label{display:none!important;}'));
 assert.ok(style.includes('gap:0!important;justify-content:center!important;overflow:hidden;'));
 
 const pages = [
-  'public/tasks.html',
   'public/schedule.html',
   'public/red-list.html',
-  'public/consumables.html',
   'public/report-form-admin.html',
   'public/engineers.html',
   'public/nrp.html',

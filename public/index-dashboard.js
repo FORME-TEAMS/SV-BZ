@@ -1,13 +1,10 @@
 (function(){
   const modules = [
     { name:'Зарплата', path:'/salary' },
-    { name:'Задачи', path:'/tasks' },
     { name:'NRP', path:'/nrp' },
     { name:'Компенсации', path:'/compensations' },
-    { name:'Расходники', path:'/consumables' },
     { name:'Красный список', path:'/red-list' },
     { name:'Тепловая карта', path:'/heatmap' },
-    { name:'Карта SLA', path:'/availability-map' },
     { name:'Настройки', path:'/settings' },
     { name:'Слоты', path:'/' }
   ];

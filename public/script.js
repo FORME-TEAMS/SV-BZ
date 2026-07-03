@@ -455,7 +455,6 @@ if (navSalary) navSalary.addEventListener('click', goToSalary);
 if (mobileSalary) mobileSalary.addEventListener('click', goToSalary);
 if (navNrp) navNrp.addEventListener('click', goToNrp);
 if (mobileNrp) mobileNrp.addEventListener('click', goToNrp);
-if (mobileTasks) mobileTasks.addEventListener('click', () => window.location.href = '/tasks');
 if (mobileTelegram) {
     mobileTelegram.addEventListener('click', () => {
         openTelegram();

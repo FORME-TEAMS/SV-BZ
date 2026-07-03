@@ -32,7 +32,7 @@ assert.ok(bookingsSource.includes('/api/bookings/source'));
 assert.ok(bookingsSource.includes("source, 'local'"));
 
 ['403', '401', 'moduleForPath', '/uploads/report-form/private.jpg', 'CSRF', 'Basic'].forEach((token)=>assert.ok(securityAccess.includes(token), `securityAccess should cover ${token}`));
-['/api/consumables/export.csv', '/api/red-list/export.csv', '/api/compensations/download'].forEach((route)=>assert.ok(financeApi.includes(route), `${route} should be covered`));
+['/api/red-list/export.csv', '/api/compensations/download'].forEach((route)=>assert.ok(financeApi.includes(route), `${route} should be covered`));
 assert.ok(reportFormApi.includes('/api/report-form/export.csv'));
 assert.ok(reportFormApi.includes('/api/public/report-form/submit'));
 assert.ok(reportFormApi.includes('invalidFileForm'));

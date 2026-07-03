@@ -15,10 +15,22 @@ const dataDir = path.join(process.cwd(), 'data');
 const uploadsDir = path.join(process.cwd(), 'uploads', 'report-form');
 const submissionsPath = path.join(dataDir, 'report_form_submissions.json');
 const MAX_REPORT_PHOTOS = 5;
-const MAX_REPORT_PHOTO_SIZE = 10 * 1024 * 1024;
+const MAX_REPORT_PHOTO_SIZE = 50 * 1024 * 1024;
 const REPORT_FORM_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const REPORT_FORM_RATE_LIMIT_MAX = 10;
 const ALLOWED_PHOTO_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif']);
+const IPHONE_PHOTO_EXTENSIONS = new Set(['.heic', '.heif']);
+const PHOTO_MIME_EXTENSIONS = {
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'image/heic': '.heic',
+  'image/heif': '.heif',
+  'image/heic-sequence': '.heic',
+  'image/heif-sequence': '.heif',
+};
 const submitRateBuckets = new Map();
 const SUBMISSION_STATUSES = reportFormDb.SUBMISSION_STATUSES || ['new', 'in_progress', 'done', 'rejected'];
 
@@ -262,13 +274,23 @@ function normalizeConfig(config){
 }
 fs.mkdirSync(uploadsDir, { recursive: true });
 
+function reportPhotoExtension(file = {}) {
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  if (ALLOWED_PHOTO_EXTENSIONS.has(ext)) return ext;
+  return PHOTO_MIME_EXTENSIONS[String(file.mimetype || '').toLowerCase()] || '';
+}
+
 const upload = multer({
-  storage: multer.diskStorage({ destination: (_r,_f,cb)=>cb(null,uploadsDir), filename: (_r,f,cb)=>cb(null, `${Date.now()}_${Math.random().toString(36).slice(2)}${path.extname(f.originalname||'')}`) }),
+  storage: multer.diskStorage({ destination: (_r,_f,cb)=>cb(null,uploadsDir), filename: (_r,f,cb)=>cb(null, `${Date.now()}_${Math.random().toString(36).slice(2)}${reportPhotoExtension(f)}`) }),
   limits: { fileSize: MAX_REPORT_PHOTO_SIZE, files: MAX_REPORT_PHOTOS },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase();
-    if (!String(file.mimetype || '').startsWith('image/') || !ALLOWED_PHOTO_EXTENSIONS.has(ext)) {
-      return cb(new Error('Можно загружать только изображения JPG, PNG, WEBP, GIF или HEIC'));
+    const mime = String(file.mimetype || '').toLowerCase();
+    const hasAllowedExtension = ALLOWED_PHOTO_EXTENSIONS.has(ext);
+    const hasAllowedMime = Boolean(PHOTO_MIME_EXTENSIONS[mime]);
+    const isIphonePhoto = IPHONE_PHOTO_EXTENSIONS.has(ext);
+    if ((!hasAllowedExtension && !hasAllowedMime) || (!hasAllowedMime && !isIphonePhoto)) {
+      return cb(new Error('Можно загружать только изображения JPG, PNG, WEBP, GIF или HEIC/HEIF'));
     }
     cb(null, true);
   }

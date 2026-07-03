@@ -4,8 +4,10 @@ const API_BASE = ''; // legacy var
 const CONFIG_ENDPOINTS = ['/api/public/report-form/config'];
 const SUBMIT_ENDPOINTS = ['/api/public/report-form/submit'];
 const MAX_REPORT_PHOTOS = 5;
-const MAX_REPORT_PHOTO_SIZE = 10 * 1024 * 1024;
-const REPORT_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif'];
+const MAX_REPORT_PHOTO_SIZE = 50 * 1024 * 1024;
+const REPORT_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence'];
+const REPORT_PHOTO_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif'];
+const REPORT_IPHONE_PHOTO_EXTENSIONS = ['.heic', '.heif'];
 
 const rf = document.getElementById('rf');
 const msg = document.getElementById('msg');
@@ -17,6 +19,7 @@ const citySelect = document.getElementById('citySelect');
 const photos = document.getElementById('photos');
 const fileName = document.getElementById('fileName');
 const retryConfig = document.getElementById('retryConfig');
+let selectedReportPhotos = [];
 
 function setHidden(element, hidden) {
     if (!element) return;
@@ -103,30 +106,66 @@ async function init() {
     }
 }
 
+function fileExtension(fileName = '') {
+    const dotIndex = String(fileName || '').lastIndexOf('.');
+    return dotIndex >= 0 ? String(fileName || '').slice(dotIndex).toLowerCase() : '';
+}
+
+function isAllowedReportPhoto(file) {
+    const type = String(file.type || '').toLowerCase();
+    const ext = fileExtension(file.name);
+    const hasKnownMime = REPORT_PHOTO_TYPES.includes(type);
+    const hasKnownExtension = REPORT_PHOTO_EXTENSIONS.includes(ext);
+    return hasKnownMime || REPORT_IPHONE_PHOTO_EXTENSIONS.includes(ext) || (type.startsWith('image/') && hasKnownExtension);
+}
+
+function photoIdentity(file) {
+    return [file.name || '', file.size || 0, file.lastModified || 0, file.type || ''].join('|');
+}
+
+function mergePhotoSelection(currentFiles, nextFiles) {
+    const merged = [...currentFiles];
+    const seen = new Set(merged.map(photoIdentity));
+    [...nextFiles].forEach((file) => {
+        const key = photoIdentity(file);
+        if (!seen.has(key)) {
+            seen.add(key);
+            merged.push(file);
+        }
+    });
+    return merged;
+}
+
+function renderSelectedPhotos(files = selectedReportPhotos) {
+    if (files.length) {
+        fileName.textContent = `${files.length} файл(ов): ${files.map(f => f.name || 'photo').join(', ')}`;
+    } else {
+        fileName.textContent = 'Файлы не выбраны';
+    }
+}
+
 function validatePhotos(fileList) {
     const files = [...fileList];
     if (files.length > MAX_REPORT_PHOTOS) {
         return { valid: false, files: files.slice(0, MAX_REPORT_PHOTOS), message: `✗ Можно прикрепить не больше ${MAX_REPORT_PHOTOS} фото` };
     }
-    const invalidType = files.find(file => !REPORT_PHOTO_TYPES.includes(file.type));
+    const invalidType = files.find(file => !isAllowedReportPhoto(file));
     if (invalidType) {
-        return { valid: false, files, message: `✗ ${invalidType.name}: можно загружать только изображения JPG, PNG, WEBP, GIF или HEIC` };
+        return { valid: false, files, message: `✗ ${invalidType.name}: можно загружать только изображения JPG, PNG, WEBP, GIF, HEIC или HEIF` };
     }
     const oversized = files.find(file => file.size > MAX_REPORT_PHOTO_SIZE);
     if (oversized) {
-        return { valid: false, files, message: `✗ ${oversized.name}: фото больше 10 МБ` };
+        return { valid: false, files, message: `✗ ${oversized.name}: фото больше 50 МБ` };
     }
     return { valid: true, files, message: '' };
 }
 
 photos.addEventListener('change', () => {
-    const validation = validatePhotos(photos.files);
-    const fileList = validation.files;
-    if (fileList.length) {
-        fileName.textContent = `${fileList.length} файл(ов): ${fileList.map(f => f.name).join(', ')}`;
-    } else {
-        fileName.textContent = 'Файлы не выбраны';
-    }
+    const mergedFiles = mergePhotoSelection(selectedReportPhotos, photos.files);
+    const validation = validatePhotos(mergedFiles);
+    selectedReportPhotos = validation.files;
+    renderSelectedPhotos();
+    photos.value = '';
     if (!validation.valid) setMessage(validation.message, 'error');
 });
 
@@ -153,7 +192,7 @@ async function submitReportForm(e) {
     const selectedFio = fioSelect.value.trim();
     const selectedCity = citySelect.value.trim();
     const online = document.querySelector('input[name="online"]:checked');
-    const photoValidation = validatePhotos(photos.files);
+    const photoValidation = validatePhotos(selectedReportPhotos);
     const files = photoValidation.files;
     const machineNumber = machine.value.trim();
     const categoryValue = category.value;
@@ -215,7 +254,9 @@ async function submitReportForm(e) {
             setMessage('✓ Форма успешно отправлена!', 'success');
             showToast('✅ Форма успешно отправлена');
             rf.reset();
-            fileName.textContent = 'Файлы не выбраны';
+            selectedReportPhotos = [];
+            photos.value = '';
+            renderSelectedPhotos();
             setTimeout(() => init(), 1000);
         } else {
             setMessage('✗ ' + (result.error || 'Ошибка при отправке формы'), 'error');

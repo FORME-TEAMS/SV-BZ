@@ -5,9 +5,12 @@ const path = require('path');
 const http = require('http');
 const {
   isWorkshiftsFile,
+  DEFAULT_WORKSHIFTS_DIR,
+  REMOTE_CACHE_DIR,
   fileMeta,
   parseHrefCandidates,
   inferRemoteTime,
+  getLocalCandidateDirs,
   findNewestLocalWorkshiftsFile,
   findNewestRemoteWorkshiftsFile,
   downloadRemoteWorkshiftsFile
@@ -26,9 +29,14 @@ function listen(server) {
   fs.writeFileSync(older, 'old');
   fs.writeFileSync(newer, 'new');
   fs.utimesSync(older, new Date('2026-05-14T00:00:00Z'), new Date('2026-05-14T00:00:00Z'));
-  fs.utimesSync(newer, new Date('2026-05-15T00:00:00Z'), new Date('2026-05-15T00:00:00Z'));
+  fs.utimesSync(newer, new Date('2099-05-15T00:00:00Z'), new Date('2099-05-15T00:00:00Z'));
 
   assert.strictEqual(isWorkshiftsFile('workshifts_2026_05_15.csv'), true);
+  assert.strictEqual(DEFAULT_WORKSHIFTS_DIR.endsWith(`${path.sep}data`), true);
+  assert.strictEqual(REMOTE_CACHE_DIR, path.join(DEFAULT_WORKSHIFTS_DIR, 'remote_workshifts'));
+  const defaultDirs = getLocalCandidateDirs({ locals: {} });
+  assert.ok(defaultDirs.includes(path.resolve(DEFAULT_WORKSHIFTS_DIR)));
+  assert.ok(defaultDirs.every((candidate) => !candidate.toLowerCase().includes('downloads')));
   assert.strictEqual(isWorkshiftsFile('other.csv'), false);
   assert.strictEqual(findNewestLocalWorkshiftsFile({ locals: { workshiftsDir: dir } }), newer);
   assert.strictEqual(fileMeta(newer).name, 'workshifts_2026_05_15.csv');
@@ -64,6 +72,7 @@ function listen(server) {
     assert.strictEqual(fs.readFileSync(downloaded, 'utf8'), 'remote-new');
     assert.strictEqual(app.locals.lastResolvedCsvSource, 'remote');
     fs.unlinkSync(downloaded);
+    fs.rmSync(REMOTE_CACHE_DIR, { recursive: true, force: true });
   } finally {
     server.close();
   }

@@ -51,7 +51,7 @@
     select.innerHTML = (polygons || []).map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(polygonLabel(name))}</option>`).join('');
   }
   function card(label, value, hint, tone = '') {
-    return `<article class="daily-check-stat${tone ? ` is-${tone}` : ''}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(hint || '')}</small></article>`;
+    return `<article class="polygon-machine-filter-stat${tone ? ` is-${tone}` : ''}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(hint || '')}</small></article>`;
   }
   function renderCards(result) {
     const wrap = byId('polygonMachineFilterCards');

@@ -8,6 +8,7 @@ const canAccessCity = authService.canAccessCity || (() => true);
 const { listCities, normalizeCityName } = require('../services/cityDirectory');
 const { cityMeta: buildCityMeta } = require('../services/cityMeta');
 const { recordCityScopeDenied } = require('../services/observability');
+const { findVendor } = require('../services/vendorMap');
 
 const router = express.Router();
 
@@ -205,7 +206,7 @@ function formatCsvMoney(value) {
 }
 
 function buildCompensationsCsv(employees, cityMeta = {}) {
-  const headers = ['applied_city_scope', 'applied_city_filter', 'ФИО', 'Город', 'Роль', ...REASONS, 'Итого'];
+  const headers = ['applied_city_scope', 'applied_city_filter', 'ФИО', 'Вендор', 'Город', 'Роль', ...REASONS, 'Итого'];
   const totals = Object.fromEntries(REASONS.map(reason => [reason, 0]));
   let grandTotal = 0;
   const rows = [];
@@ -219,6 +220,7 @@ function buildCompensationsCsv(employees, cityMeta = {}) {
       cityMeta.cityScopeLabel || 'Все города',
       cityMeta.cityFilter || '',
       employee.fio,
+      findVendor(employee.fio) || '',
       employee.city || 'Москва',
       employee.specialization,
       ...REASONS.map(reason => formatCsvMoney(employee.categories[reason] || 0)),
@@ -230,6 +232,7 @@ function buildCompensationsCsv(employees, cityMeta = {}) {
     cityMeta.cityScopeLabel || 'Все города',
     cityMeta.cityFilter || '',
     'Итого',
+    '',
     '',
     '',
     ...REASONS.map(reason => formatCsvMoney(totals[reason] || 0)),
