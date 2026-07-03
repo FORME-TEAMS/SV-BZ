@@ -80,20 +80,30 @@ async function request(baseUrl, route) {
     assert.strictEqual(res.data.mapInfo.state, 'vobler');
     assert.strictEqual(res.data.vendingsFile, 'vobler.csv');
     assert.strictEqual(res.data.selectedPolygon, 'Воблер');
-    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['84921', '77777']);
+    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['77777']);
     assert.strictEqual(res.data.mapInfo.sourceRows, 4);
     assert.strictEqual(res.data.mapInfo.uniqueMachineNumbers, 3);
     assert.strictEqual(res.data.mapInfo.duplicateNumberGroups, 1);
     assert.strictEqual(res.data.mapInfo.afterDuplicates, 3);
-    assert.strictEqual(res.data.mapInfo.reportFormMatches, 1);
-    assert.strictEqual(res.data.mapInfo.visibleVobler, 2);
-    assert.strictEqual(res.data.mapInfo.removedByReportForm, 1);
+    assert.strictEqual(res.data.mapInfo.reportFormMatches, 2);
+    assert.strictEqual(res.data.mapInfo.visibleVobler, 1);
+    assert.strictEqual(res.data.mapInfo.removedByReportForm, 2);
     assert.strictEqual(res.data.mapInfo.removedDuplicates, 1);
     const voblerAfterCleanup = fs.readFileSync(path.join(dir, 'vobler.csv'), 'utf8');
     assert.ok(!voblerAfterCleanup.includes('87984'));
-    assert.ok(voblerAfterCleanup.includes('84921'));
+    assert.ok(!voblerAfterCleanup.includes('84921'));
     assert.ok(!voblerAfterCleanup.includes('Delicatessen дубль'));
     assert.ok(voblerAfterCleanup.includes('77777'));
+    fs.writeFileSync(reportFormSubmissionsPath, JSON.stringify([
+      { id: 1, machineNumber: '87984', category: 'Воблеры', createdAt: '2026-07-02T00:00:00.000Z' },
+      { id: 2, machineNumber: '77777', category: 'Воблеры', createdAt: '2026-07-02T00:00:00.000Z' },
+      { id: 3, machineNumber: '84921', category: 'Воблер', createdAt: '2026-07-02T00:00:00.000Z' }
+    ]));
+    res = await request(baseUrl, '/api/polygon-stats/public-map?state=vobler');
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(res.data.machines, []);
+    assert.strictEqual(res.data.mapInfo.reportFormMatches, 1);
+    assert.strictEqual(res.data.mapInfo.visibleVobler, 0);
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=problem');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.vendingsFile, 'vendings (2).csv');

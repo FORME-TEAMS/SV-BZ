@@ -32,7 +32,7 @@ const PUBLIC_MAP_MOSCOW_POLYGON = 'Катки';
 const PUBLIC_MAP_CACHE_TTL_MS = Number(process.env.POLYGON_STATS_PUBLIC_MAP_CACHE_TTL_MS || 60 * 1000);
 const VOBLER_REFRESH_INTERVAL_MS = Number(process.env.POLYGON_STATS_VOBLER_REFRESH_INTERVAL_MS || 5 * 60 * 1000);
 const publicMapCache = new Map();
-const voblerCache = { checkedAt: 0, sourcePath: '', sourceMtimeMs: 0, payload: null };
+const voblerCache = { checkedAt: 0, sourcePath: '', sourceMtimeMs: 0, reportFormSignature: '', payload: null };
 
 
 function isPublicPolygonStatsRequest(req) {
@@ -175,7 +175,7 @@ function normalizeVoblerKey(value = '') {
 }
 
 function isVoblerCategory(value = '') {
-  return String(value || '').trim().toLowerCase() === 'воблеры';
+  return /воблер/i.test(String(value || '').trim());
 }
 
 function parseVoblerCsv(filePath) {
@@ -228,7 +228,9 @@ async function activeVoblerReportNumbers(req) {
 async function buildVoblerPublicMapPayload(req, now = Date.now()) {
   const filePath = voblerCsvPath(req);
   const stat = fs.existsSync(filePath) ? fs.statSync(filePath) : null;
-  if (voblerCache.payload && voblerCache.sourcePath === filePath && (now - voblerCache.checkedAt) < VOBLER_REFRESH_INTERVAL_MS && voblerCache.sourceMtimeMs === (stat?.mtimeMs || 0)) {
+  const hiddenNumbers = await activeVoblerReportNumbers(req);
+  const reportFormSignature = [...hiddenNumbers].sort().join('|');
+  if (voblerCache.payload && voblerCache.sourcePath === filePath && (now - voblerCache.checkedAt) < VOBLER_REFRESH_INTERVAL_MS && voblerCache.sourceMtimeMs === (stat?.mtimeMs || 0) && voblerCache.reportFormSignature === reportFormSignature) {
     return voblerCache.payload;
   }
   const parsed = parseVoblerCsv(filePath);
@@ -246,7 +248,6 @@ async function buildVoblerPublicMapPayload(req, now = Date.now()) {
     duplicateSeen.add(key);
     return true;
   });
-  const hiddenNumbers = await activeVoblerReportNumbers(req);
   const sourceRowsCount = parsed.rows.length;
   const uniqueVoblerNumbersCount = duplicateSeen.size;
   const duplicateNumberGroupsCount = duplicateNumberGroups.size;
@@ -301,6 +302,7 @@ async function buildVoblerPublicMapPayload(req, now = Date.now()) {
   voblerCache.checkedAt = now;
   voblerCache.sourcePath = filePath;
   voblerCache.sourceMtimeMs = fs.existsSync(filePath) ? fs.statSync(filePath).mtimeMs : 0;
+  voblerCache.reportFormSignature = reportFormSignature;
   voblerCache.payload = payload;
   return payload;
 }
