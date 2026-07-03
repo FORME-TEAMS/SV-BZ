@@ -47,8 +47,8 @@ async function request(baseUrl, route, options = {}) {
     assert.strictEqual(res.data.missingInVendingsCount, 1);
     assert.strictEqual(res.data.machines[0].displayNumber, '2001');
     assert.strictEqual(res.data.filteredRowsCount, 1);
-    assert.ok(res.data.filteredCsv.includes('Широта\tДолгота\tОписание\tПодпись'));
-    assert.ok(res.data.filteredCsv.includes('55.5\t37.5\tТочка / Адрес\t2001'));
+    assert.ok(res.data.filteredCsv.includes('Широта,Долгота,Описание,Подпись'));
+    assert.ok(res.data.filteredCsv.includes('55.5,37.5,Точка / Адрес,2001'));
     assert.ok(!res.data.filteredCsv.includes('Two,2002'));
     assert.strictEqual(res.data.originalFileName, 'machines.csv');
 

@@ -30,5 +30,5 @@ assert.ok(server.includes("app.get('/polygon-machine-filter'"));
 assert.ok(accessRoutes.includes("'/api/polygon-machine-filter'"));
 assert.ok(!menu.includes('polygon-machine-filter'));
 const service = fs.readFileSync('services/polygonMachineFilterService.js', 'utf8');
-assert.ok(service.includes('Широта\\tДолгота\\tОписание\\tПодпись'), 'exported filtered CSV should prepend coordinates');
+assert.ok(service.includes('Широта,Долгота,Описание,Подпись'), 'exported filtered CSV should prepend coordinates');
 console.log('polygonMachineFilterFrontend.smoke.test.js passed');

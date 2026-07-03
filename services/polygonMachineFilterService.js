@@ -97,7 +97,8 @@ function matchedOriginalRows(upload, matchedKeys) {
   });
 }
 function mapExportCell(value = '') {
-  return normalizeText(value).replace(/[\t\r\n]+/g, ' ');
+  const text = normalizeText(value).replace(/[\r\n]+/g, ' ');
+  return /[",]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 function mapExportDescription(machine = {}) {
   const title = machine.placeName || machine.name || '';
@@ -106,7 +107,7 @@ function mapExportDescription(machine = {}) {
   return title || address || '';
 }
 function buildFilteredOriginalCsv(_upload, _matchedKeys, machines = []) {
-  const rows = ['Широта\tДолгота\tОписание\tПодпись'];
+  const rows = ['Широта,Долгота,Описание,Подпись'];
   machines.forEach((machine) => {
     const lat = Number.isFinite(machine.lat) ? String(machine.lat) : '';
     const lon = Number.isFinite(machine.lon) ? String(machine.lon) : '';
@@ -115,7 +116,7 @@ function buildFilteredOriginalCsv(_upload, _matchedKeys, machines = []) {
       lon,
       mapExportCell(mapExportDescription(machine)),
       mapExportCell(machine.displayNumber)
-    ].join('\t'));
+    ].join(','));
   });
   return rows.join('\n');
 }
