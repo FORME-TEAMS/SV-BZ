@@ -4,8 +4,10 @@ const API_BASE = ''; // legacy var
 const CONFIG_ENDPOINTS = ['/api/public/report-form/config'];
 const SUBMIT_ENDPOINTS = ['/api/public/report-form/submit'];
 const MAX_REPORT_PHOTOS = 5;
-const MAX_REPORT_PHOTO_SIZE = 10 * 1024 * 1024;
-const REPORT_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif'];
+const MAX_REPORT_PHOTO_SIZE = 50 * 1024 * 1024;
+const REPORT_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence'];
+const REPORT_PHOTO_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif'];
+const REPORT_IPHONE_PHOTO_EXTENSIONS = ['.heic', '.heif'];
 
 const rf = document.getElementById('rf');
 const msg = document.getElementById('msg');
@@ -103,18 +105,29 @@ async function init() {
     }
 }
 
+function fileExtension(fileName = '') {
+    const dotIndex = String(fileName || '').lastIndexOf('.');
+    return dotIndex >= 0 ? String(fileName || '').slice(dotIndex).toLowerCase() : '';
+}
+
+function isAllowedReportPhoto(file) {
+    const type = String(file.type || '').toLowerCase();
+    const ext = fileExtension(file.name);
+    return REPORT_PHOTO_TYPES.includes(type) || type.startsWith('image/') || REPORT_IPHONE_PHOTO_EXTENSIONS.includes(ext);
+}
+
 function validatePhotos(fileList) {
     const files = [...fileList];
     if (files.length > MAX_REPORT_PHOTOS) {
         return { valid: false, files: files.slice(0, MAX_REPORT_PHOTOS), message: `✗ Можно прикрепить не больше ${MAX_REPORT_PHOTOS} фото` };
     }
-    const invalidType = files.find(file => !REPORT_PHOTO_TYPES.includes(file.type));
+    const invalidType = files.find(file => !isAllowedReportPhoto(file));
     if (invalidType) {
-        return { valid: false, files, message: `✗ ${invalidType.name}: можно загружать только изображения JPG, PNG, WEBP, GIF или HEIC` };
+        return { valid: false, files, message: `✗ ${invalidType.name}: можно загружать только изображения JPG, PNG, WEBP, GIF, HEIC или HEIF` };
     }
     const oversized = files.find(file => file.size > MAX_REPORT_PHOTO_SIZE);
     if (oversized) {
-        return { valid: false, files, message: `✗ ${oversized.name}: фото больше 10 МБ` };
+        return { valid: false, files, message: `✗ ${oversized.name}: фото больше 50 МБ` };
     }
     return { valid: true, files, message: '' };
 }

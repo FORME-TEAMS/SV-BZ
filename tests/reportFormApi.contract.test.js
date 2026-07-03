@@ -221,7 +221,7 @@ async function requestText(baseUrl, route, options = {}) {
     wrongCityFioForm.append('machineNumber', 'B-003');
     wrongCityFioForm.append('category', 'NRP');
     wrongCityFioForm.append('online', 'Да');
-    wrongCityFioForm.append('photos', new Blob(['fake png'], { type: 'image/png' }), 'photo.png');
+    wrongCityFioForm.append('photos', new Blob(['fake heic'], { type: 'application/octet-stream' }), 'photo.HEIC');
     res = await request(baseUrl, '/api/public/report-form/submit', { method: 'POST', body: wrongCityFioForm, headers: { 'x-forwarded-for': '198.51.100.2' } });
     assert.strictEqual(res.status, 400);
     assert.match(res.data.error, /ФИО не относится/);
