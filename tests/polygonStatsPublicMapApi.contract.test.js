@@ -30,6 +30,7 @@ async function request(baseUrl, route) {
   fs.mkdirSync(mskPolygonsDir, { recursive: true });
   fs.writeFileSync(path.join(mskPolygonsDir, 'Корецкий.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37,55],[37,56],[38,56],[38,55],[37,55]]] }, properties: {} }));
   fs.writeFileSync(path.join(mskPolygonsDir, 'Катки.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37,55],[37,56],[38,56],[38,55],[37,55]]] }, properties: {} }));
+  fs.writeFileSync(path.join(mskPolygonsDir, 'Узкий.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37.50,55.80],[37.50,55.90],[37.60,55.90],[37.60,55.80],[37.50,55.80]]] }, properties: {} }));
   fs.writeFileSync(path.join(polygonsDir, 'Общий.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[30,50],[30,51],[31,51],[31,50],[30,50]]] }, properties: {} }));
   fs.writeFileSync(path.join(mskDir, 'vendings.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections;FranchiseeName\n9999;Старый файл;8;8;ok;55.5;37.5;0;');
   fs.writeFileSync(path.join(dir, 'vendings (2).csv'), [
@@ -74,12 +75,12 @@ async function request(baseUrl, route) {
     assert.ok(res.data.polygons.includes('Корецкий.geojson'));
     res = await request(baseUrl, '/api/polygon-stats/polygons?city=Москва');
     assert.strictEqual(res.status, 200);
-    assert.deepStrictEqual(res.data.polygons.sort(), ['Катки.geojson', 'Корецкий.geojson']);
+    assert.deepStrictEqual(res.data.polygons.sort(), ['Катки.geojson', 'Корецкий.geojson', 'Узкий.geojson']);
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=vobler');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.mapInfo.state, 'vobler');
     assert.strictEqual(res.data.vendingsFile, 'vobler.csv');
-    assert.strictEqual(res.data.selectedPolygon, 'Воблер');
+    assert.strictEqual(res.data.selectedPolygon, 'Катки.geojson');
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['77777']);
     assert.strictEqual(res.data.mapInfo.sourceRows, 4);
     assert.strictEqual(res.data.mapInfo.uniqueMachineNumbers, 3);
@@ -89,6 +90,12 @@ async function request(baseUrl, route) {
     assert.strictEqual(res.data.mapInfo.visibleVobler, 1);
     assert.strictEqual(res.data.mapInfo.removedByReportForm, 2);
     assert.strictEqual(res.data.mapInfo.removedDuplicates, 1);
+    assert.strictEqual(res.data.mapInfo.outsidePolygon, 0);
+    res = await request(baseUrl, '/api/polygon-stats/public-map?state=vobler&polygon=Узкий.geojson&city=Москва');
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.selectedPolygon, 'Узкий.geojson');
+    assert.deepStrictEqual(res.data.machines, []);
+    assert.strictEqual(res.data.mapInfo.outsidePolygon, 1);
     const voblerAfterCleanup = fs.readFileSync(path.join(dir, 'vobler.csv'), 'utf8');
     assert.ok(!voblerAfterCleanup.includes('87984'));
     assert.ok(!voblerAfterCleanup.includes('84921'));

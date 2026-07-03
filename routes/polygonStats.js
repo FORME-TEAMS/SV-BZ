@@ -11,6 +11,7 @@ const { recordOperationDuration, timeAsyncOperation } = require('../services/obs
 const { logAudit } = require('../services/auditService');
 const reportFormDb = require('../services/reportFormDb');
 const { parseCsvText } = require('../services/csvService');
+const { readPolygon, pointInPolygonGeometry } = require('../services/heatmapService');
 
 const polygonStatsService = require('../services/polygonStatsService');
 const {
@@ -32,7 +33,7 @@ const PUBLIC_MAP_MOSCOW_POLYGON = 'Катки';
 const PUBLIC_MAP_CACHE_TTL_MS = Number(process.env.POLYGON_STATS_PUBLIC_MAP_CACHE_TTL_MS || 60 * 1000);
 const VOBLER_REFRESH_INTERVAL_MS = Number(process.env.POLYGON_STATS_VOBLER_REFRESH_INTERVAL_MS || 5 * 60 * 1000);
 const publicMapCache = new Map();
-const voblerCache = { checkedAt: 0, sourcePath: '', sourceMtimeMs: 0, reportFormSignature: '', payload: null };
+const voblerCache = { checkedAt: 0, sourcePath: '', sourceMtimeMs: 0, reportFormSignature: '', polygonSignature: '', payload: null };
 
 
 function isPublicPolygonStatsRequest(req) {
@@ -225,12 +226,27 @@ async function activeVoblerReportNumbers(req) {
     .filter(Boolean));
 }
 
+function publicMapSelectedPolygon(req) {
+  const cityConfig = cityOptions(req);
+  const requestedPolygon = String(req.query.polygon || '');
+  const polygonName = publicMapPolygon(cityConfig.polygonsDir, requestedPolygon, cityConfig.city);
+  const selectedPolygon = readPolygon(polygonName, cityConfig.polygonsDir);
+  if (requestedPolygon && !selectedPolygon) {
+    const error = new Error('Полигон не найден');
+    error.status = 404;
+    throw error;
+  }
+  return { cityConfig, polygonName, selectedPolygon };
+}
+
 async function buildVoblerPublicMapPayload(req, now = Date.now()) {
   const filePath = voblerCsvPath(req);
   const stat = fs.existsSync(filePath) ? fs.statSync(filePath) : null;
+  const { cityConfig, polygonName, selectedPolygon } = publicMapSelectedPolygon(req);
+  const polygonSignature = `${cityConfig.city}::${polygonName}::${selectedPolygon?.name || ''}`;
   const hiddenNumbers = await activeVoblerReportNumbers(req);
   const reportFormSignature = [...hiddenNumbers].sort().join('|');
-  if (voblerCache.payload && voblerCache.sourcePath === filePath && (now - voblerCache.checkedAt) < VOBLER_REFRESH_INTERVAL_MS && voblerCache.sourceMtimeMs === (stat?.mtimeMs || 0) && voblerCache.reportFormSignature === reportFormSignature) {
+  if (voblerCache.payload && voblerCache.sourcePath === filePath && (now - voblerCache.checkedAt) < VOBLER_REFRESH_INTERVAL_MS && voblerCache.sourceMtimeMs === (stat?.mtimeMs || 0) && voblerCache.reportFormSignature === reportFormSignature && voblerCache.polygonSignature === polygonSignature) {
     return voblerCache.payload;
   }
   const parsed = parseVoblerCsv(filePath);
@@ -251,11 +267,15 @@ async function buildVoblerPublicMapPayload(req, now = Date.now()) {
   const sourceRowsCount = parsed.rows.length;
   const uniqueVoblerNumbersCount = duplicateSeen.size;
   const duplicateNumberGroupsCount = duplicateNumberGroups.size;
-  const visibleRows = rowsWithoutDuplicates.filter((row) => !hiddenNumbers.has(normalizeVoblerKey(row.label)));
-  const reportFormRemovedCount = rowsWithoutDuplicates.length - visibleRows.length;
+  const visibleRowsBeforePolygon = rowsWithoutDuplicates.filter((row) => !hiddenNumbers.has(normalizeVoblerKey(row.label)));
+  const reportFormRemovedCount = rowsWithoutDuplicates.length - visibleRowsBeforePolygon.length;
+  const visibleRows = selectedPolygon
+    ? visibleRowsBeforePolygon.filter((row) => pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry))
+    : visibleRowsBeforePolygon;
+  const outsidePolygonCount = visibleRowsBeforePolygon.length - visibleRows.length;
   const removedCount = duplicateRemovedCount + reportFormRemovedCount;
   if (parsed.exists && removedCount > 0) {
-    fs.writeFileSync(filePath, serializeVoblerCsv(parsed, visibleRows));
+    fs.writeFileSync(filePath, serializeVoblerCsv(parsed, visibleRowsBeforePolygon));
   }
   const machines = visibleRows.map((row) => ({
     displayNumber: row.label,
@@ -275,11 +295,11 @@ async function buildVoblerPublicMapPayload(req, now = Date.now()) {
   }));
   const payload = {
     success: true,
-    city: requestedCity(req),
+    city: cityConfig.city,
     vendingsFile: path.basename(filePath),
-    selectedPolygon: 'Воблер',
+    selectedPolygon: selectedPolygon?.name || polygonName || 'Воблер',
     excludedNrpCount: 0,
-    stats: { total: sourceRowsCount, vobler: machines.length, excluded: { voblerReportForm: reportFormRemovedCount, voblerDuplicate: duplicateRemovedCount } },
+    stats: { total: sourceRowsCount, vobler: machines.length, excluded: { voblerReportForm: reportFormRemovedCount, voblerDuplicate: duplicateRemovedCount, outsidePolygon: outsidePolygonCount } },
     mapInfo: {
       state: 'vobler',
       source: path.basename(filePath),
@@ -292,6 +312,7 @@ async function buildVoblerPublicMapPayload(req, now = Date.now()) {
       visibleVobler: machines.length,
       removedByReportForm: reportFormRemovedCount,
       removedDuplicates: duplicateRemovedCount,
+      outsidePolygon: outsidePolygonCount,
       hiddenInNrp: 0,
       offlineUnder24h: 0,
       visibleOfflineOver24hWithoutNrp: 0
@@ -303,6 +324,7 @@ async function buildVoblerPublicMapPayload(req, now = Date.now()) {
   voblerCache.sourcePath = filePath;
   voblerCache.sourceMtimeMs = fs.existsSync(filePath) ? fs.statSync(filePath).mtimeMs : 0;
   voblerCache.reportFormSignature = reportFormSignature;
+  voblerCache.polygonSignature = polygonSignature;
   voblerCache.payload = payload;
   return payload;
 }
