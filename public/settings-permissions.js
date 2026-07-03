@@ -1,7 +1,7 @@
 (function(){
   const GROUPS = [
     { key: 'ops', label: 'Операционные', items: ['slots', 'nrp', 'heatmap'] },
-    { key: 'finance', label: 'Финансы', items: ['salary', 'compensations', 'consumables'] },
+    { key: 'finance', label: 'Финансы', items: ['salary', 'compensations'] },
     { key: 'security', label: 'Безопасность', items: ['csvExport', 'deleteRecords'] }
   ];
 

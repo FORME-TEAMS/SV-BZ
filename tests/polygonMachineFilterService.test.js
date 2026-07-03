@@ -26,7 +26,7 @@ assert.deepStrictEqual(result.polygons.map((item) => [item.polygon, item.total])
 assert.strictEqual(result.machines[0].displayNumber, '1002');
 assert.strictEqual(result.machines[0].lat, 56.5);
 assert.strictEqual(result.machines[1].polygon, 'north.geojson');
-assert.strictEqual(result.filteredCsv, 'name,station_id,comment\r\n"A, exact",1001,"keep, original"\r\nB,1002,keep too');
+assert.strictEqual(result.filteredCsv, 'Широта\tДолгота\tОписание\tПодпись\n56.5\t38.5\tТочка 2 / Адрес 2\t1002\n55.5\t37.5\tТочка 1 / Адрес 1\t1001');
 assert.ok(!result.filteredCsv.includes('A duplicate,1001,second row kept'));
 assert.ok(!result.filteredCsv.includes('C,1003,outside'));
 assert.ok(!result.filteredCsv.includes('D,9999,missing'));

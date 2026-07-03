@@ -4,7 +4,7 @@ const fs = require('fs');
 const doc = fs.readFileSync('docs/city-module-coverage-matrix.md', 'utf8');
 const packageJson = fs.readFileSync('package.json', 'utf8');
 
-for (const moduleName of ['report-form public/admin', 'settings users', 'salary', 'NRP', 'compensations', 'consumables', 'tasks', 'daily-check', 'polygon stats', 'heatmap']) {
+for (const moduleName of ['report-form public/admin', 'settings users', 'salary', 'NRP', 'compensations', 'polygon stats', 'heatmap']) {
   assert.ok(doc.includes(moduleName), `missing module ${moduleName}`);
 }
 assert.ok(doc.includes('P0: 6 open'));

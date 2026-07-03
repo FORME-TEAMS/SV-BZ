@@ -24,13 +24,11 @@ Backend выбирает источник в таком порядке:
 1. **Local** — самый новый `workshifts_*.csv|*.cvs` из директорий-кандидатов:
    - `app.locals.workshiftsDir`;
    - `WORKSHIFTS_DIR`;
-   - `%USERPROFILE%/Downloads`;
-   - `C:\Users\Администратор\Downloads`;
-   - `C:\Users\Administrator\Downloads`.
+   - `data/` в корне проекта.
 2. **Remote** — `WORKSHIFTS_REMOTE_URL`, `REMOTE_WORKSHIFTS_URL` или `WORKSHIFTS_REMOTE_BASE_URL`.
    - Если URL указывает прямо на `workshifts_*.csv`, используется этот файл.
    - Если URL указывает на HTML listing, backend выбирает самый новый `workshifts_*.csv|*.cvs` по `Last-Modified` или дате в имени.
-3. **Cache** — последний успешно скачанный/найденный файл, если текущая local/remote проверка завершилась ошибкой.
+3. **Cache** — последний успешно скачанный/найденный файл из `data/remote_workshifts`, если текущая local/remote проверка завершилась ошибкой.
 4. **Fallback** — `app.locals.csvPath` или `data/bookings.csv`.
 
 ## Диагностика

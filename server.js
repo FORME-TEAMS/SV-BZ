@@ -8,9 +8,7 @@ const routes = require('./routes');
 const { initDb, hasConfig } = require('./services/db');
 const { logAudit } = require('./services/auditService');
 const { prewarmPolygonStatsVendingsCache, recordPolygonStatsMonthlyAverageAsync, recordPolygonStatsSnapshotAsync } = require('./services/polygonStatsService');
-const { collectDailyCheck } = require('./services/dailyCheckService');
 const { listCities } = require('./services/cityDirectory');
-const { resolveCityDataDir, cityPolygonDir, cityScopedJsonPath } = require('./services/polygonCityService');
 const { requestIdMiddleware, recordLoginFailure: recordFailedLoginMetric, recordLoginRateLimited } = require('./services/observability');
 const { sendHealth, sendReady } = require('./services/healthService');
 const { findActiveUser, verifyCredentials, seedAuthUsersFromConfig, changeOwnPassword, canManageUsers, canMutateData, canAccessModule, canExportCsv, canDeleteRecords } = require('./services/authService');
@@ -296,15 +294,11 @@ async function requireAdminPage(req, res, next) {
 
 // Настройка путей
 app.locals.csvPath = path.join(__dirname, 'data', 'bookings.csv');
-app.locals.workshiftsDir = process.env.WORKSHIFTS_DIR || 'C:\\Users\\Администратор\\Downloads';
+app.locals.workshiftsDir = process.env.WORKSHIFTS_DIR || path.join(__dirname, 'data');
 app.locals.polygonStatsDataDir = process.env.POLYGON_STATS_DATA_DIR || path.join(__dirname, 'data');
 app.locals.polygonStatsPolygonsDir = process.env.POLYGON_STATS_POLYGONS_DIR || path.join(app.locals.polygonStatsDataDir, 'polygons');
 app.locals.polygonStatsHistoryPath = process.env.POLYGON_STATS_HISTORY_PATH || path.join(app.locals.polygonStatsDataDir, 'polygon-stats-history.json');
 app.locals.polygonStatsMonthlyAveragesPath = process.env.POLYGON_STATS_MONTHLY_AVERAGES_PATH || path.join(app.locals.polygonStatsDataDir, 'polygon-stats-monthly-averages.json');
-app.locals.dailyCheckDataDir = process.env.DAILY_CHECK_DATA_DIR || path.join(__dirname, 'data');
-app.locals.dailyCheckPolygonsDir = process.env.DAILY_CHECK_POLYGONS_DIR || path.join(app.locals.dailyCheckDataDir, 'polygons');
-app.locals.dailyCheckStatePath = process.env.DAILY_CHECK_STATE_PATH || path.join(app.locals.dailyCheckDataDir, 'daily-check-state.json');
-app.locals.dailyCheckConfigPath = process.env.DAILY_CHECK_CONFIG_PATH || path.join(app.locals.dailyCheckDataDir, 'daily-check-config.json');
 app.locals.polygonMachineFilterDataDir = process.env.POLYGON_MACHINE_FILTER_DATA_DIR || path.join(__dirname, 'data');
 app.locals.polygonMachineFilterPolygonsDir = process.env.POLYGON_MACHINE_FILTER_POLYGONS_DIR || path.join(app.locals.polygonMachineFilterDataDir, 'polygons');
 
@@ -335,21 +329,6 @@ function millisecondsUntilNextMonthlyRun(timeValue = process.env.POLYGON_STATS_M
     return next.getTime() - now.getTime();
 }
 
-function millisecondsUntilNextDailyCheckRun(now = new Date()) {
-    const next = new Date(now.getTime());
-    const hour = next.getHours();
-    if (hour < 9) {
-        next.setHours(9, 0, 0, 0);
-    } else if (hour >= 21) {
-        next.setDate(next.getDate() + 1);
-        next.setHours(9, 0, 0, 0);
-    } else {
-        next.setHours(hour + 1, 0, 0, 0);
-    }
-    if (next <= now) next.setTime(next.getTime() + 60 * 60 * 1000);
-    return next.getTime() - now.getTime();
-}
-
 function activeScheduledCities() {
     return listCities().filter((city) => city.isActive !== false);
 }
@@ -373,46 +352,6 @@ async function runScheduledForActiveCities({ targetApp = app, cities = activeSch
     }
     return { results, errors };
 }
-
-async function captureDailyCheckForApp(targetApp = app, city = 'Москва') {
-    const dataDir = resolveCityDataDir(targetApp.locals.dailyCheckDataDir, city);
-    return await collectDailyCheck({
-        city,
-        dataDir,
-        polygonsDir: cityPolygonDir(targetApp.locals.dailyCheckDataDir, targetApp.locals.dailyCheckPolygonsDir, city),
-        statePath: cityScopedJsonPath(targetApp.locals.dailyCheckStatePath, targetApp.locals.dailyCheckDataDir, city),
-        configPath: cityScopedJsonPath(targetApp.locals.dailyCheckConfigPath, targetApp.locals.dailyCheckDataDir, city)
-    });
-}
-
-async function captureDailyCheckForAllCities(targetApp = app) {
-    return await runScheduledForActiveCities({
-        targetApp,
-        jobName: 'чекинга дня',
-        runCity: (runApp, cityName) => captureDailyCheckForApp(runApp, cityName)
-    });
-}
-
-function scheduleDailyCheckCollection(targetApp = app) {
-    const run = async () => {
-        try {
-            const { results } = await captureDailyCheckForAllCities(targetApp);
-            results.forEach((result) => {
-                const stats = result.stats || {};
-                console.log(`🕘 Чекинг дня обновлён: ${result.city || 'Москва'} ${result.date}, ожидают проверки: ${stats.pending || 0}, удалены по операциям: ${stats.removedByOperations || 0}, storage: ${result.storage || 'json'}`);
-                if (new Date().getHours() >= 21) {
-                    console.log(`📋 Итог чекинга дня на 21:00 (${result.city || 'Москва'}): не трогали ${stats.pending || 0} аппаратов`);
-                }
-            });
-        } catch (error) {
-            console.error('⚠️ Ошибка чекинга дня:', error.message);
-        } finally {
-            setManagedTimeout(targetApp, 'dailyCheckTimer', run, millisecondsUntilNextDailyCheckRun());
-        }
-    };
-    return setManagedTimeout(targetApp, 'dailyCheckTimer', run, millisecondsUntilNextDailyCheckRun());
-}
-
 
 function createVendingsPrewarmQueue(prewarmFn, logger = console) {
     let running = false;
@@ -609,10 +548,6 @@ app.get('/nrp', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'nrp.html'));
 });
 
-app.get('/tasks', (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'tasks.html'));
-});
-
 app.get('/schedule', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'schedule.html'));
 });
@@ -629,20 +564,12 @@ app.get('/red-list', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'red-list.html'));
 });
 
-app.get('/consumables', (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'consumables.html'));
-});
-
 app.get('/settings', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'settings.html'));
 });
 
 app.get('/heatmap', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'heatmap.html'));
-});
-
-app.get('/availability-map', (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'availability-map.html'));
 });
 
 app.get('/polygon-stats', (req, res) => {
@@ -653,8 +580,8 @@ app.get('/polygon-stats-map', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'polygon-stats-map.html'));
 });
 
-app.get('/daily-check', (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'daily-check.html'));
+app.get('/tasks-map', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'tasks-map.html'));
 });
 
 app.get('/polygon-machine-filter', (req, res) => {
@@ -665,13 +592,6 @@ app.get('/report-form', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'report-form.html'));
 });
 
-app.get('/location-booking', (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'location-booking.html'));
-});
-
-app.get('/location-booking-admin', (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'location-booking-admin.html'));
-});
 
 app.get('/street-workers', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'street-workers.html'));
@@ -699,7 +619,6 @@ async function startServer() {
     startPolygonStatsVendingsWatcher(app);
     scheduleDailyPolygonStatsCapture(app);
     scheduleMonthlyPolygonStatsAverage(app);
-    scheduleDailyCheckCollection(app);
 
     const sslKeyPath = path.join(__dirname, 'ssl.key');
     const sslCertPath = path.join(__dirname, 'ssl.crt');
@@ -718,7 +637,6 @@ async function startServer() {
             console.log(`📊 NRP: https://${DOMAIN}:${PORT}/nrp`);
             console.log(`➕ Компенсации: https://${DOMAIN}:${PORT}/compensations`);
             console.log(`🚨 Красный список: https://${DOMAIN}:${PORT}/red-list`);
-            console.log(`📦 Расходники: https://${DOMAIN}:${PORT}/consumables`);
             console.log(`⚙️ Настройки: https://${DOMAIN}:${PORT}/settings`);
             console.log(`📁 SSL key: ${sslKeyPath}`);
             console.log(`📁 SSL cert: ${sslCertPath}\n`);
@@ -733,7 +651,6 @@ async function startServer() {
     console.log(`📊 NRP: http://${DOMAIN}:${PORT}/nrp`);
     console.log(`➕ Компенсации: http://${DOMAIN}:${PORT}/compensations`);
     console.log(`🚨 Красный список: http://${DOMAIN}:${PORT}/red-list`);
-    console.log(`📦 Расходники: http://${DOMAIN}:${PORT}/consumables`);
     console.log(`⚙️ Настройки: http://${DOMAIN}:${PORT}/settings`);
     console.log(`📁 CSV файл ожидается: ${app.locals.csvPath}`);
     console.log(`📁 Workshifts директория: ${app.locals.workshiftsDir}\n`);
@@ -744,4 +661,4 @@ if (require.main === module) {
     startServer();
 }
 
-module.exports = { app, startServer, signAuth, verifyAuthToken, moduleForPath, isTrustedRequestOrigin, MAX_SAFE_TIMEOUT_MS, setManagedTimeout, createVendingsPrewarmQueue, millisecondsUntilNextDailyRun, millisecondsUntilNextMonthlyRun, millisecondsUntilNextDailyCheckRun, runScheduledForActiveCities, startPolygonStatsVendingsWatcher, scheduleDailyPolygonStatsCapture, scheduleMonthlyPolygonStatsAverage, scheduleDailyCheckCollection, capturePolygonStatsForApp, capturePolygonStatsForAllCities, capturePolygonStatsMonthlyAverageForApp, capturePolygonStatsMonthlyAverageForAllCities, captureDailyCheckForApp, captureDailyCheckForAllCities };
+module.exports = { app, startServer, signAuth, verifyAuthToken, moduleForPath, isTrustedRequestOrigin, MAX_SAFE_TIMEOUT_MS, setManagedTimeout, createVendingsPrewarmQueue, millisecondsUntilNextDailyRun, millisecondsUntilNextMonthlyRun, runScheduledForActiveCities, startPolygonStatsVendingsWatcher, scheduleDailyPolygonStatsCapture, scheduleMonthlyPolygonStatsAverage, capturePolygonStatsForApp, capturePolygonStatsForAllCities, capturePolygonStatsMonthlyAverageForApp, capturePolygonStatsMonthlyAverageForAllCities };

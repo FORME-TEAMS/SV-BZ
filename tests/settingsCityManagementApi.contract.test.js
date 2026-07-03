@@ -61,7 +61,7 @@ async function jsonRequest(base, route, options = {}) {
     assert.ok(fs.existsSync(path.join(tempDir, 'kazan', 'polygons')));
     assert.ok(result.data.cities.some((city) => city.name === 'Казань' && city.polygonsDir.endsWith(path.join('kazan', 'polygons'))));
 
-    recordCityScopeDenied({ module: 'tasks', route: '/export/filtered.csv', city: 'Казань', user: 'settings-contract' });
+    recordCityScopeDenied({ module: 'polygon-stats', route: '/summary', city: 'Казань', user: 'settings-contract' });
     recordCityScopeDenied({ module: 'heatmap', route: '/files', city: 'Казань', user: 'settings-contract' });
     result = await jsonRequest(base, '/api/settings/cities/kazan/diagnostics', { headers: authHeaders });
     assert.strictEqual(result.response.status, 200);
@@ -70,9 +70,9 @@ async function jsonRequest(base, route, options = {}) {
     assert.strictEqual(result.data.files.dataDirExists, true);
     assert.strictEqual(result.data.files.polygonsDirExists, true);
     assert.ok(Array.isArray(result.data.warnings));
-    assert.strictEqual(result.data.observability.cityScopeDenied.byModule.tasks, 1);
+    assert.strictEqual(result.data.observability.cityScopeDenied.byModule['polygon-stats'], 1);
     assert.strictEqual(result.data.observability.cityScopeDenied.byModule.heatmap, 1);
-    assert.ok(result.data.observability.cityScopeDenied.byTarget['tasks|/export/filtered.csv|Казань']);
+    assert.ok(result.data.observability.cityScopeDenied.byTarget['polygon-stats|/summary|Казань']);
 
     fs.writeFileSync(path.join(tempDir, 'vendings.csv'), [
       'DisplayNumber,PlaceName,Address,Status,LocationLatitude,LocationLongitude,CellsTotal,FreeCellsCount',
