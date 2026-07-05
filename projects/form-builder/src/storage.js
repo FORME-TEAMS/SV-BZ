@@ -1,0 +1,187 @@
+const fs = require('fs');
+const path = require('path');
+
+const FIELD_TYPES = new Set(['text', 'textarea', 'number', 'date', 'email', 'phone', 'select', 'radio', 'checkbox']);
+
+function ensureDir(filePath) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+}
+
+function readJson(filePath, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch (_error) {
+    return fallback;
+  }
+}
+
+function writeJson(filePath, value) {
+  ensureDir(filePath);
+  fs.writeFileSync(filePath, JSON.stringify(value, null, 2));
+}
+
+function createId(prefix = 'item') {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function normalizeOption(value) {
+  return String(value || '').trim();
+}
+
+function normalizeField(field = {}, index = 0) {
+  const type = FIELD_TYPES.has(String(field.type || '')) ? String(field.type) : 'text';
+  const options = Array.isArray(field.options) ? field.options.map(normalizeOption).filter(Boolean) : [];
+  return {
+    id: String(field.id || createId('field')),
+    type,
+    label: String(field.label || `Вопрос ${index + 1}`).trim() || `Вопрос ${index + 1}`,
+    placeholder: String(field.placeholder || '').trim(),
+    required: Boolean(field.required),
+    options: ['select', 'radio', 'checkbox'].includes(type) ? options : [],
+  };
+}
+
+function normalizeForm(input = {}) {
+  const fields = Array.isArray(input.fields) ? input.fields.map(normalizeField) : [];
+  return {
+    id: String(input.id || createId('form')),
+    title: String(input.title || 'Новая форма').trim() || 'Новая форма',
+    description: String(input.description || '').trim(),
+    successMessage: String(input.successMessage || 'Спасибо! Ответ отправлен.').trim() || 'Спасибо! Ответ отправлен.',
+    isPublished: Boolean(input.isPublished),
+    fields,
+    createdAt: input.createdAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function validateResponse(form, values = {}) {
+  const errors = [];
+  const normalizedValues = {};
+  for (const field of form.fields || []) {
+    const raw = values[field.id];
+    const value = Array.isArray(raw) ? raw.map((item) => String(item || '').trim()).filter(Boolean) : String(raw || '').trim();
+    if (field.required && (Array.isArray(value) ? !value.length : !value)) {
+      errors.push({ fieldId: field.id, message: `Заполните поле «${field.label}»` });
+    }
+    if (field.type === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+      errors.push({ fieldId: field.id, message: `Некорректный email в поле «${field.label}»` });
+    }
+    if (field.type === 'phone' && value && !/^\+?[0-9 ()-]{7,20}$/.test(value)) {
+      errors.push({ fieldId: field.id, message: `Некорректный телефон в поле «${field.label}»` });
+    }
+    if (['select', 'radio'].includes(field.type) && value && field.options.length && !field.options.includes(value)) {
+      errors.push({ fieldId: field.id, message: `Некорректное значение поля «${field.label}»` });
+    }
+    if (field.type === 'checkbox' && Array.isArray(value) && field.options.length) {
+      const invalid = value.filter((item) => !field.options.includes(item));
+      if (invalid.length) errors.push({ fieldId: field.id, message: `Некорректное значение поля «${field.label}»` });
+    }
+    normalizedValues[field.id] = value;
+  }
+  return { valid: errors.length === 0, errors, values: normalizedValues };
+}
+
+function createStorage(options = {}) {
+  const dataDir = options.dataDir || path.join(__dirname, '../data');
+  const formsPath = path.join(dataDir, 'forms.json');
+  const responsesPath = path.join(dataDir, 'responses.json');
+
+  function listForms() {
+    return readJson(formsPath, []);
+  }
+
+  function saveForms(forms) {
+    writeJson(formsPath, forms);
+  }
+
+  function listResponses(formId = '') {
+    const responses = readJson(responsesPath, []);
+    return formId ? responses.filter((item) => item.formId === formId) : responses;
+  }
+
+  function saveResponses(responses) {
+    writeJson(responsesPath, responses);
+  }
+
+  return {
+    listForms,
+    getForm(id) {
+      return listForms().find((form) => form.id === id) || null;
+    },
+    saveForm(payload) {
+      const forms = listForms();
+      const existing = payload.id ? forms.find((form) => form.id === payload.id) : null;
+      const form = normalizeForm({ ...existing, ...payload, createdAt: existing?.createdAt || payload.createdAt });
+      const index = forms.findIndex((item) => item.id === form.id);
+      if (index >= 0) forms[index] = form;
+      else forms.unshift(form);
+      saveForms(forms);
+      return form;
+    },
+    deleteForm(id) {
+      const forms = listForms();
+      const next = forms.filter((form) => form.id !== id);
+      saveForms(next);
+      return next.length !== forms.length;
+    },
+    duplicateForm(id) {
+      const source = this.getForm(id);
+      if (!source) return null;
+      return this.saveForm({
+        ...source,
+        id: '',
+        title: `${source.title} — копия`,
+        isPublished: false,
+        createdAt: new Date().toISOString(),
+        fields: (source.fields || []).map((field, index) => normalizeField({ ...field, id: createId('field') }, index)),
+      });
+    },
+    exportBundle(id) {
+      const form = this.getForm(id);
+      if (!form) return null;
+      return { version: 1, exportedAt: new Date().toISOString(), form, responses: listResponses(id) };
+    },
+    importBundle(bundle = {}) {
+      const sourceForm = bundle.form && typeof bundle.form === 'object' ? bundle.form : bundle;
+      const form = this.saveForm({ ...sourceForm, id: '', isPublished: false, createdAt: new Date().toISOString() });
+      const importedResponses = Array.isArray(bundle.responses) ? bundle.responses : [];
+      if (importedResponses.length) {
+        const responses = listResponses();
+        const cloned = importedResponses.map((response) => ({
+          ...response,
+          id: createId('response'),
+          formId: form.id,
+          createdAt: response.createdAt || new Date().toISOString(),
+        }));
+        saveResponses([...cloned, ...responses]);
+      }
+      return form;
+    },
+    listResponses,
+    deleteResponse(formId, responseId) {
+      const responses = listResponses();
+      const next = responses.filter((item) => !(item.formId === formId && item.id === responseId));
+      saveResponses(next);
+      return next.length !== responses.length;
+    },
+    addResponse(form, values, meta = {}) {
+      const validation = validateResponse(form, values);
+      if (!validation.valid) return { validation };
+      const responses = listResponses();
+      const response = {
+        id: createId('response'),
+        formId: form.id,
+        values: validation.values,
+        meta,
+        createdAt: new Date().toISOString(),
+      };
+      responses.unshift(response);
+      saveResponses(responses);
+      return { response, validation };
+    },
+    validateResponse,
+  };
+}
+
+module.exports = { FIELD_TYPES, createStorage, normalizeForm, normalizeField, validateResponse };

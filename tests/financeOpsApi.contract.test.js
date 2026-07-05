@@ -208,7 +208,7 @@ async function request(baseUrl, route, options = {}) {
 
     res = await request(baseUrl, '/api/compensations/download?from=2026-05-15&to=2026-05-15');
     assert.strictEqual(res.status, 200);
-    assert.match(res.data, /applied_city_scope;applied_city_filter;ФИО;Вендор;Город;Роль;NRP/);
+    assert.match(res.data, /applied_city_scope;applied_city_filter;ФИО;Вендинг пользователя;Город;Роль;NRP/);
     assert.match(res.data, /Москва;;Анастасия Авдонина;ТД;Москва;Курьер/);
     assert.match(res.data, /Обновление ПО/);
     assert.match(res.headers.get('content-disposition'), /compensations_2026-05-15\.csv/);

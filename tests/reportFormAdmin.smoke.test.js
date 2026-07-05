@@ -6,6 +6,10 @@ const urlState = fs.readFileSync('public/admin-url-state.js', 'utf8');
 
 assert.ok(html.includes('id="cfgError"'));
 assert.ok(html.includes('id="retryCfg"'));
+assert.ok(html.includes('id="formDisabled"'));
+assert.ok(html.includes('Форма отключена на техническое обслуживание'));
+assert.ok(js.includes('formDisabled.checked = Boolean(data.isDisabled)'));
+assert.ok(js.includes("isDisabled: Boolean(document.getElementById('formDisabled')?.checked)"));
 assert.ok(html.includes('id="status"'));
 assert.ok(html.includes('id="cityScopeInfo"'));
 assert.ok(html.includes('id="cityStatsInfo"'));

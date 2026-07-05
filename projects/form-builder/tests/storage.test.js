@@ -1,0 +1,60 @@
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { createStorage } = require('../src/storage');
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'form-builder-'));
+const storage = createStorage({ dataDir: dir });
+
+const form = storage.saveForm({
+  title: 'Проверка точки',
+  successMessage: 'Принято',
+  isPublished: true,
+  fields: [
+    { id: 'fio', type: 'text', label: 'ФИО', required: true },
+    { id: 'status', type: 'select', label: 'Статус', required: true, options: ['Ок', 'Проблема'] },
+    { id: 'email', type: 'email', label: 'Email' },
+    { id: 'phone', type: 'phone', label: 'Телефон' },
+    { id: 'tags', type: 'checkbox', label: 'Теги', options: ['Срочно', 'Фото'] },
+  ],
+});
+
+assert.strictEqual(form.title, 'Проверка точки');
+assert.strictEqual(form.successMessage, 'Принято');
+assert.strictEqual(storage.listForms().length, 1);
+assert.strictEqual(storage.getForm(form.id).fields.length, 5);
+
+let result = storage.addResponse(form, { fio: '', status: 'Ок' });
+assert.strictEqual(result.validation.valid, false);
+assert.match(result.validation.errors[0].message, /ФИО/);
+
+result = storage.addResponse(form, { fio: 'Иван Иванов', status: 'Ок', email: 'bad-email', phone: 'abc', tags: ['Срочно'] });
+assert.strictEqual(result.validation.valid, false);
+assert.ok(result.validation.errors.some((error) => /email/i.test(error.message)));
+assert.ok(result.validation.errors.some((error) => /телефон/i.test(error.message)));
+
+result = storage.addResponse(form, { fio: 'Иван Иванов', status: 'Ок', email: 'ivan@example.com', phone: '+7 999 123-45-67', tags: ['Срочно'] });
+assert.strictEqual(result.validation.valid, true);
+assert.strictEqual(storage.listResponses(form.id).length, 1);
+assert.deepStrictEqual(storage.listResponses(form.id)[0].values.tags, ['Срочно']);
+
+const copy = storage.duplicateForm(form.id);
+assert.ok(copy.id !== form.id);
+assert.match(copy.title, /копия/);
+assert.strictEqual(copy.isPublished, false);
+assert.ok(copy.fields[0].id !== form.fields[0].id);
+
+const bundle = storage.exportBundle(form.id);
+assert.strictEqual(bundle.form.id, form.id);
+assert.strictEqual(bundle.responses.length, 1);
+const imported = storage.importBundle(bundle);
+assert.ok(imported.id !== form.id);
+assert.strictEqual(imported.isPublished, false);
+assert.strictEqual(storage.listResponses(imported.id).length, 1);
+
+const responseId = storage.listResponses(form.id)[0].id;
+assert.strictEqual(storage.deleteResponse(form.id, responseId), true);
+assert.strictEqual(storage.listResponses(form.id).length, 0);
+
+console.log('form-builder storage tests passed');

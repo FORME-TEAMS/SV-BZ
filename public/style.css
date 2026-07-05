@@ -2742,3 +2742,20 @@ body.rf-page{background:radial-gradient(circle at 10% 0%,rgba(37,99,235,.08),tra
 .rf-hero{display:grid;grid-template-columns:82px minmax(0,1fr);align-items:center;}
 .rf-hero .rf-progress-card{grid-column:1/-1;width:100%;max-width:520px;margin-top:18px;}
 @media(max-width:768px){.rf-hero{grid-template-columns:86px minmax(0,1fr)}.rf-hero .rf-progress-card{max-width:none;margin-top:12px}}
+.rf-maintenance-card {
+  max-width: 720px;
+  margin: 48px auto;
+  padding: 36px 24px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 24px;
+  background: #fff;
+  text-align: center;
+  box-shadow: var(--shadow-md, 0 16px 40px rgba(15, 23, 42, .08));
+}
+.adm-maintenance-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 12px;
+  font-weight: 700;
+}
