@@ -33,11 +33,24 @@ const PHOTO_MIME_EXTENSIONS = {
 };
 const submitRateBuckets = new Map();
 const SUBMISSION_STATUSES = reportFormDb.SUBMISSION_STATUSES || ['new', 'in_progress', 'done', 'rejected'];
+const OFFLINE_REASON_OPTIONS = ['Заведение закрылось', 'Закрылось на ремонт', 'Сломана розетка'];
 
 const legacyConfigPath = path.join(dataDir, 'report_form_config.json');
 
 function normalizeReportFormCity(city) {
   return normalizeCityName(city) || DEFAULT_CITY_SCOPE[0];
+}
+
+function normalizeOfflineReason(value = '') {
+  const reason = String(value || '').trim();
+  return OFFLINE_REASON_OPTIONS.includes(reason) ? reason : '';
+}
+
+function descriptionWithOfflineReason(description = '', offlineReason = '') {
+  const cleanDescription = String(description || '').trim();
+  const cleanReason = normalizeOfflineReason(offlineReason);
+  if (!cleanReason) return cleanDescription;
+  return [`Причина не в сети: ${cleanReason}`, cleanDescription].filter(Boolean).join('\n');
 }
 
 function normalizeSubmissionStatus(value) {
@@ -379,6 +392,7 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   const categoryValue = String(body.category || '').trim();
   const descriptionValue = String(body.description || '').trim();
   const onlineValue = String(body.online || '').trim();
+  const offlineReasonValue = normalizeOfflineReason(body.offlineReason);
   const normalizedCity = normalizeReportFormCity(selectedCity);
   const photos = (req.files || []).map(f => `/uploads/report-form/${path.basename(f.path)}`);
   if (!selectedCity || !selectedFio || !machineNumberValue || !categoryValue || !onlineValue) {
@@ -389,6 +403,11 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   if (!photos.length) {
     await auditPublicSubmit(req, 'validation_error', { reason: 'missing_photo', city: normalizedCity });
     return res.status(400).json({ error:'Минимум 1 фото обязательно' });
+  }
+  if (!isVoblerCategory(categoryValue) && onlineValue === 'Нет' && !offlineReasonValue) {
+    cleanupUploadedFiles(req.files || []);
+    await auditPublicSubmit(req, 'validation_error', { reason: 'offline_reason_required', city: normalizedCity, category: categoryValue });
+    return res.status(400).json({ error:'Выберите причину, почему аппарат не в сети' });
   }
   if (isVoblerCategory(categoryValue) && onlineValue === 'Не обработан' && !descriptionValue) {
     cleanupUploadedFiles(req.files || []);
@@ -426,12 +445,13 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
     categoryOptions: Array.isArray(config.categoryOptions) ? config.categoryOptions : [],
   };
   const createdAt = new Date().toISOString();
+  const storedDescription = descriptionWithOfflineReason(descriptionValue, offlineReasonValue);
 
   if (await reportFormDb.isReady()) {
-    await reportFormDb.insertSubmission({ city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: descriptionValue, online: onlineValue, photos, formListsSnapshot, createdAt, status: 'new' });
+    await reportFormDb.insertSubmission({ city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, createdAt, status: 'new' });
   } else {
     const rows = getSubmissions();
-    rows.unshift({ id: Date.now(), city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: descriptionValue, online: onlineValue, photos, formListsSnapshot, status: 'new', createdAt });
+    rows.unshift({ id: Date.now(), city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, status: 'new', createdAt });
     writeJson(submissionsPath, rows);
   }
 

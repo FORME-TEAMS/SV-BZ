@@ -240,6 +240,18 @@ async function requestText(baseUrl, route, options = {}) {
     assert.match(res.data.error, /Некорректная категория/);
     assert.ok(auditLogs.some((log) => log.entityType === 'report_form_public_submit' && log.action === 'validation_error' && log.after.reason === 'invalid_category'));
 
+    const offlineWithoutReasonForm = new FormData();
+    offlineWithoutReasonForm.append('city', 'Москва');
+    offlineWithoutReasonForm.append('fio', 'Иван Иванов');
+    offlineWithoutReasonForm.append('machineNumber', 'A-003');
+    offlineWithoutReasonForm.append('category', 'NRP');
+    offlineWithoutReasonForm.append('online', 'Нет');
+    offlineWithoutReasonForm.append('photos', new Blob(['fake png'], { type: 'image/png' }), 'photo.png');
+    res = await request(baseUrl, '/api/public/report-form/submit', { method: 'POST', body: offlineWithoutReasonForm, headers: { 'x-forwarded-for': '198.51.100.30' } });
+    assert.strictEqual(res.status, 400);
+    assert.match(res.data.error, /причину.*не в сети/i);
+    assert.ok(auditLogs.some((log) => log.entityType === 'report_form_public_submit' && log.action === 'validation_error' && log.after.reason === 'offline_reason_required'));
+
     const validSubmitForm = new FormData();
     validSubmitForm.append('city', ' мск ');
     validSubmitForm.append('fio', ' Иван Иванов ');
@@ -253,6 +265,19 @@ async function requestText(baseUrl, route, options = {}) {
     assert.strictEqual(res.data.city, 'Москва');
     assert.ok(auditLogs.some((log) => log.entityType === 'report_form_public_submit' && log.action === 'accepted' && log.after.city === 'Москва' && log.after.machineNumber === 'A-099'));
     assert.ok(submissions.some((item) => item.machineNumber === 'A-099' && item.formListsSnapshot.selectedCity === 'Москва' && item.formListsSnapshot.selectedCategory === 'NRP'));
+
+    const validOfflineReasonForm = new FormData();
+    validOfflineReasonForm.append('city', 'Москва');
+    validOfflineReasonForm.append('fio', 'Иван Иванов');
+    validOfflineReasonForm.append('machineNumber', 'A-100');
+    validOfflineReasonForm.append('category', 'NRP');
+    validOfflineReasonForm.append('online', 'Нет');
+    validOfflineReasonForm.append('offlineReason', 'Сломана розетка');
+    validOfflineReasonForm.append('description', 'Нужна проверка электрики');
+    validOfflineReasonForm.append('photos', new Blob(['fake jpeg'], { type: 'image/jpeg' }), 'photo.jpg');
+    res = await request(baseUrl, '/api/public/report-form/submit', { method: 'POST', body: validOfflineReasonForm, headers: { 'x-forwarded-for': '198.51.100.31' } });
+    assert.strictEqual(res.status, 200);
+    assert.ok(submissions.some((item) => item.machineNumber === 'A-100' && item.online === 'Нет' && item.description.includes('Причина не в сети: Сломана розетка') && item.description.includes('Нужна проверка электрики')));
 
     const invalidFileForm = new FormData();
     invalidFileForm.append('city', 'Москва');

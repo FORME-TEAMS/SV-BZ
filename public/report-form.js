@@ -9,6 +9,7 @@ const REPORT_FORM_SUBMIT_TIMEOUT_MS = 5 * 60 * 1000;
 const REPORT_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence'];
 const REPORT_PHOTO_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif'];
 const REPORT_IPHONE_PHOTO_EXTENSIONS = ['.heic', '.heif'];
+const OFFLINE_REASON_OPTIONS = ['Заведение закрылось', 'Закрылось на ремонт', 'Сломана розетка'];
 
 const rf = document.getElementById('rf');
 const msg = document.getElementById('msg');
@@ -25,6 +26,8 @@ const onlineYes = document.getElementById('onlineYes');
 const onlineNo = document.getElementById('onlineNo');
 const onlineYesText = document.getElementById('onlineYesText');
 const onlineNoText = document.getElementById('onlineNoText');
+const offlineReasonField = document.getElementById('offlineReasonField');
+const offlineReason = document.getElementById('offlineReason');
 const photoLabel = document.getElementById('photoLabel');
 const commentLabel = document.getElementById('commentLabel');
 const commentCounter = document.getElementById('commentCounter');
@@ -123,6 +126,20 @@ function currentOnlineValue() {
     return document.querySelector('input[name="online"]:checked')?.value || '';
 }
 
+function isOfflineReasonRequired() {
+    return !isVoblerCategory() && currentOnlineValue() === 'Нет';
+}
+
+function updateOfflineReasonVisibility() {
+    const required = isOfflineReasonRequired();
+    setHidden(offlineReasonField, !required);
+    if (offlineReason) {
+        offlineReason.required = required;
+        offlineReason.disabled = !required;
+        if (!required) offlineReason.value = '';
+    }
+}
+
 function updateVoblerMode() {
     const vobler = isVoblerCategory();
     if (onlineTitle) onlineTitle.textContent = vobler ? 'Воблер обработан?' : 'Аппарат в сети?';
@@ -133,6 +150,7 @@ function updateVoblerMode() {
     if (photoLabel) photoLabel.innerHTML = vobler ? 'Фото помещения <i>*</i>' : 'Фото аппарата <i>*</i>';
     if (commentLabel) commentLabel.textContent = vobler && currentOnlineValue() === 'Не обработан' ? 'Причина / комментарий *' : 'Комментарий';
     if (comment) comment.placeholder = vobler && currentOnlineValue() === 'Не обработан' ? 'Укажите причину, почему воблер не обработан...' : 'Опишите вашу ситуацию как можно подробнее...';
+    updateOfflineReasonVisibility();
     updateProgress();
 }
 
@@ -150,6 +168,7 @@ function updateProgress() {
         category?.value,
         selectedReportPhotos.length ? 'photos' : '',
         currentOnlineValue(),
+        isOfflineReasonRequired() ? offlineReason?.value : '',
         comment?.value,
     ].filter((value) => String(value || '').trim()).length;
     const displayFilled = Math.min(total, filled + 3);
@@ -264,6 +283,8 @@ async function submitReportForm(e) {
     const machineNumber = machine.value.trim();
     const categoryValue = category.value;
     const isVobler = isVoblerCategory(categoryValue);
+    const selectedOfflineReason = offlineReason?.value?.trim() || '';
+    const offlineReasonValue = OFFLINE_REASON_OPTIONS.includes(selectedOfflineReason) ? selectedOfflineReason : '';
 
     if (!selectedCity) {
         showError(citySelect, '✗ Выберите город');
@@ -300,6 +321,11 @@ async function submitReportForm(e) {
         return;
     }
 
+    if (!isVobler && online.value === 'Нет' && !offlineReasonValue) {
+        showError(offlineReason, '✗ Выберите причину, почему аппарат не в сети');
+        return;
+    }
+
     if (isVobler && online.value === 'Не обработан' && !comment.value.trim()) {
         showError(comment, '✗ Укажите причину в комментарии');
         return;
@@ -312,6 +338,7 @@ async function submitReportForm(e) {
     formData.append('category', categoryValue);
     formData.append('description', comment.value.trim());
     formData.append('online', online.value);
+    formData.append('offlineReason', offlineReasonValue);
 
     for (const file of files) {
         formData.append('photos', file);
@@ -348,6 +375,7 @@ comment?.addEventListener('input', () => { updateCommentCounter(); updateVoblerM
 machine?.addEventListener('input', updateProgress);
 fioSelect?.addEventListener('change', updateProgress);
 citySelect?.addEventListener('change', updateProgress);
+offlineReason?.addEventListener('change', updateProgress);
 onlineYes?.addEventListener('change', updateVoblerMode);
 onlineNo?.addEventListener('change', updateVoblerMode);
 if (retryConfig) retryConfig.addEventListener('click', init);

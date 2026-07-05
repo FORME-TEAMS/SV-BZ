@@ -24,6 +24,8 @@ assert.ok(route.includes('MAX_REPORT_PHOTO_SIZE'));
 assert.ok(route.includes('ensureReportCategoryOptions'));
 assert.ok(route.includes('isVoblerCategory'));
 assert.ok(route.includes('vobler_unprocessed_reason_required'));
+assert.ok(route.includes('offline_reason_required'));
+assert.ok(route.includes('function descriptionWithOfflineReason'));
 assert.ok(route.includes("return res.status(400).json({ error: err.message || 'Ошибка загрузки файлов' })"));
 assert.ok(publicJs.includes('function validatePhotos(fileList)'));
 assert.ok(publicJs.includes('можно загружать только изображения JPG, PNG, WEBP, GIF, HEIC или HEIF'));
