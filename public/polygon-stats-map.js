@@ -80,12 +80,11 @@
     }
     ymaps.ready(() => {
       if (!publicMap) {
-        publicMap = new ymaps.Map('publicPolygonMap', { center: [55.751244, 37.618423], zoom: 10, controls: ['fullscreenControl'] });
-        publicMap.behaviors.disable(['scrollZoom', 'dblClickZoom', 'multiTouch']);
+        publicMap = new ymaps.Map('publicPolygonMap', { center: [55.751244, 37.618423], zoom: 10, controls: ['zoomControl', 'fullscreenControl'] });
       }
       if (publicClusterer) publicMap.geoObjects.remove(publicClusterer);
       const marks = machines.map((item) => new ymaps.Placemark([Number(item.lat), Number(item.lon)], { balloonContent: balloon(item), hintContent: `${item.displayNumber} · ${stateText(item)}` }, { preset: 'islands#circleDotIcon', iconColor: mapTone(item) }));
-      publicClusterer = new ymaps.Clusterer({ preset: 'islands#blueClusterIcons', groupByCoordinates: false, clusterDisableClickZoom: true });
+      publicClusterer = new ymaps.Clusterer({ preset: 'islands#blueClusterIcons', groupByCoordinates: false, clusterDisableClickZoom: false });
       publicClusterer.add(marks);
       publicMap.geoObjects.add(publicClusterer);
       if (marks.length) publicMap.setBounds(ymaps.util.bounds.fromPoints(machines.map((item) => [Number(item.lat), Number(item.lon)])), { checkZoomRange: true, zoomMargin: 42 });
