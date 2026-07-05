@@ -24,6 +24,7 @@ assert.strictEqual(form.title, 'Проверка точки');
 assert.strictEqual(form.successMessage, 'Принято');
 assert.strictEqual(storage.listForms().length, 1);
 assert.strictEqual(storage.getForm(form.id).fields.length, 5);
+assert.strictEqual(form.schemaVersion, 1);
 
 let result = storage.addResponse(form, { fio: '', status: 'Ок' });
 assert.strictEqual(result.validation.valid, false);
@@ -37,12 +38,19 @@ assert.ok(result.validation.errors.some((error) => /телефон/i.test(error.
 result = storage.addResponse(form, { fio: 'Иван Иванов', status: 'Ок', email: 'ivan@example.com', phone: '+7 999 123-45-67', tags: ['Срочно'] });
 assert.strictEqual(result.validation.valid, true);
 assert.strictEqual(storage.listResponses(form.id).length, 1);
+assert.strictEqual(storage.listResponses(form.id)[0].schemaVersion, 1);
 assert.deepStrictEqual(storage.listResponses(form.id)[0].values.tags, ['Срочно']);
+
+const changed = storage.saveForm({ ...storage.getForm(form.id), title: 'Проверка точки v2' });
+assert.strictEqual(changed.schemaVersion, 2);
+const unchanged = storage.saveForm({ ...changed });
+assert.strictEqual(unchanged.schemaVersion, 2);
 
 const copy = storage.duplicateForm(form.id);
 assert.ok(copy.id !== form.id);
 assert.match(copy.title, /копия/);
 assert.strictEqual(copy.isPublished, false);
+assert.strictEqual(copy.schemaVersion, 1);
 assert.ok(copy.fields[0].id !== form.fields[0].id);
 
 let stats = storage.responseStats(form.id);
@@ -57,6 +65,7 @@ storage.archiveForm(form.id, false);
 const bundle = storage.exportBundle(form.id);
 assert.strictEqual(bundle.form.id, form.id);
 assert.strictEqual(bundle.responses.length, 1);
+assert.strictEqual(bundle.form.schemaVersion, 2);
 const imported = storage.importBundle(bundle);
 assert.ok(imported.id !== form.id);
 assert.strictEqual(imported.isPublished, false);

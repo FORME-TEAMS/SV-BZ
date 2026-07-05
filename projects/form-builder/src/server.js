@@ -6,6 +6,9 @@ const { listTemplates, getTemplate } = require('./templates');
 const app = express();
 const port = Number(process.env.FORM_BUILDER_PORT || 3100);
 const storage = createStorage({ dataDir: process.env.FORM_BUILDER_DATA_DIR || path.join(__dirname, '../data') });
+const RESPONSE_RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const RESPONSE_RATE_LIMIT_MAX = 20;
+const responseBuckets = new Map();
 
 function csvEscape(value) {
   const text = Array.isArray(value) ? value.join(' | ') : String(value ?? '');
@@ -13,12 +16,29 @@ function csvEscape(value) {
 }
 
 function responsesCsv(form, responses) {
-  const headers = ['created_at', ...form.fields.map((field) => field.label)];
+  const headers = ['created_at', 'schema_version', ...form.fields.map((field) => field.label)];
   const rows = responses.map((response) => [
     response.createdAt,
+    response.schemaVersion || form.schemaVersion || 1,
     ...form.fields.map((field) => response.values?.[field.id] || ''),
   ]);
   return [headers, ...rows].map((row) => row.map(csvEscape).join(';')).join('\n');
+}
+
+function responseRateLimit(req, res, next) {
+  const now = Date.now();
+  const key = `${req.params.id}:${req.ip || req.socket?.remoteAddress || 'unknown'}`;
+  const bucket = responseBuckets.get(key);
+  if (!bucket || bucket.resetAt <= now) {
+    responseBuckets.set(key, { count: 1, resetAt: now + RESPONSE_RATE_LIMIT_WINDOW_MS });
+    return next();
+  }
+  bucket.count += 1;
+  if (bucket.count > RESPONSE_RATE_LIMIT_MAX) {
+    res.setHeader('Retry-After', String(Math.ceil((bucket.resetAt - now) / 1000)));
+    return res.status(429).json({ error: 'Слишком много отправок. Попробуйте позже.' });
+  }
+  return next();
 }
 
 app.disable('x-powered-by');
@@ -102,7 +122,7 @@ app.get('/api/forms/:id/responses', (req, res) => {
   res.json({ responses: storage.listResponses(req.params.id) });
 });
 
-app.post('/api/forms/:id/responses', (req, res) => {
+app.post('/api/forms/:id/responses', responseRateLimit, (req, res) => {
   const form = storage.getForm(req.params.id);
   if (!form || !form.isPublished || form.isArchived) return res.status(404).json({ error: 'Форма не опубликована' });
   const result = storage.addResponse(form, req.body?.values || {}, { ip: req.ip });

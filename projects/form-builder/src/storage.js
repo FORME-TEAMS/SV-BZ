@@ -41,6 +41,15 @@ function normalizeField(field = {}, index = 0) {
   };
 }
 
+function formSchemaSignature(form = {}) {
+  return JSON.stringify({
+    title: form.title || '',
+    description: form.description || '',
+    successMessage: form.successMessage || '',
+    fields: form.fields || [],
+  });
+}
+
 function normalizeForm(input = {}) {
   const fields = Array.isArray(input.fields) ? input.fields.map(normalizeField) : [];
   return {
@@ -50,6 +59,7 @@ function normalizeForm(input = {}) {
     successMessage: String(input.successMessage || 'Спасибо! Ответ отправлен.').trim() || 'Спасибо! Ответ отправлен.',
     isPublished: Boolean(input.isPublished),
     isArchived: Boolean(input.isArchived),
+    schemaVersion: Math.max(1, Number(input.schemaVersion || 1) || 1),
     fields,
     createdAt: input.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -114,6 +124,12 @@ function createStorage(options = {}) {
       const forms = listForms();
       const existing = payload.id ? forms.find((form) => form.id === payload.id) : null;
       const form = normalizeForm({ ...existing, ...payload, createdAt: existing?.createdAt || payload.createdAt });
+      if (existing) {
+        const previous = normalizeForm(existing);
+        form.schemaVersion = formSchemaSignature(previous) === formSchemaSignature(form)
+          ? Math.max(1, Number(previous.schemaVersion || 1) || 1)
+          : Math.max(1, Number(previous.schemaVersion || 1) || 1) + 1;
+      }
       const index = forms.findIndex((item) => item.id === form.id);
       if (index >= 0) forms[index] = form;
       else forms.unshift(form);
@@ -139,6 +155,7 @@ function createStorage(options = {}) {
         id: '',
         title: `${source.title} — копия`,
         isPublished: false,
+        schemaVersion: 1,
         createdAt: new Date().toISOString(),
         fields: (source.fields || []).map((field, index) => normalizeField({ ...field, id: createId('field') }, index)),
       });
@@ -150,7 +167,7 @@ function createStorage(options = {}) {
     },
     importBundle(bundle = {}) {
       const sourceForm = bundle.form && typeof bundle.form === 'object' ? bundle.form : bundle;
-      const form = this.saveForm({ ...sourceForm, id: '', isPublished: false, createdAt: new Date().toISOString() });
+      const form = this.saveForm({ ...sourceForm, id: '', isPublished: false, schemaVersion: 1, createdAt: new Date().toISOString() });
       const importedResponses = Array.isArray(bundle.responses) ? bundle.responses : [];
       if (importedResponses.length) {
         const responses = listResponses();
@@ -196,6 +213,7 @@ function createStorage(options = {}) {
         id: createId('response'),
         formId: form.id,
         values: validation.values,
+        schemaVersion: Math.max(1, Number(form.schemaVersion || 1) || 1),
         meta,
         createdAt: new Date().toISOString(),
       };
@@ -207,4 +225,4 @@ function createStorage(options = {}) {
   };
 }
 
-module.exports = { FIELD_TYPES, createStorage, normalizeForm, normalizeField, validateResponse };
+module.exports = { FIELD_TYPES, createStorage, normalizeForm, normalizeField, validateResponse, formSchemaSignature };
