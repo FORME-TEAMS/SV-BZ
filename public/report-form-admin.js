@@ -195,6 +195,8 @@ async function loadCfg(){
   const fioByCity = data.fioOptionsByCity || {};
   renderFioCityEditors(data.cityOptions || [], fioByCity, data.fioOptions || []);
   cats.value=(data.categoryOptions||[]).join('\n');
+  const formDisabled = document.getElementById('formDisabled');
+  if (formDisabled) formDisabled.checked = Boolean(data.isDisabled);
   const citySelect = document.getElementById('cityFilter');
   if (citySelect) {
     const [cityData, meData] = await Promise.all([
@@ -348,7 +350,8 @@ saveCfg.addEventListener('click', async()=>{
   saveCfg.disabled = true;
   const payload={
     fioOptionsByCity: collectFioOptionsByCity(),
-    categoryOptions: listFromTextarea(cats)
+    categoryOptions: listFromTextarea(cats),
+    isDisabled: Boolean(document.getElementById('formDisabled')?.checked)
   };
   const { ok, data } = await ReportFormApi.requestJson('/api/report-form/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   if (!ok) {

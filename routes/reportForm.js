@@ -33,7 +33,7 @@ const PHOTO_MIME_EXTENSIONS = {
 };
 const submitRateBuckets = new Map();
 const SUBMISSION_STATUSES = reportFormDb.SUBMISSION_STATUSES || ['new', 'in_progress', 'done', 'rejected'];
-const OFFLINE_REASON_OPTIONS = ['Заведение закрылось', 'Закрылось на ремонт', 'Сломана розетка'];
+const OFFLINE_REASON_OPTIONS = ['Заведение закрылось', 'Закрылось на ремонт', 'Сломана розетка', 'Отключили люди', 'Закрыто на выходных'];
 
 const legacyConfigPath = path.join(dataDir, 'report_form_config.json');
 
@@ -286,6 +286,7 @@ function normalizeConfig(config){
     fioOptionsByCity,
     cityOptions: reportFormCities(),
     categoryOptions: ensureReportCategoryOptions(categoryOptions.length ? categoryOptions : ['NRP', 'Другое']),
+    isDisabled: Boolean(config?.isDisabled),
   };
   normalized.citySource = 'cityDirectory';
   normalized.cityDirectory = reportFormCityDirectorySnapshot();
@@ -385,6 +386,12 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
     return next();
   });
 }, async (req,res)=>timeAsyncOperation('report_form.upload_submit', async () => {
+  const config = await loadConfig();
+  if (config.isDisabled) {
+    cleanupUploadedFiles(req.files || []);
+    await auditPublicSubmit(req, 'form_disabled', { reason: 'maintenance' });
+    return res.status(503).json({ error: 'Форма отключена на техническое обслуживание, скоро мы вернемся', code: 'REPORT_FORM_DISABLED' });
+  }
   const body = req.body || {};
   const selectedCity = String(body.city || '').trim();
   const selectedFio = String(body.fio || '').trim();
@@ -414,7 +421,6 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
     await auditPublicSubmit(req, 'validation_error', { reason: 'vobler_unprocessed_reason_required', city: normalizedCity, category: categoryValue });
     return res.status(400).json({ error:'Укажите причину в комментарии для необработанного воблера' });
   }
-  const config = await loadConfig();
   const cityOptions = Array.isArray(config.cityOptions) ? config.cityOptions : [];
   const categoryOptions = Array.isArray(config.categoryOptions) ? config.categoryOptions : [];
   const fioOptionsForCity = Array.isArray(config.fioOptionsByCity?.[normalizedCity]) ? config.fioOptionsByCity[normalizedCity] : [];
@@ -546,11 +552,13 @@ router.put('/report-form/config', async (req,res)=>{
       : null;
     const submittedFio = Array.isArray(req.body?.fioOptions) ? req.body.fioOptions.map(v => String(v || '').trim()).filter(Boolean) : null;
     const submittedCategories = Array.isArray(req.body?.categoryOptions) ? req.body.categoryOptions.map(v => String(v || '').trim()).filter(Boolean) : null;
+    const submittedDisabled = Object.prototype.hasOwnProperty.call(req.body || {}, 'isDisabled') ? Boolean(req.body.isDisabled) : Boolean(current.isDisabled);
 
     const c = {
       fioOptionsByCity: submittedFioByCity || current.fioOptionsByCity || {},
       fioOptions: submittedFio && submittedFio.length ? submittedFio : (current.fioOptions || []),
       categoryOptions: submittedCategories && submittedCategories.length ? submittedCategories : ensureReportCategoryOptions(current.categoryOptions || ['NRP', 'Другое']),
+      isDisabled: submittedDisabled,
     };
 
     const config = await saveConfig(c);
