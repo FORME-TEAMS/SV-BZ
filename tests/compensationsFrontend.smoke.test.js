@@ -21,7 +21,6 @@ assert.ok(html.includes('id="cityFilter"'));
 assert.ok(html.includes('id="city"'));
 assert.ok(html.includes('data-label="Город"'));
 assert.ok(html.includes('Обновление ПО'));
-assert.ok(html.includes('Добавление вендинга'));
 assert.ok(html.includes('Супервайзер МСК'));
 assert.ok(html.includes("apiJson('/api/compensations', { method: 'POST', body: payload })"));
 assert.ok(html.includes("loadingText: 'Сохраняем...'"));

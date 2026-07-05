@@ -12,7 +12,7 @@ const { findVendor } = require('../services/vendorMap');
 
 const router = express.Router();
 
-const REASONS = ['NRP', 'Почасовая оплата', 'Чеки', 'Стажировка', 'Аренда', 'Переклейка', 'Модульный ремонт', 'Обновление ПО', 'QR', 'Добавление ПБ', 'Добавление вендинга', 'Воблер'];
+const REASONS = ['NRP', 'Почасовая оплата', 'Чеки', 'Стажировка', 'Аренда', 'Переклейка', 'Модульный ремонт', 'Обновление ПО', 'QR', 'Добавление ПБ', 'Воблер'];
 const SPECIALIZATIONS = ['Мувер МСК', 'Инженер МСК', 'Инженер IOT', 'Супервайзер МСК', 'Курьер'];
 
 let compensationsTablePromise = null;
@@ -206,7 +206,7 @@ function formatCsvMoney(value) {
 }
 
 function buildCompensationsCsv(employees, cityMeta = {}) {
-  const headers = ['applied_city_scope', 'applied_city_filter', 'ФИО', 'Вендор', 'Город', 'Роль', ...REASONS, 'Итого'];
+  const headers = ['applied_city_scope', 'applied_city_filter', 'ФИО', 'Вендинг пользователя', 'Город', 'Роль', ...REASONS, 'Итого'];
   const totals = Object.fromEntries(REASONS.map(reason => [reason, 0]));
   let grandTotal = 0;
   const rows = [];
