@@ -45,6 +45,15 @@ assert.match(copy.title, /копия/);
 assert.strictEqual(copy.isPublished, false);
 assert.ok(copy.fields[0].id !== form.fields[0].id);
 
+let stats = storage.responseStats(form.id);
+assert.strictEqual(stats.totalResponses, 1);
+assert.ok(stats.fieldStats.some((field) => field.label === 'Email' && field.fillRate === 100));
+
+const archived = storage.archiveForm(form.id, true);
+assert.strictEqual(archived.isArchived, true);
+assert.strictEqual(archived.isPublished, false);
+storage.archiveForm(form.id, false);
+
 const bundle = storage.exportBundle(form.id);
 assert.strictEqual(bundle.form.id, form.id);
 assert.strictEqual(bundle.responses.length, 1);

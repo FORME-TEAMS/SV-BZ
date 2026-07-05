@@ -65,6 +65,18 @@ app.delete('/api/forms/:id', (req, res) => {
   res.json({ success: storage.deleteForm(req.params.id) });
 });
 
+app.post('/api/forms/:id/archive', (req, res) => {
+  const form = storage.archiveForm(req.params.id, req.body?.isArchived !== false);
+  if (!form) return res.status(404).json({ error: 'Форма не найдена' });
+  return res.json({ success: true, form });
+});
+
+app.get('/api/forms/:id/stats', (req, res) => {
+  const form = storage.getForm(req.params.id);
+  if (!form) return res.status(404).json({ error: 'Форма не найдена' });
+  return res.json({ stats: storage.responseStats(req.params.id) });
+});
+
 app.post('/api/forms/:id/duplicate', (req, res) => {
   const form = storage.duplicateForm(req.params.id);
   if (!form) return res.status(404).json({ error: 'Форма не найдена' });
@@ -92,7 +104,7 @@ app.get('/api/forms/:id/responses', (req, res) => {
 
 app.post('/api/forms/:id/responses', (req, res) => {
   const form = storage.getForm(req.params.id);
-  if (!form || !form.isPublished) return res.status(404).json({ error: 'Форма не опубликована' });
+  if (!form || !form.isPublished || form.isArchived) return res.status(404).json({ error: 'Форма не опубликована' });
   const result = storage.addResponse(form, req.body?.values || {}, { ip: req.ip });
   if (!result.validation.valid) return res.status(400).json({ error: 'Проверьте обязательные поля', errors: result.validation.errors });
   return res.json({ success: true, response: result.response });

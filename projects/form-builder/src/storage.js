@@ -49,6 +49,7 @@ function normalizeForm(input = {}) {
     description: String(input.description || '').trim(),
     successMessage: String(input.successMessage || 'Спасибо! Ответ отправлен.').trim() || 'Спасибо! Ответ отправлен.',
     isPublished: Boolean(input.isPublished),
+    isArchived: Boolean(input.isArchived),
     fields,
     createdAt: input.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -125,6 +126,11 @@ function createStorage(options = {}) {
       saveForms(next);
       return next.length !== forms.length;
     },
+    archiveForm(id, isArchived = true) {
+      const form = this.getForm(id);
+      if (!form) return null;
+      return this.saveForm({ ...form, isArchived: Boolean(isArchived), isPublished: isArchived ? false : form.isPublished });
+    },
     duplicateForm(id) {
       const source = this.getForm(id);
       if (!source) return null;
@@ -159,6 +165,23 @@ function createStorage(options = {}) {
       return form;
     },
     listResponses,
+    responseStats(formId) {
+      const form = this.getForm(formId);
+      const responses = listResponses(formId);
+      const fieldStats = (form?.fields || []).map((field) => {
+        const filled = responses.filter((response) => {
+          const value = response.values?.[field.id];
+          return Array.isArray(value) ? value.length > 0 : Boolean(String(value || '').trim());
+        }).length;
+        return { fieldId: field.id, label: field.label, filled, total: responses.length, fillRate: responses.length ? Math.round((filled / responses.length) * 100) : 0 };
+      });
+      return {
+        formId,
+        totalResponses: responses.length,
+        lastSubmittedAt: responses[0]?.createdAt || '',
+        fieldStats,
+      };
+    },
     deleteResponse(formId, responseId) {
       const responses = listResponses();
       const next = responses.filter((item) => !(item.formId === formId && item.id === responseId));
