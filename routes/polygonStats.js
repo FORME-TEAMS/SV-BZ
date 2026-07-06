@@ -461,9 +461,10 @@ async function buildPublicMapPayload(req, state) {
   });
   const machines = (data.machines || [])
     .filter((item) => Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lon)))
-    .filter((item) => !['offline', 'problem'].includes(normalizedState) || !publicNrpNumberMatches(nrpNumbers, item.displayNumber))
     .filter((item) => publicMachineMatchesState(item, normalizedState))
     .map(publicMachinePayload);
+  const offlineOver24hInNrp = normalizedState === 'offline' ? machines.filter((item) => publicNrpNumberMatches(nrpNumbers, item.displayNumber)).length : 0;
+  const offlineOver24hWithoutNrp = Math.max(0, machines.length - offlineOver24hInNrp);
   return {
     success: true,
     city: cityConfig.city,
@@ -473,9 +474,11 @@ async function buildPublicMapPayload(req, state) {
     stats: data.stats,
     mapInfo: {
       state: normalizedState,
-      visibleOfflineOver24hWithoutNrp: machines.length,
-      hiddenInNrp: Number(data.stats?.nrpInfo?.inDbNotResponding || 0),
-      offlineOver24hInNrp: Number(data.stats?.nrpInfo?.offlineOver24hInDb || 0),
+      visibleOfflineOver24h: machines.length,
+      visibleOfflineOver24hWithoutNrp: offlineOver24hWithoutNrp,
+      inNrp: offlineOver24hInNrp,
+      hiddenInNrp: 0,
+      offlineOver24hInNrp,
       offlineUnder24h: Number(data.stats?.nrpInfo?.offlineUnder24h || 0)
     },
     count: machines.length,
@@ -572,6 +575,7 @@ router.get('/public-map/diagnostics', async (req, res) => {
       vendingsFile: payload.vendingsFile,
       selectedPolygon: payload.selectedPolygon,
       hiddenNrp: payload.mapInfo.hiddenInNrp,
+      inNrp: payload.mapInfo.inNrp,
       offlineUnder24h: payload.mapInfo.offlineUnder24h,
       offlineOver24hWithoutNrp: payload.mapInfo.visibleOfflineOver24hWithoutNrp,
       invalidCoords: Number(payload.stats?.excluded?.invalidCoordinates || 0),

@@ -52,7 +52,7 @@ require.cache[polygonStatsServicePath] = {
     recordPolygonStatsSnapshotAsync: async () => ({}),
   }
 };
-require.cache[nrpRepositoryPath] = { id: nrpRepositoryPath, filename: nrpRepositoryPath, loaded: true, exports: { listActiveRecords: async () => [{ displayNumber: '2002' }] } };
+require.cache[nrpRepositoryPath] = { id: nrpRepositoryPath, filename: nrpRepositoryPath, loaded: true, exports: { listActiveRecords: async () => [{ displayNumber: '2003' }] } };
 
 const { app } = require('../server');
 
@@ -84,8 +84,10 @@ async function request(baseUrl, route) {
     assert.strictEqual(res.data.selectedPolygon, 'Корецкий.geojson');
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['2003']);
     assert.strictEqual(res.data.excludedNrpCount, 1);
-    assert.strictEqual(res.data.mapInfo.visibleOfflineOver24hWithoutNrp, 1);
-    assert.strictEqual(res.data.mapInfo.hiddenInNrp, 1);
+    assert.strictEqual(res.data.mapInfo.visibleOfflineOver24h, 1);
+    assert.strictEqual(res.data.mapInfo.visibleOfflineOver24hWithoutNrp, 0);
+    assert.strictEqual(res.data.mapInfo.inNrp, 1);
+    assert.strictEqual(res.data.mapInfo.hiddenInNrp, 0);
     assert.strictEqual(res.data.cache.hit, false);
     assert.strictEqual(res.data.cache.ttlSeconds, 60);
   } finally {
