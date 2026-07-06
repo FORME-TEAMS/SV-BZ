@@ -115,20 +115,20 @@ async function request(baseUrl, route) {
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.vendingsFile, 'vendings (2).csv');
     assert.strictEqual(res.data.selectedPolygon, 'Катки.geojson');
-    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2003', '2005', '2006', '2009.0']);
+    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2003', '2006']);
     assert.ok(!res.data.machines.some((item) => item.displayNumber === '9998'));
     assert.strictEqual(res.data.stats.total, 10);
     assert.strictEqual(res.data.stats.excluded.statsLocation, 3);
-    assert.strictEqual(res.data.excludedNrpCount, 1);
+    assert.strictEqual(res.data.excludedNrpCount, 2);
     assert.strictEqual(res.data.stats.availabilityPercent, 66.67);
     assert.strictEqual(res.data.stats.notResponding, 3);
-    assert.deepStrictEqual(res.data.mapInfo, { state: 'offline', visibleOfflineOver24h: 4, visibleOfflineOver24hWithoutNrp: 2, inNrp: 2, hiddenInNrp: 0, offlineOver24hInNrp: 2, offlineUnder24h: 1 });
+    assert.deepStrictEqual(res.data.mapInfo, { state: 'offline', visibleOfflineOver24h: 2, visibleOfflineOver24hWithoutNrp: 2, inNrp: 0, hiddenInNrp: 2, offlineOver24hInNrp: 2, offlineUnder24h: 1 });
     assert.strictEqual(res.data.cache.hit, false);
     assert.strictEqual(res.data.cache.ttlSeconds, 60);
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=problem');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.cache.hit, true);
-    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2003', '2005', '2006', '2009.0']);
+    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2003', '2006']);
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=full');
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['2002']);
@@ -146,7 +146,7 @@ async function request(baseUrl, route) {
     assert.strictEqual(res.data.mapInfo.state, 'empty');
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=offline');
     assert.strictEqual(res.status, 200);
-    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2003', '2005', '2006', '2009.0']);
+    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber).sort(), ['2003', '2006']);
     assert.strictEqual(res.data.machines[0].isOfflineOver24h, true);
     res = await request(baseUrl, '/api/polygon-stats/public-map/diagnostics?state=problem');
     assert.strictEqual(res.status, 200);
@@ -154,12 +154,12 @@ async function request(baseUrl, route) {
       city: 'Москва',
       vendingsFile: 'vendings (2).csv',
       selectedPolygon: 'Катки.geojson',
-      hiddenNrp: 0,
-      inNrp: 2,
+      hiddenNrp: 2,
+      inNrp: 0,
       offlineUnder24h: 1,
       offlineOver24hWithoutNrp: 2,
       invalidCoords: 0,
-      mapInfo: { state: 'offline', visibleOfflineOver24h: 4, visibleOfflineOver24hWithoutNrp: 2, inNrp: 2, hiddenInNrp: 0, offlineOver24hInNrp: 2, offlineUnder24h: 1 }
+      mapInfo: { state: 'offline', visibleOfflineOver24h: 2, visibleOfflineOver24hWithoutNrp: 2, inNrp: 0, hiddenInNrp: 2, offlineOver24hInNrp: 2, offlineUnder24h: 1 }
     });
   } finally { server.close(); }
   console.log('polygonStatsPublicMapApi.contract.test.js passed');

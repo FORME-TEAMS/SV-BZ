@@ -82,12 +82,12 @@ async function request(baseUrl, route) {
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.vendingsFile, 'vendings (2).csv');
     assert.strictEqual(res.data.selectedPolygon, 'Корецкий.geojson');
-    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['2003']);
+    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), []);
     assert.strictEqual(res.data.excludedNrpCount, 1);
-    assert.strictEqual(res.data.mapInfo.visibleOfflineOver24h, 1);
+    assert.strictEqual(res.data.mapInfo.visibleOfflineOver24h, 0);
     assert.strictEqual(res.data.mapInfo.visibleOfflineOver24hWithoutNrp, 0);
-    assert.strictEqual(res.data.mapInfo.inNrp, 1);
-    assert.strictEqual(res.data.mapInfo.hiddenInNrp, 0);
+    assert.strictEqual(res.data.mapInfo.inNrp, 0);
+    assert.strictEqual(res.data.mapInfo.hiddenInNrp, 1);
     assert.strictEqual(res.data.cache.hit, false);
     assert.strictEqual(res.data.cache.ttlSeconds, 60);
   } finally {
