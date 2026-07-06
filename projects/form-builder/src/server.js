@@ -9,6 +9,7 @@ const storage = createStorage({ dataDir: process.env.FORM_BUILDER_DATA_DIR || pa
 const RESPONSE_RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RESPONSE_RATE_LIMIT_MAX = 20;
 const responseBuckets = new Map();
+const adminToken = String(process.env.FORM_BUILDER_ADMIN_TOKEN || '').trim();
 
 function csvEscape(value) {
   const text = Array.isArray(value) ? value.join(' | ') : String(value ?? '');
@@ -23,6 +24,18 @@ function responsesCsv(form, responses) {
     ...form.fields.map((field) => response.values?.[field.id] || ''),
   ]);
   return [headers, ...rows].map((row) => row.map(csvEscape).join(';')).join('\n');
+}
+
+function adminAudit(action, details = {}) {
+  return storage.addAudit(action, details);
+}
+
+function requireAdmin(req, res, next) {
+  if (!adminToken) return next();
+  const header = String(req.headers.authorization || req.headers['x-form-builder-token'] || '').trim();
+  const token = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : header;
+  if (token === adminToken) return next();
+  return res.status(401).json({ error: 'Требуется admin token' });
 }
 
 function responseRateLimit(req, res, next) {
@@ -52,19 +65,22 @@ app.get('/api/settings', (_req, res) => {
 
 app.get('/api/templates', (_req, res) => res.json({ templates: listTemplates() }));
 
-app.post('/api/templates/:id/forms', (req, res) => {
+app.post('/api/templates/:id/forms', requireAdmin, (req, res) => {
   const template = getTemplate(req.params.id);
   if (!template) return res.status(404).json({ error: 'Шаблон не найден' });
   const form = storage.saveForm({ ...template, id: '', isPublished: false });
   return res.json({ success: true, form });
 });
 
-app.get('/api/forms', (_req, res) => {
+app.get('/api/audit', requireAdmin, (req, res) => res.json({ audit: storage.listAudit(req.query.limit) }));
+
+app.get('/api/forms', requireAdmin, (_req, res) => {
   res.json({ forms: storage.listForms() });
 });
 
-app.post('/api/forms', (req, res) => {
+app.post('/api/forms', requireAdmin, (req, res) => {
   const form = storage.saveForm(req.body || {});
+  adminAudit('form_create', { formId: form.id, title: form.title, schemaVersion: form.schemaVersion });
   res.json({ success: true, form });
 });
 
@@ -74,36 +90,41 @@ app.get('/api/forms/:id', (req, res) => {
   return res.json({ form });
 });
 
-app.put('/api/forms/:id', (req, res) => {
+app.put('/api/forms/:id', requireAdmin, (req, res) => {
   const current = storage.getForm(req.params.id);
   if (!current) return res.status(404).json({ error: 'Форма не найдена' });
   const form = storage.saveForm({ ...req.body, id: req.params.id });
+  adminAudit('form_update', { formId: form.id, title: form.title, schemaVersion: form.schemaVersion });
   return res.json({ success: true, form });
 });
 
-app.delete('/api/forms/:id', (req, res) => {
-  res.json({ success: storage.deleteForm(req.params.id) });
+app.delete('/api/forms/:id', requireAdmin, (req, res) => {
+  const success = storage.deleteForm(req.params.id);
+  if (success) adminAudit('form_delete', { formId: req.params.id });
+  res.json({ success });
 });
 
-app.post('/api/forms/:id/archive', (req, res) => {
+app.post('/api/forms/:id/archive', requireAdmin, (req, res) => {
   const form = storage.archiveForm(req.params.id, req.body?.isArchived !== false);
   if (!form) return res.status(404).json({ error: 'Форма не найдена' });
+  adminAudit(form.isArchived ? 'form_archive' : 'form_unarchive', { formId: form.id });
   return res.json({ success: true, form });
 });
 
-app.get('/api/forms/:id/stats', (req, res) => {
+app.get('/api/forms/:id/stats', requireAdmin, (req, res) => {
   const form = storage.getForm(req.params.id);
   if (!form) return res.status(404).json({ error: 'Форма не найдена' });
   return res.json({ stats: storage.responseStats(req.params.id) });
 });
 
-app.post('/api/forms/:id/duplicate', (req, res) => {
+app.post('/api/forms/:id/duplicate', requireAdmin, (req, res) => {
   const form = storage.duplicateForm(req.params.id);
   if (!form) return res.status(404).json({ error: 'Форма не найдена' });
+  adminAudit('form_duplicate', { sourceFormId: req.params.id, formId: form.id });
   return res.json({ success: true, form });
 });
 
-app.get('/api/forms/:id/export.json', (req, res) => {
+app.get('/api/forms/:id/export.json', requireAdmin, (req, res) => {
   const bundle = storage.exportBundle(req.params.id);
   if (!bundle) return res.status(404).json({ error: 'Форма не найдена' });
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -111,12 +132,13 @@ app.get('/api/forms/:id/export.json', (req, res) => {
   return res.json(bundle);
 });
 
-app.post('/api/forms/import', (req, res) => {
+app.post('/api/forms/import', requireAdmin, (req, res) => {
   const form = storage.importBundle(req.body || {});
+  adminAudit('form_import', { formId: form.id, title: form.title });
   return res.json({ success: true, form });
 });
 
-app.get('/api/forms/:id/responses', (req, res) => {
+app.get('/api/forms/:id/responses', requireAdmin, (req, res) => {
   const form = storage.getForm(req.params.id);
   if (!form) return res.status(404).json({ error: 'Форма не найдена' });
   res.json({ responses: storage.listResponses(req.params.id) });
@@ -130,11 +152,13 @@ app.post('/api/forms/:id/responses', responseRateLimit, (req, res) => {
   return res.json({ success: true, response: result.response });
 });
 
-app.delete('/api/forms/:id/responses/:responseId', (req, res) => {
-  res.json({ success: storage.deleteResponse(req.params.id, req.params.responseId) });
+app.delete('/api/forms/:id/responses/:responseId', requireAdmin, (req, res) => {
+  const success = storage.deleteResponse(req.params.id, req.params.responseId);
+  if (success) adminAudit('response_delete', { formId: req.params.id, responseId: req.params.responseId });
+  res.json({ success });
 });
 
-app.get('/api/forms/:id/responses.csv', (req, res) => {
+app.get('/api/forms/:id/responses.csv', requireAdmin, (req, res) => {
   const form = storage.getForm(req.params.id);
   if (!form) return res.status(404).json({ error: 'Форма не найдена' });
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');

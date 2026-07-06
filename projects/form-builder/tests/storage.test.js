@@ -23,6 +23,9 @@ const form = storage.saveForm({
 assert.strictEqual(form.title, 'Проверка точки');
 assert.strictEqual(form.successMessage, 'Принято');
 assert.strictEqual(storage.listForms().length, 1);
+const auditEntry = storage.addAudit('form_create', { formId: form.id });
+assert.strictEqual(auditEntry.action, 'form_create');
+assert.strictEqual(storage.listAudit()[0].details.formId, form.id);
 assert.strictEqual(storage.getForm(form.id).fields.length, 5);
 assert.strictEqual(form.schemaVersion, 1);
 

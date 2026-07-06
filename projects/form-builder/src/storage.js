@@ -97,6 +97,7 @@ function createStorage(options = {}) {
   const dataDir = options.dataDir || path.join(__dirname, '../data');
   const formsPath = path.join(dataDir, 'forms.json');
   const responsesPath = path.join(dataDir, 'responses.json');
+  const auditPath = path.join(dataDir, 'audit.json');
 
   function listForms() {
     return readJson(formsPath, []);
@@ -115,8 +116,23 @@ function createStorage(options = {}) {
     writeJson(responsesPath, responses);
   }
 
+  function listAudit(limit = 200) {
+    const rows = readJson(auditPath, []);
+    return rows.slice(0, Math.max(1, Math.min(1000, Number(limit) || 200)));
+  }
+
+  function addAudit(action, details = {}) {
+    const rows = readJson(auditPath, []);
+    const entry = { id: createId('audit'), action: String(action || 'unknown'), details, createdAt: new Date().toISOString() };
+    rows.unshift(entry);
+    writeJson(auditPath, rows.slice(0, 5000));
+    return entry;
+  }
+
   return {
     listForms,
+    listAudit,
+    addAudit,
     getForm(id) {
       return listForms().find((form) => form.id === id) || null;
     },

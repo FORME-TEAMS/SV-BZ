@@ -42,6 +42,8 @@
     <div class="muted">Standalone MVP: схемы, публикация, ответы и CSV</div>
   </div>
   <div class="row" id="topActions">
+    <input id="adminToken" placeholder="Admin token" style="max-width:160px">
+    <button id="saveTokenBtn" class="secondary" type="button">Token</button>
     <button id="createFormBtn" type="button">+ Новая форма</button>
     <select id="templateSelect" aria-label="Шаблон формы"><option value="">Шаблон</option></select>
     <button id="createFromTemplateBtn" class="secondary" type="button">Создать из шаблона</button>
@@ -108,10 +110,11 @@ const fieldTypes = [
   ['text', 'Короткий текст'], ['textarea', 'Длинный текст'], ['number', 'Число'], ['date', 'Дата'], ['email', 'Email'], ['phone', 'Телефон'], ['select', 'Список'], ['radio', 'Один вариант'], ['checkbox', 'Несколько вариантов']
 ];
 const $ = (id) => document.getElementById(id);
+const adminHeaders = () => { const token = localStorage.getItem('formBuilderAdminToken') || ''; return token ? { 'x-form-builder-token': token } : {}; };
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
 function toast(text){ $('toast').textContent = text; $('toast').classList.add('show'); setTimeout(() => $('toast').classList.remove('show'), 2200); }
 async function api(url, options = {}) {
-  const response = await fetch(url, { ...options, headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }, body: options.body && typeof options.body !== 'string' ? JSON.stringify(options.body) : options.body });
+  const response = await fetch(url, { ...options, headers: { 'Content-Type': 'application/json', ...adminHeaders(), ...(options.headers || {}) }, body: options.body && typeof options.body !== 'string' ? JSON.stringify(options.body) : options.body });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || `Ошибка ${response.status}`);
   return data;
@@ -132,6 +135,8 @@ async function loadStats(){ if (!state.selectedId) return; const data = await ap
 async function loadResponses(){ if (!state.selectedId) return; const data = await api(`/api/forms/${state.selectedId}/responses`); state.responses = data.responses || []; $('responsesInfo').textContent = `Ответов: ${state.responses.length}`; $('responsesList').innerHTML = state.responses.slice(0, 8).map((r) => `<div class="field-card"><strong>${new Date(r.createdAt).toLocaleString('ru-RU')}</strong><div class="muted">${Object.values(r.values || {}).map(esc).join(' · ') || 'Пусто'}</div><button type="button" class="danger" data-response-delete="${esc(r.id)}">Удалить ответ</button></div>`).join('') || '<div class="muted">Ответов пока нет</div>'; document.querySelectorAll('[data-response-delete]').forEach((button) => button.addEventListener('click', () => deleteResponse(button.dataset.responseDelete))); await loadStats(); }
 function renderPublicField(field){ const name = esc(field.id); const req = field.required ? 'required' : ''; if (field.type === 'textarea') return `<label>${esc(field.label)}<textarea name="${name}" placeholder="${esc(field.placeholder)}" ${req}></textarea></label>`; if (field.type === 'select') return `<label>${esc(field.label)}<select name="${name}" ${req}><option value="">Выберите</option>${(field.options || []).map((o) => `<option>${esc(o)}</option>`).join('')}</select></label>`; if (field.type === 'radio') return `<label>${esc(field.label)}<span class="stack">${(field.options || []).map((o) => `<label class="row"><input style="width:auto" type="radio" name="${name}" value="${esc(o)}" ${req}> ${esc(o)}</label>`).join('')}</span></label>`; if (field.type === 'checkbox') return `<label>${esc(field.label)}<span class="stack">${(field.options || []).map((o) => `<label class="row"><input style="width:auto" type="checkbox" name="${name}" value="${esc(o)}"> ${esc(o)}</label>`).join('')}</span></label>`; return `<label>${esc(field.label)}<input type="${field.type}" name="${name}" placeholder="${esc(field.placeholder)}" ${req}></label>`; }
 async function initPublic(){ const id = location.pathname.split('/').pop(); const data = await api(`/api/forms/${id}`); const form = data.form; if (!form.isPublished) throw new Error('Форма не опубликована'); $('builderShell').classList.add('hidden'); $('topActions').classList.add('hidden'); $('publicShell').classList.remove('hidden'); $('publicTitle').textContent = form.title; $('publicDescription').textContent = form.description || ''; $('publicForm').innerHTML = form.fields.map(renderPublicField).join('') + '<button type="submit">Отправить</button>'; $('publicForm').addEventListener('submit', async (event) => { event.preventDefault(); const fd = new FormData(event.currentTarget); const values = {}; for (const field of form.fields) values[field.id] = field.type === 'checkbox' ? fd.getAll(field.id) : fd.get(field.id); await api(`/api/forms/${form.id}/responses`, { method:'POST', body:{ values } }); event.currentTarget.reset(); toast(form.successMessage || 'Ответ отправлен'); }); }
+$('adminToken').value = localStorage.getItem('formBuilderAdminToken') || '';
+$('saveTokenBtn').addEventListener('click', () => { localStorage.setItem('formBuilderAdminToken', $('adminToken').value.trim()); toast('Token сохранён'); });
 $('createFromTemplateBtn').addEventListener('click', async () => { const id = $('templateSelect').value; if (!id) return toast('Выберите шаблон'); const data = await api(`/api/templates/${id}/forms`, { method:'POST' }); state.selectedId = data.form.id; toast('Форма создана из шаблона'); await loadForms(); });
 $('createFormBtn').addEventListener('click', () => { state.selectedId = ''; state.selectedForm = { title:'Новая форма', description:'', isPublished:false, fields:[defaultField()] }; renderForms(); renderEditor(); });
 $('addFieldBtn').addEventListener('click', () => { $('fieldsList').insertAdjacentHTML('beforeend', renderFieldCard(defaultField())); bindFieldCards(); });
