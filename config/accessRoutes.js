@@ -22,6 +22,7 @@ const PUBLIC_API_PATHS = new Set([
   '/api/polygon-stats/polygons',
   '/api/polygon-stats/marker-layers',
   '/api/tasks-map/tasks',
+  '/api/tasks-map/polygons',
 ]);
 
 const ACTION_AUTH_BYPASS_PREFIXES = [
@@ -36,6 +37,7 @@ const ACTION_AUTH_BYPASS_PATHS = new Set([
   '/polygon-stats/polygons',
   '/polygon-stats/marker-layers',
   '/tasks-map/tasks',
+  '/tasks-map/polygons',
   ...PUBLIC_API_PATHS,
 ]);
 

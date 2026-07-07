@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { parseCsvFile } = require('../services/csvService');
 const { pickLatestVendingsFile } = require('../services/vendingsFileService');
-const { parseVendingsForPolygonStats, resolveCityDataDir, resolveCityPolygonsDir } = require('../services/polygonStatsService');
+const { parseVendingsForPolygonStats, resolveCityDataDir } = require('../services/polygonStatsService');
 const { readPolygon, pointInPolygonGeometry, listPolygonFiles } = require('../services/heatmapService');
 const { resolveCity } = require('../services/cityDirectory');
 
@@ -64,7 +64,7 @@ function taskTypeOptions() {
 }
 
 function taskAgeInfo(createdAt, now = new Date()) {
-  if (!createdAt) return { ageDays: 0, color: 'red', severity: 'unknown' };
+  if (!createdAt) return { ageDays: 1, color: 'green', severity: 'one_day' };
   const elapsed = Math.max(0, now.getTime() - createdAt.getTime());
   const ageDays = Math.max(1, Math.ceil(elapsed / 86400000));
   if (ageDays <= 1) return { ageDays, color: 'green', severity: 'one_day' };
@@ -102,11 +102,21 @@ function parseTasks(filePath, now = new Date()) {
   return { rows, fileName: path.basename(filePath), exists: true };
 }
 
+function tasksMapDataDir(req) {
+  return req.app.locals.polygonStatsDataDir || path.join(process.cwd(), 'data');
+}
+
+function tasksMapPolygonsDir(req) {
+  return req.app.locals.tasksMapPolygonsDir || path.join(tasksMapDataDir(req), 'air');
+}
+
+function listTasksMapPolygons(req) {
+  return listPolygonFiles(tasksMapPolygonsDir(req));
+}
+
 function taskPolygon(req, city) {
-  const dataDir = req.app.locals.polygonStatsDataDir || path.join(process.cwd(), 'data');
-  const polygonsRoot = req.app.locals.polygonStatsPolygonsDir || path.join(dataDir, 'polygons');
-  const polygonsDir = resolveCityPolygonsDir(polygonsRoot, dataDir, city);
-  const polygons = listPolygonFiles(polygonsDir);
+  const polygonsDir = tasksMapPolygonsDir(req);
+  const polygons = listTasksMapPolygons(req);
   const requested = String(req.query.polygon || '').trim();
   const selectedName = requested
     ? (polygons.find((name) => name.toLowerCase() === requested.toLowerCase()) || polygons.find((name) => name.toLowerCase().includes(requested.toLowerCase())) || requested)
@@ -127,6 +137,15 @@ function vendingsByStation(req, city) {
   }
   return { map, vendingsFile: selected?.name || '' };
 }
+
+router.get('/polygons', async (req, res) => {
+  try {
+    const polygons = listTasksMapPolygons(req);
+    res.json({ success: true, source: 'air', polygons });
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.message });
+  }
+});
 
 router.get('/tasks', async (req, res) => {
   try {
