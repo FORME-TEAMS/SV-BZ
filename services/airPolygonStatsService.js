@@ -43,27 +43,43 @@ function stationStats(rows = []) {
   };
 }
 
-function buildAirPolygonStats({ dataDir = path.join(process.cwd(), 'data'), polygonsDir = '', city = 'Москва', polygon = '' } = {}) {
+function airPolygonSourceCity(fileName = '', fallbackCity = 'Москва') {
+  const name = path.basename(String(fileName || '')).toLowerCase();
+  if (['внуково.geojson', 'домодедово.geojson', 'шереметьево.geojson'].includes(name)) return 'Москва';
+  if (name === 'пулково.geojson') return 'Санкт-Петербург';
+  if (name === 'адлер.geojson') return 'Сочи';
+  return resolveCity(fallbackCity || 'Москва');
+}
+
+function vendingsForCity(dataDir, city) {
   const resolvedCity = resolveCity(city || 'Москва');
   const cityDataDir = resolveCityDataDir(dataDir, resolvedCity);
   const vendings = pickLatestVendingsFile(cityDataDir) || pickLatestVendingsFile(dataDir);
-  if (!vendings?.fullPath || !fs.existsSync(vendings.fullPath)) throw new Error('Файл vendings*.csv не найден в /data');
+  if (!vendings?.fullPath || !fs.existsSync(vendings.fullPath)) throw new Error(`Файл vendings*.csv не найден для города ${resolvedCity}`);
+  return { city: resolvedCity, vendings, rows: parseVendingsForPolygonStats(vendings.fullPath, { includeRawValues: false, cache: true }) };
+}
+
+function buildAirPolygonStats({ dataDir = path.join(process.cwd(), 'data'), polygonsDir = '', city = 'Москва', polygon = '' } = {}) {
+  const fallbackCity = resolveCity(city || 'Москва');
   const airDir = airPolygonsDir(dataDir, polygonsDir);
   const polygonFiles = listPolygonFiles(airDir);
   const selected = String(polygon || '').trim();
   const selectedFiles = selected
     ? polygonFiles.filter((name) => name.toLowerCase() === selected.toLowerCase() || name.toLowerCase().includes(selected.toLowerCase()))
     : polygonFiles;
-  const rows = parseVendingsForPolygonStats(vendings.fullPath, { includeRawValues: false, cache: true });
+  const vendingsCache = new Map();
   const polygons = selectedFiles.map((fileName) => readPolygon(fileName, airDir)).filter(Boolean);
   const stats = polygons.map((item) => {
-    const stations = rows.filter((row) => stationInPolygon(row, item));
-    return { polygon: item.name, ...stationStats(stations) };
+    const sourceCity = airPolygonSourceCity(item.name, fallbackCity);
+    if (!vendingsCache.has(sourceCity)) vendingsCache.set(sourceCity, vendingsForCity(dataDir, sourceCity));
+    const source = vendingsCache.get(sourceCity);
+    const stations = source.rows.filter((row) => stationInPolygon(row, item));
+    return { polygon: item.name, sourceCity: source.city, vendingsFile: source.vendings.name, ...stationStats(stations) };
   }).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru'));
   return {
     success: true,
-    city: resolvedCity,
-    vendingsFile: vendings.name,
+    city: fallbackCity,
+    vendingsFile: Array.from(new Set(stats.map((row) => `${row.sourceCity}: ${row.vendingsFile}`))).join('; '),
     polygonsDir: airDir,
     polygons: polygonFiles,
     selectedPolygon: selected,
@@ -72,4 +88,4 @@ function buildAirPolygonStats({ dataDir = path.join(process.cwd(), 'data'), poly
   };
 }
 
-module.exports = { airPolygonsDir, buildAirPolygonStats, stationStats };
+module.exports = { airPolygonsDir, airPolygonSourceCity, buildAirPolygonStats, stationStats };

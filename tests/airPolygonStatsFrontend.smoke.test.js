@@ -13,6 +13,7 @@ const mobileMenu = fs.readFileSync('public/shared-mobile-menu.js', 'utf8');
 const css = fs.readFileSync('public/style.css', 'utf8');
 
 assert.ok(html.includes('data-page="air-polygon-stats"'));
+assert.ok(html.includes('Источник vendings'));
 assert.ok(html.includes('Общее количество станций в полигоне'));
 assert.ok(html.includes('Средний % заполненности'));
 assert.ok(html.includes('% доступности (статус OK)'));
@@ -24,6 +25,9 @@ assert.ok(js.includes('/api/air-polygon-stats/summary?'));
 assert.ok(route.includes("router.get('/summary'"));
 assert.ok(route.includes("router.get('/polygons'"));
 assert.ok(service.includes("path.join(dataDir, 'air')"));
+assert.ok(service.includes("'Внуково.geojson'") || service.includes('внуково.geojson'));
+assert.ok(service.includes("'Пулково.geojson'") || service.includes('пулково.geojson'));
+assert.ok(service.includes("'Адлер.geojson'") || service.includes('адлер.geojson'));
 assert.ok(service.includes('averageFillPercent'));
 assert.ok(service.includes('averageOfflineDays'));
 assert.ok(server.includes("app.get('/air-polygon-stats'"));

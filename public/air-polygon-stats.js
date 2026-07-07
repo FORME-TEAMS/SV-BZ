@@ -54,13 +54,14 @@
     body.innerHTML = rows.map((row) => `
       <tr>
         <td><b>${escapeHtml(row.polygon)}</b></td>
+        <td>${escapeHtml(row.sourceCity || '—')} · ${escapeHtml(row.vendingsFile || '—')}</td>
         <td>${fmt(row.totalStations)}</td>
         <td>${fmt(row.averageFillPercent, 2)}%</td>
         <td>${fmt(row.availabilityPercent, 2)}%</td>
         <td>${fmt(row.filledCells)}</td>
         <td>${fmt(row.emptyCells)}</td>
         <td>${fmt(row.averageOfflineDays, 1)}</td>
-      </tr>`).join('') || '<tr><td colspan="7">Нет станций в выбранных AIR-полигонах</td></tr>';
+      </tr>`).join('') || '<tr><td colspan="8">Нет станций в выбранных AIR-полигонах</td></tr>';
   }
 
   async function loadPolygons() {
