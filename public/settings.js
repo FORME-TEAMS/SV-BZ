@@ -570,19 +570,20 @@ function markerLayerId(label = '') {
 function markerLayerRows() {
   return markerLayers.map((layer, index) => `
     <tr data-marker-layer-index="${index}">
+      <td><input data-marker-field="enabled" type="checkbox" ${layer.enabled !== false ? 'checked' : ''} aria-label="Фильтр включён"></td>
       <td><input data-marker-field="label" value="${escapeHtml(layer.label || '')}" required></td>
       <td><input data-marker-field="fileName" value="${escapeHtml(layer.fileName || '')}" required></td>
       <td><input data-marker-field="categoryPattern" value="${escapeHtml(layer.categoryPattern || '')}" placeholder="${escapeHtml(layer.label || '')}"></td>
       <td><input data-marker-field="donePattern" value="${escapeHtml(layer.donePattern || '')}" placeholder="необязательно"></td>
       <td><input data-marker-field="color" type="color" value="${escapeHtml(layer.color || '#2563eb')}"></td>
       <td>${['vobler', 'sim'].includes(layer.id) ? '<span class="settings-subtitle">Базовый</span>' : '<button class="settings-danger-btn" type="button" data-delete-marker-layer>Удалить</button>'}</td>
-    </tr>`).join('') || '<tr><td colspan="6">Фильтры ещё не добавлены</td></tr>';
+    </tr>`).join('') || '<tr><td colspan="7">Фильтры ещё не добавлены</td></tr>';
 }
 
 function renderMarkerLayers() {
   const body = byId('markerLayersBody');
   if (!body) return;
-  body.innerHTML = markerLayerRows() + (markerLayers.length ? '<tr><td colspan="6"><button class="settings-btn" type="button" id="saveMarkerLayersBtn">Сохранить фильтры</button></td></tr>' : '');
+  body.innerHTML = markerLayerRows() + (markerLayers.length ? '<tr><td colspan="7"><button class="settings-btn" type="button" id="saveMarkerLayersBtn">Сохранить фильтры</button></td></tr>' : '');
 }
 
 async function saveMarkerLayers(button) {
@@ -590,6 +591,7 @@ async function saveMarkerLayers(button) {
   const layers = rows.map((row, fallbackIndex) => {
     const previous = markerLayers[Number(row.dataset.markerLayerIndex)] || {};
     const value = (field) => row.querySelector(`[data-marker-field="${field}"]`)?.value || '';
+    const checked = (field) => row.querySelector(`[data-marker-field="${field}"]`)?.checked === true;
     return {
       ...previous,
       id: previous.id || markerLayerId(value('label') || previous.label),
@@ -598,7 +600,7 @@ async function saveMarkerLayers(button) {
       categoryPattern: value('categoryPattern') || value('label'),
       donePattern: value('donePattern'),
       color: value('color') || '#2563eb',
-      enabled: true,
+      enabled: checked('enabled'),
     };
   });
   const data = await withApiAction(() => apiJson('/api/settings/polygon-map-layers', {
@@ -620,7 +622,7 @@ async function loadMarkerLayers() {
     markerLayers = Array.isArray(data.layers) ? data.layers : [];
     renderMarkerLayers();
   } catch (error) {
-    body.innerHTML = `<tr><td colspan="6">${escapeHtml(error.message)}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="7">${escapeHtml(error.message)}</td></tr>`;
   }
 }
 

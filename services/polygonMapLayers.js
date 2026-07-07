@@ -47,14 +47,15 @@ function readCustomLayers(filePath) {
   }
 }
 
-function listMarkerLayers(dataDir = path.join(process.cwd(), 'data')) {
+function listMarkerLayers(dataDir = path.join(process.cwd(), 'data'), options = {}) {
   const filePath = layersConfigPath(dataDir);
   const byId = new Map(DEFAULT_LAYERS.map((layer, index) => [layer.id, normalizeLayer(layer, index)]));
   readCustomLayers(filePath).forEach((layer, index) => {
     const normalized = normalizeLayer(layer, index + DEFAULT_LAYERS.length);
     byId.set(normalized.id, normalized);
   });
-  return Array.from(byId.values()).filter((layer) => layer.enabled !== false);
+  const layers = Array.from(byId.values());
+  return options.includeDisabled ? layers : layers.filter((layer) => layer.enabled !== false);
 }
 
 function saveMarkerLayers(dataDir, layers = []) {

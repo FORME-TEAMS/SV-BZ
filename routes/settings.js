@@ -126,7 +126,7 @@ function settingsDataDir(req) {
 
 router.get('/polygon-map-layers', async (req, res) => {
   try {
-    res.json({ layers: listMarkerLayers(settingsDataDir(req)) });
+    res.json({ layers: listMarkerLayers(settingsDataDir(req), { includeDisabled: true }) });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -134,7 +134,7 @@ router.get('/polygon-map-layers', async (req, res) => {
 
 router.put('/polygon-map-layers', async (req, res) => {
   try {
-    const before = listMarkerLayers(settingsDataDir(req));
+    const before = listMarkerLayers(settingsDataDir(req), { includeDisabled: true });
     const layers = saveMarkerLayers(settingsDataDir(req), req.body?.layers || []);
     await logAudit({ entityType: 'polygon_map_layers', entityId: 'settings', action: 'update', createdBy: req.authUser?.login, before, after: layers });
     res.json({ success: true, layers });

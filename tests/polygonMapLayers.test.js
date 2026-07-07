@@ -18,4 +18,8 @@ layers = listMarkerLayers(dir);
 assert.ok(layers.some((layer) => layer.id === 'vobler'));
 assert.ok(layers.some((layer) => layer.label === 'Батареи' && layer.fileName === 'battery.csv' && layer.color === '#ef4444'));
 
+saveMarkerLayers(dir, [{ id: 'sim', label: 'Замена СИМ', fileName: 'sim.csv', enabled: false }]);
+assert.ok(!listMarkerLayers(dir).some((layer) => layer.id === 'sim'));
+assert.ok(listMarkerLayers(dir, { includeDisabled: true }).some((layer) => layer.id === 'sim' && layer.enabled === false));
+
 console.log('polygonMapLayers.test.js passed');
