@@ -11,6 +11,43 @@
     el.dataset.state = type;
   }
 
+
+  function summarize(rows = []) {
+    const totalStations = rows.reduce((sum, row) => sum + Number(row.totalStations || 0), 0);
+    const filledCells = rows.reduce((sum, row) => sum + Number(row.filledCells || 0), 0);
+    const emptyCells = rows.reduce((sum, row) => sum + Number(row.emptyCells || 0), 0);
+    const totalCells = filledCells + emptyCells;
+    const offlineWeight = rows.reduce((sum, row) => sum + Number(row.offlineStations || 0), 0);
+    const offlineDays = offlineWeight
+      ? rows.reduce((sum, row) => sum + Number(row.averageOfflineDays || 0) * Number(row.offlineStations || 0), 0) / offlineWeight
+      : 0;
+    return {
+      polygons: rows.length,
+      totalStations,
+      averageFillPercent: totalCells ? (filledCells / totalCells) * 100 : 0,
+      availabilityPercent: totalStations ? rows.reduce((sum, row) => sum + (Number(row.availabilityPercent || 0) / 100) * Number(row.totalStations || 0), 0) / totalStations * 100 : 0,
+      filledCells,
+      emptyCells,
+      averageOfflineDays: offlineDays,
+    };
+  }
+
+  function renderSummary(rows = []) {
+    const el = byId('airPolygonStatsSummary');
+    if (!el) return;
+    const summary = summarize(rows);
+    const cards = [
+      ['Полигонов AIR', fmt(summary.polygons), 'GeoJSON-файлы в выборке', 'is-good'],
+      ['Станций', fmt(summary.totalStations), 'Всего внутри полигонов', 'is-good'],
+      ['Заполненность', `${fmt(summary.averageFillPercent, 2)}%`, 'Заполненные / все ячейки', 'is-warning'],
+      ['Доступность OK', `${fmt(summary.availabilityPercent, 2)}%`, 'Доля станций со статусом OK', 'is-good'],
+      ['Заполненные ячейки', fmt(summary.filledCells), 'Суммарно по AIR', 'is-good'],
+      ['Пустые ячейки', fmt(summary.emptyCells), 'Суммарно по AIR', 'is-warning'],
+      ['Дней не в сети', fmt(summary.averageOfflineDays, 1), 'Среднее для not_responding', 'is-danger'],
+    ];
+    el.innerHTML = cards.map(([label, value, hint, tone]) => `<article class="polygon-stat-card ${tone}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(hint)}</small></article>`).join('');
+  }
+
   function renderRows(rows = []) {
     const body = byId('airPolygonStatsBody');
     if (!body) return;
@@ -41,7 +78,9 @@
     if (polygon) params.set('polygon', polygon);
     setStatus('Загружаем статистику...', 'loading');
     const data = await apiJson(`/api/air-polygon-stats/summary?${params.toString()}`);
-    renderRows(Array.isArray(data.stats) ? data.stats : []);
+    const rows = Array.isArray(data.stats) ? data.stats : [];
+    renderSummary(rows);
+    renderRows(rows);
     setStatus(`Готово: ${fmt(data.count)} полигонов, файл: ${data.vendingsFile || '—'}`, 'success');
   }
 

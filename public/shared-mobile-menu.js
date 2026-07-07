@@ -6,6 +6,9 @@
       { page: 'schedule', label: 'Расписание', path: '/schedule', icon: '◷' },
       { page: 'nrp', label: 'NRP', path: '/nrp', icon: '▤' },
       { page: 'heatmap', label: 'Теплокарта', path: '/heatmap', icon: '◉' },
+      { page: 'polygon-stats', label: 'Полигоны', path: '/polygon-stats', icon: '▥' },
+      { page: 'air-polygon-stats', label: 'AIR полигоны', path: '/air-polygon-stats', icon: '▧' },
+      { page: 'air-tasks-map-public', label: 'AIR задачи', path: '/air-tasks-map', icon: '◎' },
       { page: 'street-workers', label: 'Уличники', path: '/street-workers', icon: '☷' },
     ] },
     { title: 'Управление', items: [

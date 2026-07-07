@@ -42,6 +42,8 @@
       { title: 'Карты и аналитика', items: [
         ['navHeatmapDesktop', 'heatmap', 'Тепловая карта', '/heatmap', 'heatmap', true],
         ['navPolygonStatsDesktop', 'polygon-stats', 'Статистика полигонов', '/polygon-stats', 'stats', false],
+        ['navAirPolygonStatsDesktop', 'air-polygon-stats', 'AIR полигоны', '/air-polygon-stats', 'stats', false],
+        ['navAirTasksMapDesktop', 'air-tasks-map-public', 'AIR задачи', '/air-tasks-map', 'heatmap', false],
         ['navStreetWorkersDesktop', 'street-workers', 'Уличники', '/street-workers', 'availability', false]
       ]},
       { title: 'Администрирование', items: [

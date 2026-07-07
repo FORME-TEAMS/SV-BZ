@@ -8,8 +8,11 @@ const service = fs.readFileSync('services/airPolygonStatsService.js', 'utf8');
 const server = fs.readFileSync('server.js', 'utf8');
 const routes = fs.readFileSync('routes/index.js', 'utf8');
 const access = fs.readFileSync('config/accessRoutes.js', 'utf8');
+const desktopMenu = fs.readFileSync('public/shared-menu.js', 'utf8');
+const mobileMenu = fs.readFileSync('public/shared-mobile-menu.js', 'utf8');
+const css = fs.readFileSync('public/style.css', 'utf8');
 
-assert.ok(html.includes('data-page="air-polygon-stats-public"'));
+assert.ok(html.includes('data-page="air-polygon-stats"'));
 assert.ok(html.includes('Общее количество станций в полигоне'));
 assert.ok(html.includes('Средний % заполненности'));
 assert.ok(html.includes('% доступности (статус OK)'));
@@ -27,5 +30,12 @@ assert.ok(server.includes("app.get('/air-polygon-stats'"));
 assert.ok(routes.includes("router.use('/api/air-polygon-stats'"));
 assert.ok(access.includes("'/api/air-polygon-stats/summary'"));
 assert.ok(access.includes("'/air-polygon-stats.js'"));
+assert.ok(html.includes('sharedDesktopSidebar'));
+assert.ok(html.includes('/shared-menu.js'));
+assert.ok(desktopMenu.includes('AIR полигоны') && desktopMenu.includes('/air-polygon-stats'));
+assert.ok(mobileMenu.includes('AIR полигоны') && mobileMenu.includes('/air-polygon-stats'));
+assert.ok(css.includes('.air-polygon-stats-hero'));
+assert.ok(js.includes('function renderSummary'));
+assert.ok(html.includes('airPolygonStatsSummary'));
 
 console.log('airPolygonStatsFrontend.smoke.test.js passed');
