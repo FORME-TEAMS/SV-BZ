@@ -442,15 +442,35 @@ function publicIsOfflineOver24h(item) {
   return item.status === 'not_responding' && item.isOfflineOver24h === true;
 }
 
+function publicVisibilityReasonText(item) {
+  return String(item?.visibilityReason || '').trim().toLowerCase();
+}
+
+function publicReasonSaysHiddenInNrp(item) {
+  const reason = publicVisibilityReasonText(item);
+  return reason.includes('hidden from stats because nrp in db')
+    || (reason.includes('nrp') && reason.includes('hidden'))
+    || (reason.includes('нрп') && (reason.includes('скры') || reason.includes('баз')));
+}
+
+function publicReasonSaysUnder24h(item) {
+  const reason = publicVisibilityReasonText(item);
+  return reason.includes('<24')
+    || reason.includes('< 24')
+    || reason.includes('under 24')
+    || reason.includes('меньше 24')
+    || reason.includes('до 24');
+}
+
 function publicIsOfflineWithoutNrp(item, nrpNumbers) {
   if (!publicIsOfflineOver24h(item)) return false;
-  if (item.visibilityReason) return item.visibilityReason === 'visible on map: offline >24h without NRP';
+  if (publicReasonSaysUnder24h(item) || publicReasonSaysHiddenInNrp(item)) return false;
   return !publicNrpNumberMatches(nrpNumbers, item.displayNumber);
 }
 
 function publicIsOfflineHiddenInNrp(item, nrpNumbers) {
   if (!publicIsOfflineOver24h(item)) return false;
-  if (item.visibilityReason) return item.visibilityReason === 'visible on map: hidden from stats because NRP in DB';
+  if (publicReasonSaysHiddenInNrp(item)) return true;
   return publicNrpNumberMatches(nrpNumbers, item.displayNumber);
 }
 
@@ -463,7 +483,8 @@ async function activeNrpDisplayNumbers(cityScope = []) {
       .flatMap((record) => {
         const raw = String(record.displayNumber || '').trim();
         const key = publicDisplayNumberKey(raw);
-        return [raw, key].filter(Boolean);
+        const compact = raw.replace(/\s+/g, '').toLowerCase();
+        return [raw, raw.toLowerCase(), compact, key].filter(Boolean);
       }));
   } catch (error) {
     console.error('Polygon stats NRP lookup failed:', error.message);
