@@ -11,6 +11,7 @@ const { recordOperationDuration, timeAsyncOperation } = require('../services/obs
 const { logAudit } = require('../services/auditService');
 const reportFormDb = require('../services/reportFormDb');
 const { parseCsvText } = require('../services/csvService');
+const { listMarkerLayers } = require('../services/polygonMapLayers');
 const { readPolygon, pointInPolygonGeometry } = require('../services/heatmapService');
 
 const polygonStatsService = require('../services/polygonStatsService');
@@ -33,12 +34,11 @@ const PUBLIC_MAP_MOSCOW_POLYGON = 'Катки';
 const PUBLIC_MAP_CACHE_TTL_MS = Number(process.env.POLYGON_STATS_PUBLIC_MAP_CACHE_TTL_MS || 60 * 1000);
 const VOBLER_REFRESH_INTERVAL_MS = Number(process.env.POLYGON_STATS_VOBLER_REFRESH_INTERVAL_MS || 5 * 60 * 1000);
 const publicMapCache = new Map();
-const voblerCache = { checkedAt: 0, sourcePath: '', sourceMtimeMs: 0, reportFormSignature: '', polygonSignature: '', payload: null };
-const simCache = { checkedAt: 0, sourcePath: '', sourceMtimeMs: 0, reportFormSignature: '', polygonSignature: '', payload: null };
+const markerLayerCaches = new Map();
 
 
 function isPublicPolygonStatsRequest(req) {
-  return req.method === 'GET' && ['/polygons', '/public-map', '/public-map/diagnostics'].includes(req.path);
+  return req.method === 'GET' && ['/polygons', '/public-map', '/public-map/diagnostics', '/marker-layers'].includes(req.path);
 }
 
 function allowedCities(req) {
@@ -168,12 +168,46 @@ function publicMachineMatchesState(item, state) {
 }
 
 
-function voblerCsvPath(req) {
-  return path.join(req.app.locals.polygonStatsDataDir || path.join(process.cwd(), 'data'), 'vobler.csv');
+function polygonMapLayersDataDir(req) {
+  return req.app.locals.polygonStatsDataDir || path.join(process.cwd(), 'data');
 }
 
-function simCsvPath(req) {
-  return path.join(req.app.locals.polygonStatsDataDir || path.join(process.cwd(), 'data'), 'sim.csv');
+function markerLayers(req) {
+  return listMarkerLayers(polygonMapLayersDataDir(req));
+}
+
+function markerLayerById(req, id = '') {
+  const needle = String(id || '').trim().toLowerCase();
+  return markerLayers(req).find((layer) => layer.id === needle);
+}
+
+function markerCacheFor(id) {
+  const key = String(id || 'marker');
+  if (!markerLayerCaches.has(key)) markerLayerCaches.set(key, { checkedAt: 0, sourcePath: '', sourceMtimeMs: 0, reportFormSignature: '', polygonSignature: '', payload: null });
+  return markerLayerCaches.get(key);
+}
+
+function markerFilePath(req, layer) {
+  return path.join(polygonMapLayersDataDir(req), layer.fileName);
+}
+
+function escapeRegex(value = '') {
+  return String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function safeRegex(pattern = '') {
+  try { return new RegExp(pattern, 'i'); } catch (error) { return new RegExp(escapeRegex(pattern), 'i'); }
+}
+
+function markerCategoryMatches(layer, value = '') {
+  return safeRegex(layer.categoryPattern || layer.label || layer.id).test(String(value || '').trim());
+}
+
+function markerDoneMatches(layer, value = '') {
+  if (!layer.donePattern) return true;
+  const normalized = String(value || '').trim().toLowerCase();
+  if (/не\s*замен|нет|not/.test(normalized)) return false;
+  return safeRegex(layer.donePattern).test(normalized);
 }
 
 function normalizeVoblerKey(value = '') {
@@ -220,7 +254,7 @@ function serializeVoblerCsv(parsed, rows) {
   return [parsed.header.join('\t'), ...rows.map((row) => row.values.join('\t'))].join('\n') + '\n';
 }
 
-async function activeVoblerReportNumbers(req) {
+async function activeMarkerReportNumbers(req, layer) {
   let rows = null;
   try {
     if (await reportFormDb.isReady()) rows = await reportFormDb.listSubmissions({ includeDeleted: 'active' });
@@ -236,28 +270,7 @@ async function activeVoblerReportNumbers(req) {
     }
   }
   return new Set((Array.isArray(rows) ? rows : [])
-    .filter((row) => !row.deletedAt && isVoblerCategory(row.category))
-    .map((row) => normalizeVoblerKey(row.machineNumber || row.machine_number || row.displayNumber || ''))
-    .filter(Boolean));
-}
-
-async function activeSimReportNumbers(req) {
-  let rows = null;
-  try {
-    if (await reportFormDb.isReady()) rows = await reportFormDb.listSubmissions({ includeDeleted: 'active' });
-  } catch (error) {
-    rows = null;
-  }
-  if (!rows) {
-    const submissionsPath = req?.app?.locals?.reportFormSubmissionsPath || path.join(process.cwd(), 'data', 'report_form_submissions.json');
-    try {
-      rows = JSON.parse(fs.readFileSync(submissionsPath, 'utf8'));
-    } catch (error) {
-      rows = [];
-    }
-  }
-  return new Set((Array.isArray(rows) ? rows : [])
-    .filter((row) => !row.deletedAt && isSimCategory(row.category) && isSimDoneValue(row.online || row.status || row.processingStatus || ''))
+    .filter((row) => !row.deletedAt && markerCategoryMatches(layer, row.category) && markerDoneMatches(layer, row.online || row.status || row.processingStatus || ''))
     .map((row) => normalizeVoblerKey(row.machineNumber || row.machine_number || row.displayNumber || ''))
     .filter(Boolean));
 }
@@ -275,41 +288,34 @@ function publicMapSelectedPolygon(req) {
   return { cityConfig, polygonName, selectedPolygon };
 }
 
+async function buildMarkerPayloadById(req, id, now = Date.now()) {
+  const layer = markerLayerById(req, id);
+  if (!layer) {
+    const error = new Error('Фильтр карты не найден');
+    error.status = 404;
+    throw error;
+  }
+  return buildMarkerPublicMapPayload(req, layer, now);
+}
+
 async function buildVoblerPublicMapPayload(req, now = Date.now()) {
-  return buildMarkerPublicMapPayload(req, {
-    cache: voblerCache,
-    filePath: voblerCsvPath(req),
-    state: 'vobler',
-    fallbackPolygon: 'Воблер',
-    visibleKey: 'visibleVobler',
-    statsKey: 'vobler',
-    excludedPrefix: 'vobler',
-    activeNumbers: activeVoblerReportNumbers,
-  }, now);
+  return buildMarkerPayloadById(req, 'vobler', now);
 }
 
 async function buildSimPublicMapPayload(req, now = Date.now()) {
-  return buildMarkerPublicMapPayload(req, {
-    cache: simCache,
-    filePath: simCsvPath(req),
-    state: 'sim',
-    fallbackPolygon: 'Замена СИМ',
-    visibleKey: 'visibleSim',
-    statsKey: 'sim',
-    excludedPrefix: 'sim',
-    activeNumbers: activeSimReportNumbers,
-  }, now);
+  return buildMarkerPayloadById(req, 'sim', now);
 }
 
-async function buildMarkerPublicMapPayload(req, marker, now = Date.now()) {
-  const filePath = marker.filePath;
+async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
+  const filePath = markerFilePath(req, layer);
+  const cache = markerCacheFor(layer.id);
   const stat = fs.existsSync(filePath) ? fs.statSync(filePath) : null;
   const { cityConfig, polygonName, selectedPolygon } = publicMapSelectedPolygon(req);
   const polygonSignature = `${cityConfig.city}::${polygonName}::${selectedPolygon?.name || ''}`;
-  const hiddenNumbers = await marker.activeNumbers(req);
+  const hiddenNumbers = await activeMarkerReportNumbers(req, layer);
   const reportFormSignature = [...hiddenNumbers].sort().join('|');
-  if (marker.cache.payload && marker.cache.sourcePath === filePath && (now - marker.cache.checkedAt) < VOBLER_REFRESH_INTERVAL_MS && marker.cache.sourceMtimeMs === (stat?.mtimeMs || 0) && marker.cache.reportFormSignature === reportFormSignature && marker.cache.polygonSignature === polygonSignature) {
-    return marker.cache.payload;
+  if (cache.payload && cache.sourcePath === filePath && (now - cache.checkedAt) < VOBLER_REFRESH_INTERVAL_MS && cache.sourceMtimeMs === (stat?.mtimeMs || 0) && cache.reportFormSignature === reportFormSignature && cache.polygonSignature === polygonSignature) {
+    return cache.payload;
   }
   const parsed = parseVoblerCsv(filePath);
   const duplicateSeen = new Set();
@@ -339,12 +345,15 @@ async function buildMarkerPublicMapPayload(req, marker, now = Date.now()) {
   if (parsed.exists && removedCount > 0) {
     fs.writeFileSync(filePath, serializeVoblerCsv(parsed, visibleRowsBeforePolygon));
   }
+  const visibleKey = layer.id === 'vobler' ? 'visibleVobler' : (layer.id === 'sim' ? 'visibleSim' : 'visibleLayer');
   const machines = visibleRows.map((row) => ({
     displayNumber: row.label,
     placeName: row.description,
     address: '',
-    status: marker.state,
-    state: marker.state,
+    status: layer.id,
+    state: layer.id,
+    stateLabel: layer.label,
+    color: layer.color,
     totalCells: 0,
     freeCells: 0,
     dustPercent: 0,
@@ -359,11 +368,13 @@ async function buildMarkerPublicMapPayload(req, marker, now = Date.now()) {
     success: true,
     city: cityConfig.city,
     vendingsFile: path.basename(filePath),
-    selectedPolygon: selectedPolygon?.name || polygonName || marker.fallbackPolygon,
+    selectedPolygon: selectedPolygon?.name || polygonName || layer.label,
     excludedNrpCount: 0,
-    stats: { total: sourceRowsCount, [marker.statsKey]: machines.length, excluded: { [`${marker.excludedPrefix}ReportForm`]: reportFormRemovedCount, [`${marker.excludedPrefix}Duplicate`]: duplicateRemovedCount, outsidePolygon: outsidePolygonCount } },
+    stats: { total: sourceRowsCount, [layer.id]: machines.length, excluded: { [`${layer.id}ReportForm`]: reportFormRemovedCount, [`${layer.id}Duplicate`]: duplicateRemovedCount, outsidePolygon: outsidePolygonCount } },
     mapInfo: {
-      state: marker.state,
+      state: layer.id,
+      layer: { id: layer.id, label: layer.label, fileName: layer.fileName, color: layer.color },
+      layerLabel: layer.label,
       source: path.basename(filePath),
       refreshIntervalSeconds: Math.round(VOBLER_REFRESH_INTERVAL_MS / 1000),
       sourceRows: sourceRowsCount,
@@ -371,7 +382,8 @@ async function buildMarkerPublicMapPayload(req, marker, now = Date.now()) {
       duplicateNumberGroups: duplicateNumberGroupsCount,
       afterDuplicates: rowsWithoutDuplicates.length,
       reportFormMatches: reportFormRemovedCount,
-      [marker.visibleKey]: machines.length,
+      [visibleKey]: machines.length,
+      visibleLayer: machines.length,
       removedByReportForm: reportFormRemovedCount,
       removedDuplicates: duplicateRemovedCount,
       outsidePolygon: outsidePolygonCount,
@@ -382,12 +394,12 @@ async function buildMarkerPublicMapPayload(req, marker, now = Date.now()) {
     count: machines.length,
     machines
   };
-  marker.cache.checkedAt = now;
-  marker.cache.sourcePath = filePath;
-  marker.cache.sourceMtimeMs = fs.existsSync(filePath) ? fs.statSync(filePath).mtimeMs : 0;
-  marker.cache.reportFormSignature = reportFormSignature;
-  marker.cache.polygonSignature = polygonSignature;
-  marker.cache.payload = payload;
+  cache.checkedAt = now;
+  cache.sourcePath = filePath;
+  cache.sourceMtimeMs = fs.existsSync(filePath) ? fs.statSync(filePath).mtimeMs : 0;
+  cache.reportFormSignature = reportFormSignature;
+  cache.polygonSignature = polygonSignature;
+  cache.payload = payload;
   return payload;
 }
 
@@ -464,7 +476,7 @@ function publicMachinePayload(item) {
 function normalizePublicMapState(state) {
   const value = String(state || '').trim().toLowerCase();
   if (value === 'problem') return 'offline';
-  return ['all', 'offline', 'full', 'empty', 'partial', 'vobler', 'sim'].includes(value) ? value : 'offline';
+  return ['all', 'offline', 'full', 'empty', 'partial'].includes(value) ? value : 'offline';
 }
 
 function publicMapCacheKey(req, state) {
@@ -507,9 +519,9 @@ function writePublicMapCache(key, payload, now = Date.now()) {
 }
 
 async function buildPublicMapPayload(req, state) {
+  const layer = markerLayerById(req, state);
+  if (layer) return buildMarkerPublicMapPayload(req, layer);
   const normalizedState = normalizePublicMapState(state);
-  if (normalizedState === 'vobler') return buildVoblerPublicMapPayload(req);
-  if (normalizedState === 'sim') return buildSimPublicMapPayload(req);
   const requestedPolygon = String(req.query.polygon || '');
   const cityConfig = cityOptions(req);
   const nrpNumbers = await activeNrpDisplayNumbers([cityConfig.city]);
@@ -632,6 +644,14 @@ async function buildStatsForRequest(req, { includeMachines = false } = {}) {
 }
 
 
+router.get('/marker-layers', (req, res) => {
+  try {
+    res.json({ layers: markerLayers(req) });
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.message });
+  }
+});
+
 router.get('/public-map/diagnostics', async (req, res) => {
   try {
     const payload = await buildPublicMapPayload(req, 'problem');
@@ -654,8 +674,7 @@ router.get('/public-map/diagnostics', async (req, res) => {
 router.get('/public-map', async (req, res) => {
   try {
     const state = String(req.query.state || 'problem');
-    const normalizedState = normalizePublicMapState(state);
-    if (['vobler', 'sim'].includes(normalizedState)) return res.json(await buildPublicMapPayload(req, normalizedState));
+    if (markerLayerById(req, state)) return res.json(await buildPublicMapPayload(req, state));
     const cacheKey = publicMapCacheKey(req, state);
     const cached = readPublicMapCache(cacheKey);
     if (cached) return res.json(cached);

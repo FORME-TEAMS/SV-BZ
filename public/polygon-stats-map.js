@@ -6,6 +6,7 @@
   let publicMap = null;
   let publicClusterer = null;
   let filtersLoaded = false;
+  let markerLayers = [];
 
   function setStatus(text, type = '') {
     const el = byId('publicPolygonMapStatus');
@@ -14,6 +15,7 @@
     el.className = `nrp-table-status ${type ? `is-${type}` : ''}`.trim();
   }
   function mapTone(item) {
+    if (item.color) return item.color;
     if (item.state === 'vobler') return '#7c3aed';
     if (item.state === 'sim') return '#0891b2';
     if (item.state === 'offline') return '#6b7280';
@@ -22,6 +24,7 @@
     return '#2563eb';
   }
   function stateText(item) {
+    if (item.stateLabel) return item.stateLabel;
     if (item.state === 'vobler') return 'Воблер';
     if (item.state === 'sim') return 'Замена СИМ';
     if (item.state === 'offline') return `Не в сети${Number.isFinite(Number(item.offlineHours)) ? ` ${Number(item.offlineHours).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ч` : ''}`;
@@ -38,6 +41,29 @@
   function option(label, value, selected = false) {
     return `<option value="${escapeHtml(value)}"${selected ? ' selected' : ''}>${escapeHtml(label)}</option>`;
   }
+
+  function renderStateOptions(layers = []) {
+    const select = byId('publicPolygonMapState');
+    if (!select) return;
+    const current = select.value || 'offline';
+    const base = [
+      { label: 'Не в сети > 24ч без NRP', value: 'offline' },
+      ...layers.map((layer) => ({ label: layer.label, value: layer.id })),
+      { label: 'Полные', value: 'full' },
+      { label: 'Пустые', value: 'empty' },
+      { label: 'Проблемные', value: 'problem' },
+      { label: 'Частично заполненные', value: 'partial' },
+      { label: 'Все', value: 'all' },
+    ];
+    select.innerHTML = base.map((item) => option(item.label, item.value, item.value === current)).join('');
+    if (!base.some((item) => item.value === current)) select.value = 'offline';
+  }
+  async function loadMarkerLayers() {
+    const data = await apiJson('/api/polygon-stats/marker-layers').catch(() => ({ layers: [] }));
+    markerLayers = Array.isArray(data.layers) ? data.layers : [];
+    renderStateOptions(markerLayers);
+  }
+
   function defaultCity(cities = []) {
     const cleanCities = (Array.isArray(cities) ? cities : []).map((city) => String(city || '').trim()).filter(Boolean);
     return cleanCities.find((city) => city.toLowerCase() === 'москва') || cleanCities[0] || 'Москва';
@@ -54,6 +80,7 @@
     if (filtersLoaded) return;
     filtersLoaded = true;
     const citySelect = byId('publicPolygonMapCity');
+    await loadMarkerLayers();
     const meta = await apiJson('/api/polygon-stats/polygons');
     const cities = Array.isArray(meta.cities) ? meta.cities.map((city) => String(city || '').trim()).filter(Boolean) : [];
     const selectedCity = defaultCity(cities);
@@ -104,8 +131,10 @@
     const data = await apiJson(`/api/polygon-stats/public-map?${params.toString()}`);
     renderMap(Array.isArray(data.machines) ? data.machines : []);
     const cacheText = data.cache ? `, кэш: ${data.cache.hit ? 'да' : 'обновлён'} (${fmt(data.cache.ageSeconds || 0)} сек.)` : '';
-    const filterText = state === 'offline' ? 'аппаратов >24ч без NRP' : (state === 'vobler' ? 'точек воблера' : (state === 'sim' ? 'точек замены СИМ' : 'аппаратов'));
-    const hiddenText = ['vobler', 'sim'].includes(state)
+    const selectedStateLabel = byId('publicPolygonMapState')?.selectedOptions?.[0]?.textContent || data.mapInfo?.layerLabel || '';
+    const isMarkerState = Boolean(data.mapInfo?.layer || markerLayers.some((layer) => layer.id === state));
+    const filterText = state === 'offline' ? 'аппаратов >24ч без NRP' : (isMarkerState ? `точек «${selectedStateLabel}»` : 'аппаратов');
+    const hiddenText = isMarkerState
       ? `исходных: ${fmt(data.mapInfo?.sourceRows ?? data.stats?.total ?? 0)}, после дублей: ${fmt(data.mapInfo?.afterDuplicates ?? 0)}, убрано по заявкам: ${fmt(data.mapInfo?.removedByReportForm || 0)}, дублей: ${fmt(data.mapInfo?.removedDuplicates || 0)}`
       : `скрыто NRP: ${fmt(data.mapInfo?.hiddenInNrp ?? data.excludedNrpCount)}, <24ч: ${fmt(data.mapInfo?.offlineUnder24h || 0)}`;
     setStatus(`Готово: ${fmt(data.count)} ${filterText}, город: ${data.city || city || '—'}, полигон: ${data.selectedPolygon || 'Корецкий'}, файл: ${data.vendingsFile || 'vendings.csv'}, ${hiddenText}${cacheText}`, 'success');

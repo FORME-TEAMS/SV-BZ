@@ -63,6 +63,14 @@ async function request(baseUrl, route) {
     '55.72,37.72,СИМ точка 2,91002',
     '55.73,37.73,СИМ дубль,91002'
   ].join('\n'));
+  fs.writeFileSync(path.join(dir, 'battery.csv'), [
+    'Широта,Долгота,Описание,Подпись',
+    '55.74,37.74,АКБ точка 1,92001',
+    '55.75,37.75,АКБ точка 2,92002'
+  ].join('\n'));
+  fs.writeFileSync(path.join(dir, 'polygon-map-layers.json'), JSON.stringify({ layers: [
+    { id: 'battery', label: 'Замена АКБ', fileName: 'battery.csv', categoryPattern: 'АКБ|Батар', donePattern: 'замен|готов', color: '#ef4444' }
+  ] }));
   const reportFormSubmissionsPath = path.join(dir, 'report_form_submissions.json');
   fs.writeFileSync(reportFormSubmissionsPath, JSON.stringify([{ id: 1, machineNumber: '87984', category: 'Воблеры', createdAt: '2026-07-02T00:00:00.000Z' }, { id: 2, machineNumber: '77777', category: 'NRP', createdAt: '2026-07-02T00:00:00.000Z' }, { id: 3, machineNumber: '84921', category: 'Воблер', createdAt: '2026-07-02T00:00:00.000Z' }]));
   const app = express();
@@ -82,6 +90,11 @@ async function request(baseUrl, route) {
     res = await request(baseUrl, '/api/polygon-stats/polygons?city=Москва');
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.polygons.sort(), ['Катки.geojson', 'Корецкий.geojson', 'Узкий.geojson']);
+    res = await request(baseUrl, '/api/polygon-stats/marker-layers');
+    assert.strictEqual(res.status, 200);
+    assert.ok(res.data.layers.some((layer) => layer.id === 'vobler' && layer.fileName === 'vobler.csv'));
+    assert.ok(res.data.layers.some((layer) => layer.id === 'sim' && layer.fileName === 'sim.csv'));
+    assert.ok(res.data.layers.some((layer) => layer.id === 'battery' && layer.fileName === 'battery.csv'));
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=vobler');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.mapInfo.state, 'vobler');
@@ -132,6 +145,20 @@ async function request(baseUrl, route) {
     const simAfterCleanup = fs.readFileSync(path.join(dir, 'sim.csv'), 'utf8');
     assert.ok(!simAfterCleanup.includes('91001'));
     assert.ok(simAfterCleanup.includes('91002'));
+    fs.writeFileSync(reportFormSubmissionsPath, JSON.stringify([
+      { id: 20, machineNumber: '92001', category: 'Замена АКБ', online: 'готово', createdAt: '2026-07-02T00:00:00.000Z' }
+    ]));
+    res = await request(baseUrl, '/api/polygon-stats/public-map?state=battery');
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.vendingsFile, 'battery.csv');
+    assert.strictEqual(res.data.mapInfo.state, 'battery');
+    assert.strictEqual(res.data.mapInfo.layerLabel, 'Замена АКБ');
+    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['92002']);
+    assert.strictEqual(res.data.machines[0].stateLabel, 'Замена АКБ');
+    assert.strictEqual(res.data.machines[0].color, '#ef4444');
+    const batteryAfterCleanup = fs.readFileSync(path.join(dir, 'battery.csv'), 'utf8');
+    assert.ok(!batteryAfterCleanup.includes('92001'));
+    assert.ok(batteryAfterCleanup.includes('92002'));
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=problem');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.vendingsFile, 'vendings (2).csv');
