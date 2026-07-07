@@ -32,8 +32,9 @@ async function request(baseUrl, route) {
   fs.writeFileSync(path.join(mskPolygonsDir, 'Катки.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37,55],[37,56],[38,56],[38,55],[37,55]]] }, properties: {} }));
   fs.writeFileSync(path.join(mskPolygonsDir, 'Узкий.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37.50,55.80],[37.50,55.90],[37.60,55.90],[37.60,55.80],[37.50,55.80]]] }, properties: {} }));
   fs.writeFileSync(path.join(polygonsDir, 'Общий.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[30,50],[30,51],[31,51],[31,50],[30,50]]] }, properties: {} }));
-  fs.writeFileSync(path.join(mskDir, 'vendings.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections;FranchiseeName\n9999;Старый файл;8;8;ok;55.5;37.5;0;');
-  fs.writeFileSync(path.join(dir, 'vendings (2).csv'), [
+  fs.writeFileSync(path.join(dir, 'vendings (2).csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections;FranchiseeName\n9999;Корневой файл не брать;8;8;ok;55.5;37.5;0;');
+  fs.writeFileSync(path.join(mskDir, 'vendings.csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections;FranchiseeName\n9998;Старый городской файл;8;0;ok;55.5;37.5;100;');
+  fs.writeFileSync(path.join(mskDir, 'vendings (2).csv'), [
     'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections;FranchiseeName',
     '2001;Пустой;8;8;ok;55.5;37.5;0;',
     '2002;Полный в NRP;8;0;ok;55.6;37.6;100;',
@@ -49,13 +50,18 @@ async function request(baseUrl, route) {
     '2012;Семья Мерман полный;8;0;ok;55.52;37.52;100;',
     '2013;Обычная точка Синергия Сокол;8;8;ok;55.53;37.53;0;'
   ].join('\n'));
-  fs.writeFileSync(path.join(mskDir, 'vendings (2).csv'), 'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent;Disconnections;FranchiseeName\n9998;Городской файл не брать;8;0;ok;55.5;37.5;100;');
   fs.writeFileSync(path.join(dir, 'vobler.csv'), [
     'Широта,Долгота,Описание,Подпись',
     '55.872535705566406,37.538360595703125,"У Тоси Всё Вкусно! / 57к1, Бескудниковский бульвар",87984',
     '55.772605895996094,37.61089324951172,"Delicatessen / ул. Садовая-Каретная, д. 20, стр. 2",84921',
     '55.772705895996094,37.61099324951172,"Delicatessen дубль / ул. Садовая-Каретная, д. 20, стр. 2",84921',
     '55.70,37.70,Оставшаяся точка,77777'
+  ].join('\n'));
+  fs.writeFileSync(path.join(dir, 'sim.csv'), [
+    'Широта,Долгота,Описание,Подпись',
+    '55.71,37.71,СИМ точка 1,91001',
+    '55.72,37.72,СИМ точка 2,91002',
+    '55.73,37.73,СИМ дубль,91002'
   ].join('\n'));
   const reportFormSubmissionsPath = path.join(dir, 'report_form_submissions.json');
   fs.writeFileSync(reportFormSubmissionsPath, JSON.stringify([{ id: 1, machineNumber: '87984', category: 'Воблеры', createdAt: '2026-07-02T00:00:00.000Z' }, { id: 2, machineNumber: '77777', category: 'NRP', createdAt: '2026-07-02T00:00:00.000Z' }, { id: 3, machineNumber: '84921', category: 'Воблер', createdAt: '2026-07-02T00:00:00.000Z' }]));
@@ -111,6 +117,21 @@ async function request(baseUrl, route) {
     assert.deepStrictEqual(res.data.machines, []);
     assert.strictEqual(res.data.mapInfo.reportFormMatches, 1);
     assert.strictEqual(res.data.mapInfo.visibleVobler, 0);
+    fs.writeFileSync(reportFormSubmissionsPath, JSON.stringify([
+      { id: 10, machineNumber: '91001', category: 'Замена СИМ', online: 'Заменили', createdAt: '2026-07-02T00:00:00.000Z' },
+      { id: 11, machineNumber: '91002', category: 'Замена СИМ', online: 'Не заменили', createdAt: '2026-07-02T00:00:00.000Z' }
+    ]));
+    res = await request(baseUrl, '/api/polygon-stats/public-map?state=sim');
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.vendingsFile, 'sim.csv');
+    assert.strictEqual(res.data.mapInfo.state, 'sim');
+    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['91002']);
+    assert.strictEqual(res.data.mapInfo.visibleSim, 1);
+    assert.strictEqual(res.data.mapInfo.reportFormMatches, 1);
+    assert.strictEqual(res.data.mapInfo.removedDuplicates, 1);
+    const simAfterCleanup = fs.readFileSync(path.join(dir, 'sim.csv'), 'utf8');
+    assert.ok(!simAfterCleanup.includes('91001'));
+    assert.ok(simAfterCleanup.includes('91002'));
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=problem');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.vendingsFile, 'vendings (2).csv');
@@ -119,10 +140,10 @@ async function request(baseUrl, route) {
     assert.ok(!res.data.machines.some((item) => item.displayNumber === '9998'));
     assert.strictEqual(res.data.stats.total, 10);
     assert.strictEqual(res.data.stats.excluded.statsLocation, 3);
-    assert.strictEqual(res.data.excludedNrpCount, 1);
+    assert.strictEqual(res.data.excludedNrpCount, 2);
     assert.strictEqual(res.data.stats.availabilityPercent, 66.67);
     assert.strictEqual(res.data.stats.notResponding, 3);
-    assert.deepStrictEqual(res.data.mapInfo, { state: 'offline', visibleOfflineOver24hWithoutNrp: 2, hiddenInNrp: 1, offlineOver24hInNrp: 1, offlineUnder24h: 1 });
+    assert.deepStrictEqual(res.data.mapInfo, { state: 'offline', visibleOfflineOver24h: 2, visibleOfflineOver24hWithoutNrp: 2, inNrp: 0, hiddenInNrp: 2, offlineOver24hInNrp: 2, offlineUnder24h: 1 });
     assert.strictEqual(res.data.cache.hit, false);
     assert.strictEqual(res.data.cache.ttlSeconds, 60);
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=problem');
@@ -154,11 +175,12 @@ async function request(baseUrl, route) {
       city: 'Москва',
       vendingsFile: 'vendings (2).csv',
       selectedPolygon: 'Катки.geojson',
-      hiddenNrp: 1,
+      hiddenNrp: 2,
+      inNrp: 0,
       offlineUnder24h: 1,
       offlineOver24hWithoutNrp: 2,
       invalidCoords: 0,
-      mapInfo: { state: 'offline', visibleOfflineOver24hWithoutNrp: 2, hiddenInNrp: 1, offlineOver24hInNrp: 1, offlineUnder24h: 1 }
+      mapInfo: { state: 'offline', visibleOfflineOver24h: 2, visibleOfflineOver24hWithoutNrp: 2, inNrp: 0, hiddenInNrp: 2, offlineOver24hInNrp: 2, offlineUnder24h: 1 }
     });
   } finally { server.close(); }
   console.log('polygonStatsPublicMapApi.contract.test.js passed');

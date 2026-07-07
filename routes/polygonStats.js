@@ -34,6 +34,7 @@ const PUBLIC_MAP_CACHE_TTL_MS = Number(process.env.POLYGON_STATS_PUBLIC_MAP_CACH
 const VOBLER_REFRESH_INTERVAL_MS = Number(process.env.POLYGON_STATS_VOBLER_REFRESH_INTERVAL_MS || 5 * 60 * 1000);
 const publicMapCache = new Map();
 const voblerCache = { checkedAt: 0, sourcePath: '', sourceMtimeMs: 0, reportFormSignature: '', polygonSignature: '', payload: null };
+const simCache = { checkedAt: 0, sourcePath: '', sourceMtimeMs: 0, reportFormSignature: '', polygonSignature: '', payload: null };
 
 
 function isPublicPolygonStatsRequest(req) {
@@ -171,12 +172,26 @@ function voblerCsvPath(req) {
   return path.join(req.app.locals.polygonStatsDataDir || path.join(process.cwd(), 'data'), 'vobler.csv');
 }
 
+function simCsvPath(req) {
+  return path.join(req.app.locals.polygonStatsDataDir || path.join(process.cwd(), 'data'), 'sim.csv');
+}
+
 function normalizeVoblerKey(value = '') {
   return String(value || '').trim().replace(/\.0+$/, '').replace(/\D+/g, '').replace(/^0+(?=\d)/, '') || String(value || '').trim().toLowerCase();
 }
 
 function isVoblerCategory(value = '') {
   return /воблер/i.test(String(value || '').trim());
+}
+
+function isSimCategory(value = '') {
+  return /(замена\s*сим|сим|sim)/i.test(String(value || '').trim());
+}
+
+function isSimDoneValue(value = '') {
+  const normalized = String(value || '').trim().toLowerCase();
+  if (/не\s*замен|нет|not/.test(normalized)) return false;
+  return /(замен|готов|да|done|replaced)/i.test(normalized);
 }
 
 function parseVoblerCsv(filePath) {
@@ -226,6 +241,27 @@ async function activeVoblerReportNumbers(req) {
     .filter(Boolean));
 }
 
+async function activeSimReportNumbers(req) {
+  let rows = null;
+  try {
+    if (await reportFormDb.isReady()) rows = await reportFormDb.listSubmissions({ includeDeleted: 'active' });
+  } catch (error) {
+    rows = null;
+  }
+  if (!rows) {
+    const submissionsPath = req?.app?.locals?.reportFormSubmissionsPath || path.join(process.cwd(), 'data', 'report_form_submissions.json');
+    try {
+      rows = JSON.parse(fs.readFileSync(submissionsPath, 'utf8'));
+    } catch (error) {
+      rows = [];
+    }
+  }
+  return new Set((Array.isArray(rows) ? rows : [])
+    .filter((row) => !row.deletedAt && isSimCategory(row.category) && isSimDoneValue(row.online || row.status || row.processingStatus || ''))
+    .map((row) => normalizeVoblerKey(row.machineNumber || row.machine_number || row.displayNumber || ''))
+    .filter(Boolean));
+}
+
 function publicMapSelectedPolygon(req) {
   const cityConfig = cityOptions(req);
   const requestedPolygon = String(req.query.polygon || '');
@@ -240,14 +276,40 @@ function publicMapSelectedPolygon(req) {
 }
 
 async function buildVoblerPublicMapPayload(req, now = Date.now()) {
-  const filePath = voblerCsvPath(req);
+  return buildMarkerPublicMapPayload(req, {
+    cache: voblerCache,
+    filePath: voblerCsvPath(req),
+    state: 'vobler',
+    fallbackPolygon: 'Воблер',
+    visibleKey: 'visibleVobler',
+    statsKey: 'vobler',
+    excludedPrefix: 'vobler',
+    activeNumbers: activeVoblerReportNumbers,
+  }, now);
+}
+
+async function buildSimPublicMapPayload(req, now = Date.now()) {
+  return buildMarkerPublicMapPayload(req, {
+    cache: simCache,
+    filePath: simCsvPath(req),
+    state: 'sim',
+    fallbackPolygon: 'Замена СИМ',
+    visibleKey: 'visibleSim',
+    statsKey: 'sim',
+    excludedPrefix: 'sim',
+    activeNumbers: activeSimReportNumbers,
+  }, now);
+}
+
+async function buildMarkerPublicMapPayload(req, marker, now = Date.now()) {
+  const filePath = marker.filePath;
   const stat = fs.existsSync(filePath) ? fs.statSync(filePath) : null;
   const { cityConfig, polygonName, selectedPolygon } = publicMapSelectedPolygon(req);
   const polygonSignature = `${cityConfig.city}::${polygonName}::${selectedPolygon?.name || ''}`;
-  const hiddenNumbers = await activeVoblerReportNumbers(req);
+  const hiddenNumbers = await marker.activeNumbers(req);
   const reportFormSignature = [...hiddenNumbers].sort().join('|');
-  if (voblerCache.payload && voblerCache.sourcePath === filePath && (now - voblerCache.checkedAt) < VOBLER_REFRESH_INTERVAL_MS && voblerCache.sourceMtimeMs === (stat?.mtimeMs || 0) && voblerCache.reportFormSignature === reportFormSignature && voblerCache.polygonSignature === polygonSignature) {
-    return voblerCache.payload;
+  if (marker.cache.payload && marker.cache.sourcePath === filePath && (now - marker.cache.checkedAt) < VOBLER_REFRESH_INTERVAL_MS && marker.cache.sourceMtimeMs === (stat?.mtimeMs || 0) && marker.cache.reportFormSignature === reportFormSignature && marker.cache.polygonSignature === polygonSignature) {
+    return marker.cache.payload;
   }
   const parsed = parseVoblerCsv(filePath);
   const duplicateSeen = new Set();
@@ -281,8 +343,8 @@ async function buildVoblerPublicMapPayload(req, now = Date.now()) {
     displayNumber: row.label,
     placeName: row.description,
     address: '',
-    status: 'vobler',
-    state: 'vobler',
+    status: marker.state,
+    state: marker.state,
     totalCells: 0,
     freeCells: 0,
     dustPercent: 0,
@@ -297,11 +359,11 @@ async function buildVoblerPublicMapPayload(req, now = Date.now()) {
     success: true,
     city: cityConfig.city,
     vendingsFile: path.basename(filePath),
-    selectedPolygon: selectedPolygon?.name || polygonName || 'Воблер',
+    selectedPolygon: selectedPolygon?.name || polygonName || marker.fallbackPolygon,
     excludedNrpCount: 0,
-    stats: { total: sourceRowsCount, vobler: machines.length, excluded: { voblerReportForm: reportFormRemovedCount, voblerDuplicate: duplicateRemovedCount, outsidePolygon: outsidePolygonCount } },
+    stats: { total: sourceRowsCount, [marker.statsKey]: machines.length, excluded: { [`${marker.excludedPrefix}ReportForm`]: reportFormRemovedCount, [`${marker.excludedPrefix}Duplicate`]: duplicateRemovedCount, outsidePolygon: outsidePolygonCount } },
     mapInfo: {
-      state: 'vobler',
+      state: marker.state,
       source: path.basename(filePath),
       refreshIntervalSeconds: Math.round(VOBLER_REFRESH_INTERVAL_MS / 1000),
       sourceRows: sourceRowsCount,
@@ -309,7 +371,7 @@ async function buildVoblerPublicMapPayload(req, now = Date.now()) {
       duplicateNumberGroups: duplicateNumberGroupsCount,
       afterDuplicates: rowsWithoutDuplicates.length,
       reportFormMatches: reportFormRemovedCount,
-      visibleVobler: machines.length,
+      [marker.visibleKey]: machines.length,
       removedByReportForm: reportFormRemovedCount,
       removedDuplicates: duplicateRemovedCount,
       outsidePolygon: outsidePolygonCount,
@@ -320,12 +382,12 @@ async function buildVoblerPublicMapPayload(req, now = Date.now()) {
     count: machines.length,
     machines
   };
-  voblerCache.checkedAt = now;
-  voblerCache.sourcePath = filePath;
-  voblerCache.sourceMtimeMs = fs.existsSync(filePath) ? fs.statSync(filePath).mtimeMs : 0;
-  voblerCache.reportFormSignature = reportFormSignature;
-  voblerCache.polygonSignature = polygonSignature;
-  voblerCache.payload = payload;
+  marker.cache.checkedAt = now;
+  marker.cache.sourcePath = filePath;
+  marker.cache.sourceMtimeMs = fs.existsSync(filePath) ? fs.statSync(filePath).mtimeMs : 0;
+  marker.cache.reportFormSignature = reportFormSignature;
+  marker.cache.polygonSignature = polygonSignature;
+  marker.cache.payload = payload;
   return payload;
 }
 
@@ -402,7 +464,7 @@ function publicMachinePayload(item) {
 function normalizePublicMapState(state) {
   const value = String(state || '').trim().toLowerCase();
   if (value === 'problem') return 'offline';
-  return ['all', 'offline', 'full', 'empty', 'partial', 'vobler'].includes(value) ? value : 'offline';
+  return ['all', 'offline', 'full', 'empty', 'partial', 'vobler', 'sim'].includes(value) ? value : 'offline';
 }
 
 function publicMapCacheKey(req, state) {
@@ -447,6 +509,7 @@ function writePublicMapCache(key, payload, now = Date.now()) {
 async function buildPublicMapPayload(req, state) {
   const normalizedState = normalizePublicMapState(state);
   if (normalizedState === 'vobler') return buildVoblerPublicMapPayload(req);
+  if (normalizedState === 'sim') return buildSimPublicMapPayload(req);
   const requestedPolygon = String(req.query.polygon || '');
   const cityConfig = cityOptions(req);
   const nrpNumbers = await activeNrpDisplayNumbers([cityConfig.city]);
@@ -459,23 +522,28 @@ async function buildPublicMapPayload(req, state) {
     machinesLimit: 0,
     nrpDisplayNumbers: nrpNumbers
   });
-  const machines = (data.machines || [])
+  const matchingMachines = (data.machines || [])
     .filter((item) => Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lon)))
-    .filter((item) => !['offline', 'problem'].includes(normalizedState) || !publicNrpNumberMatches(nrpNumbers, item.displayNumber))
     .filter((item) => publicMachineMatchesState(item, normalizedState))
     .map(publicMachinePayload);
+  const hiddenInNrp = normalizedState === 'offline' ? matchingMachines.filter((item) => publicNrpNumberMatches(nrpNumbers, item.displayNumber)).length : 0;
+  const machines = normalizedState === 'offline'
+    ? matchingMachines.filter((item) => !publicNrpNumberMatches(nrpNumbers, item.displayNumber))
+    : matchingMachines;
   return {
     success: true,
     city: cityConfig.city,
     vendingsFile: data.vendingsFile,
     selectedPolygon: data.selectedPolygon,
-    excludedNrpCount: Number(data.stats?.nrpInfo?.inDbNotResponding || data.stats?.excluded?.notResponding || 0),
+    excludedNrpCount: hiddenInNrp || Number(data.stats?.nrpInfo?.inDbNotResponding || data.stats?.excluded?.notResponding || 0),
     stats: data.stats,
     mapInfo: {
       state: normalizedState,
+      visibleOfflineOver24h: machines.length,
       visibleOfflineOver24hWithoutNrp: machines.length,
-      hiddenInNrp: Number(data.stats?.nrpInfo?.inDbNotResponding || 0),
-      offlineOver24hInNrp: Number(data.stats?.nrpInfo?.offlineOver24hInDb || 0),
+      inNrp: 0,
+      hiddenInNrp,
+      offlineOver24hInNrp: hiddenInNrp,
       offlineUnder24h: Number(data.stats?.nrpInfo?.offlineUnder24h || 0)
     },
     count: machines.length,
@@ -572,6 +640,7 @@ router.get('/public-map/diagnostics', async (req, res) => {
       vendingsFile: payload.vendingsFile,
       selectedPolygon: payload.selectedPolygon,
       hiddenNrp: payload.mapInfo.hiddenInNrp,
+      inNrp: payload.mapInfo.inNrp,
       offlineUnder24h: payload.mapInfo.offlineUnder24h,
       offlineOver24hWithoutNrp: payload.mapInfo.visibleOfflineOver24hWithoutNrp,
       invalidCoords: Number(payload.stats?.excluded?.invalidCoordinates || 0),
@@ -585,6 +654,8 @@ router.get('/public-map/diagnostics', async (req, res) => {
 router.get('/public-map', async (req, res) => {
   try {
     const state = String(req.query.state || 'problem');
+    const normalizedState = normalizePublicMapState(state);
+    if (['vobler', 'sim'].includes(normalizedState)) return res.json(await buildPublicMapPayload(req, normalizedState));
     const cacheKey = publicMapCacheKey(req, state);
     const cached = readPublicMapCache(cacheKey);
     if (cached) return res.json(cached);

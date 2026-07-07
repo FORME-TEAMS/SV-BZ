@@ -11,6 +11,7 @@ let selectRows = [{
   fio_options_json: JSON.stringify(['Иван Иванов', 'Петр Петров']),
   fio_options_by_city_json: JSON.stringify({ 'Москва': ['Иван Иванов'], 'Санкт-Петербург': ['Петр Петров'] }),
   category_options_json: JSON.stringify(['NRP', 'Другое']),
+  is_disabled: 1,
 }];
 
 require.cache[dbPath] = {
@@ -37,21 +38,25 @@ const reportFormDb = require('../services/reportFormDb');
   assert.deepStrictEqual(config.fioOptionsByCity, { 'Москва': ['Иван Иванов'], 'Санкт-Петербург': ['Петр Петров'] });
   assert.deepStrictEqual(config.fioOptions, ['Иван Иванов', 'Петр Петров']);
   assert.deepStrictEqual(config.categoryOptions, ['NRP', 'Другое']);
+  assert.strictEqual(config.isDisabled, true);
 
   await reportFormDb.saveConfig({
     fioOptions: ['Иван Иванов'],
     fioOptionsByCity: { 'Москва': ['Иван Иванов'], 'Сочи': [] },
     categoryOptions: ['NRP'],
+    isDisabled: false,
   });
 
   const saveQuery = queries.find((entry) => String(entry.sql).includes('fio_options_by_city_json = VALUES(fio_options_by_city_json)'));
   assert.ok(saveQuery, 'saveConfig must persist fio_options_by_city_json');
   assert.deepStrictEqual(JSON.parse(saveQuery.params[1]), { 'Москва': ['Иван Иванов'], 'Сочи': [] });
+  assert.strictEqual(saveQuery.params[3], 0);
 
   selectRows = [{
     fio_options_json: JSON.stringify(['Legacy User']),
     fio_options_by_city_json: null,
     category_options_json: JSON.stringify(['NRP']),
+    is_disabled: 0,
   }];
   config = await reportFormDb.getConfig();
   assert.strictEqual(config.fioOptionsByCity, undefined);

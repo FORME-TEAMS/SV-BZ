@@ -117,7 +117,7 @@ async function requestText(baseUrl, route, options = {}) {
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.fioOptionsByCity['Москва'], ['Иван Иванов']);
     assert.deepStrictEqual(res.data.fioOptionsByCity['Санкт-Петербург'], ['Петр Петров']);
-    assert.deepStrictEqual(res.data.categoryOptions, ['NRP', 'Другое', 'Воблеры']);
+    assert.deepStrictEqual(res.data.categoryOptions, ['NRP', 'Другое', 'Воблеры', 'Замена СИМ']);
     assert.ok(res.data.cityOptions.includes('Москва'));
     assert.strictEqual(res.data.citySource, 'cityDirectory');
     assert.ok(res.data.cityDirectory.some((city) => city.key === 'moscow' && city.name === 'Москва'));
@@ -183,7 +183,7 @@ async function requestText(baseUrl, route, options = {}) {
     res = await request(baseUrl, '/api/report-form/config', { method: 'PUT', body: { fioOptionsByCity: { 'Москва': ['Иван Иванов'], 'Санкт-Петербург': ['Петр Петров'], 'Сочи': [] }, categoryOptions: ['NRP'] } });
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.config.cityOptions, ['Москва', 'Санкт-Петербург', 'Сочи']);
-    assert.deepStrictEqual(res.data.config.categoryOptions, ['NRP', 'Воблеры']);
+    assert.deepStrictEqual(res.data.config.categoryOptions, ['NRP', 'Воблеры', 'Замена СИМ']);
     assert.ok(auditLogs.some((log) => log.entityType === 'report_form_config' && log.action === 'update'));
 
     res = await request(baseUrl, '/api/report-form/submissions/1/status', { method: 'PATCH', body: { status: 'in_progress' } });

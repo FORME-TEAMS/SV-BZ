@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Form Builder MVP</title>
+  <style>
+    :root { --yellow:#ffe100; --border:#e5e7eb; --muted:#667085; --bg:#f5f6f8; --card:#fff; --text:#101828; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+    header { padding:22px 28px; background:#fff; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:16px; position:sticky; top:0; z-index:2; }
+    h1,h2,h3 { margin:0; }
+    main { display:grid; grid-template-columns:320px 1fr 360px; gap:18px; padding:18px; }
+    button { border:0; border-radius:12px; padding:10px 14px; font-weight:800; cursor:pointer; background:var(--yellow); }
+    button.secondary { background:#eef0f4; }
+    button.danger { background:#fee4e2; color:#b42318; }
+    input,textarea,select { width:100%; border:1px solid var(--border); border-radius:12px; padding:11px 12px; font:inherit; background:#fff; }
+    textarea { min-height:86px; resize:vertical; }
+    label { display:grid; gap:7px; color:var(--muted); font-size:13px; font-weight:800; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:18px; padding:16px; box-shadow:0 12px 30px rgba(15,23,42,.05); }
+    .stack { display:grid; gap:12px; }
+    .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .forms-list { display:grid; gap:8px; }
+    .form-item { text-align:left; display:block; width:100%; background:#fff; border:1px solid var(--border); }
+    .form-item.active { border-color:#d6b700; background:#fffbe6; }
+    .muted { color:var(--muted); font-size:13px; }
+    .field-card { border:1px solid var(--border); border-radius:14px; padding:12px; background:#fbfcff; display:grid; gap:10px; }
+    .field-head { display:flex; justify-content:space-between; gap:8px; align-items:center; }
+    .preview { max-width:760px; margin:0 auto; display:grid; gap:14px; }
+    .pill { display:inline-flex; border-radius:999px; background:#eef4ff; color:#175cd3; padding:4px 8px; font-size:12px; font-weight:900; }
+    .toast { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); background:#111827; color:#fff; padding:12px 16px; border-radius:12px; opacity:0; pointer-events:none; transition:.2s; z-index:20; }
+    .toast.show { opacity:1; }
+    .public-shell { max-width:760px; margin:28px auto; padding:0 16px; }
+    .hidden { display:none !important; }
+    @media(max-width:1080px){ main{grid-template-columns:1fr;} header{position:static;} }
+  </style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Конструктор форм</h1>
+    <div class="muted">Standalone MVP: схемы, публикация, ответы и CSV</div>
+  </div>
+  <div class="row" id="topActions">
+    <input id="adminToken" placeholder="Admin token" style="max-width:160px">
+    <button id="saveTokenBtn" class="secondary" type="button">Token</button>
+    <button id="createFormBtn" type="button">+ Новая форма</button>
+    <select id="templateSelect" aria-label="Шаблон формы"><option value="">Шаблон</option></select>
+    <button id="createFromTemplateBtn" class="secondary" type="button">Создать из шаблона</button>
+    <button id="importFormBtn" class="secondary" type="button">Импорт JSON</button>
+    <input id="importFormFile" class="hidden" type="file" accept="application/json,.json">
+    <button id="openPublicBtn" class="secondary" type="button">Открыть публичную</button>
+    <button id="copyPublicLinkBtn" class="secondary" type="button">Копировать ссылку</button>
+  </div>
+</header>
+
+<main id="builderShell">
+  <aside class="card stack">
+    <h2>Формы</h2>
+    <div id="formsList" class="forms-list"></div>
+  </aside>
+
+  <section class="card stack">
+    <div class="row" style="justify-content:space-between">
+      <h2>Схема формы</h2>
+      <span id="publishBadge" class="pill">Черновик</span>
+    </div>
+    <label>Название<input id="formTitle" placeholder="Например: Заявка на обслуживание"></label>
+    <label>Описание<textarea id="formDescription" placeholder="Коротко объясните, зачем нужна форма"></textarea></label>
+    <label>Сообщение после отправки<input id="successMessage" placeholder="Спасибо! Ответ отправлен."></label>
+    <div class="row">
+      <button id="addFieldBtn" type="button">+ Добавить вопрос</button>
+      <button id="saveFormBtn" type="button">Сохранить</button>
+      <button id="publishFormBtn" class="secondary" type="button">Опубликовать</button>
+      <button id="duplicateFormBtn" class="secondary" type="button">Дублировать</button>
+      <button id="exportFormBtn" class="secondary" type="button">Экспорт JSON</button>
+      <button id="archiveFormBtn" class="secondary" type="button">В архив</button>
+      <button id="deleteFormBtn" class="danger" type="button">Удалить</button>
+    </div>
+    <div id="fieldsList" class="stack"></div>
+  </section>
+
+  <aside class="card stack">
+    <h2>Ответы</h2>
+    <div class="muted" id="responsesInfo">Выберите форму</div>
+    <div id="formStats" class="field-card muted">Статистика появится после выбора формы</div>
+    <div class="row">
+      <button id="refreshResponsesBtn" class="secondary" type="button">Обновить</button>
+      <button id="downloadResponsesBtn" type="button">Скачать CSV</button>
+    </div>
+    <div id="responsesList" class="stack"></div>
+  </aside>
+</main>
+
+<section id="publicShell" class="public-shell hidden">
+  <div class="card preview">
+    <div>
+      <h1 id="publicTitle">Форма</h1>
+      <p id="publicDescription" class="muted"></p>
+    </div>
+    <form id="publicForm" class="stack"></form>
+  </div>
+</section>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+const state = { forms: [], selectedId: '', selectedForm: null, responses: [] };
+const fieldTypes = [
+  ['text', 'Короткий текст'], ['textarea', 'Длинный текст'], ['number', 'Число'], ['date', 'Дата'], ['email', 'Email'], ['phone', 'Телефон'], ['select', 'Список'], ['radio', 'Один вариант'], ['checkbox', 'Несколько вариантов']
+];
+const $ = (id) => document.getElementById(id);
+const adminHeaders = () => { const token = localStorage.getItem('formBuilderAdminToken') || ''; return token ? { 'x-form-builder-token': token } : {}; };
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
+function toast(text){ $('toast').textContent = text; $('toast').classList.add('show'); setTimeout(() => $('toast').classList.remove('show'), 2200); }
+async function api(url, options = {}) {
+  const response = await fetch(url, { ...options, headers: { 'Content-Type': 'application/json', ...adminHeaders(), ...(options.headers || {}) }, body: options.body && typeof options.body !== 'string' ? JSON.stringify(options.body) : options.body });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Ошибка ${response.status}`);
+  return data;
+}
+function optionLines(field){ return (field.options || []).join('\n'); }
+function parseOptions(text){ return String(text || '').split(/\n+/).map((item) => item.trim()).filter(Boolean); }
+function defaultField(){ return { id: `field_${Date.now()}_${Math.random().toString(36).slice(2,6)}`, type:'text', label:'Новый вопрос', placeholder:'', helpText:'', required:false, options:[], min:null, max:null }; }
+function numberOrNull(value){ const num = Number(String(value || '').replace(',', '.')); return Number.isFinite(num) ? num : null; }
+function currentDraft(){ return { ...(state.selectedForm || {}), title:$('formTitle').value, description:$('formDescription').value, successMessage:$('successMessage').value, fields: [...document.querySelectorAll('[data-field-id]')].map((card) => ({ id: card.dataset.fieldId, type: card.querySelector('[data-role="type"]').value, label: card.querySelector('[data-role="label"]').value, placeholder: card.querySelector('[data-role="placeholder"]').value, helpText: card.querySelector('[data-role="help"]').value, required: card.querySelector('[data-role="required"]').checked, options: parseOptions(card.querySelector('[data-role="options"]').value), min: numberOrNull(card.querySelector('[data-role="min"]').value), max: numberOrNull(card.querySelector('[data-role="max"]').value) })) }; }
+function renderForms(){ $('formsList').innerHTML = state.forms.map((form) => `<button type="button" class="form-item ${form.id === state.selectedId ? 'active' : ''}" data-form-id="${esc(form.id)}"><strong>${esc(form.title)}</strong><br><span class="muted">${form.isArchived ? 'Архив' : (form.isPublished ? 'Опубликована' : 'Черновик')} · v${form.schemaVersion || 1} · ${form.fields.length} полей</span></button>`).join('') || '<div class="muted">Форм пока нет</div>'; document.querySelectorAll('[data-form-id]').forEach((button) => button.addEventListener('click', () => selectForm(button.dataset.formId))); }
+function renderEditor(){ const form = state.selectedForm; if (!form) return; $('formTitle').value = form.title || ''; $('formDescription').value = form.description || ''; $('successMessage').value = form.successMessage || 'Спасибо! Ответ отправлен.'; $('publishBadge').textContent = `${form.isArchived ? 'Архив' : (form.isPublished ? 'Опубликована' : 'Черновик')} · v${form.schemaVersion || 1}`; $('publishFormBtn').textContent = form.isPublished ? 'Снять с публикации' : 'Опубликовать'; $('archiveFormBtn').textContent = form.isArchived ? 'Вернуть из архива' : 'В архив'; $('fieldsList').innerHTML = (form.fields || []).map(renderFieldCard).join(''); bindFieldCards(); }
+function renderFieldCard(field){ const optionsVisible = ['select','radio','checkbox'].includes(field.type) ? '' : 'hidden'; const numberVisible = field.type === 'number' ? '' : 'hidden'; return `<div class="field-card" data-field-id="${esc(field.id)}"><div class="field-head"><strong>${esc(field.label || 'Вопрос')}</strong><span class="row"><button type="button" class="secondary" data-role="up">↑</button><button type="button" class="secondary" data-role="down">↓</button><button type="button" class="secondary" data-role="copy">Копия</button><button type="button" class="danger" data-role="remove">Удалить</button></span></div><label>Тип<select data-role="type">${fieldTypes.map(([value,label]) => `<option value="${value}" ${value === field.type ? 'selected' : ''}>${label}</option>`).join('')}</select></label><label>Текст вопроса<input data-role="label" value="${esc(field.label)}"></label><label>Подсказка в поле<input data-role="placeholder" value="${esc(field.placeholder || '')}"></label><label>Описание под вопросом<input data-role="help" value="${esc(field.helpText || '')}" placeholder="Например: укажите значение из договора"></label><label class="row"><input style="width:auto" type="checkbox" data-role="required" ${field.required ? 'checked' : ''}> Обязательное поле</label><div data-role="number-wrap" class="row ${numberVisible}"><label style="flex:1">Минимум<input data-role="min" type="number" value="${field.min ?? ''}"></label><label style="flex:1">Максимум<input data-role="max" type="number" value="${field.max ?? ''}"></label></div><label data-role="options-wrap" class="${optionsVisible}">Варианты, каждый с новой строки<textarea data-role="options">${esc(optionLines(field))}</textarea></label></div>`; }
+function bindFieldCards(){ document.querySelectorAll('[data-role="remove"]').forEach((button) => button.addEventListener('click', () => { button.closest('[data-field-id]').remove(); })); document.querySelectorAll('[data-role="up"]').forEach((button) => button.addEventListener('click', () => { const card = button.closest('[data-field-id]'); if (card?.previousElementSibling) card.parentNode.insertBefore(card, card.previousElementSibling); })); document.querySelectorAll('[data-role="down"]').forEach((button) => button.addEventListener('click', () => { const card = button.closest('[data-field-id]'); if (card?.nextElementSibling) card.parentNode.insertBefore(card.nextElementSibling, card); })); document.querySelectorAll('[data-role="copy"]').forEach((button) => button.addEventListener('click', () => { const draft = currentDraft().fields.find((field) => field.id === button.closest('[data-field-id]').dataset.fieldId); const copy = { ...draft, id: `field_${Date.now()}_${Math.random().toString(36).slice(2,6)}`, label: `${draft.label} — копия` }; button.closest('[data-field-id]').insertAdjacentHTML('afterend', renderFieldCard(copy)); bindFieldCards(); })); document.querySelectorAll('[data-role="type"]').forEach((select) => select.addEventListener('change', () => { const card = select.closest('[data-field-id]'); card.querySelector('[data-role="options-wrap"]').classList.toggle('hidden', !['select','radio','checkbox'].includes(select.value)); card.querySelector('[data-role="number-wrap"]').classList.toggle('hidden', select.value !== 'number'); })); }
+async function loadTemplates(){ const data = await api('/api/templates'); $('templateSelect').innerHTML = '<option value="">Шаблон</option>' + (data.templates || []).map((template) => `<option value="${esc(template.id)}">${esc(template.title)}</option>`).join(''); }
+async function loadForms(){ const data = await api('/api/forms'); state.forms = data.forms || []; if (!state.selectedId && state.forms[0]) state.selectedId = state.forms[0].id; state.selectedForm = state.forms.find((form) => form.id === state.selectedId) || null; renderForms(); renderEditor(); if (state.selectedId) loadResponses(); }
+async function selectForm(id){ state.selectedId = id; state.selectedForm = state.forms.find((form) => form.id === id) || null; renderForms(); renderEditor(); await loadResponses(); }
+async function saveForm(extra = {}){ const payload = { ...currentDraft(), ...extra }; const url = payload.id ? `/api/forms/${payload.id}` : '/api/forms'; const method = payload.id ? 'PUT' : 'POST'; const data = await api(url, { method, body: payload }); state.selectedId = data.form.id; toast('Форма сохранена'); await loadForms(); }
+async function loadStats(){ if (!state.selectedId) return; const data = await api(`/api/forms/${state.selectedId}/stats`); const stats = data.stats || {}; $('formStats').innerHTML = `<strong>Статистика</strong><br>Ответов: ${stats.totalResponses || 0}<br>Последний ответ: ${stats.lastSubmittedAt ? new Date(stats.lastSubmittedAt).toLocaleString('ru-RU') : '—'}<br>${(stats.fieldStats || []).map((field) => `${esc(field.label)}: ${field.fillRate}%`).join('<br>')}`; }
+async function loadResponses(){ if (!state.selectedId) return; const data = await api(`/api/forms/${state.selectedId}/responses`); state.responses = data.responses || []; $('responsesInfo').textContent = `Ответов: ${state.responses.length}`; $('responsesList').innerHTML = state.responses.slice(0, 8).map((r) => `<div class="field-card"><strong>${new Date(r.createdAt).toLocaleString('ru-RU')}</strong><div class="muted">${Object.values(r.values || {}).map(esc).join(' · ') || 'Пусто'}</div><button type="button" class="danger" data-response-delete="${esc(r.id)}">Удалить ответ</button></div>`).join('') || '<div class="muted">Ответов пока нет</div>'; document.querySelectorAll('[data-response-delete]').forEach((button) => button.addEventListener('click', () => deleteResponse(button.dataset.responseDelete))); await loadStats(); }
+function help(field){ return field.helpText ? `<span class="muted">${esc(field.helpText)}</span>` : ''; }
+function numberAttrs(field){ return `${field.min !== null && field.min !== undefined ? ` min="${esc(field.min)}"` : ''}${field.max !== null && field.max !== undefined ? ` max="${esc(field.max)}"` : ''}`; }
+function renderPublicField(field){ const name = esc(field.id); const req = field.required ? 'required' : ''; if (field.type === 'textarea') return `<label>${esc(field.label)}<textarea name="${name}" placeholder="${esc(field.placeholder)}" ${req}></textarea>${help(field)}</label>`; if (field.type === 'select') return `<label>${esc(field.label)}<select name="${name}" ${req}><option value="">Выберите</option>${(field.options || []).map((o) => `<option>${esc(o)}</option>`).join('')}</select>${help(field)}</label>`; if (field.type === 'radio') return `<label>${esc(field.label)}<span class="stack">${(field.options || []).map((o) => `<label class="row"><input style="width:auto" type="radio" name="${name}" value="${esc(o)}" ${req}> ${esc(o)}</label>`).join('')}</span>${help(field)}</label>`; if (field.type === 'checkbox') return `<label>${esc(field.label)}<span class="stack">${(field.options || []).map((o) => `<label class="row"><input style="width:auto" type="checkbox" name="${name}" value="${esc(o)}"> ${esc(o)}</label>`).join('')}</span>${help(field)}</label>`; return `<label>${esc(field.label)}<input type="${field.type}" name="${name}" placeholder="${esc(field.placeholder)}" ${field.type === 'number' ? numberAttrs(field) : ''} ${req}>${help(field)}</label>`; }
+async function initPublic(){ const id = location.pathname.split('/').pop(); const data = await api(`/api/forms/${id}`); const form = data.form; if (!form.isPublished) throw new Error('Форма не опубликована'); $('builderShell').classList.add('hidden'); $('topActions').classList.add('hidden'); $('publicShell').classList.remove('hidden'); $('publicTitle').textContent = form.title; $('publicDescription').textContent = form.description || ''; $('publicForm').innerHTML = form.fields.map(renderPublicField).join('') + '<button type="submit">Отправить</button>'; $('publicForm').addEventListener('submit', async (event) => { event.preventDefault(); const fd = new FormData(event.currentTarget); const values = {}; for (const field of form.fields) values[field.id] = field.type === 'checkbox' ? fd.getAll(field.id) : fd.get(field.id); await api(`/api/forms/${form.id}/responses`, { method:'POST', body:{ values } }); event.currentTarget.reset(); toast(form.successMessage || 'Ответ отправлен'); }); }
+$('adminToken').value = localStorage.getItem('formBuilderAdminToken') || '';
+$('saveTokenBtn').addEventListener('click', () => { localStorage.setItem('formBuilderAdminToken', $('adminToken').value.trim()); toast('Token сохранён'); });
+$('createFromTemplateBtn').addEventListener('click', async () => { const id = $('templateSelect').value; if (!id) return toast('Выберите шаблон'); const data = await api(`/api/templates/${id}/forms`, { method:'POST' }); state.selectedId = data.form.id; toast('Форма создана из шаблона'); await loadForms(); });
+$('createFormBtn').addEventListener('click', () => { state.selectedId = ''; state.selectedForm = { title:'Новая форма', description:'', isPublished:false, fields:[defaultField()] }; renderForms(); renderEditor(); });
+$('addFieldBtn').addEventListener('click', () => { $('fieldsList').insertAdjacentHTML('beforeend', renderFieldCard(defaultField())); bindFieldCards(); });
+$('saveFormBtn').addEventListener('click', () => saveForm());
+$('publishFormBtn').addEventListener('click', () => saveForm({ isPublished: !(state.selectedForm && state.selectedForm.isPublished), isArchived:false }));
+$('archiveFormBtn').addEventListener('click', async () => { if (!state.selectedId) return toast('Выберите форму'); const nextArchived = !(state.selectedForm && state.selectedForm.isArchived); const data = await api(`/api/forms/${state.selectedId}/archive`, { method:'POST', body:{ isArchived: nextArchived } }); state.selectedId = data.form.id; toast(nextArchived ? 'Форма в архиве' : 'Форма возвращена'); await loadForms(); });
+$('duplicateFormBtn').addEventListener('click', async () => { if (!state.selectedId) return toast('Выберите форму'); const data = await api(`/api/forms/${state.selectedId}/duplicate`, { method:'POST' }); state.selectedId = data.form.id; toast('Форма скопирована'); await loadForms(); });
+$('exportFormBtn').addEventListener('click', () => { if (state.selectedId) location.href = `/api/forms/${state.selectedId}/export.json`; });
+async function deleteResponse(responseId){ if (!state.selectedId || !confirm('Удалить ответ?')) return; await api(`/api/forms/${state.selectedId}/responses/${responseId}`, { method:'DELETE' }); toast('Ответ удалён'); await loadResponses(); }
+$('deleteFormBtn').addEventListener('click', async () => { if (!state.selectedId || !confirm('Удалить форму?')) return; await api(`/api/forms/${state.selectedId}`, { method:'DELETE' }); state.selectedId = ''; toast('Форма удалена'); await loadForms(); });
+$('refreshResponsesBtn').addEventListener('click', loadResponses);
+$('downloadResponsesBtn').addEventListener('click', () => { if (state.selectedId) location.href = `/api/forms/${state.selectedId}/responses.csv`; });
+$('openPublicBtn').addEventListener('click', () => { if (!state.selectedId) return toast('Выберите форму'); window.open(`/f/${state.selectedId}`, '_blank'); });
+$('copyPublicLinkBtn').addEventListener('click', async () => { if (!state.selectedId) return toast('Выберите форму'); const url = `${location.origin}/f/${state.selectedId}`; try { await navigator.clipboard.writeText(url); toast('Ссылка скопирована'); } catch (_e) { prompt('Скопируйте ссылку', url); } });
+$('importFormBtn').addEventListener('click', () => $('importFormFile').click());
+$('importFormFile').addEventListener('change', async () => { const file = $('importFormFile').files[0]; if (!file) return; const bundle = JSON.parse(await file.text()); const data = await api('/api/forms/import', { method:'POST', body:bundle }); state.selectedId = data.form.id; $('importFormFile').value = ''; toast('Форма импортирована'); await loadForms(); });
+(location.pathname.startsWith('/f/')) ? initPublic().catch((e) => toast(e.message)) : Promise.all([loadTemplates(), loadForms()]).catch((e) => toast(e.message));
+</script>
+</body>
+</html>

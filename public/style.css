@@ -2723,7 +2723,7 @@ body[data-page="polygon-stats"] .polygon-stats-source-note code{color:#fff;backg
 .public-map-kicker{text-transform:uppercase;letter-spacing:.12em;font-size:12px;font-weight:900;color:#bfdbfe}
 .polygon-machine-filter-section-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:16px}.polygon-machine-filter-section-head h2{margin:0 0 6px}.polygon-machine-filter-section-head p{margin:0;color:#64748b}.polygon-machine-filter-counter{display:inline-flex;border-radius:999px;background:#eff6ff;color:#1d4ed8;padding:6px 10px;font-weight:800}.polygon-machine-filter-stat{background:linear-gradient(180deg,#fff,#f8fafc);border:1px solid #e2e8f0;border-radius:20px;padding:16px;display:grid;gap:7px}.polygon-machine-filter-stat span{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#64748b;font-weight:800}.polygon-machine-filter-stat strong{font-size:24px;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.polygon-machine-filter-stat small{color:#64748b}.polygon-machine-filter-stat.is-warning{border-color:#fde68a;background:#fffbeb}.polygon-machine-filter-stat.is-good{border-color:#bbf7d0;background:#f0fdf4}.polygon-machine-filter-table-wrap{overflow:auto;border:1px solid #e2e8f0;border-radius:18px}.polygon-machine-filter-table{width:100%;border-collapse:collapse;background:#fff}.polygon-machine-filter-table th,.polygon-machine-filter-table td{padding:12px 14px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top}.polygon-machine-filter-table th{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:#64748b;background:#f8fafc}.polygon-machine-filter-table td small{display:block;color:#94a3b8;margin-top:3px}.polygon-machine-filter-table tbody tr:hover{background:#f8fafc}
 
-.polygon-stats-map-legend .is-vobler{background:#7c3aed}
+.polygon-stats-map-legend .is-vobler{background:#7c3aed}.polygon-stats-map-legend .is-sim{background:#0891b2}
 .tasks-map-legend .is-task-green{background:#22c55e}
 .tasks-map-legend .is-task-yellow{background:#facc15}
 .tasks-map-legend .is-task-red{background:#ef4444}
@@ -2742,3 +2742,20 @@ body.rf-page{background:radial-gradient(circle at 10% 0%,rgba(37,99,235,.08),tra
 .rf-hero{display:grid;grid-template-columns:82px minmax(0,1fr);align-items:center;}
 .rf-hero .rf-progress-card{grid-column:1/-1;width:100%;max-width:520px;margin-top:18px;}
 @media(max-width:768px){.rf-hero{grid-template-columns:86px minmax(0,1fr)}.rf-hero .rf-progress-card{max-width:none;margin-top:12px}}
+.rf-maintenance-card {
+  max-width: 720px;
+  margin: 48px auto;
+  padding: 36px 24px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 24px;
+  background: #fff;
+  text-align: center;
+  box-shadow: var(--shadow-md, 0 16px 40px rgba(15, 23, 42, .08));
+}
+.adm-maintenance-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 12px;
+  font-weight: 700;
+}

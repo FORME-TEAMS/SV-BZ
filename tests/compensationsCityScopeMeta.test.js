@@ -14,6 +14,6 @@ assert.ok(route.includes('buildCompensationsCsv(employees, cityMeta)'));
 assert.ok(route.includes('action: \'export_csv\''));
 assert.ok(route.includes('...cityMeta'));
 assert.ok(contract.includes('res.data.cityScope'));
-assert.ok(contract.includes('applied_city_scope;applied_city_filter;ФИО;Вендор;Город;Роль'));
+assert.ok(contract.includes('applied_city_scope;applied_city_filter;ФИО;Вендинг пользователя;Город;Роль'));
 
 console.log('compensationsCityScopeMeta.test.js passed');

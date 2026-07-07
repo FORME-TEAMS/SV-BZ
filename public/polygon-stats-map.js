@@ -15,6 +15,7 @@
   }
   function mapTone(item) {
     if (item.state === 'vobler') return '#7c3aed';
+    if (item.state === 'sim') return '#0891b2';
     if (item.state === 'offline') return '#6b7280';
     if (item.state === 'full') return '#dc2626';
     if (item.state === 'empty') return '#f59e0b';
@@ -22,6 +23,7 @@
   }
   function stateText(item) {
     if (item.state === 'vobler') return 'Воблер';
+    if (item.state === 'sim') return 'Замена СИМ';
     if (item.state === 'offline') return `Не в сети${Number.isFinite(Number(item.offlineHours)) ? ` ${Number(item.offlineHours).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ч` : ''}`;
     if (item.state === 'full') return 'Полный';
     if (item.state === 'empty') return 'Пустой';
@@ -102,8 +104,8 @@
     const data = await apiJson(`/api/polygon-stats/public-map?${params.toString()}`);
     renderMap(Array.isArray(data.machines) ? data.machines : []);
     const cacheText = data.cache ? `, кэш: ${data.cache.hit ? 'да' : 'обновлён'} (${fmt(data.cache.ageSeconds || 0)} сек.)` : '';
-    const filterText = state === 'offline' ? 'аппаратов >24ч без NRP' : (state === 'vobler' ? 'точек воблера' : 'аппаратов');
-    const hiddenText = state === 'vobler'
+    const filterText = state === 'offline' ? 'аппаратов >24ч без NRP' : (state === 'vobler' ? 'точек воблера' : (state === 'sim' ? 'точек замены СИМ' : 'аппаратов'));
+    const hiddenText = ['vobler', 'sim'].includes(state)
       ? `исходных: ${fmt(data.mapInfo?.sourceRows ?? data.stats?.total ?? 0)}, после дублей: ${fmt(data.mapInfo?.afterDuplicates ?? 0)}, убрано по заявкам: ${fmt(data.mapInfo?.removedByReportForm || 0)}, дублей: ${fmt(data.mapInfo?.removedDuplicates || 0)}`
       : `скрыто NRP: ${fmt(data.mapInfo?.hiddenInNrp ?? data.excludedNrpCount)}, <24ч: ${fmt(data.mapInfo?.offlineUnder24h || 0)}`;
     setStatus(`Готово: ${fmt(data.count)} ${filterText}, город: ${data.city || city || '—'}, полигон: ${data.selectedPolygon || 'Корецкий'}, файл: ${data.vendingsFile || 'vendings.csv'}, ${hiddenText}${cacheText}`, 'success');

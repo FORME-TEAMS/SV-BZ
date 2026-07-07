@@ -9,9 +9,11 @@ const REPORT_FORM_SUBMIT_TIMEOUT_MS = 5 * 60 * 1000;
 const REPORT_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence'];
 const REPORT_PHOTO_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif'];
 const REPORT_IPHONE_PHOTO_EXTENSIONS = ['.heic', '.heif'];
-const OFFLINE_REASON_OPTIONS = ['Заведение закрылось', 'Закрылось на ремонт', 'Сломана розетка'];
+const OFFLINE_REASON_OPTIONS = ['Заведение закрылось', 'Закрылось на ремонт', 'Сломана розетка', 'Отключили люди', 'Закрыто на выходных'];
 
 const rf = document.getElementById('rf');
+const rfMaintenance = document.getElementById('rfMaintenance');
+const rfHero = document.getElementById('rfHero');
 const msg = document.getElementById('msg');
 const machine = document.getElementById('machine');
 const comment = document.getElementById('comment');
@@ -63,6 +65,7 @@ function fillSelect(select, placeholder, options) {
 }
 
 function setListsLoading() {
+    setMaintenanceMode(false);
     fillSelect(citySelect, 'Загрузка городов...', []);
     fillSelect(fioSelect, 'Загрузка списка ФИО...', []);
     fillSelect(category, 'Загрузка категорий...', []);
@@ -73,7 +76,19 @@ function setListsLoading() {
     setMessage('⏳ Загружаем списки ФИО и категорий...', 'loading');
 }
 
+function setMaintenanceMode(disabled) {
+    setHidden(rfMaintenance, !disabled);
+    if (rfHero) rfHero.classList.toggle('is-hidden', Boolean(disabled));
+    if (rf) rf.classList.toggle('is-hidden', Boolean(disabled));
+}
+
 function setListsReady(configData) {
+    if (configData.isDisabled) {
+        setMaintenanceMode(true);
+        setMessage('', '');
+        return;
+    }
+    setMaintenanceMode(false);
     const cityOptions = (configData.cityOptions && configData.cityOptions.length) ? configData.cityOptions : ['Москва', 'Санкт-Петербург'];
     const fioOptionsByCity = configData.fioOptionsByCity && typeof configData.fioOptionsByCity === 'object' ? configData.fioOptionsByCity : {};
     const rawCategoryOptions = (configData.categoryOptions && configData.categoryOptions.length) ? configData.categoryOptions : ['NRP', 'Другое'];
@@ -100,6 +115,7 @@ function updateFioOptionsForCity(fioOptionsByCity) {
 }
 
 function setListsFallback(error) {
+    setMaintenanceMode(false);
     console.error('Ошибка загрузки конфигурации:', error);
     fillSelect(citySelect, 'Выберите город', ['Москва', 'Санкт-Петербург']);
     fillSelect(fioSelect, 'Список ФИО недоступен', []);
@@ -115,6 +131,7 @@ function setListsFallback(error) {
 function ensureVoblerCategory(options = []) {
     const result = [...new Set((options || []).map((item) => String(item || '').trim()).filter(Boolean))];
     if (!result.some((item) => isVoblerCategory(item))) result.push('Воблеры');
+    if (!result.some((item) => isSimCategory(item))) result.push('Замена СИМ');
     return result;
 }
 
@@ -122,12 +139,16 @@ function isVoblerCategory(value = category?.value || '') {
     return /воблер/i.test(String(value || ''));
 }
 
+function isSimCategory(value = category?.value || '') {
+    return /(замена\s*сим|сим|sim)/i.test(String(value || ''));
+}
+
 function currentOnlineValue() {
     return document.querySelector('input[name="online"]:checked')?.value || '';
 }
 
 function isOfflineReasonRequired() {
-    return !isVoblerCategory() && currentOnlineValue() === 'Нет';
+    return !isVoblerCategory() && !isSimCategory() && currentOnlineValue() === 'Нет';
 }
 
 function updateOfflineReasonVisibility() {
@@ -142,12 +163,13 @@ function updateOfflineReasonVisibility() {
 
 function updateVoblerMode() {
     const vobler = isVoblerCategory();
-    if (onlineTitle) onlineTitle.textContent = vobler ? 'Воблер обработан?' : 'Аппарат в сети?';
-    if (onlineYes) onlineYes.value = vobler ? 'Обработан' : 'Да';
-    if (onlineNo) onlineNo.value = vobler ? 'Не обработан' : 'Нет';
-    if (onlineYesText) onlineYesText.textContent = vobler ? 'Обработан' : 'Да';
-    if (onlineNoText) onlineNoText.textContent = vobler ? 'Не обработан' : 'Нет';
-    if (photoLabel) photoLabel.innerHTML = vobler ? 'Фото помещения <i>*</i>' : 'Фото аппарата <i>*</i>';
+    const sim = isSimCategory();
+    if (onlineTitle) onlineTitle.textContent = vobler ? 'Воблер обработан?' : (sim ? 'СИМ заменена?' : 'Аппарат в сети?');
+    if (onlineYes) onlineYes.value = vobler ? 'Обработан' : (sim ? 'Заменили' : 'Да');
+    if (onlineNo) onlineNo.value = vobler ? 'Не обработан' : (sim ? 'Не заменили' : 'Нет');
+    if (onlineYesText) onlineYesText.textContent = vobler ? 'Обработан' : (sim ? 'Заменили' : 'Да');
+    if (onlineNoText) onlineNoText.textContent = vobler ? 'Не обработан' : (sim ? 'Не заменили' : 'Нет');
+    if (photoLabel) photoLabel.innerHTML = vobler || sim ? 'Фото помещения <i>*</i>' : 'Фото аппарата <i>*</i>';
     if (commentLabel) commentLabel.textContent = vobler && currentOnlineValue() === 'Не обработан' ? 'Причина / комментарий *' : 'Комментарий';
     if (comment) comment.placeholder = vobler && currentOnlineValue() === 'Не обработан' ? 'Укажите причину, почему воблер не обработан...' : 'Опишите вашу ситуацию как можно подробнее...';
     updateOfflineReasonVisibility();

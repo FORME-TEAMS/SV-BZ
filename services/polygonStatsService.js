@@ -75,8 +75,7 @@ function calculateDustPercent(totalCells, freeCells, explicitValue = '') {
 }
 
 function resolveVendingsDataDir(dataDir = DEFAULT_DATA_DIR) {
-  const baseName = path.basename(dataDir);
-  return knownCityDirCodes().has(baseName) ? path.dirname(dataDir) : dataDir;
+  return dataDir;
 }
 
 function pickVendingsFile(dataDir = DEFAULT_DATA_DIR) {
