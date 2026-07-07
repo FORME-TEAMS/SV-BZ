@@ -48,12 +48,14 @@
     fitTaskBounds(bounds);
   }
   async function loadFilters() {
+    const meta = await apiJson('/api/polygon-stats/polygons?city=Москва');
     const citySelect = byId('tasksMapCity');
-    if (citySelect) citySelect.innerHTML = '<option value="Москва" selected>Москва</option><option value="Санкт-Петербург">Санкт-Петербург</option>';
+    if (citySelect && Array.isArray(meta.cities)) citySelect.innerHTML = meta.cities.map((city) => `<option value="${escapeHtml(city)}"${city === 'Москва' ? ' selected' : ''}>${escapeHtml(city)}</option>`).join('');
     await refreshPolygons();
   }
   async function refreshPolygons() {
-    const meta = await apiJson('/api/tasks-map/polygons');
+    const city = byId('tasksMapCity')?.value || 'Москва';
+    const meta = await apiJson(`/api/polygon-stats/polygons?city=${encodeURIComponent(city)}`);
     const polygonSelect = byId('tasksMapPolygon');
     if (!polygonSelect) return;
     const polygons = Array.isArray(meta.polygons) ? meta.polygons : [];

@@ -10,6 +10,9 @@ const PUBLIC_PAGE_ASSET_PATHS = new Set([
   '/tasks-map',
   '/tasks-map.html',
   '/tasks-map.js',
+  '/air-tasks-map',
+  '/air-tasks-map.html',
+  '/air-tasks-map.js',
   '/style.css',
 ]);
 
@@ -22,7 +25,8 @@ const PUBLIC_API_PATHS = new Set([
   '/api/polygon-stats/polygons',
   '/api/polygon-stats/marker-layers',
   '/api/tasks-map/tasks',
-  '/api/tasks-map/polygons',
+  '/api/air-tasks-map/tasks',
+  '/api/air-tasks-map/polygons',
 ]);
 
 const ACTION_AUTH_BYPASS_PREFIXES = [
@@ -37,7 +41,8 @@ const ACTION_AUTH_BYPASS_PATHS = new Set([
   '/polygon-stats/polygons',
   '/polygon-stats/marker-layers',
   '/tasks-map/tasks',
-  '/tasks-map/polygons',
+  '/air-tasks-map/tasks',
+  '/air-tasks-map/polygons',
   ...PUBLIC_API_PATHS,
 ]);
 

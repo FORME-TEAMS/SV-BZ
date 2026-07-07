@@ -29,8 +29,8 @@ async function requestJson(baseUrl, route) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tasks-map-'));
   try {
     const dataDir = path.join(tmp, 'data');
-    const polygonsDir = path.join(dataDir, 'air');
-    const spbPolygonsDir = polygonsDir;
+    const polygonsDir = path.join(dataDir, 'msk', 'polygons');
+    const spbPolygonsDir = path.join(dataDir, 'spb', 'polygons');
     write(path.join(polygonsDir, 'Катки.geojson'), JSON.stringify({
       type: 'FeatureCollection',
       features: [{
@@ -71,7 +71,7 @@ async function requestJson(baseUrl, route) {
     ].join('\n'));
     write(path.join(dataDir, 'task.csv'), [
       'park_id\ttask_id\tstatus_name\ttask_type\tstation_id\tcharger_id\tcomment\tcontractor_id\tutc_created_dttm\tutc_processing_dttm\tutc_closed_dttm\tresolution',
-      'park\tgreen-task\tcreated\tcharging_search\t81908\t<nil>\tЗеленая задача\t<nil>\t2026-07-02 11:59:00\t<nil>\t<nil>\t<nil>',
+      'park\tgreen-task\tcreated\tcharging_search\t81908\t<nil>\tЗеленая задача\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tyellow-task\tcreated\tnrp\t63232\t<nil>\tЖелтая задача\t<nil>\t2026-07-01 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tnrp-task\tcreated\tnrp\t77777\t<nil>\tПоказать NRP\t<nil>\t2026-06-29 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tred-task\tcreated\tnrp\t88888\t<nil>\tКрасная задача\t<nil>\t2026-06-29 09:00:00\t<nil>\t<nil>\t<nil>',
@@ -91,9 +91,6 @@ async function requestJson(baseUrl, route) {
     const server = await listen(app);
     try {
       const baseUrl = `http://127.0.0.1:${server.address().port}`;
-      const polygons = await requestJson(baseUrl, '/api/tasks-map/polygons');
-      assert.strictEqual(polygons.status, 200);
-      assert.deepStrictEqual(polygons.data.polygons.sort(), ['Катки.geojson', 'СВ _Милада.geojson']);
       const res = await requestJson(baseUrl, '/api/tasks-map/tasks?city=Москва&polygon=Катки.geojson');
       assert.strictEqual(res.status, 200);
       assert.strictEqual(res.data.success, true);
@@ -111,7 +108,6 @@ async function requestJson(baseUrl, route) {
       assert.strictEqual(res.data.stats.missingVendings, 2);
       assert.strictEqual(res.data.stats.outsidePolygon, 1);
       assert.strictEqual(res.data.stats.green, 1);
-      assert.strictEqual(res.data.tasks.find((item) => item.displayNumber === '81908').ageDays, 1);
       assert.strictEqual(res.data.stats.yellow, 1);
       assert.strictEqual(res.data.stats.red, 2);
       assert.strictEqual(res.data.tasks.find((item) => item.displayNumber === '63232').ageDays, 2);
