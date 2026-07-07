@@ -68,6 +68,8 @@ assert.ok(route.includes('function isPublicPolygonStatsRequest(req)'));
 assert.ok(route.includes("'/marker-layers'"));
 assert.ok(route.includes('nrpRepository.listActiveRecords'));
 assert.ok(route.includes('publicNrpNumberMatches'));
+assert.ok(route.includes('publicIsOfflineWithoutNrp'));
+assert.ok(route.includes('visible on map: offline >24h without NRP'));
 assert.ok(route.includes('normalizePublicMapState'));
 assert.ok(route.includes('visibleOfflineOver24h'));
 assert.ok(route.includes('visibleOfflineOver24hWithoutNrp'));

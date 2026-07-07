@@ -434,7 +434,24 @@ function publicDisplayNumberKey(value) {
 function publicNrpNumberMatches(nrpNumbers, displayNumber) {
   const raw = String(displayNumber || '').trim();
   const key = publicDisplayNumberKey(raw);
-  return nrpNumbers.has(raw) || (key && nrpNumbers.has(key));
+  const compact = raw.replace(/\s+/g, '').toLowerCase();
+  return nrpNumbers.has(raw) || nrpNumbers.has(raw.toLowerCase()) || (compact && nrpNumbers.has(compact)) || (key && nrpNumbers.has(key));
+}
+
+function publicIsOfflineOver24h(item) {
+  return item.status === 'not_responding' && item.isOfflineOver24h === true;
+}
+
+function publicIsOfflineWithoutNrp(item, nrpNumbers) {
+  if (!publicIsOfflineOver24h(item)) return false;
+  if (item.visibilityReason) return item.visibilityReason === 'visible on map: offline >24h without NRP';
+  return !publicNrpNumberMatches(nrpNumbers, item.displayNumber);
+}
+
+function publicIsOfflineHiddenInNrp(item, nrpNumbers) {
+  if (!publicIsOfflineOver24h(item)) return false;
+  if (item.visibilityReason) return item.visibilityReason === 'visible on map: hidden from stats because NRP in DB';
+  return publicNrpNumberMatches(nrpNumbers, item.displayNumber);
 }
 
 async function activeNrpDisplayNumbers(cityScope = []) {
@@ -468,6 +485,7 @@ function publicMachinePayload(item) {
     isFull: item.isFull,
     isOfflineOver24h: item.isOfflineOver24h,
     offlineHours: item.offlineHours,
+    visibilityReason: item.visibilityReason,
     lat: item.lat,
     lon: item.lon
   };
@@ -534,14 +552,15 @@ async function buildPublicMapPayload(req, state) {
     machinesLimit: 0,
     nrpDisplayNumbers: nrpNumbers
   });
-  const matchingMachines = (data.machines || [])
-    .filter((item) => Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lon)))
-    .filter((item) => publicMachineMatchesState(item, normalizedState))
-    .map(publicMachinePayload);
-  const hiddenInNrp = normalizedState === 'offline' ? matchingMachines.filter((item) => publicNrpNumberMatches(nrpNumbers, item.displayNumber)).length : 0;
-  const machines = normalizedState === 'offline'
-    ? matchingMachines.filter((item) => !publicNrpNumberMatches(nrpNumbers, item.displayNumber))
-    : matchingMachines;
+  const sourceMachines = (data.machines || [])
+    .filter((item) => Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lon)));
+  const matchingSourceMachines = normalizedState === 'offline'
+    ? sourceMachines.filter((item) => publicIsOfflineWithoutNrp(item, nrpNumbers))
+    : sourceMachines.filter((item) => publicMachineMatchesState(item, normalizedState));
+  const hiddenInNrp = normalizedState === 'offline'
+    ? sourceMachines.filter((item) => publicIsOfflineHiddenInNrp(item, nrpNumbers)).length
+    : 0;
+  const machines = matchingSourceMachines.map(publicMachinePayload);
   return {
     success: true,
     city: cityConfig.city,
