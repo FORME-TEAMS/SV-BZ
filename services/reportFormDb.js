@@ -168,7 +168,7 @@ async function getConfig() {
   const pool = await getPool();
   if (!pool) return null;
 
-  const [rows] = await pool.query(`SELECT fio_options_json, fio_options_by_city_json, category_options_json, is_disabled
+  const [rows] = await pool.query(`SELECT fio_options_json, fio_options_by_city_json, category_options_json, config_extra_json, is_disabled
                                    FROM report_form_config
                                    WHERE id = 1
                                    LIMIT 1`);
@@ -177,11 +177,14 @@ async function getConfig() {
   const fioOptions = safeJsonParse(rows[0].fio_options_json, []);
   const fioOptionsByCity = safeJsonParse(rows[0].fio_options_by_city_json, null);
   const categoryOptions = safeJsonParse(rows[0].category_options_json, ['NRP', 'Другое']);
+  const extra = safeJsonParse(rows[0].config_extra_json, {});
 
   return {
     fioOptions: Array.isArray(fioOptions) ? fioOptions : [],
     fioOptionsByCity: fioOptionsByCity && typeof fioOptionsByCity === 'object' && !Array.isArray(fioOptionsByCity) ? fioOptionsByCity : undefined,
     categoryOptions: Array.isArray(categoryOptions) ? categoryOptions : ['NRP', 'Другое'],
+    offlineReasonOptions: Array.isArray(extra.offlineReasonOptions) ? extra.offlineReasonOptions : undefined,
+    categoryRules: extra.categoryRules && typeof extra.categoryRules === 'object' && !Array.isArray(extra.categoryRules) ? extra.categoryRules : undefined,
     isDisabled: Boolean(rows[0].is_disabled),
   };
 }
@@ -194,16 +197,18 @@ async function saveConfig(config) {
   const fioOptionsByCity = config?.fioOptionsByCity && typeof config.fioOptionsByCity === 'object' && !Array.isArray(config.fioOptionsByCity) ? config.fioOptionsByCity : {};
   const categoryOptions = Array.isArray(config?.categoryOptions) ? config.categoryOptions : ['NRP', 'Другое'];
   const isDisabled = config?.isDisabled ? 1 : 0;
+  const extra = { offlineReasonOptions: config?.offlineReasonOptions || [], categoryRules: config?.categoryRules || {} };
 
   await pool.query(
-    `INSERT INTO report_form_config (id, fio_options_json, fio_options_by_city_json, category_options_json, is_disabled)
-     VALUES (1, ?, ?, ?, ?)
+    `INSERT INTO report_form_config (id, fio_options_json, fio_options_by_city_json, category_options_json, config_extra_json, is_disabled)
+     VALUES (1, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
        fio_options_json = VALUES(fio_options_json),
        fio_options_by_city_json = VALUES(fio_options_by_city_json),
        category_options_json = VALUES(category_options_json),
+       config_extra_json = VALUES(config_extra_json),
        is_disabled = VALUES(is_disabled)`,
-    [JSON.stringify(fioOptions), JSON.stringify(fioOptionsByCity), JSON.stringify(categoryOptions), isDisabled],
+    [JSON.stringify(fioOptions), JSON.stringify(fioOptionsByCity), JSON.stringify(categoryOptions), JSON.stringify(extra), isDisabled],
   );
 
   return true;

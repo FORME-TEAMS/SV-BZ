@@ -195,6 +195,10 @@ async function loadCfg(){
   const fioByCity = data.fioOptionsByCity || {};
   renderFioCityEditors(data.cityOptions || [], fioByCity, data.fioOptions || []);
   cats.value=(data.categoryOptions||[]).join('\n');
+  const offlineReasons = document.getElementById('offlineReasons');
+  if (offlineReasons) offlineReasons.value = (data.offlineReasonOptions || []).join('\n');
+  const categoryRules = document.getElementById('categoryRules');
+  if (categoryRules) categoryRules.value = JSON.stringify(data.categoryRules || {}, null, 2);
   const formDisabled = document.getElementById('formDisabled');
   if (formDisabled) formDisabled.checked = Boolean(data.isDisabled);
   const citySelect = document.getElementById('cityFilter');
@@ -348,9 +352,14 @@ saveCfg.addEventListener('click', async()=>{
   if (isSavingConfig) return;
   isSavingConfig = true;
   saveCfg.disabled = true;
+  let parsedCategoryRules = {};
+  try { parsedCategoryRules = JSON.parse(document.getElementById('categoryRules')?.value || '{}'); }
+  catch (_error) { showToast('Правила категорий должны быть валидным JSON', true); isSavingConfig = false; saveCfg.disabled = false; return; }
   const payload={
     fioOptionsByCity: collectFioOptionsByCity(),
     categoryOptions: listFromTextarea(cats),
+    offlineReasonOptions: listFromTextarea(document.getElementById('offlineReasons')),
+    categoryRules: parsedCategoryRules,
     isDisabled: Boolean(document.getElementById('formDisabled')?.checked)
   };
   const { ok, data } = await ReportFormApi.requestJson('/api/report-form/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});

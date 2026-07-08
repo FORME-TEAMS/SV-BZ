@@ -2,6 +2,9 @@
 const API_BASE = ''; // legacy var
 
 const CONFIG_ENDPOINTS = ['/api/public/report-form/config'];
+const MACHINE_LOOKUP_ENDPOINT = '/api/public/report-form/machine-lookup';
+const DUPLICATE_CHECK_ENDPOINT = '/api/public/report-form/duplicates';
+const REPORT_FORM_DRAFT_KEY = 'report-form:draft:v2';
 const SUBMIT_ENDPOINTS = ['/api/public/report-form/submit'];
 const MAX_REPORT_PHOTOS = 5;
 const MAX_REPORT_PHOTO_SIZE = 50 * 1024 * 1024;
@@ -9,7 +12,9 @@ const REPORT_FORM_SUBMIT_TIMEOUT_MS = 5 * 60 * 1000;
 const REPORT_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence'];
 const REPORT_PHOTO_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif'];
 const REPORT_IPHONE_PHOTO_EXTENSIONS = ['.heic', '.heif'];
-const OFFLINE_REASON_OPTIONS = ['Заведение закрылось', 'Закрылось на ремонт', 'Сломана розетка', 'Отключили люди', 'Закрыто на выходных'];
+let offlineReasonOptions = ['Заведение закрылось', 'Закрылось на ремонт', 'Сломана розетка', 'Отключили люди', 'Закрыто на выходных'];
+let categoryRules = {};
+let draftRestored = false;
 
 const rf = document.getElementById('rf');
 const rfMaintenance = document.getElementById('rfMaintenance');
@@ -30,6 +35,9 @@ const onlineYesText = document.getElementById('onlineYesText');
 const onlineNoText = document.getElementById('onlineNoText');
 const offlineReasonField = document.getElementById('offlineReasonField');
 const offlineReason = document.getElementById('offlineReason');
+const machineLookupInfo = document.getElementById('machineLookupInfo');
+const duplicateWarning = document.getElementById('duplicateWarning');
+const photoPreviewList = document.getElementById('photoPreviewList');
 const photoLabel = document.getElementById('photoLabel');
 const commentLabel = document.getElementById('commentLabel');
 const commentCounter = document.getElementById('commentCounter');
@@ -64,11 +72,41 @@ function fillSelect(select, placeholder, options) {
     });
 }
 
+
+function fillOfflineReasons(options = offlineReasonOptions) {
+    offlineReasonOptions = [...new Set((options || []).map((item) => String(item || '').trim()).filter(Boolean))];
+    if (!offlineReasonOptions.length) offlineReasonOptions = ['Заведение закрылось', 'Закрылось на ремонт', 'Сломана розетка'];
+    fillSelect(offlineReason, 'Выберите причину', offlineReasonOptions);
+}
+
+function normalizeCategoryRule(rule = {}) {
+    return {
+        onlineTitle: String(rule.onlineTitle || '').trim(),
+        positiveAnswer: String(rule.positiveAnswer || '').trim(),
+        negativeAnswer: String(rule.negativeAnswer || '').trim(),
+        photoLabel: String(rule.photoLabel || '').trim(),
+        commentRequiredWhenNegative: Boolean(rule.commentRequiredWhenNegative),
+        negativeCommentPlaceholder: String(rule.negativeCommentPlaceholder || '').trim(),
+        offlineReasonRequired: rule.offlineReasonRequired !== false,
+    };
+}
+
+function defaultCategoryRule(value = category?.value || '') {
+    if (isVoblerCategory(value)) return normalizeCategoryRule({ onlineTitle: 'Воблер обработан?', positiveAnswer: 'Обработан', negativeAnswer: 'Не обработан', photoLabel: 'Фото помещения', commentRequiredWhenNegative: true, negativeCommentPlaceholder: 'Укажите причину, почему воблер не обработан...', offlineReasonRequired: false });
+    if (isSimCategory(value)) return normalizeCategoryRule({ onlineTitle: 'СИМ заменена?', positiveAnswer: 'Заменили', negativeAnswer: 'Не заменили', photoLabel: 'Фото помещения', offlineReasonRequired: false });
+    return normalizeCategoryRule({ onlineTitle: 'Аппарат в сети?', positiveAnswer: 'Да', negativeAnswer: 'Нет', photoLabel: 'Фото аппарата', offlineReasonRequired: true });
+}
+
+function currentCategoryRule(value = category?.value || '') {
+    return normalizeCategoryRule(categoryRules[value] || defaultCategoryRule(value));
+}
+
 function setListsLoading() {
     setMaintenanceMode(false);
     fillSelect(citySelect, 'Загрузка городов...', []);
     fillSelect(fioSelect, 'Загрузка списка ФИО...', []);
     fillSelect(category, 'Загрузка категорий...', []);
+    fillOfflineReasons([]);
     citySelect.disabled = true;
     fioSelect.disabled = true;
     category.disabled = true;
@@ -93,17 +131,23 @@ function setListsReady(configData) {
     const fioOptionsByCity = configData.fioOptionsByCity && typeof configData.fioOptionsByCity === 'object' ? configData.fioOptionsByCity : {};
     const rawCategoryOptions = (configData.categoryOptions && configData.categoryOptions.length) ? configData.categoryOptions : ['NRP', 'Другое'];
     const categoryOptions = ensureVoblerCategory(rawCategoryOptions);
+    offlineReasonOptions = Array.isArray(configData.offlineReasonOptions) ? configData.offlineReasonOptions : offlineReasonOptions;
+    categoryRules = configData.categoryRules && typeof configData.categoryRules === 'object' ? configData.categoryRules : {};
+    categoryRules._fioOptionsByCity = fioOptionsByCity;
 
     fillSelect(citySelect, 'Выберите город', cityOptions);
     citySelect.value = cityOptions.includes(citySelect.value) ? citySelect.value : cityOptions[0] || '';
     updateFioOptionsForCity(fioOptionsByCity);
     fillSelect(category, 'Выберите категорию', categoryOptions);
+    fillOfflineReasons(offlineReasonOptions);
     citySelect.disabled = false;
     fioSelect.disabled = false;
     category.disabled = false;
     citySelect.onchange = () => { updateFioOptionsForCity(fioOptionsByCity); updateProgress(); };
     setHidden(retryConfig, true);
+    restoreDraftOnce();
     updateVoblerMode();
+    lookupMachineDebounced();
     updateProgress();
     setMessage('', '');
 }
@@ -120,6 +164,7 @@ function setListsFallback(error) {
     fillSelect(citySelect, 'Выберите город', ['Москва', 'Санкт-Петербург']);
     fillSelect(fioSelect, 'Список ФИО недоступен', []);
     fillSelect(category, 'Выберите категорию', ensureVoblerCategory(['NRP', 'Другое']));
+    fillOfflineReasons(offlineReasonOptions);
     citySelect.disabled = false;
     fioSelect.disabled = false;
     category.disabled = false;
@@ -148,7 +193,8 @@ function currentOnlineValue() {
 }
 
 function isOfflineReasonRequired() {
-    return !isVoblerCategory() && !isSimCategory() && currentOnlineValue() === 'Нет';
+    const rule = currentCategoryRule();
+    return rule.offlineReasonRequired !== false && currentOnlineValue() === rule.negativeAnswer;
 }
 
 function updateOfflineReasonVisibility() {
@@ -162,16 +208,17 @@ function updateOfflineReasonVisibility() {
 }
 
 function updateVoblerMode() {
-    const vobler = isVoblerCategory();
-    const sim = isSimCategory();
-    if (onlineTitle) onlineTitle.textContent = vobler ? 'Воблер обработан?' : (sim ? 'СИМ заменена?' : 'Аппарат в сети?');
-    if (onlineYes) onlineYes.value = vobler ? 'Обработан' : (sim ? 'Заменили' : 'Да');
-    if (onlineNo) onlineNo.value = vobler ? 'Не обработан' : (sim ? 'Не заменили' : 'Нет');
-    if (onlineYesText) onlineYesText.textContent = vobler ? 'Обработан' : (sim ? 'Заменили' : 'Да');
-    if (onlineNoText) onlineNoText.textContent = vobler ? 'Не обработан' : (sim ? 'Не заменили' : 'Нет');
-    if (photoLabel) photoLabel.innerHTML = vobler || sim ? 'Фото помещения <i>*</i>' : 'Фото аппарата <i>*</i>';
-    if (commentLabel) commentLabel.textContent = vobler && currentOnlineValue() === 'Не обработан' ? 'Причина / комментарий *' : 'Комментарий';
-    if (comment) comment.placeholder = vobler && currentOnlineValue() === 'Не обработан' ? 'Укажите причину, почему воблер не обработан...' : 'Опишите вашу ситуацию как можно подробнее...';
+    const rule = currentCategoryRule();
+    const current = currentOnlineValue();
+    if (onlineTitle) onlineTitle.textContent = rule.onlineTitle || 'Аппарат в сети?';
+    if (onlineYes) onlineYes.value = rule.positiveAnswer || 'Да';
+    if (onlineNo) onlineNo.value = rule.negativeAnswer || 'Нет';
+    if (onlineYesText) onlineYesText.textContent = rule.positiveAnswer || 'Да';
+    if (onlineNoText) onlineNoText.textContent = rule.negativeAnswer || 'Нет';
+    if (photoLabel) photoLabel.innerHTML = `${rule.photoLabel || 'Фото аппарата'} <i>*</i>`;
+    const needsNegativeComment = rule.commentRequiredWhenNegative && current === rule.negativeAnswer;
+    if (commentLabel) commentLabel.textContent = needsNegativeComment ? 'Причина / комментарий *' : 'Комментарий';
+    if (comment) comment.placeholder = needsNegativeComment ? (rule.negativeCommentPlaceholder || 'Укажите причину...') : 'Опишите вашу ситуацию как можно подробнее...';
     updateOfflineReasonVisibility();
     updateProgress();
 }
@@ -249,6 +296,29 @@ function renderSelectedPhotos(files = selectedReportPhotos) {
     } else {
         fileName.textContent = 'Файлы не выбраны';
     }
+    if (!photoPreviewList) return;
+    photoPreviewList.replaceChildren();
+    files.forEach((file, index) => {
+        const card = document.createElement('div');
+        card.className = 'rf-photo-preview';
+        const img = document.createElement('img');
+        img.alt = file.name || `Фото ${index + 1}`;
+        if (file.type && file.type.startsWith('image/') && !REPORT_IPHONE_PHOTO_EXTENSIONS.includes(fileExtension(file.name))) img.src = URL.createObjectURL(file);
+        const caption = document.createElement('span');
+        caption.textContent = file.name || `Фото ${index + 1}`;
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'rf-photo-remove';
+        remove.textContent = '×';
+        remove.setAttribute('aria-label', `Удалить ${caption.textContent}`);
+        remove.addEventListener('click', () => {
+            selectedReportPhotos = selectedReportPhotos.filter((_, fileIndex) => fileIndex !== index);
+            renderSelectedPhotos();
+            updateProgress();
+        });
+        card.append(img, caption, remove);
+        photoPreviewList.appendChild(card);
+    });
 }
 
 function validatePhotos(fileList) {
@@ -285,6 +355,83 @@ function showToast(text){
     showToast._timer = setTimeout(()=>t.classList.remove('show'), 2600);
 }
 
+
+function draftPayload() {
+    return { city: citySelect?.value || '', fio: fioSelect?.value || '', machineNumber: machine?.value || '', category: category?.value || '', online: currentOnlineValue(), offlineReason: offlineReason?.value || '', comment: comment?.value || '' };
+}
+
+function saveDraft() {
+    try { localStorage.setItem(REPORT_FORM_DRAFT_KEY, JSON.stringify(draftPayload())); } catch (_error) {}
+}
+
+function clearDraft() {
+    try { localStorage.removeItem(REPORT_FORM_DRAFT_KEY); } catch (_error) {}
+}
+
+function restoreDraftOnce() {
+    if (draftRestored) return;
+    draftRestored = true;
+    let draft = null;
+    try { draft = JSON.parse(localStorage.getItem(REPORT_FORM_DRAFT_KEY) || 'null'); } catch (_error) { draft = null; }
+    if (!draft) return;
+    if (draft.city && [...citySelect.options].some((option) => option.value === draft.city)) citySelect.value = draft.city;
+    updateFioOptionsForCity(categoryRules._fioOptionsByCity || {});
+    if (draft.fio && [...fioSelect.options].some((option) => option.value === draft.fio)) fioSelect.value = draft.fio;
+    if (draft.machineNumber) machine.value = draft.machineNumber;
+    if (draft.category && [...category.options].some((option) => option.value === draft.category)) category.value = draft.category;
+    updateVoblerMode();
+    const radio = [...document.querySelectorAll('input[name="online"]')].find((item) => item.value === draft.online);
+    if (radio) radio.checked = true;
+    updateOfflineReasonVisibility();
+    if (draft.offlineReason && [...offlineReason.options].some((option) => option.value === draft.offlineReason)) offlineReason.value = draft.offlineReason;
+    if (draft.comment) comment.value = draft.comment;
+    updateCommentCounter();
+}
+
+function setMachineLookup(text = '', type = '') {
+    if (!machineLookupInfo) return;
+    machineLookupInfo.textContent = text;
+    machineLookupInfo.dataset.type = type;
+}
+
+async function lookupMachine() {
+    const q = machine?.value?.trim() || '';
+    const city = citySelect?.value?.trim() || '';
+    if (q.length < 2 || !city) { setMachineLookup(''); return; }
+    try {
+        const params = new URLSearchParams({ city, q });
+        const { ok, data } = await ReportFormApi.requestJson(`${MACHINE_LOOKUP_ENDPOINT}?${params.toString()}`);
+        if (!ok) return setMachineLookup('Не удалось проверить аппарат', 'error');
+        const item = (data.items || [])[0];
+        if (!item) return setMachineLookup(`Аппарат не найден в vendings выбранного города (${city})`, 'warning');
+        setMachineLookup(`Найдено: ${item.displayNumber} · ${item.placeName || 'без названия'}${item.address ? ` · ${item.address}` : ''}${item.status ? ` · статус ${item.status}` : ''}`, 'success');
+    } catch (_error) {
+        setMachineLookup('Не удалось проверить аппарат', 'error');
+    }
+}
+
+function debounce(fn, delay = 350) {
+    let timer;
+    return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), delay); };
+}
+
+const lookupMachineDebounced = debounce(lookupMachine, 350);
+
+async function checkDuplicatesBeforeSubmit(city, machineNumber, categoryValue) {
+    if (!duplicateWarning) return true;
+    duplicateWarning.classList.add('is-hidden');
+    try {
+        const params = new URLSearchParams({ city, machineNumber, category: categoryValue });
+        const { ok, data } = await ReportFormApi.requestJson(`${DUPLICATE_CHECK_ENDPOINT}?${params.toString()}`);
+        if (!ok || !data.count) return true;
+        duplicateWarning.textContent = `По этому аппарату и категории уже есть ${data.count} заявка(и). Проверьте, не дубль ли это.`;
+        duplicateWarning.classList.remove('is-hidden');
+        return window.confirm('По этому аппарату и категории уже есть заявка. Всё равно отправить?');
+    } catch (_error) {
+        return true;
+    }
+}
+
 function showError(element, message) {
     element.classList.add('error-field');
     setMessage(message, 'error');
@@ -304,9 +451,9 @@ async function submitReportForm(e) {
     const files = photoValidation.files;
     const machineNumber = machine.value.trim();
     const categoryValue = category.value;
-    const isVobler = isVoblerCategory(categoryValue);
+    const rule = currentCategoryRule(categoryValue);
     const selectedOfflineReason = offlineReason?.value?.trim() || '';
-    const offlineReasonValue = OFFLINE_REASON_OPTIONS.includes(selectedOfflineReason) ? selectedOfflineReason : '';
+    const offlineReasonValue = offlineReasonOptions.includes(selectedOfflineReason) ? selectedOfflineReason : '';
 
     if (!selectedCity) {
         showError(citySelect, '✗ Выберите город');
@@ -339,19 +486,21 @@ async function submitReportForm(e) {
     }
 
     if (!online) {
-        setMessage(isVobler ? '✗ Укажите, обработан ли воблер' : '✗ Укажите, в сети ли аппарат', 'error');
+        setMessage(`✗ ${rule.onlineTitle || 'Укажите статус'}`, 'error');
         return;
     }
 
-    if (!isVobler && online.value === 'Нет' && !offlineReasonValue) {
+    if (rule.offlineReasonRequired !== false && online.value === rule.negativeAnswer && !offlineReasonValue) {
         showError(offlineReason, '✗ Выберите причину, почему аппарат не в сети');
         return;
     }
 
-    if (isVobler && online.value === 'Не обработан' && !comment.value.trim()) {
+    if (rule.commentRequiredWhenNegative && online.value === rule.negativeAnswer && !comment.value.trim()) {
         showError(comment, '✗ Укажите причину в комментарии');
         return;
     }
+
+    if (!(await checkDuplicatesBeforeSubmit(selectedCity, machineNumber, categoryValue))) return;
 
     const formData = new FormData();
     formData.append('city', selectedCity);
@@ -375,6 +524,7 @@ async function submitReportForm(e) {
         if (submitResult.ok && result.success) {
             setMessage('✓ Форма успешно отправлена!', 'success');
             showToast('✅ Форма успешно отправлена');
+            clearDraft();
             rf.reset();
             selectedReportPhotos = [];
             photos.value = '';
@@ -392,14 +542,14 @@ async function submitReportForm(e) {
 }
 
 rf.addEventListener('submit', submitReportForm);
-category?.addEventListener('change', updateVoblerMode);
-comment?.addEventListener('input', () => { updateCommentCounter(); updateVoblerMode(); });
-machine?.addEventListener('input', updateProgress);
-fioSelect?.addEventListener('change', updateProgress);
-citySelect?.addEventListener('change', updateProgress);
-offlineReason?.addEventListener('change', updateProgress);
-onlineYes?.addEventListener('change', updateVoblerMode);
-onlineNo?.addEventListener('change', updateVoblerMode);
+category?.addEventListener('change', () => { updateVoblerMode(); saveDraft(); });
+comment?.addEventListener('input', () => { updateCommentCounter(); updateVoblerMode(); saveDraft(); });
+machine?.addEventListener('input', () => { updateProgress(); saveDraft(); lookupMachineDebounced(); });
+fioSelect?.addEventListener('change', () => { updateProgress(); saveDraft(); });
+citySelect?.addEventListener('change', () => { updateProgress(); saveDraft(); lookupMachineDebounced(); });
+offlineReason?.addEventListener('change', () => { updateProgress(); saveDraft(); });
+onlineYes?.addEventListener('change', () => { updateVoblerMode(); saveDraft(); });
+onlineNo?.addEventListener('change', () => { updateVoblerMode(); saveDraft(); });
 if (retryConfig) retryConfig.addEventListener('click', init);
 updateCommentCounter();
 updateProgress();

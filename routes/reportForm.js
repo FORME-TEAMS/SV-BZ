@@ -7,7 +7,8 @@ const { timeAsyncOperation, recordCityScopeDenied, recordCsvUnknownCityRows } = 
 const { logAudit } = require('../services/auditService');
 const reportFormDb = require('../services/reportFormDb');
 const { canAccessCity, cityScopeForQuery, filterRowsByUserCity } = require('../services/authService');
-const { DEFAULT_CITY_SCOPE, listCities, normalizeCityName, cityKey } = require('../services/cityDirectory');
+const { DEFAULT_CITY_SCOPE, cityFolderCode, listCities, normalizeCityName, cityKey } = require('../services/cityDirectory');
+const { getVendingsIndex } = require('../services/vendingsIndexService');
 const { buildCityValueDiagnostics } = require('../services/cityDiagnostics');
 
 const router = express.Router();
@@ -33,7 +34,11 @@ const PHOTO_MIME_EXTENSIONS = {
 };
 const submitRateBuckets = new Map();
 const SUBMISSION_STATUSES = reportFormDb.SUBMISSION_STATUSES || ['new', 'in_progress', 'done', 'rejected'];
-const OFFLINE_REASON_OPTIONS = ['Заведение закрылось', 'Закрылось на ремонт', 'Сломана розетка', 'Отключили люди', 'Закрыто на выходных'];
+const DEFAULT_OFFLINE_REASON_OPTIONS = ['Заведение закрылось', 'Закрылось на ремонт', 'Сломана розетка', 'Отключили люди', 'Закрыто на выходных'];
+const DEFAULT_CATEGORY_RULES = {
+  'Воблеры': { onlineTitle: 'Воблер обработан?', positiveAnswer: 'Обработан', negativeAnswer: 'Не обработан', photoLabel: 'Фото помещения', commentRequiredWhenNegative: true, negativeCommentPlaceholder: 'Укажите причину, почему воблер не обработан...', offlineReasonRequired: false },
+  'Замена СИМ': { onlineTitle: 'СИМ заменена?', positiveAnswer: 'Заменили', negativeAnswer: 'Не заменили', photoLabel: 'Фото помещения', commentRequiredWhenNegative: false, offlineReasonRequired: false },
+};
 
 const legacyConfigPath = path.join(dataDir, 'report_form_config.json');
 
@@ -41,14 +46,37 @@ function normalizeReportFormCity(city) {
   return normalizeCityName(city) || DEFAULT_CITY_SCOPE[0];
 }
 
-function normalizeOfflineReason(value = '') {
-  const reason = String(value || '').trim();
-  return OFFLINE_REASON_OPTIONS.includes(reason) ? reason : '';
+function normalizeOfflineReasonOptions(values) {
+  const normalized = Array.isArray(values) ? values.map((value) => String(value || '').trim()).filter(Boolean) : [];
+  return [...new Set(normalized.length ? normalized : DEFAULT_OFFLINE_REASON_OPTIONS)];
 }
 
-function descriptionWithOfflineReason(description = '', offlineReason = '') {
+function normalizeCategoryRules(value = {}) {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  return Object.fromEntries(Object.entries({ ...DEFAULT_CATEGORY_RULES, ...source }).map(([category, rule]) => [String(category || '').trim(), {
+    onlineTitle: String(rule?.onlineTitle || '').trim(),
+    positiveAnswer: String(rule?.positiveAnswer || '').trim(),
+    negativeAnswer: String(rule?.negativeAnswer || '').trim(),
+    photoLabel: String(rule?.photoLabel || '').trim(),
+    commentRequiredWhenNegative: Boolean(rule?.commentRequiredWhenNegative),
+    negativeCommentPlaceholder: String(rule?.negativeCommentPlaceholder || '').trim(),
+    offlineReasonRequired: rule?.offlineReasonRequired !== false,
+  }]).filter(([category]) => category));
+}
+
+function categoryRuleFor(category = '', config = {}) {
+  const rules = normalizeCategoryRules(config.categoryRules);
+  return rules[String(category || '').trim()] || {};
+}
+
+function normalizeOfflineReason(value = '', options = DEFAULT_OFFLINE_REASON_OPTIONS) {
+  const reason = String(value || '').trim();
+  return normalizeOfflineReasonOptions(options).includes(reason) ? reason : '';
+}
+
+function descriptionWithOfflineReason(description = '', offlineReason = '', options = DEFAULT_OFFLINE_REASON_OPTIONS) {
   const cleanDescription = String(description || '').trim();
-  const cleanReason = normalizeOfflineReason(offlineReason);
+  const cleanReason = normalizeOfflineReason(offlineReason, options);
   if (!cleanReason) return cleanDescription;
   return [`Причина не в сети: ${cleanReason}`, cleanDescription].filter(Boolean).join('\n');
 }
@@ -287,6 +315,8 @@ function normalizeConfig(config){
     fioOptionsByCity,
     cityOptions: reportFormCities(),
     categoryOptions: ensureReportCategoryOptions(categoryOptions.length ? categoryOptions : ['NRP', 'Другое']),
+    offlineReasonOptions: normalizeOfflineReasonOptions(config?.offlineReasonOptions),
+    categoryRules: normalizeCategoryRules(config?.categoryRules),
     isDisabled: Boolean(config?.isDisabled),
   };
   normalized.citySource = 'cityDirectory';
@@ -371,6 +401,63 @@ async function saveConfig(config) {
   return normalized;
 }
 
+
+function reportFormCityDataDir(city = '') {
+  return path.join(dataDir, cityFolderCode(normalizeReportFormCity(city)) || cityFolderCode(DEFAULT_CITY_SCOPE[0]));
+}
+
+function publicMachineInfo(row = {}) {
+  return {
+    displayNumber: row.displayNumber || '',
+    placeName: row.placeName || '',
+    address: row.address || '',
+    status: row.status || '',
+    totalCells: Number.isFinite(row.totalCells) ? row.totalCells : null,
+    freeCells: Number.isFinite(row.freeCells) ? row.freeCells : null,
+    dustPercent: Number.isFinite(row.dustPercent) ? row.dustPercent : null,
+  };
+}
+
+router.get('/public/report-form/machine-lookup', async (req, res) => {
+  try {
+    const city = normalizeReportFormCity(req.query.city);
+    const q = String(req.query.q || '').trim().toLowerCase();
+    if (q.length < 2) return res.json({ city, items: [] });
+    const index = getVendingsIndex(reportFormCityDataDir(city));
+    const exact = index.byDisplayNumber?.get(q);
+    const rows = exact ? [exact] : (index.rows || []).filter((row) => String(row.displayNumber || '').toLowerCase().includes(q)).slice(0, 10);
+    res.json({ city, sourceFile: index.metadata?.sourceFile || '', items: rows.map(publicMachineInfo) });
+  } catch (error) {
+    res.status(500).json({ error: 'Не удалось найти аппарат' });
+  }
+});
+
+async function recentPublicDuplicates({ city, machineNumber, category }) {
+  const normalizedCity = normalizeReportFormCity(city);
+  const normalizedMachine = String(machineNumber || '').trim().toLowerCase();
+  const normalizedCategory = String(category || '').trim();
+  if (!normalizedMachine || !normalizedCategory) return [];
+  let rows;
+  if (await reportFormDb.isReady()) {
+    rows = await reportFormDb.listSubmissions({ city: normalizedCity, category: normalizedCategory, q: normalizedMachine, includeDeleted: 'active', limit: 20, sortBy: 'createdAt', sortOrder: 'desc' }) || [];
+  } else {
+    rows = getSubmissions().filter((row) => !row.deletedAt && normalizeReportFormCity(row.city) === normalizedCity && row.category === normalizedCategory);
+  }
+  return rows
+    .filter((row) => String(row.machineNumber || '').trim().toLowerCase() === normalizedMachine)
+    .slice(0, 5)
+    .map((row) => ({ id: row.id, createdAt: row.createdAt, status: normalizeSubmissionStatus(row.status), category: row.category }));
+}
+
+router.get('/public/report-form/duplicates', async (req, res) => {
+  try {
+    const items = await recentPublicDuplicates({ city: req.query.city, machineNumber: req.query.machineNumber, category: req.query.category });
+    res.json({ count: items.length, items });
+  } catch (error) {
+    res.status(500).json({ error: 'Не удалось проверить дубли' });
+  }
+});
+
 router.get('/public/report-form/config', async (_req,res)=>{
   try {
     res.json(publicReportFormConfig(await loadConfig()));
@@ -400,7 +487,9 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   const categoryValue = String(body.category || '').trim();
   const descriptionValue = String(body.description || '').trim();
   const onlineValue = String(body.online || '').trim();
-  const offlineReasonValue = normalizeOfflineReason(body.offlineReason);
+  const categoryRule = categoryRuleFor(categoryValue, config);
+  const offlineReasonOptions = config.offlineReasonOptions || DEFAULT_OFFLINE_REASON_OPTIONS;
+  const offlineReasonValue = normalizeOfflineReason(body.offlineReason, offlineReasonOptions);
   const normalizedCity = normalizeReportFormCity(selectedCity);
   const photos = (req.files || []).map(f => `/uploads/report-form/${path.basename(f.path)}`);
   if (!selectedCity || !selectedFio || !machineNumberValue || !categoryValue || !onlineValue) {
@@ -412,12 +501,12 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
     await auditPublicSubmit(req, 'validation_error', { reason: 'missing_photo', city: normalizedCity });
     return res.status(400).json({ error:'Минимум 1 фото обязательно' });
   }
-  if (!isVoblerCategory(categoryValue) && onlineValue === 'Нет' && !offlineReasonValue) {
+  if (categoryRule.offlineReasonRequired !== false && onlineValue === (categoryRule.negativeAnswer || 'Нет') && !offlineReasonValue) {
     cleanupUploadedFiles(req.files || []);
     await auditPublicSubmit(req, 'validation_error', { reason: 'offline_reason_required', city: normalizedCity, category: categoryValue });
     return res.status(400).json({ error:'Выберите причину, почему аппарат не в сети' });
   }
-  if (isVoblerCategory(categoryValue) && onlineValue === 'Не обработан' && !descriptionValue) {
+  if (categoryRule.commentRequiredWhenNegative && onlineValue === categoryRule.negativeAnswer && !descriptionValue) {
     cleanupUploadedFiles(req.files || []);
     await auditPublicSubmit(req, 'validation_error', { reason: 'vobler_unprocessed_reason_required', city: normalizedCity, category: categoryValue });
     return res.status(400).json({ error:'Укажите причину в комментарии для необработанного воблера' });
@@ -450,9 +539,11 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
     cityDirectory: Array.isArray(config.cityDirectory) ? config.cityDirectory : [],
     citySource: config.citySource || 'cityDirectory',
     categoryOptions: Array.isArray(config.categoryOptions) ? config.categoryOptions : [],
+    offlineReasonOptions: Array.isArray(config.offlineReasonOptions) ? config.offlineReasonOptions : [],
+    categoryRules: config.categoryRules || {},
   };
   const createdAt = new Date().toISOString();
-  const storedDescription = descriptionWithOfflineReason(descriptionValue, offlineReasonValue);
+  const storedDescription = descriptionWithOfflineReason(descriptionValue, offlineReasonValue, offlineReasonOptions);
 
   if (await reportFormDb.isReady()) {
     await reportFormDb.insertSubmission({ city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, createdAt, status: 'new' });
@@ -553,12 +644,16 @@ router.put('/report-form/config', async (req,res)=>{
       : null;
     const submittedFio = Array.isArray(req.body?.fioOptions) ? req.body.fioOptions.map(v => String(v || '').trim()).filter(Boolean) : null;
     const submittedCategories = Array.isArray(req.body?.categoryOptions) ? req.body.categoryOptions.map(v => String(v || '').trim()).filter(Boolean) : null;
+    const submittedOfflineReasons = Array.isArray(req.body?.offlineReasonOptions) ? normalizeOfflineReasonOptions(req.body.offlineReasonOptions) : null;
+    const submittedCategoryRules = req.body?.categoryRules && typeof req.body.categoryRules === 'object' && !Array.isArray(req.body.categoryRules) ? normalizeCategoryRules(req.body.categoryRules) : null;
     const submittedDisabled = Object.prototype.hasOwnProperty.call(req.body || {}, 'isDisabled') ? Boolean(req.body.isDisabled) : Boolean(current.isDisabled);
 
     const c = {
       fioOptionsByCity: submittedFioByCity || current.fioOptionsByCity || {},
       fioOptions: submittedFio && submittedFio.length ? submittedFio : (current.fioOptions || []),
       categoryOptions: submittedCategories && submittedCategories.length ? submittedCategories : ensureReportCategoryOptions(current.categoryOptions || ['NRP', 'Другое']),
+      offlineReasonOptions: submittedOfflineReasons || current.offlineReasonOptions || DEFAULT_OFFLINE_REASON_OPTIONS,
+      categoryRules: submittedCategoryRules || current.categoryRules || DEFAULT_CATEGORY_RULES,
       isDisabled: submittedDisabled,
     };
 
