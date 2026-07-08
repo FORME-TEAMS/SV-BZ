@@ -11,7 +11,7 @@ let selectRows = [{
   fio_options_json: JSON.stringify(['Иван Иванов', 'Петр Петров']),
   fio_options_by_city_json: JSON.stringify({ 'Москва': ['Иван Иванов'], 'Санкт-Петербург': ['Петр Петров'] }),
   category_options_json: JSON.stringify(['NRP', 'Другое']),
-  config_extra_json: JSON.stringify({ offlineReasonOptions: ['Сломана розетка'], categoryRules: { NRP: { onlineTitle: 'Аппарат в сети?' } } }),
+  config_extra_json: JSON.stringify({ offlineReasonOptions: ['Сломана розетка'], categoryRules: { NRP: { onlineTitle: 'Аппарат в сети?' } }, maintenance: { title: 'Пауза', message: 'Вернемся', until: '2026-07-08T12:00' } }),
   is_disabled: 1,
 }];
 
@@ -42,6 +42,7 @@ const reportFormDb = require('../services/reportFormDb');
   assert.strictEqual(config.isDisabled, true);
   assert.deepStrictEqual(config.offlineReasonOptions, ['Сломана розетка']);
   assert.deepStrictEqual(config.categoryRules, { NRP: { onlineTitle: 'Аппарат в сети?' } });
+  assert.deepStrictEqual(config.maintenance, { title: 'Пауза', message: 'Вернемся', until: '2026-07-08T12:00' });
 
   await reportFormDb.saveConfig({
     fioOptions: ['Иван Иванов'],
@@ -49,6 +50,7 @@ const reportFormDb = require('../services/reportFormDb');
     categoryOptions: ['NRP'],
     offlineReasonOptions: ['Закрыто на выходных'],
     categoryRules: { 'Замена СИМ': { onlineTitle: 'СИМ заменена?' } },
+    maintenance: { title: 'Техработы', message: 'Скоро вернемся', until: '' },
     isDisabled: false,
   });
 
@@ -57,6 +59,7 @@ const reportFormDb = require('../services/reportFormDb');
   assert.deepStrictEqual(JSON.parse(saveQuery.params[1]), { 'Москва': ['Иван Иванов'], 'Сочи': [] });
   assert.deepStrictEqual(JSON.parse(saveQuery.params[2]), ['NRP']);
   assert.deepStrictEqual(JSON.parse(saveQuery.params[3]).offlineReasonOptions, ['Закрыто на выходных']);
+  assert.deepStrictEqual(JSON.parse(saveQuery.params[3]).maintenance, { title: 'Техработы', message: 'Скоро вернемся', until: '' });
   assert.strictEqual(saveQuery.params[4], 0);
 
   selectRows = [{

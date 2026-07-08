@@ -39,6 +39,7 @@ const DEFAULT_CATEGORY_RULES = {
   'Воблеры': { onlineTitle: 'Воблер обработан?', positiveAnswer: 'Обработан', negativeAnswer: 'Не обработан', photoLabel: 'Фото помещения', commentRequiredWhenNegative: true, negativeCommentPlaceholder: 'Укажите причину, почему воблер не обработан...', offlineReasonRequired: false },
   'Замена СИМ': { onlineTitle: 'СИМ заменена?', positiveAnswer: 'Заменили', negativeAnswer: 'Не заменили', photoLabel: 'Фото помещения', commentRequiredWhenNegative: false, offlineReasonRequired: false },
 };
+const DEFAULT_MAINTENANCE = { title: 'Форма отключена', message: 'На техническое обслуживание, скоро мы вернемся.', until: '' };
 
 const legacyConfigPath = path.join(dataDir, 'report_form_config.json');
 
@@ -67,6 +68,21 @@ function normalizeCategoryRules(value = {}) {
 function categoryRuleFor(category = '', config = {}) {
   const rules = normalizeCategoryRules(config.categoryRules);
   return rules[String(category || '').trim()] || {};
+}
+
+function normalizeMaintenanceSettings(value = {}) {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  return {
+    title: String(source.title || DEFAULT_MAINTENANCE.title).trim() || DEFAULT_MAINTENANCE.title,
+    message: String(source.message || DEFAULT_MAINTENANCE.message).trim() || DEFAULT_MAINTENANCE.message,
+    until: String(source.until || '').trim(),
+  };
+}
+
+function isReportFormDisabled(config = {}, now = new Date()) {
+  if (config.isDisabled) return true;
+  const untilMs = Date.parse(config.maintenance?.until || '');
+  return Number.isFinite(untilMs) && untilMs > now.getTime();
 }
 
 function normalizeOfflineReason(value = '', options = DEFAULT_OFFLINE_REASON_OPTIONS) {
@@ -285,6 +301,7 @@ function publicReportFormConfig(config = {}) {
   const fioOptionsByCity = Object.fromEntries(activeCities.map((city) => [city, Array.isArray(byCity[city]) ? byCity[city] : []]));
   return {
     ...config,
+    isDisabled: isReportFormDisabled(config),
     fioOptionsByCity,
     fioOptions: flattenFioOptionsByCity(fioOptionsByCity),
     cityOptions: activeCities,
@@ -317,6 +334,7 @@ function normalizeConfig(config){
     categoryOptions: ensureReportCategoryOptions(categoryOptions.length ? categoryOptions : ['NRP', 'Другое']),
     offlineReasonOptions: normalizeOfflineReasonOptions(config?.offlineReasonOptions),
     categoryRules: normalizeCategoryRules(config?.categoryRules),
+    maintenance: normalizeMaintenanceSettings(config?.maintenance),
     isDisabled: Boolean(config?.isDisabled),
   };
   normalized.citySource = 'cityDirectory';
@@ -475,10 +493,10 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   });
 }, async (req,res)=>timeAsyncOperation('report_form.upload_submit', async () => {
   const config = await loadConfig();
-  if (config.isDisabled) {
+  if (isReportFormDisabled(config)) {
     cleanupUploadedFiles(req.files || []);
-    await auditPublicSubmit(req, 'form_disabled', { reason: 'maintenance' });
-    return res.status(503).json({ error: 'Форма отключена на техническое обслуживание, скоро мы вернемся', code: 'REPORT_FORM_DISABLED' });
+    await auditPublicSubmit(req, 'form_disabled', { reason: 'maintenance', maintenance: config.maintenance });
+    return res.status(503).json({ error: config.maintenance?.message || DEFAULT_MAINTENANCE.message, code: 'REPORT_FORM_DISABLED', maintenance: config.maintenance || DEFAULT_MAINTENANCE });
   }
   const body = req.body || {};
   const selectedCity = String(body.city || '').trim();
@@ -541,6 +559,7 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
     categoryOptions: Array.isArray(config.categoryOptions) ? config.categoryOptions : [],
     offlineReasonOptions: Array.isArray(config.offlineReasonOptions) ? config.offlineReasonOptions : [],
     categoryRules: config.categoryRules || {},
+    maintenance: config.maintenance || DEFAULT_MAINTENANCE,
   };
   const createdAt = new Date().toISOString();
   const storedDescription = descriptionWithOfflineReason(descriptionValue, offlineReasonValue, offlineReasonOptions);
@@ -646,6 +665,7 @@ router.put('/report-form/config', async (req,res)=>{
     const submittedCategories = Array.isArray(req.body?.categoryOptions) ? req.body.categoryOptions.map(v => String(v || '').trim()).filter(Boolean) : null;
     const submittedOfflineReasons = Array.isArray(req.body?.offlineReasonOptions) ? normalizeOfflineReasonOptions(req.body.offlineReasonOptions) : null;
     const submittedCategoryRules = req.body?.categoryRules && typeof req.body.categoryRules === 'object' && !Array.isArray(req.body.categoryRules) ? normalizeCategoryRules(req.body.categoryRules) : null;
+    const submittedMaintenance = req.body?.maintenance && typeof req.body.maintenance === 'object' && !Array.isArray(req.body.maintenance) ? normalizeMaintenanceSettings(req.body.maintenance) : null;
     const submittedDisabled = Object.prototype.hasOwnProperty.call(req.body || {}, 'isDisabled') ? Boolean(req.body.isDisabled) : Boolean(current.isDisabled);
 
     const c = {
@@ -654,6 +674,7 @@ router.put('/report-form/config', async (req,res)=>{
       categoryOptions: submittedCategories && submittedCategories.length ? submittedCategories : ensureReportCategoryOptions(current.categoryOptions || ['NRP', 'Другое']),
       offlineReasonOptions: submittedOfflineReasons || current.offlineReasonOptions || DEFAULT_OFFLINE_REASON_OPTIONS,
       categoryRules: submittedCategoryRules || current.categoryRules || DEFAULT_CATEGORY_RULES,
+      maintenance: submittedMaintenance || current.maintenance || DEFAULT_MAINTENANCE,
       isDisabled: submittedDisabled,
     };
 

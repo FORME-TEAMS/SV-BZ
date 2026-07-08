@@ -15,10 +15,14 @@ const REPORT_IPHONE_PHOTO_EXTENSIONS = ['.heic', '.heif'];
 let offlineReasonOptions = ['Заведение закрылось', 'Закрылось на ремонт', 'Сломана розетка', 'Отключили люди', 'Закрыто на выходных'];
 let categoryRules = {};
 let draftRestored = false;
+let maintenanceSettings = { title: 'Форма отключена', message: 'На техническое обслуживание, скоро мы вернемся.', until: '' };
 
 const rf = document.getElementById('rf');
 const rfMaintenance = document.getElementById('rfMaintenance');
 const rfHero = document.getElementById('rfHero');
+const rfMaintenanceTitle = document.getElementById('rfMaintenanceTitle');
+const rfMaintenanceMessage = document.getElementById('rfMaintenanceMessage');
+const rfMaintenanceUntil = document.getElementById('rfMaintenanceUntil');
 const msg = document.getElementById('msg');
 const machine = document.getElementById('machine');
 const comment = document.getElementById('comment');
@@ -115,6 +119,9 @@ function setListsLoading() {
 }
 
 function setMaintenanceMode(disabled) {
+    if (rfMaintenanceTitle) rfMaintenanceTitle.textContent = maintenanceSettings.title || 'Форма отключена';
+    if (rfMaintenanceMessage) rfMaintenanceMessage.textContent = maintenanceSettings.message || 'На техническое обслуживание, скоро мы вернемся.';
+    if (rfMaintenanceUntil) rfMaintenanceUntil.textContent = maintenanceSettings.until ? `Плановое возобновление: ${new Date(maintenanceSettings.until).toLocaleString('ru-RU')}` : '';
     setHidden(rfMaintenance, !disabled);
     if (rfHero) rfHero.classList.toggle('is-hidden', Boolean(disabled));
     if (rf) rf.classList.toggle('is-hidden', Boolean(disabled));
@@ -133,6 +140,7 @@ function setListsReady(configData) {
     const categoryOptions = ensureVoblerCategory(rawCategoryOptions);
     offlineReasonOptions = Array.isArray(configData.offlineReasonOptions) ? configData.offlineReasonOptions : offlineReasonOptions;
     categoryRules = configData.categoryRules && typeof configData.categoryRules === 'object' ? configData.categoryRules : {};
+    maintenanceSettings = configData.maintenance && typeof configData.maintenance === 'object' ? configData.maintenance : maintenanceSettings;
     categoryRules._fioOptionsByCity = fioOptionsByCity;
 
     fillSelect(citySelect, 'Выберите город', cityOptions);

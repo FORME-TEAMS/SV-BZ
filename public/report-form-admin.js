@@ -201,6 +201,13 @@ async function loadCfg(){
   if (categoryRules) categoryRules.value = JSON.stringify(data.categoryRules || {}, null, 2);
   const formDisabled = document.getElementById('formDisabled');
   if (formDisabled) formDisabled.checked = Boolean(data.isDisabled);
+  const maintenance = data.maintenance || {};
+  const maintenanceTitle = document.getElementById('maintenanceTitle');
+  const maintenanceMessage = document.getElementById('maintenanceMessage');
+  const maintenanceUntil = document.getElementById('maintenanceUntil');
+  if (maintenanceTitle) maintenanceTitle.value = maintenance.title || '';
+  if (maintenanceMessage) maintenanceMessage.value = maintenance.message || '';
+  if (maintenanceUntil) maintenanceUntil.value = maintenance.until ? String(maintenance.until).slice(0, 16) : '';
   const citySelect = document.getElementById('cityFilter');
   if (citySelect) {
     const [cityData, meData] = await Promise.all([
@@ -360,6 +367,7 @@ saveCfg.addEventListener('click', async()=>{
     categoryOptions: listFromTextarea(cats),
     offlineReasonOptions: listFromTextarea(document.getElementById('offlineReasons')),
     categoryRules: parsedCategoryRules,
+    maintenance: { title: document.getElementById('maintenanceTitle')?.value || '', message: document.getElementById('maintenanceMessage')?.value || '', until: document.getElementById('maintenanceUntil')?.value || '' },
     isDisabled: Boolean(document.getElementById('formDisabled')?.checked)
   };
   const { ok, data } = await ReportFormApi.requestJson('/api/report-form/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});

@@ -185,6 +185,7 @@ async function getConfig() {
     categoryOptions: Array.isArray(categoryOptions) ? categoryOptions : ['NRP', 'Другое'],
     offlineReasonOptions: Array.isArray(extra.offlineReasonOptions) ? extra.offlineReasonOptions : undefined,
     categoryRules: extra.categoryRules && typeof extra.categoryRules === 'object' && !Array.isArray(extra.categoryRules) ? extra.categoryRules : undefined,
+    maintenance: extra.maintenance && typeof extra.maintenance === 'object' && !Array.isArray(extra.maintenance) ? extra.maintenance : undefined,
     isDisabled: Boolean(rows[0].is_disabled),
   };
 }
@@ -197,7 +198,7 @@ async function saveConfig(config) {
   const fioOptionsByCity = config?.fioOptionsByCity && typeof config.fioOptionsByCity === 'object' && !Array.isArray(config.fioOptionsByCity) ? config.fioOptionsByCity : {};
   const categoryOptions = Array.isArray(config?.categoryOptions) ? config.categoryOptions : ['NRP', 'Другое'];
   const isDisabled = config?.isDisabled ? 1 : 0;
-  const extra = { offlineReasonOptions: config?.offlineReasonOptions || [], categoryRules: config?.categoryRules || {} };
+  const extra = { offlineReasonOptions: config?.offlineReasonOptions || [], categoryRules: config?.categoryRules || {}, maintenance: config?.maintenance || {} };
 
   await pool.query(
     `INSERT INTO report_form_config (id, fio_options_json, fio_options_by_city_json, category_options_json, config_extra_json, is_disabled)
