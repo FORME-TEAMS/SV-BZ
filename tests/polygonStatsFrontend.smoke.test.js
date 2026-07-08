@@ -131,6 +131,7 @@ assert.ok(js.includes('В нашей базе'));
 assert.ok(js.includes('Скрыто прочее'));
 assert.ok(js.includes('В базе, но онлайн'));
 assert.ok(js.includes('ВЭБ Арена'));
+assert.ok(fs.readFileSync('services/polygonStatsService.js', 'utf8').includes('зарядная станция для курьеров'));
 assert.ok(js.includes('renderLineChart'));
 assert.ok(js.includes('const rows = currentHistory.slice(-30)'));
 assert.ok(js.includes('const h = 220'));
