@@ -80,6 +80,8 @@ assert.ok(js.includes("'.heic'"));
 assert.ok(js.includes('Можно прикрепить не больше'));
 assert.ok(js.includes('фото больше 50 МБ'));
 assert.ok(js.includes('ReportFormApi.requestJsonWithFallback(CONFIG_ENDPOINTS'));
+assert.ok(js.includes('Номер заявки'));
+assert.ok(js.includes('result.submissionId'));
 assert.ok(js.includes('updateFioOptionsForCity'));
 assert.ok(js.includes('const options = Array.isArray(fioOptionsByCity?.[city]) ? fioOptionsByCity[city] : []'));
 assert.ok(!js.includes('fallbackOptions'));

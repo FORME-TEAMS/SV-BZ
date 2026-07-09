@@ -530,8 +530,9 @@ async function submitReportForm(e) {
         const result = submitResult.data || {};
 
         if (submitResult.ok && result.success) {
-            setMessage('✓ Форма успешно отправлена!', 'success');
-            showToast('✅ Форма успешно отправлена');
+            const successText = result.submissionId ? `✓ Форма успешно отправлена. Номер заявки: ${result.submissionId}` : '✓ Форма успешно отправлена!';
+            setMessage(successText, 'success');
+            showToast(result.submissionId ? `✅ Заявка №${result.submissionId} отправлена` : '✅ Форма успешно отправлена');
             clearDraft();
             rf.reset();
             selectedReportPhotos = [];

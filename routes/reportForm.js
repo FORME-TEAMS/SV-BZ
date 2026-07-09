@@ -564,16 +564,18 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   const createdAt = new Date().toISOString();
   const storedDescription = descriptionWithOfflineReason(descriptionValue, offlineReasonValue, offlineReasonOptions);
 
+  let submissionId = null;
   if (await reportFormDb.isReady()) {
-    await reportFormDb.insertSubmission({ city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, createdAt, status: 'new' });
+    submissionId = await reportFormDb.insertSubmission({ city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, createdAt, status: 'new' });
   } else {
     const rows = getSubmissions();
-    rows.unshift({ id: Date.now(), city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, status: 'new', assignee: '', adminNote: '', statusHistory: [], createdAt });
+    submissionId = Date.now();
+    rows.unshift({ id: submissionId, city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, status: 'new', assignee: '', adminNote: '', statusHistory: [], createdAt });
     writeJson(submissionsPath, rows);
   }
 
-  await auditPublicSubmit(req, 'accepted', { city: normalizedCity, fio: selectedFio, category: categoryValue, machineNumber: machineNumberValue, photos: photos.length });
-  res.json({ success:true, city: normalizedCity });
+  await auditPublicSubmit(req, 'accepted', { city: normalizedCity, fio: selectedFio, category: categoryValue, machineNumber: machineNumberValue, photos: photos.length, submissionId });
+  res.json({ success:true, city: normalizedCity, submissionId });
 }, { requestId: req.requestId, files: (req.files || []).length, bytes: (req.files || []).reduce((sum, file) => sum + Number(file.size || 0), 0) }));
 
 router.get('/report-form/statuses', (_req, res) => {
