@@ -119,6 +119,7 @@ assert.ok(js.includes('renderWorseningBlock'));
 assert.ok(js.includes('renderPolygonMiniCards'));
 assert.ok(js.includes('ср. ${fmt(tasks.averageAgeDays)} дн.'));
 assert.ok(js.includes('Открытые задачи'));
+assert.ok(js.includes('нет открытых задач'));
 assert.ok(js.includes('criticalCount'));
 assert.ok(js.includes('isProblemMachine'));
 assert.ok(js.includes('problemOnly'));
