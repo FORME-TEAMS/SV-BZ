@@ -42,6 +42,8 @@ const offlineReasonField = document.getElementById('offlineReasonField');
 const offlineReason = document.getElementById('offlineReason');
 const machineLookupInfo = document.getElementById('machineLookupInfo');
 const duplicateWarning = document.getElementById('duplicateWarning');
+const draftRestoredNotice = document.getElementById('draftRestoredNotice');
+const clearDraftNotice = document.getElementById('clearDraftNotice');
 const photoPreviewList = document.getElementById('photoPreviewList');
 const photoLabel = document.getElementById('photoLabel');
 const commentLabel = document.getElementById('commentLabel');
@@ -377,6 +379,30 @@ function clearDraft() {
     try { localStorage.removeItem(REPORT_FORM_DRAFT_KEY); } catch (_error) {}
 }
 
+function showDraftNotice() {
+    if (!draftRestoredNotice) return;
+    draftRestoredNotice.classList.remove('is-hidden');
+    showToast('📝 Черновик восстановлен');
+}
+
+function hideDraftNotice() {
+    if (!draftRestoredNotice) return;
+    draftRestoredNotice.classList.add('is-hidden');
+}
+
+function clearRestoredDraftForm() {
+    clearDraft();
+    hideDraftNotice();
+    rf?.reset();
+    selectedReportPhotos = [];
+    renderSelectedPhotos();
+    updateCommentCounter();
+    updateVoblerMode();
+    updateProgress();
+    showToast('Черновик очищен');
+}
+
+
 function restoreDraftOnce() {
     if (draftRestored) return;
     draftRestored = true;
@@ -395,6 +421,8 @@ function restoreDraftOnce() {
     if (draft.offlineReason && [...offlineReason.options].some((option) => option.value === draft.offlineReason)) offlineReason.value = draft.offlineReason;
     if (draft.comment) comment.value = draft.comment;
     updateCommentCounter();
+    updateProgress();
+    showDraftNotice();
 }
 
 function setMachineLookup(text = '', type = '') {
@@ -578,6 +606,7 @@ async function submitReportForm(e) {
             setMessage(successText, 'success');
             showToast(result.submissionId ? `✅ Заявка №${result.submissionId} отправлена` : '✅ Форма успешно отправлена');
             clearDraft();
+            hideDraftNotice();
             rf.reset();
             selectedReportPhotos = [];
             photos.value = '';
@@ -604,6 +633,7 @@ offlineReason?.addEventListener('change', () => { updateProgress(); saveDraft();
 onlineYes?.addEventListener('change', () => { updateVoblerMode(); saveDraft(); });
 onlineNo?.addEventListener('change', () => { updateVoblerMode(); saveDraft(); });
 if (retryConfig) retryConfig.addEventListener('click', init);
+if (clearDraftNotice) clearDraftNotice.addEventListener('click', clearRestoredDraftForm);
 updateCommentCounter();
 updateProgress();
 init();
