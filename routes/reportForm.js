@@ -36,8 +36,8 @@ const submitRateBuckets = new Map();
 const SUBMISSION_STATUSES = reportFormDb.SUBMISSION_STATUSES || ['new', 'in_progress', 'done', 'rejected'];
 const DEFAULT_OFFLINE_REASON_OPTIONS = ['Заведение закрылось', 'Закрылось на ремонт', 'Сломана розетка', 'Отключили люди', 'Закрыто на выходных'];
 const DEFAULT_CATEGORY_RULES = {
-  'Воблеры': { onlineTitle: 'Воблер обработан?', positiveAnswer: 'Обработан', negativeAnswer: 'Не обработан', photoLabel: 'Фото помещения', commentRequiredWhenNegative: true, negativeCommentPlaceholder: 'Укажите причину, почему воблер не обработан...', offlineReasonRequired: false },
-  'Замена СИМ': { onlineTitle: 'СИМ заменена?', positiveAnswer: 'Заменили', negativeAnswer: 'Не заменили', photoLabel: 'Фото помещения', commentRequiredWhenNegative: false, offlineReasonRequired: false },
+  'Воблеры': { onlineTitle: 'Воблер обработан?', positiveAnswer: 'Обработан', negativeAnswer: 'Не обработан', photoLabel: 'Фото помещения', photoRequired: true, commentRequiredWhenNegative: true, negativeCommentPlaceholder: 'Укажите причину, почему воблер не обработан...', offlineReasonRequired: false },
+  'Замена СИМ': { onlineTitle: 'СИМ заменена?', positiveAnswer: 'Заменили', negativeAnswer: 'Не заменили', photoLabel: 'Фото помещения', photoRequired: true, commentRequiredWhenNegative: false, offlineReasonRequired: false },
 };
 const DEFAULT_MAINTENANCE = { title: 'Форма отключена', message: 'На техническое обслуживание, скоро мы вернемся.', until: '' };
 
@@ -59,6 +59,7 @@ function normalizeCategoryRules(value = {}) {
     positiveAnswer: String(rule?.positiveAnswer || '').trim(),
     negativeAnswer: String(rule?.negativeAnswer || '').trim(),
     photoLabel: String(rule?.photoLabel || '').trim(),
+    photoRequired: rule?.photoRequired !== false,
     commentRequiredWhenNegative: Boolean(rule?.commentRequiredWhenNegative),
     negativeCommentPlaceholder: String(rule?.negativeCommentPlaceholder || '').trim(),
     offlineReasonRequired: rule?.offlineReasonRequired !== false,
@@ -515,7 +516,7 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
     await auditPublicSubmit(req, 'validation_error', { reason: 'required_fields', city: normalizedCity });
     return res.status(400).json({ error:'Заполните обязательные поля' });
   }
-  if (!photos.length) {
+  if (categoryRule.photoRequired !== false && !photos.length) {
     await auditPublicSubmit(req, 'validation_error', { reason: 'missing_photo', city: normalizedCity });
     return res.status(400).json({ error:'Минимум 1 фото обязательно' });
   }

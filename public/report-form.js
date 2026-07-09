@@ -92,6 +92,7 @@ function normalizeCategoryRule(rule = {}) {
         positiveAnswer: String(rule.positiveAnswer || '').trim(),
         negativeAnswer: String(rule.negativeAnswer || '').trim(),
         photoLabel: String(rule.photoLabel || '').trim(),
+        photoRequired: rule.photoRequired !== false,
         commentRequiredWhenNegative: Boolean(rule.commentRequiredWhenNegative),
         negativeCommentPlaceholder: String(rule.negativeCommentPlaceholder || '').trim(),
         offlineReasonRequired: rule.offlineReasonRequired !== false,
@@ -99,9 +100,9 @@ function normalizeCategoryRule(rule = {}) {
 }
 
 function defaultCategoryRule(value = category?.value || '') {
-    if (isVoblerCategory(value)) return normalizeCategoryRule({ onlineTitle: 'Воблер обработан?', positiveAnswer: 'Обработан', negativeAnswer: 'Не обработан', photoLabel: 'Фото помещения', commentRequiredWhenNegative: true, negativeCommentPlaceholder: 'Укажите причину, почему воблер не обработан...', offlineReasonRequired: false });
-    if (isSimCategory(value)) return normalizeCategoryRule({ onlineTitle: 'СИМ заменена?', positiveAnswer: 'Заменили', negativeAnswer: 'Не заменили', photoLabel: 'Фото помещения', offlineReasonRequired: false });
-    return normalizeCategoryRule({ onlineTitle: 'Аппарат в сети?', positiveAnswer: 'Да', negativeAnswer: 'Нет', photoLabel: 'Фото аппарата', offlineReasonRequired: true });
+    if (isVoblerCategory(value)) return normalizeCategoryRule({ onlineTitle: 'Воблер обработан?', positiveAnswer: 'Обработан', negativeAnswer: 'Не обработан', photoLabel: 'Фото помещения', photoRequired: true, commentRequiredWhenNegative: true, negativeCommentPlaceholder: 'Укажите причину, почему воблер не обработан...', offlineReasonRequired: false });
+    if (isSimCategory(value)) return normalizeCategoryRule({ onlineTitle: 'СИМ заменена?', positiveAnswer: 'Заменили', negativeAnswer: 'Не заменили', photoLabel: 'Фото помещения', photoRequired: true, offlineReasonRequired: false });
+    return normalizeCategoryRule({ onlineTitle: 'Аппарат в сети?', positiveAnswer: 'Да', negativeAnswer: 'Нет', photoLabel: 'Фото аппарата', photoRequired: true, offlineReasonRequired: true });
 }
 
 function currentCategoryRule(value = category?.value || '') {
@@ -226,7 +227,7 @@ function updateVoblerMode() {
     if (onlineNo) onlineNo.value = rule.negativeAnswer || 'Нет';
     if (onlineYesText) onlineYesText.textContent = rule.positiveAnswer || 'Да';
     if (onlineNoText) onlineNoText.textContent = rule.negativeAnswer || 'Нет';
-    if (photoLabel) photoLabel.innerHTML = `${rule.photoLabel || 'Фото аппарата'} <i>*</i>`;
+    if (photoLabel) photoLabel.innerHTML = `${rule.photoLabel || 'Фото аппарата'}${rule.photoRequired !== false ? ' <i>*</i>' : ''}`;
     const needsNegativeComment = rule.commentRequiredWhenNegative && current === rule.negativeAnswer;
     if (commentLabel) commentLabel.textContent = needsNegativeComment ? 'Причина / комментарий *' : 'Комментарий';
     if (comment) comment.placeholder = needsNegativeComment ? (rule.negativeCommentPlaceholder || 'Укажите причину...') : 'Опишите вашу ситуацию как можно подробнее...';
@@ -246,7 +247,7 @@ function updateProgress() {
         fioSelect?.value,
         machine?.value,
         category?.value,
-        selectedReportPhotos.length ? 'photos' : '',
+        currentCategoryRule().photoRequired !== false ? (selectedReportPhotos.length ? 'photos' : '') : 'photos-optional',
         currentOnlineValue(),
         isOfflineReasonRequired() ? offlineReason?.value : '',
         comment?.value,
@@ -555,7 +556,7 @@ async function submitReportForm(e) {
         return;
     }
 
-    if (!files.length) {
+    if (rule.photoRequired !== false && !files.length) {
         setMessage('✗ Нужно прикрепить минимум 1 фото', 'error');
         return;
     }
