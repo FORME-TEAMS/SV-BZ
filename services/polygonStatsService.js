@@ -6,6 +6,7 @@ const { getPool } = require('./db');
 const { pickLatestVendingsFile } = require('./vendingsFileService');
 const { getVendingsIndex } = require('./vendingsIndexService');
 const { cityFolderCode, listCities, resolveCity } = require('./cityDirectory');
+const { buildTasksPolygonStats } = require('./tasksPolygonStats');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
@@ -438,6 +439,7 @@ function machineVisibilityReason(row, nrpDisplayNumbers = null) {
 }
 
 function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', includeMachines = true, now = new Date(), machinesLimit = 1000, nrpDisplayNumbers = null } = {}) {
+  const sourceDataDir = dataDir;
   dataDir = resolveCityDataDir(dataDir, city);
   polygonsDir = resolveCityPolygonsDir(polygonsDir, dataDir, city);
   const resolvedCity = resolveCity(city || 'Москва');
@@ -515,6 +517,16 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   const configuredLimit = Number(machinesLimit);
   const machineListLimit = hasSelectedPolygon || configuredLimit <= 0 ? viewMachines.length : configuredLimit;
   const responseMachines = viewMachines.slice(0, machineListLimit);
+  let tasksByPolygon = {};
+  let taskStatsTotals = null;
+  try {
+    const taskStats = buildTasksPolygonStats({ dataDir: sourceDataDir, polygonsDir, city: resolvedCity, now });
+    tasksByPolygon = taskStats.byPolygon || {};
+    taskStatsTotals = taskStats;
+  } catch (error) {
+    taskStatsTotals = { error: error.message, byPolygon: {}, totals: { openTasks: 0, averageAgeDays: 0, minAgeDays: 0, maxAgeDays: 0, totalAgeDays: 0 }, source: { totalOpenTasks: 0, missingVendings: 0, outsidePolygons: 0 } };
+  }
+
   const polygonBreakdown = Array.from(polygonBuckets.values()).map((bucket) => {
     const bucketTotal = bucket.totalCount;
     const bucketAvailabilityTotal = bucket.availabilityMachines.length;
@@ -536,7 +548,8 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
         full: bucketFull,
         fullPercent: percent(bucketFull, bucketTotal),
         critical: bucketEmpty + bucketFull + bucketNotResponding,
-        notRespondingSources: notRespondingSourceStats(bucket.sourceRows, nrpDisplayNumbers)
+        notRespondingSources: notRespondingSourceStats(bucket.sourceRows, nrpDisplayNumbers),
+        tasks: tasksByPolygon[bucket.polygon] || { openTasks: 0, averageAgeDays: 0, minAgeDays: 0, maxAgeDays: 0, totalAgeDays: 0 }
       }
     };
   }).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru'));
@@ -569,7 +582,9 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
       excluded,
       notRespondingSources,
       nrpPolygonScope,
-      nrpInfo
+      nrpInfo,
+      taskStats: taskStatsTotals?.totals || { openTasks: 0, averageAgeDays: 0, minAgeDays: 0, maxAgeDays: 0, totalAgeDays: 0 },
+      taskStatsSource: taskStatsTotals?.source || {}
     }
   };
   if (!includeMachines) return result;
