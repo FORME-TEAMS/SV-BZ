@@ -568,7 +568,7 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
     await reportFormDb.insertSubmission({ city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, createdAt, status: 'new' });
   } else {
     const rows = getSubmissions();
-    rows.unshift({ id: Date.now(), city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, status: 'new', createdAt });
+    rows.unshift({ id: Date.now(), city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, status: 'new', assignee: '', adminNote: '', statusHistory: [], createdAt });
     writeJson(submissionsPath, rows);
   }
 
@@ -608,7 +608,7 @@ router.patch('/report-form/submissions/:id/status', async (req,res)=>{
     const before = await reportFormDb.getSubmissionById(submissionId);
     if (!before) return res.status(404).json({ error: 'Заявка не найдена' });
     if (!canAccessCity(req.authUser, normalizeReportFormCity(before.city))) return denyReportCity(req, res, normalizeReportFormCity(before.city), submissionId);
-    const after = await reportFormDb.updateSubmissionStatus(submissionId, nextStatus);
+    const after = await reportFormDb.updateSubmissionStatus(submissionId, nextStatus, { updatedBy: auditUser(req) });
     if (!after) return res.status(404).json({ error: 'Заявка не найдена' });
     await logAudit({ entityType: 'report_form_submission', entityId: submissionId, action: 'status_change', createdBy: auditUser(req), before, after: { ...after, ...reportFormCityMeta({ cityScope: cityScopeForQuery(req.authUser), city: normalizeReportFormCity(after.city) }) } });
     return res.json({ success: true, record: after });
@@ -619,10 +619,40 @@ router.patch('/report-form/submissions/:id/status', async (req,res)=>{
   if (index < 0) return res.status(404).json({ error: 'Заявка не найдена' });
   if (!canAccessCity(req.authUser, normalizeReportFormCity(rows[index].city))) return denyReportCity(req, res, normalizeReportFormCity(rows[index].city), submissionId);
   const before = { ...rows[index], status: normalizeSubmissionStatus(rows[index].status) };
-  rows[index] = { ...rows[index], status: nextStatus, updatedAt: new Date().toISOString() };
+  const previousStatus = normalizeSubmissionStatus(rows[index].status);
+  const statusHistory = Array.isArray(rows[index].statusHistory) ? rows[index].statusHistory : [];
+  statusHistory.push({ from: previousStatus, to: nextStatus, at: new Date().toISOString(), by: auditUser(req) });
+  rows[index] = { ...rows[index], status: nextStatus, statusHistory, updatedAt: new Date().toISOString() };
   writeJson(submissionsPath, rows);
   await logAudit({ entityType: 'report_form_submission', entityId: submissionId, action: 'status_change', createdBy: auditUser(req), before, after: { ...rows[index], ...reportFormCityMeta({ cityScope: cityScopeForQuery(req.authUser), city: normalizeReportFormCity(rows[index].city) }) } });
   return res.json({ success: true, record: rows[index] });
+});
+
+
+router.patch('/report-form/submissions/:id/details', async (req,res)=>{
+  const submissionId = Number(req.params.id);
+  if (!Number.isFinite(submissionId) || submissionId <= 0) return res.status(400).json({ error: 'Некорректный id' });
+  const details = { assignee: String(req.body?.assignee || '').trim(), adminNote: String(req.body?.adminNote || '').trim() };
+  if (await reportFormDb.isReady()) {
+    const before = await reportFormDb.getSubmissionById(submissionId);
+    if (!before) return res.status(404).json({ error: 'Заявка не найдена' });
+    if (!canAccessCity(req.authUser, normalizeReportFormCity(before.city))) return denyReportCity(req, res, normalizeReportFormCity(before.city), submissionId);
+    const updated = await reportFormDb.updateSubmissionDetails(submissionId, details);
+    if (!updated) return res.status(404).json({ error: 'Заявка не найдена' });
+    await logAudit({ entityType: 'report_form_submission', entityId: submissionId, action: 'update_details', createdBy: auditUser(req), before, after: updated });
+    return res.json({ success: true, item: updated });
+  }
+  const rows = getSubmissions();
+  const target = rows.find((r) => Number(r.id) === submissionId);
+  if (!target) return res.status(404).json({ error: 'Заявка не найдена' });
+  if (!canAccessCity(req.authUser, normalizeReportFormCity(target.city))) return denyReportCity(req, res, normalizeReportFormCity(target.city), submissionId);
+  const before = { ...target };
+  target.assignee = details.assignee;
+  target.adminNote = details.adminNote;
+  target.updatedAt = new Date().toISOString();
+  writeJson(submissionsPath, rows);
+  await logAudit({ entityType: 'report_form_submission', entityId: submissionId, action: 'update_details', createdBy: auditUser(req), before, after: target });
+  return res.json({ success: true, item: target });
 });
 
 router.delete('/report-form/submissions/:id', async (req,res)=>{
@@ -697,10 +727,13 @@ router.get('/report-form/export.csv', async (req,res)=>{
   const appliedCityDirectory = Array.isArray(config.cityDirectory) ? config.cityDirectory.map((city) => city.name).join(' | ') : '';
   await logAudit({ entityType: 'report_form_submission', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { includeDeleted: filters.includeDeleted, status: filters.status, city: filters.city, cityScope: cityMeta.cityScope, cityScopeLabel: cityMeta.cityScopeLabel, cityStats, cityValueDiagnostics, category: filters.category, from: filters.from, to: filters.to, q: filters.q, count: rows.length } });
   const csv = buildCsv(
-    ['date','status','city','applied_city_scope','applied_city_filter','visible_city_counts','missing_city_rows','unknown_city_rows','unknown_fio_cities','applied_city_directory','fio','machine_number','category','online','description','photos','fio_options_snapshot','city_options_snapshot','category_options_snapshot'],
+    ['date','status','assignee','admin_note','status_history','city','applied_city_scope','applied_city_filter','visible_city_counts','missing_city_rows','unknown_city_rows','unknown_fio_cities','applied_city_directory','fio','machine_number','category','online','description','photos','fio_options_snapshot','city_options_snapshot','category_options_snapshot'],
     rows.map(r=>[
       r.createdAt,
       statusLabel(r.status),
+      r.assignee || '',
+      r.adminNote || '',
+      JSON.stringify(r.statusHistory || []),
       normalizeReportFormCity(r.city),
       cityMeta.cityScopeLabel,
       cityMeta.cityFilter,

@@ -126,7 +126,7 @@ async function requestText(baseUrl, route, options = {}) {
 
     let csv = await requestText(baseUrl, '/api/report-form/export.csv');
     assert.strictEqual(csv.status, 200);
-    assert.match(csv.text, /date;status;city;applied_city_scope;applied_city_filter;visible_city_counts;missing_city_rows;unknown_city_rows;unknown_fio_cities;applied_city_directory;fio;machine_number;category/);
+    assert.match(csv.text, /date;status;assignee;admin_note;status_history;city;applied_city_scope;applied_city_filter;visible_city_counts;missing_city_rows;unknown_city_rows;unknown_fio_cities;applied_city_directory;fio;machine_number;category/);
     assert.match(csv.text, /Москва;Москва;;Москва: 2;1;0;Неизвестный город;Москва | Санкт-Петербург | Сочи;Иван Иванов/);
     assert.match(csv.text, /Иван Иванов/);
     assert.match(csv.text, /Legacy Blank City/);

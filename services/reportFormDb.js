@@ -49,12 +49,15 @@ async function insertSubmission(payload) {
     formListsSnapshot = {},
     createdAt,
     status = 'new',
+    assignee = '',
+    adminNote = '',
+    statusHistory = [],
   } = payload;
 
   const [result] = await pool.query(
     `INSERT INTO report_form_submissions
-      (city, fio, machine_number, category, description, online, photos_json, form_lists_snapshot_json, status, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (city, fio, machine_number, category, description, online, photos_json, form_lists_snapshot_json, status, assignee, admin_note, status_history_json, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       normalizeReportFormCity(city),
       fio,
@@ -65,6 +68,9 @@ async function insertSubmission(payload) {
       JSON.stringify(photos),
       JSON.stringify(formListsSnapshot),
       normalizeSubmissionStatus(status),
+      assignee,
+      adminNote,
+      JSON.stringify(statusHistory),
       createdAt || new Date(),
     ],
   );
@@ -129,7 +135,7 @@ async function listSubmissions(filters = {}) {
   const sortBy = sortColumns[String(filters.sortBy || '')] || 'created_at';
   const sortOrder = String(filters.sortOrder || 'desc').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
 
-  let sql = `SELECT id, city, fio, machine_number, category, description, online, photos_json, form_lists_snapshot_json, status, created_at, updated_at
+  let sql = `SELECT id, city, fio, machine_number, category, description, online, photos_json, form_lists_snapshot_json, status, assignee, admin_note, status_history_json, created_at, updated_at
                FROM report_form_submissions
                ${sqlWhere.length ? `WHERE ${sqlWhere.join(' AND ')}` : ''}
                ORDER BY ${sortBy} ${sortOrder}`;
@@ -157,6 +163,9 @@ async function listSubmissions(filters = {}) {
     photos: safeJsonParse(row.photos_json, []),
     formListsSnapshot: safeJsonParse(row.form_lists_snapshot_json, {}),
     status: normalizeSubmissionStatus(row.status),
+    assignee: row.assignee || '',
+    adminNote: row.admin_note || '',
+    statusHistory: safeJsonParse(row.status_history_json, []),
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
     updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
   }));
@@ -221,7 +230,7 @@ async function getSubmissionById(id) {
   const pool = await getPool();
   if (!pool) return null;
   const [rows] = await pool.query(
-    `SELECT id, city, fio, machine_number, category, description, online, photos_json, form_lists_snapshot_json, status, created_at, updated_at
+    `SELECT id, city, fio, machine_number, category, description, online, photos_json, form_lists_snapshot_json, status, assignee, admin_note, status_history_json, created_at, updated_at
        FROM report_form_submissions
       WHERE id = ?
       LIMIT 1`,
@@ -239,16 +248,31 @@ async function getSubmissionById(id) {
     photos: safeJsonParse(rows[0].photos_json, []),
     formListsSnapshot: safeJsonParse(rows[0].form_lists_snapshot_json, {}),
     status: normalizeSubmissionStatus(rows[0].status),
+    assignee: rows[0].assignee || '',
+    adminNote: rows[0].admin_note || '',
+    statusHistory: safeJsonParse(rows[0].status_history_json, []),
     createdAt: rows[0].created_at instanceof Date ? rows[0].created_at.toISOString() : rows[0].created_at,
     updatedAt: rows[0].updated_at instanceof Date ? rows[0].updated_at.toISOString() : rows[0].updated_at,
   };
 }
 
-async function updateSubmissionStatus(id, status) {
+async function updateSubmissionStatus(id, status, meta = {}) {
   const pool = await getPool();
   if (!pool) return null;
+  const before = await getSubmissionById(id);
+  if (!before) return null;
   const normalized = normalizeSubmissionStatus(status);
-  const [result] = await pool.query('UPDATE report_form_submissions SET status = ? WHERE id = ? AND deleted_at IS NULL LIMIT 1', [normalized, id]);
+  const history = Array.isArray(before.statusHistory) ? before.statusHistory : [];
+  history.push({ from: before.status, to: normalized, at: new Date().toISOString(), by: meta.updatedBy || '' });
+  const [result] = await pool.query('UPDATE report_form_submissions SET status = ?, status_history_json = ? WHERE id = ? AND deleted_at IS NULL LIMIT 1', [normalized, JSON.stringify(history), id]);
+  if (!result.affectedRows) return null;
+  return getSubmissionById(id);
+}
+
+async function updateSubmissionDetails(id, details = {}) {
+  const pool = await getPool();
+  if (!pool) return null;
+  const [result] = await pool.query('UPDATE report_form_submissions SET assignee = ?, admin_note = ? WHERE id = ? AND deleted_at IS NULL LIMIT 1', [String(details.assignee || '').trim(), String(details.adminNote || '').trim(), id]);
   if (!result.affectedRows) return null;
   return getSubmissionById(id);
 }
