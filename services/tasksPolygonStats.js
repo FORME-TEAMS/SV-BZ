@@ -130,25 +130,24 @@ function buildTasksPolygonStats({ dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFA
   const buckets = new Map(polygons.map((polygon) => [polygon.name, { polygon: polygon.name, openTasks: 0, totalAgeDays: 0, minAgeDays: 0, maxAgeDays: 0 }]));
   let missingVendings = 0;
   let outsidePolygons = 0;
-  parsedTasks.rows.forEach((task) => {
-    const vending = vendingsByStation.get(normalizeNumberKey(task.stationId)) || vendingsByStation.get(String(task.stationId || '').trim().toLowerCase());
-    if (!vending || !Number.isFinite(vending.lat) || !Number.isFinite(vending.lon)) { missingVendings += 1; return; }
-    const polygon = polygons.find((item) => pointInPolygonGeometry(vending.lon, vending.lat, item.geometry));
-    if (!polygon) { outsidePolygons += 1; return; }
-    const bucket = buckets.get(polygon.name);
-    const ageDays = Number(task.ageDays || 0);
+  const totalBucket = { openTasks: 0, totalAgeDays: 0, minAgeDays: 0, maxAgeDays: 0 };
+  const addTaskToBucket = (bucket, ageDays) => {
     bucket.openTasks += 1;
     bucket.totalAgeDays += ageDays;
     bucket.minAgeDays = bucket.minAgeDays ? Math.min(bucket.minAgeDays, ageDays) : ageDays;
     bucket.maxAgeDays = Math.max(bucket.maxAgeDays, ageDays);
+  };
+  parsedTasks.rows.forEach((task) => {
+    const vending = vendingsByStation.get(normalizeNumberKey(task.stationId)) || vendingsByStation.get(String(task.stationId || '').trim().toLowerCase());
+    if (!vending || !Number.isFinite(vending.lat) || !Number.isFinite(vending.lon)) { missingVendings += 1; return; }
+    const matchedPolygons = polygons.filter((item) => pointInPolygonGeometry(vending.lon, vending.lat, item.geometry));
+    if (!matchedPolygons.length) { outsidePolygons += 1; return; }
+    const ageDays = Number(task.ageDays || 0);
+    addTaskToBucket(totalBucket, ageDays);
+    matchedPolygons.forEach((polygon) => addTaskToBucket(buckets.get(polygon.name), ageDays));
   });
   const byPolygon = Object.fromEntries(Array.from(buckets.entries()).map(([name, bucket]) => [name, finalizeTaskStats(bucket)]));
-  const totals = finalizeTaskStats(Array.from(buckets.values()).reduce((acc, bucket) => ({
-    openTasks: acc.openTasks + bucket.openTasks,
-    totalAgeDays: acc.totalAgeDays + bucket.totalAgeDays,
-    minAgeDays: acc.minAgeDays && bucket.minAgeDays ? Math.min(acc.minAgeDays, bucket.minAgeDays) : (acc.minAgeDays || bucket.minAgeDays),
-    maxAgeDays: Math.max(acc.maxAgeDays, bucket.maxAgeDays)
-  }), { openTasks: 0, totalAgeDays: 0, minAgeDays: 0, maxAgeDays: 0 }));
+  const totals = finalizeTaskStats(totalBucket);
   return { city: resolvedCity, taskFile: parsedTasks.fileName, vendingsFile: vendings.metadata?.sourceFile || '', byPolygon, totals, source: { totalOpenTasks: parsedTasks.rows.length, missingVendings, outsidePolygons } };
 }
 

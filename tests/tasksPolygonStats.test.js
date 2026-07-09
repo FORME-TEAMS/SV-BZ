@@ -10,6 +10,7 @@ const polygons = path.join(msk, 'polygons');
 fs.mkdirSync(polygons, { recursive: true });
 fs.writeFileSync(path.join(polygons, 'СВ зона.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37.5,55.6],[37.5,55.9],[37.9,55.9],[37.9,55.6],[37.5,55.6]]] }, properties: {} }));
 fs.writeFileSync(path.join(polygons, 'Юг.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[38,55],[38,55.3],[38.3,55.3],[38.3,55],[38,55]]] }, properties: {} }));
+fs.writeFileSync(path.join(polygons, 'СВ дубль.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[37.55,55.65],[37.55,55.85],[37.85,55.85],[37.85,55.65],[37.55,55.65]]] }, properties: {} }));
 fs.writeFileSync(path.join(msk, 'vendings.csv'), [
   'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent',
   '1001.0;СВ 1;8;4;ok;55.70;37.60;50',
@@ -29,6 +30,7 @@ const result = buildTasksPolygonStats({ dataDir: msk, polygonsDir: polygons, cit
 assert.strictEqual(result.byPolygon['СВ зона.geojson'].openTasks, 2);
 assert.strictEqual(result.byPolygon['СВ зона.geojson'].averageAgeDays, 2);
 assert.strictEqual(result.byPolygon['Юг.geojson'].openTasks, 1);
+assert.strictEqual(result.byPolygon['СВ дубль.geojson'].openTasks, 2);
 assert.strictEqual(result.totals.openTasks, 3);
 assert.strictEqual(result.totals.averageAgeDays, 2);
 console.log('tasksPolygonStats.test.js passed');
