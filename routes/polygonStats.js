@@ -616,6 +616,10 @@ function emptyNrpInfo() {
   return { totalNotRespondingOnPolygon: 0, inDbOnPolygon: 0, inDbNotResponding: 0, offlineOver24h: 0, offlineOver24hInDb: 0, offlineUnder24h: 0, onlineInDb: 0, onlineInDbNumbers: [] };
 }
 
+function emptyTaskStats() {
+  return { openTasks: 0, averageAgeDays: 0, minAgeDays: 0, maxAgeDays: 0, totalAgeDays: 0 };
+}
+
 function combineStats(rows) {
   const stats = rows.reduce((acc, item) => {
     const source = item?.stats || {};
@@ -628,14 +632,23 @@ function combineStats(rows) {
     Object.keys(acc.excluded).forEach((key) => { acc.excluded[key] += Number(source.excluded?.[key] || 0); });
     Object.keys(acc.notRespondingSources).forEach((key) => { acc.notRespondingSources[key] += Number(source.notRespondingSources?.[key] || 0); });
     Object.keys(acc.nrpInfo).filter((key) => key !== 'onlineInDbNumbers').forEach((key) => { acc.nrpInfo[key] += Number(source.nrpInfo?.[key] || 0); });
+    const taskStats = source.taskStats || {};
+    const openTasks = Number(taskStats.openTasks || 0);
+    acc.taskStats.openTasks += openTasks;
+    acc.taskStats.totalAgeDays += Number(taskStats.totalAgeDays || 0);
+    if (openTasks) {
+      acc.taskStats.minAgeDays = acc.taskStats.minAgeDays ? Math.min(acc.taskStats.minAgeDays, Number(taskStats.minAgeDays || 0)) : Number(taskStats.minAgeDays || 0);
+      acc.taskStats.maxAgeDays = Math.max(acc.taskStats.maxAgeDays, Number(taskStats.maxAgeDays || 0));
+    }
     acc.nrpInfo.onlineInDbNumbers.push(...(source.nrpInfo?.onlineInDbNumbers || []).map((number) => String(number || '')).filter(Boolean));
     return acc;
-  }, { total: 0, online: 0, notResponding: 0, availabilityTotal: 0, availabilityPercent: 0, empty: 0, emptyPercent: 0, full: 0, fullPercent: 0, excluded: emptyExcluded(), notRespondingSources: emptyNotRespondingSources(), nrpInfo: emptyNrpInfo() });
+  }, { total: 0, online: 0, notResponding: 0, availabilityTotal: 0, availabilityPercent: 0, empty: 0, emptyPercent: 0, full: 0, fullPercent: 0, excluded: emptyExcluded(), notRespondingSources: emptyNotRespondingSources(), nrpInfo: emptyNrpInfo(), taskStats: emptyTaskStats() });
   stats.availabilityPercent = stats.availabilityTotal ? Number(((stats.online / stats.availabilityTotal) * 100).toFixed(2)) : 0;
   stats.emptyPercent = stats.total ? Number(((stats.empty / stats.total) * 100).toFixed(2)) : 0;
   stats.fullPercent = stats.total ? Number(((stats.full / stats.total) * 100).toFixed(2)) : 0;
   stats.nrpInfo.onlineInDbNumbers = Array.from(new Set(stats.nrpInfo.onlineInDbNumbers)).sort((a, b) => a.localeCompare(b, 'ru'));
   stats.nrpInfo.onlineInDb = stats.nrpInfo.onlineInDbNumbers.length;
+  stats.taskStats.averageAgeDays = stats.taskStats.openTasks ? Number((stats.taskStats.totalAgeDays / stats.taskStats.openTasks).toFixed(2)) : 0;
   return stats;
 }
 
