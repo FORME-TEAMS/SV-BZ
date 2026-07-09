@@ -78,6 +78,7 @@ assert.ok(js.includes("params.set('city', selectedCity)"));
 assert.ok(route.includes('requestedCityConfigs'));
 assert.ok(route.includes('combinePolygonStats'));
 assert.ok(fs.readFileSync('services/polygonStatsService.js', 'utf8').includes('buildTasksPolygonStats'));
+assert.ok(fs.readFileSync('services/polygonStatsService.js', 'utf8').includes('selectedTaskStats'));
 assert.ok(js.includes('exportStatsCsv'));
 assert.ok(js.includes('Среднее за ${rows.length} дней'));
 assert.ok(js.includes('Период дней'));

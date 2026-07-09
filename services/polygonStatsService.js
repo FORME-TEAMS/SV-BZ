@@ -527,6 +527,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
     taskStatsTotals = { error: error.message, byPolygon: {}, totals: { openTasks: 0, averageAgeDays: 0, minAgeDays: 0, maxAgeDays: 0, totalAgeDays: 0 }, source: { totalOpenTasks: 0, missingVendings: 0, outsidePolygons: 0 } };
   }
 
+  const emptyTaskStats = { openTasks: 0, averageAgeDays: 0, minAgeDays: 0, maxAgeDays: 0, totalAgeDays: 0 };
   const polygonBreakdown = Array.from(polygonBuckets.values()).map((bucket) => {
     const bucketTotal = bucket.totalCount;
     const bucketAvailabilityTotal = bucket.availabilityMachines.length;
@@ -549,10 +550,12 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
         fullPercent: percent(bucketFull, bucketTotal),
         critical: bucketEmpty + bucketFull + bucketNotResponding,
         notRespondingSources: notRespondingSourceStats(bucket.sourceRows, nrpDisplayNumbers),
-        tasks: tasksByPolygon[bucket.polygon] || { openTasks: 0, averageAgeDays: 0, minAgeDays: 0, maxAgeDays: 0, totalAgeDays: 0 }
+        tasks: tasksByPolygon[bucket.polygon] || emptyTaskStats
       }
     };
   }).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru'));
+
+  const selectedTaskStats = selectedPolygon ? (tasksByPolygon[selectedPolygon.name] || emptyTaskStats) : (taskStatsTotals?.totals || emptyTaskStats);
 
   const result = {
     city: resolvedCity,
@@ -583,7 +586,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
       notRespondingSources,
       nrpPolygonScope,
       nrpInfo,
-      taskStats: taskStatsTotals?.totals || { openTasks: 0, averageAgeDays: 0, minAgeDays: 0, maxAgeDays: 0, totalAgeDays: 0 },
+      taskStats: selectedTaskStats,
       taskStatsSource: taskStatsTotals?.source || {}
     }
   };
