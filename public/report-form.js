@@ -42,6 +42,7 @@ const offlineReasonField = document.getElementById('offlineReasonField');
 const offlineReason = document.getElementById('offlineReason');
 const machineLookupInfo = document.getElementById('machineLookupInfo');
 const duplicateWarning = document.getElementById('duplicateWarning');
+const categorySlaInfo = document.getElementById('categorySlaInfo');
 const draftRestoredNotice = document.getElementById('draftRestoredNotice');
 const clearDraftNotice = document.getElementById('clearDraftNotice');
 const photoPreviewList = document.getElementById('photoPreviewList');
@@ -93,6 +94,9 @@ function normalizeCategoryRule(rule = {}) {
         negativeAnswer: String(rule.negativeAnswer || '').trim(),
         photoLabel: String(rule.photoLabel || '').trim(),
         photoRequired: rule.photoRequired !== false,
+        slaText: String(rule.slaText || '').trim(),
+        slaHours: Number.isFinite(Number(rule.slaHours)) ? Number(rule.slaHours) : 0,
+        slaByCity: rule.slaByCity && typeof rule.slaByCity === 'object' && !Array.isArray(rule.slaByCity) ? rule.slaByCity : {},
         commentRequiredWhenNegative: Boolean(rule.commentRequiredWhenNegative),
         negativeCommentPlaceholder: String(rule.negativeCommentPlaceholder || '').trim(),
         offlineReasonRequired: rule.offlineReasonRequired !== false,
@@ -108,6 +112,31 @@ function defaultCategoryRule(value = category?.value || '') {
 function currentCategoryRule(value = category?.value || '') {
     return normalizeCategoryRule(categoryRules[value] || defaultCategoryRule(value));
 }
+
+function formatSlaHours(hours) {
+    const value = Number(hours || 0);
+    if (!Number.isFinite(value) || value <= 0) return '';
+    if (value < 24) return `${value} ч.`;
+    const days = Math.ceil(value / 24);
+    return `${days} дн.`;
+}
+
+function currentSlaText(rule = currentCategoryRule()) {
+    const city = citySelect?.value || '';
+    const cityText = rule.slaByCity?.[city] || '';
+    if (cityText) return cityText;
+    if (rule.slaText) return rule.slaText;
+    const formatted = formatSlaHours(rule.slaHours);
+    return formatted ? `Ожидаемый срок обработки: ${formatted}` : '';
+}
+
+function updateCategorySlaInfo() {
+    if (!categorySlaInfo) return;
+    const text = currentSlaText();
+    categorySlaInfo.textContent = text;
+    categorySlaInfo.classList.toggle('is-hidden', !text);
+}
+
 
 function setListsLoading() {
     setMaintenanceMode(false);
@@ -155,7 +184,7 @@ function setListsReady(configData) {
     citySelect.disabled = false;
     fioSelect.disabled = false;
     category.disabled = false;
-    citySelect.onchange = () => { updateFioOptionsForCity(fioOptionsByCity); updateProgress(); };
+    citySelect.onchange = () => { updateFioOptionsForCity(fioOptionsByCity); updateCategorySlaInfo(); updateProgress(); };
     setHidden(retryConfig, true);
     restoreDraftOnce();
     updateVoblerMode();
@@ -232,6 +261,7 @@ function updateVoblerMode() {
     if (commentLabel) commentLabel.textContent = needsNegativeComment ? 'Причина / комментарий *' : 'Комментарий';
     if (comment) comment.placeholder = needsNegativeComment ? (rule.negativeCommentPlaceholder || 'Укажите причину...') : 'Опишите вашу ситуацию как можно подробнее...';
     updateOfflineReasonVisibility();
+    updateCategorySlaInfo();
     updateProgress();
 }
 
@@ -629,7 +659,7 @@ category?.addEventListener('change', () => { resetDuplicateOverride(); updateVob
 comment?.addEventListener('input', () => { updateCommentCounter(); updateVoblerMode(); saveDraft(); });
 machine?.addEventListener('input', () => { resetDuplicateOverride(); hideDuplicateWarning(); updateProgress(); saveDraft(); lookupMachineDebounced(); });
 fioSelect?.addEventListener('change', () => { updateProgress(); saveDraft(); });
-citySelect?.addEventListener('change', () => { resetDuplicateOverride(); hideDuplicateWarning(); updateProgress(); saveDraft(); lookupMachineDebounced(); });
+citySelect?.addEventListener('change', () => { resetDuplicateOverride(); hideDuplicateWarning(); updateCategorySlaInfo(); updateProgress(); saveDraft(); lookupMachineDebounced(); });
 offlineReason?.addEventListener('change', () => { updateProgress(); saveDraft(); });
 onlineYes?.addEventListener('change', () => { updateVoblerMode(); saveDraft(); });
 onlineNo?.addEventListener('change', () => { updateVoblerMode(); saveDraft(); });
