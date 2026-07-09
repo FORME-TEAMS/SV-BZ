@@ -2,7 +2,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { buildTasksPolygonStats } = require('../services/tasksPolygonStats');
+const { buildTasksPolygonStats, taskCsvPath } = require('../services/tasksPolygonStats');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tasks-polygon-stats-'));
 const msk = path.join(dir, 'msk');
@@ -12,7 +12,7 @@ fs.writeFileSync(path.join(polygons, 'СВ зона.geojson'), JSON.stringify({ 
 fs.writeFileSync(path.join(polygons, 'Юг.geojson'), JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[38,55],[38,55.3],[38.3,55.3],[38.3,55],[38,55]]] }, properties: {} }));
 fs.writeFileSync(path.join(msk, 'vendings.csv'), [
   'DisplayNumber;PlaceName;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent',
-  '1001;СВ 1;8;4;ok;55.70;37.60;50',
+  '1001.0;СВ 1;8;4;ok;55.70;37.60;50',
   '1002;СВ 2;8;4;ok;55.80;37.70;50',
   '2001;Юг;8;4;ok;55.10;38.10;50'
 ].join('\n'));
@@ -24,7 +24,8 @@ fs.writeFileSync(path.join(dir, 'task.csv'), [
   'park\tclosed\tcreated\tnrp\t1001\t<nil>\tdone\t<nil>\t2026-07-06 12:00:00\t<nil>\t2026-07-07 12:00:00\tготово'
 ].join('\n'));
 
-const result = buildTasksPolygonStats({ dataDir: dir, polygonsDir: polygons, city: 'Москва', now: new Date('2026-07-09T12:00:00Z') });
+assert.strictEqual(taskCsvPath(msk), path.join(dir, 'task.csv'));
+const result = buildTasksPolygonStats({ dataDir: msk, polygonsDir: polygons, city: 'Москва', now: new Date('2026-07-09T12:00:00Z') });
 assert.strictEqual(result.byPolygon['СВ зона.geojson'].openTasks, 2);
 assert.strictEqual(result.byPolygon['СВ зона.geojson'].averageAgeDays, 2);
 assert.strictEqual(result.byPolygon['Юг.geojson'].openTasks, 1);
