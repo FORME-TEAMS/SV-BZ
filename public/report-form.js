@@ -16,6 +16,7 @@ let offlineReasonOptions = ['Заведение закрылось', 'Закры
 let categoryRules = {};
 let draftRestored = false;
 let maintenanceSettings = { title: 'Форма отключена', message: 'На техническое обслуживание, скоро мы вернемся.', until: '' };
+let duplicateOverrideKey = '';
 
 const rf = document.getElementById('rf');
 const rfMaintenance = document.getElementById('rfMaintenance');
@@ -402,6 +403,46 @@ function setMachineLookup(text = '', type = '') {
     machineLookupInfo.dataset.type = type;
 }
 
+function duplicateCheckKey(city = '', machineNumber = '', categoryValue = '') {
+    return [city, machineNumber, categoryValue].map((value) => String(value || '').trim().toLowerCase()).join('|');
+}
+
+function resetDuplicateOverride() {
+    duplicateOverrideKey = '';
+}
+
+function hideDuplicateWarning() {
+    if (!duplicateWarning) return;
+    duplicateWarning.replaceChildren();
+    duplicateWarning.classList.add('is-hidden');
+}
+
+function showDuplicateWarning(count, key) {
+    if (!duplicateWarning) return;
+    duplicateWarning.replaceChildren();
+    const text = document.createElement('span');
+    text.textContent = `По этому аппарату и категории уже есть ${count} заявка(и). Проверьте, не дубль ли это.`;
+    const actions = document.createElement('div');
+    actions.className = 'rf-duplicate-actions';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'rf-duplicate-btn is-secondary';
+    cancel.textContent = 'Вернуться и проверить';
+    cancel.addEventListener('click', () => { resetDuplicateOverride(); machine?.focus(); });
+    const submitAnyway = document.createElement('button');
+    submitAnyway.type = 'button';
+    submitAnyway.className = 'rf-duplicate-btn is-primary';
+    submitAnyway.textContent = 'Отправить всё равно';
+    submitAnyway.addEventListener('click', () => {
+        duplicateOverrideKey = key;
+        if (rf.requestSubmit) rf.requestSubmit(); else rf.dispatchEvent(new Event('submit', { cancelable: true }));
+    });
+    actions.append(cancel, submitAnyway);
+    duplicateWarning.append(text, actions);
+    duplicateWarning.classList.remove('is-hidden');
+}
+
+
 async function lookupMachine() {
     const q = machine?.value?.trim() || '';
     const city = citySelect?.value?.trim() || '';
@@ -426,15 +467,18 @@ function debounce(fn, delay = 350) {
 const lookupMachineDebounced = debounce(lookupMachine, 350);
 
 async function checkDuplicatesBeforeSubmit(city, machineNumber, categoryValue) {
-    if (!duplicateWarning) return true;
-    duplicateWarning.classList.add('is-hidden');
+    const key = duplicateCheckKey(city, machineNumber, categoryValue);
+    if (duplicateOverrideKey === key) {
+        hideDuplicateWarning();
+        return true;
+    }
+    hideDuplicateWarning();
     try {
         const params = new URLSearchParams({ city, machineNumber, category: categoryValue });
         const { ok, data } = await ReportFormApi.requestJson(`${DUPLICATE_CHECK_ENDPOINT}?${params.toString()}`);
         if (!ok || !data.count) return true;
-        duplicateWarning.textContent = `По этому аппарату и категории уже есть ${data.count} заявка(и). Проверьте, не дубль ли это.`;
-        duplicateWarning.classList.remove('is-hidden');
-        return window.confirm('По этому аппарату и категории уже есть заявка. Всё равно отправить?');
+        showDuplicateWarning(data.count, key);
+        return false;
     } catch (_error) {
         return true;
     }
@@ -551,11 +595,11 @@ async function submitReportForm(e) {
 }
 
 rf.addEventListener('submit', submitReportForm);
-category?.addEventListener('change', () => { updateVoblerMode(); saveDraft(); });
+category?.addEventListener('change', () => { resetDuplicateOverride(); updateVoblerMode(); saveDraft(); });
 comment?.addEventListener('input', () => { updateCommentCounter(); updateVoblerMode(); saveDraft(); });
-machine?.addEventListener('input', () => { updateProgress(); saveDraft(); lookupMachineDebounced(); });
+machine?.addEventListener('input', () => { resetDuplicateOverride(); hideDuplicateWarning(); updateProgress(); saveDraft(); lookupMachineDebounced(); });
 fioSelect?.addEventListener('change', () => { updateProgress(); saveDraft(); });
-citySelect?.addEventListener('change', () => { updateProgress(); saveDraft(); lookupMachineDebounced(); });
+citySelect?.addEventListener('change', () => { resetDuplicateOverride(); hideDuplicateWarning(); updateProgress(); saveDraft(); lookupMachineDebounced(); });
 offlineReason?.addEventListener('change', () => { updateProgress(); saveDraft(); });
 onlineYes?.addEventListener('change', () => { updateVoblerMode(); saveDraft(); });
 onlineNo?.addEventListener('change', () => { updateVoblerMode(); saveDraft(); });

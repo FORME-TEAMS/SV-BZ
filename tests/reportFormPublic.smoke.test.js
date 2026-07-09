@@ -5,6 +5,7 @@ const server = fs.readFileSync('server.js', 'utf8');
 const accessRoutes = fs.readFileSync('config/accessRoutes.js', 'utf8');
 const html = fs.readFileSync('public/report-form.html', 'utf8');
 const js = fs.readFileSync('public/report-form.js', 'utf8');
+const css = fs.readFileSync('public/style.css', 'utf8');
 
 assert.ok(server.includes('isPublicPageAsset'));
 assert.ok(accessRoutes.includes("'/report-form-api.js'"));
@@ -64,6 +65,10 @@ assert.ok(js.includes('rf-photo-remove'));
 assert.ok(js.includes('REPORT_FORM_DRAFT_KEY'));
 assert.ok(js.includes('lookupMachineDebounced'));
 assert.ok(js.includes('checkDuplicatesBeforeSubmit'));
+assert.ok(js.includes('showDuplicateWarning'));
+assert.ok(js.includes('Отправить всё равно'));
+assert.ok(!js.includes('window.confirm'));
+assert.ok(css.includes('.rf-duplicate-actions'));
 assert.ok(js.includes('photoValidation.valid'));
 assert.ok(js.includes('const photoValidation = validatePhotos(selectedReportPhotos)'));
 assert.ok(js.includes('photos.value ='));
