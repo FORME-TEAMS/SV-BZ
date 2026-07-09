@@ -582,6 +582,28 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   res.json({ success:true, city: normalizedCity, submissionId });
 }, { requestId: req.requestId, files: (req.files || []).length, bytes: (req.files || []).reduce((sum, file) => sum + Number(file.size || 0), 0) }));
 
+
+router.get('/public/report-form/status/:id', async (req, res) => {
+  const id = Number(req.params.id || 0);
+  if (!Number.isFinite(id) || id <= 0) return res.status(400).json({ error: 'Некорректный номер заявки' });
+  const record = await reportFormDb.isReady()
+    ? await reportFormDb.getSubmissionById(id)
+    : getSubmissions().find((item) => Number(item.id) === id);
+  if (!record) return res.status(404).json({ error: 'Заявка не найдена' });
+  return res.json({
+    success: true,
+    submission: {
+      id: record.id,
+      status: normalizeSubmissionStatus(record.status),
+      statusLabel: statusLabel(record.status),
+      createdAt: record.createdAt || '',
+      city: normalizeReportFormCity(record.city || ''),
+      machineNumber: record.machineNumber || '',
+      category: record.category || '',
+    },
+  });
+});
+
 router.get('/report-form/statuses', (_req, res) => {
   res.json({ statuses: SUBMISSION_STATUSES.map((value) => ({ value, label: statusLabel(value) })) });
 });

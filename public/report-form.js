@@ -6,6 +6,7 @@ const MACHINE_LOOKUP_ENDPOINT = '/api/public/report-form/machine-lookup';
 const DUPLICATE_CHECK_ENDPOINT = '/api/public/report-form/duplicates';
 const REPORT_FORM_DRAFT_KEY = 'report-form:draft:v2';
 const SUBMIT_ENDPOINTS = ['/api/public/report-form/submit'];
+const STATUS_ENDPOINT = '/api/public/report-form/status';
 const MAX_REPORT_PHOTOS = 5;
 const MAX_REPORT_PHOTO_SIZE = 50 * 1024 * 1024;
 const REPORT_FORM_SUBMIT_TIMEOUT_MS = 5 * 60 * 1000;
@@ -51,6 +52,9 @@ const commentLabel = document.getElementById('commentLabel');
 const commentCounter = document.getElementById('commentCounter');
 const progressPercent = document.getElementById('rfProgressPercent');
 const progressText = document.getElementById('rfProgressText');
+const statusCheckId = document.getElementById('statusCheckId');
+const statusCheckBtn = document.getElementById('statusCheckBtn');
+const statusCheckResult = document.getElementById('statusCheckResult');
 let selectedReportPhotos = [];
 
 function setHidden(element, hidden) {
@@ -287,6 +291,27 @@ function updateProgress() {
     if (progressPercent) progressPercent.textContent = `${percent}%`;
     if (progressText) progressText.textContent = `${displayFilled} из ${total} полей`;
     document.documentElement.style.setProperty('--rf-progress', `${percent}%`);
+}
+
+
+function statusResultText(item = {}) {
+    const created = item.createdAt ? new Date(item.createdAt).toLocaleString('ru-RU') : 'дата не указана';
+    return `Заявка №${item.id}: ${item.statusLabel || item.status || 'статус неизвестен'} · ${item.category || 'категория не указана'} · аппарат ${item.machineNumber || 'не указан'} · создана ${created}`;
+}
+
+async function checkSubmissionStatus() {
+    const id = String(statusCheckId?.value || '').trim();
+    if (!statusCheckResult || !id) return;
+    statusCheckResult.textContent = 'Проверяем статус...';
+    statusCheckResult.classList.remove('is-hidden', 'is-error');
+    try {
+        const { ok, data } = await ReportFormApi.requestJson(`${STATUS_ENDPOINT}/${encodeURIComponent(id)}`);
+        if (!ok) throw new Error(data.error || 'Заявка не найдена');
+        statusCheckResult.textContent = statusResultText(data.submission || {});
+    } catch (error) {
+        statusCheckResult.textContent = error?.message || 'Не удалось проверить статус заявки';
+        statusCheckResult.classList.add('is-error');
+    }
 }
 
 async function init() {
@@ -665,6 +690,8 @@ onlineYes?.addEventListener('change', () => { updateVoblerMode(); saveDraft(); }
 onlineNo?.addEventListener('change', () => { updateVoblerMode(); saveDraft(); });
 if (retryConfig) retryConfig.addEventListener('click', init);
 if (clearDraftNotice) clearDraftNotice.addEventListener('click', clearRestoredDraftForm);
+if (statusCheckBtn) statusCheckBtn.addEventListener('click', checkSubmissionStatus);
+if (statusCheckId) statusCheckId.addEventListener('keydown', (event) => { if (event.key === 'Enter') checkSubmissionStatus(); });
 updateCommentCounter();
 updateProgress();
 init();
