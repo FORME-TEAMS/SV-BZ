@@ -297,11 +297,14 @@ async function updateSubmissionStatus(id, status, select){
 
 
 async function updateSubmissionDetails(id, currentAssignee = '', currentNote = ''){
-  const assignee = window.prompt('Ответственный', currentAssignee) ?? currentAssignee;
+  const assignee = window.prompt('Ответственный / Telegram @tag', currentAssignee) ?? currentAssignee;
   const adminNote = window.prompt('Внутренняя заметка', currentNote) ?? currentNote;
-  const { ok, data } = await ReportFormApi.requestJson(`/api/report-form/submissions/${id}/details`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ assignee, adminNote }) });
+  const mentionReason = window.prompt('Причина призыва в Telegram (оставьте пустым, чтобы не отправлять)', '') || '';
+  const { ok, data } = await ReportFormApi.requestJson(`/api/report-form/submissions/${id}/details`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ assignee, adminNote, mentionReason }) });
   if(!ok){ showToast('Не удалось сохранить детали: ' + (data.error || 'Ошибка запроса'), true); return; }
-  showToast('Детали заявки сохранены');
+  const notification = data.notification || {};
+  const suffix = mentionReason ? (notification.sent ? ' и призыв отправлен в Telegram' : notification.skipped ? ' (Telegram не настроен)' : ' (Telegram не отправлен)') : '';
+  showToast(`Детали заявки сохранены${suffix}`);
   await loadRows();
 }
 

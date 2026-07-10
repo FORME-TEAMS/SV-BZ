@@ -10,6 +10,7 @@ const { canAccessCity, cityScopeForQuery, filterRowsByUserCity } = require('../s
 const { DEFAULT_CITY_SCOPE, cityFolderCode, listCities, normalizeCityName, cityKey } = require('../services/cityDirectory');
 const { getVendingsIndex } = require('../services/vendingsIndexService');
 const { buildCityValueDiagnostics } = require('../services/cityDiagnostics');
+const { sendReportFormAssigneeMention } = require('../services/telegramService');
 
 const router = express.Router();
 const dataDir = path.join(process.cwd(), 'data');
@@ -246,6 +247,21 @@ async function denyReportCity(req, res, city, submissionId = '') {
   recordCityScopeDenied({ module: 'report-form', route, city, user: auditUser(req) });
   await logAudit({ entityType: 'security', entityId: submissionId || 'report_form_city_scope', action: 'city_scope_denied', createdBy: auditUser(req), after: { module: 'report-form', route, city, submissionId, cityScope, cityScopeLabel: cityScopeLabel(cityScope) } });
   return res.status(403).json({ error: 'Нет доступа к городу заявки' });
+}
+
+
+async function notifyReportFormAssignee(record = {}, { reason = '', by = '' } = {}) {
+  const cleanReason = String(reason || '').trim();
+  if (!cleanReason) return { skipped: true, reason: 'empty_reason' };
+  try {
+    const result = await sendReportFormAssigneeMention(record, { reason: cleanReason, by });
+    await logAudit({ entityType: 'report_form_submission', entityId: record.id || 'unknown', action: 'telegram_assignee_mention', createdBy: by, after: { reason: cleanReason, assignee: record.assignee || '', notification: result } });
+    return result;
+  } catch (error) {
+    const result = { sent: false, error: error.message || 'Telegram send failed' };
+    await logAudit({ entityType: 'report_form_submission', entityId: record.id || 'unknown', action: 'telegram_assignee_mention_failed', createdBy: by, after: { reason: cleanReason, assignee: record.assignee || '', error: result.error } });
+    return result;
+  }
 }
 
 async function auditPublicSubmit(req, action, after = {}) {
@@ -661,6 +677,8 @@ router.patch('/report-form/submissions/:id/details', async (req,res)=>{
   const submissionId = Number(req.params.id);
   if (!Number.isFinite(submissionId) || submissionId <= 0) return res.status(400).json({ error: 'Некорректный id' });
   const details = { assignee: String(req.body?.assignee || '').trim(), adminNote: String(req.body?.adminNote || '').trim() };
+  const mentionReason = String(req.body?.mentionReason || '').trim();
+  if (mentionReason && !details.assignee) return res.status(400).json({ error: 'Укажите ответственного для призыва в Telegram' });
   if (await reportFormDb.isReady()) {
     const before = await reportFormDb.getSubmissionById(submissionId);
     if (!before) return res.status(404).json({ error: 'Заявка не найдена' });
@@ -668,7 +686,8 @@ router.patch('/report-form/submissions/:id/details', async (req,res)=>{
     const updated = await reportFormDb.updateSubmissionDetails(submissionId, details);
     if (!updated) return res.status(404).json({ error: 'Заявка не найдена' });
     await logAudit({ entityType: 'report_form_submission', entityId: submissionId, action: 'update_details', createdBy: auditUser(req), before, after: updated });
-    return res.json({ success: true, item: updated });
+    const notification = mentionReason ? await notifyReportFormAssignee(updated, { reason: mentionReason, by: auditUser(req) }) : { skipped: true, reason: 'empty_reason' };
+    return res.json({ success: true, item: updated, notification });
   }
   const rows = getSubmissions();
   const target = rows.find((r) => Number(r.id) === submissionId);
@@ -680,7 +699,8 @@ router.patch('/report-form/submissions/:id/details', async (req,res)=>{
   target.updatedAt = new Date().toISOString();
   writeJson(submissionsPath, rows);
   await logAudit({ entityType: 'report_form_submission', entityId: submissionId, action: 'update_details', createdBy: auditUser(req), before, after: target });
-  return res.json({ success: true, item: target });
+  const notification = mentionReason ? await notifyReportFormAssignee(target, { reason: mentionReason, by: auditUser(req) }) : { skipped: true, reason: 'empty_reason' };
+  return res.json({ success: true, item: target, notification });
 });
 
 router.delete('/report-form/submissions/:id', async (req,res)=>{
