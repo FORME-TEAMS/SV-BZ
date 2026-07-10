@@ -6,6 +6,7 @@ const { getPool } = require('./db');
 const { pickLatestVendingsFile } = require('./vendingsFileService');
 const { getVendingsIndex } = require('./vendingsIndexService');
 const { cityFolderCode, listCities, resolveCity } = require('./cityDirectory');
+const { buildTasksPolygonStats } = require('./tasksPolygonStats');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
@@ -19,7 +20,7 @@ const EXCLUDED_MACHINE_PREFIX_LABEL = 'ldx/LDX/nas_rus';
 const EXCLUDED_VENDING_TYPES = ['ldx', 'nas_rus'];
 const EXCLUDED_TAXI_KEYWORDS = ['такси', 'taxi'];
 const EXCLUDED_AVAILABILITY_KEYWORDS = ['вэб арена', 'veb arena', 'web arena'];
-const EXCLUDED_STATS_LOCATION_KEYWORDS = ['ммнкц им с п боткина', 'московский многопрофильный научно клинический центр им с п боткина', 'семья мерман', 'синергия сокол'];
+const EXCLUDED_STATS_LOCATION_KEYWORDS = ['ммнкц им с п боткина', 'московский многопрофильный научно клинический центр им с п боткина', 'семья мерман', 'синергия сокол', 'зарядная станция для курьеров'];
 const NRP_COMMERCE_FRANCHISEE = 'нрп коммерция';
 const VENDINGS_PARSE_CACHE_LIMIT = Number(process.env.POLYGON_STATS_VENDINGS_PARSE_CACHE_LIMIT || 6);
 const vendingsParseCache = new Map();
@@ -75,8 +76,7 @@ function calculateDustPercent(totalCells, freeCells, explicitValue = '') {
 }
 
 function resolveVendingsDataDir(dataDir = DEFAULT_DATA_DIR) {
-  const baseName = path.basename(dataDir);
-  return knownCityDirCodes().has(baseName) ? path.dirname(dataDir) : dataDir;
+  return dataDir;
 }
 
 function pickVendingsFile(dataDir = DEFAULT_DATA_DIR) {
@@ -386,6 +386,8 @@ function parseVendingsForPolygonStats(filePath, { now = new Date(), includeRawVa
   const freeIdx = findHeaderIndex(headers, [/freecellscount/, /free cells count/, /пуст.*ячеек/, /свободн.*ячеек/, /free.*cell/], 5);
   const dustIdx = findHeaderIndex(headers, [/запыл/, /dust/, /fill.*percent/, /filled.*percent/, /occupancy.*percent/, /процент.*заполн/], -1);
   const disconnectionsIdx = findHeaderIndex(headers, [/^disconnections$/, /отключ/, /disconnect/], -1);
+  const openTimeIdx = findHeaderIndex(headers, [/locationopentime/, /open.*time/, /время.*откры/, /открыт.*с/], -1);
+  const closeTimeIdx = findHeaderIndex(headers, [/locationclosetime/, /close.*time/, /время.*закры/, /закрыт.*в|до/], -1);
   const hiddenIdx = findHeaderIndex(headers, [/^hidden$/, /скрыт/], -1);
   const franchiseeIdx = findHeaderIndex(headers, [/^franchiseename$/, /franchisee.*name/, /франчайз/, /партнер/], -1);
 
@@ -405,6 +407,8 @@ function parseVendingsForPolygonStats(filePath, { now = new Date(), includeRawVa
       name: nameIdx >= 0 && nameIdx !== placeIdx ? normalizeText(cells[nameIdx]) : '',
       vendingType: vendingTypeIdx >= 0 ? normalizeText(cells[vendingTypeIdx]) : '',
       franchiseeName: franchiseeIdx >= 0 ? normalizeText(cells[franchiseeIdx]) : '',
+      locationOpenTime: openTimeIdx >= 0 ? normalizeText(cells[openTimeIdx]) : '',
+      locationCloseTime: closeTimeIdx >= 0 ? normalizeText(cells[closeTimeIdx]) : '',
       status,
       lat: normalizeNumber(cells[latIdx]),
       lon: normalizeNumber(cells[lonIdx]),
@@ -439,6 +443,7 @@ function machineVisibilityReason(row, nrpDisplayNumbers = null) {
 }
 
 function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', includeMachines = true, now = new Date(), machinesLimit = 1000, nrpDisplayNumbers = null } = {}) {
+  const sourceDataDir = dataDir;
   dataDir = resolveCityDataDir(dataDir, city);
   polygonsDir = resolveCityPolygonsDir(polygonsDir, dataDir, city);
   const resolvedCity = resolveCity(city || 'Москва');
@@ -516,6 +521,17 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   const configuredLimit = Number(machinesLimit);
   const machineListLimit = hasSelectedPolygon || configuredLimit <= 0 ? viewMachines.length : configuredLimit;
   const responseMachines = viewMachines.slice(0, machineListLimit);
+  let tasksByPolygon = {};
+  let taskStatsTotals = null;
+  try {
+    const taskStats = buildTasksPolygonStats({ dataDir: sourceDataDir, polygonsDir, city: resolvedCity, now });
+    tasksByPolygon = taskStats.byPolygon || {};
+    taskStatsTotals = taskStats;
+  } catch (error) {
+    taskStatsTotals = { error: error.message, byPolygon: {}, totals: { openTasks: 0, averageAgeDays: 0, minAgeDays: 0, maxAgeDays: 0, totalAgeDays: 0 }, source: { totalOpenTasks: 0, missingVendings: 0, outsidePolygons: 0 } };
+  }
+
+  const emptyTaskStats = { openTasks: 0, averageAgeDays: 0, minAgeDays: 0, maxAgeDays: 0, totalAgeDays: 0 };
   const polygonBreakdown = Array.from(polygonBuckets.values()).map((bucket) => {
     const bucketTotal = bucket.totalCount;
     const bucketAvailabilityTotal = bucket.availabilityMachines.length;
@@ -537,10 +553,13 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
         full: bucketFull,
         fullPercent: percent(bucketFull, bucketTotal),
         critical: bucketEmpty + bucketFull + bucketNotResponding,
-        notRespondingSources: notRespondingSourceStats(bucket.sourceRows, nrpDisplayNumbers)
+        notRespondingSources: notRespondingSourceStats(bucket.sourceRows, nrpDisplayNumbers),
+        tasks: tasksByPolygon[bucket.polygon] || emptyTaskStats
       }
     };
   }).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru'));
+
+  const selectedTaskStats = selectedPolygon ? (tasksByPolygon[selectedPolygon.name] || emptyTaskStats) : (taskStatsTotals?.totals || emptyTaskStats);
 
   const result = {
     city: resolvedCity,
@@ -570,7 +589,9 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
       excluded,
       notRespondingSources,
       nrpPolygonScope,
-      nrpInfo
+      nrpInfo,
+      taskStats: selectedTaskStats,
+      taskStatsSource: taskStatsTotals?.source || {}
     }
   };
   if (!includeMachines) return result;

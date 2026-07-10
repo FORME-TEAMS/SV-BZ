@@ -7,9 +7,9 @@ const { getVendingsIndex, rebuildVendingsIndex, vendingsIndexDiagnostics } = req
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vendings-index-'));
 const disconnections = JSON.stringify([{ disconnection_time: '2026-06-18T00:00:00.000Z' }]).replace(/"/g, '""');
 fs.writeFileSync(path.join(dir, 'vendings.csv'), [
-  'DisplayNumber,PlaceName,Address,Status,LocationLatitude,LocationLongitude,CellsTotal,FreeCellsCount,VendingType,Hidden,Disconnections',
-  `1001,Точка 1,Адрес 1,ok,55.75,37.61,10,0,coffee,false,`,
-  `1002,@Скрытая,Адрес 2,not_responding,55.76,37.62,10,10,snack,true,"${disconnections}"`
+  'DisplayNumber,PlaceName,Address,Status,LocationLatitude,LocationLongitude,CellsTotal,FreeCellsCount,VendingType,Hidden,LocationOpenTime,LocationCloseTime,Disconnections',
+  `1001,Точка 1,Адрес 1,ok,55.75,37.61,10,0,coffee,false,09:00,22:00,`,
+  `1002,@Скрытая,Адрес 2,not_responding,55.76,37.62,10,10,snack,true,10:00,18:00,"${disconnections}"`
 ].join('\n'));
 
 const now = new Date('2026-06-20T12:00:00.000Z');
@@ -22,6 +22,8 @@ assert.ok(index.metadata.indexedAt);
 assert.ok(Number.isFinite(index.metadata.durationMs));
 assert.strictEqual(index.byDisplayNumber.get('1001').isFull, true);
 assert.strictEqual(index.byDisplayNumber.get('1002').status, 'not_responding');
+assert.strictEqual(index.byDisplayNumber.get('1002').locationOpenTime, '10:00');
+assert.strictEqual(index.byDisplayNumber.get('1002').locationCloseTime, '18:00');
 assert.strictEqual(index.byDisplayNumber.get('1002').isHiddenInVendings, true);
 assert.strictEqual(index.byDisplayNumber.get('1002').isOfflineOver24h, true);
 

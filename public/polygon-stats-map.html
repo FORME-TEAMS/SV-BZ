@@ -12,7 +12,7 @@
       <div>
         <p class="public-map-kicker">Общедоступная карта</p>
         <h1>Карта аппаратов по состоянию</h1>
-        <p>Выберите город, полигон и состояние аппаратов. Для фильтра «Не в сети > 24ч без NRP» показываем аппараты, которые не в сети больше 24 часов и которых нет в базе NRP.</p>
+        <p>Выберите город, полигон и состояние аппаратов. Для фильтра «Не в сети > 24ч без NRP» показываем аппараты, которые не в сети больше 24 часов и которых нет в базе NRP на сайте.</p>
       </div>
       <span id="publicPolygonMapStatus" class="nrp-table-status" role="status" aria-live="polite">Загружаем...</span>
     </section>
@@ -27,6 +27,7 @@
         <select id="publicPolygonMapState" class="app-mobile-select">
           <option value="offline">Не в сети &gt; 24ч без NRP</option>
           <option value="vobler">Воблер</option>
+          <option value="sim">Замена СИМ</option>
           <option value="full">Полные</option>
           <option value="empty">Пустые</option>
           <option value="problem">Проблемные</option>
@@ -39,7 +40,7 @@
     </section>
     <section class="public-polygon-map-card">
       <div id="publicPolygonMap" class="public-polygon-map" role="img" aria-label="Публичная карта аппаратов"></div>
-      <div class="polygon-stats-map-legend"><span><i class="is-empty"></i>Пустые</span><span><i class="is-full"></i>Полные</span><span><i class="is-partial"></i>Частично</span><span><i class="is-offline"></i>Не в сети &gt; 24ч без NRP</span><span><i class="is-vobler"></i>Воблер</span></div>
+      <div class="polygon-stats-map-legend"><span><i class="is-empty"></i>Пустые</span><span><i class="is-full"></i>Полные</span><span><i class="is-partial"></i>Частично</span><span><i class="is-offline"></i>Не в сети &gt; 24ч без NRP</span><span><i class="is-offline-closed"></i>Не в сети, заведение закрыто</span><span><i class="is-vobler"></i>Воблер</span><span><i class="is-sim"></i>Замена СИМ</span></div>
     </section>
   </main>
 <script src="https://api-maps.yandex.ru/2.1/?apikey=af322294-4703-4231-9453-02793a8f897c&lang=ru_RU" type="text/javascript"></script>

@@ -195,6 +195,19 @@ async function loadCfg(){
   const fioByCity = data.fioOptionsByCity || {};
   renderFioCityEditors(data.cityOptions || [], fioByCity, data.fioOptions || []);
   cats.value=(data.categoryOptions||[]).join('\n');
+  const offlineReasons = document.getElementById('offlineReasons');
+  if (offlineReasons) offlineReasons.value = (data.offlineReasonOptions || []).join('\n');
+  const categoryRules = document.getElementById('categoryRules');
+  if (categoryRules) categoryRules.value = JSON.stringify(data.categoryRules || {}, null, 2);
+  const formDisabled = document.getElementById('formDisabled');
+  if (formDisabled) formDisabled.checked = Boolean(data.isDisabled);
+  const maintenance = data.maintenance || {};
+  const maintenanceTitle = document.getElementById('maintenanceTitle');
+  const maintenanceMessage = document.getElementById('maintenanceMessage');
+  const maintenanceUntil = document.getElementById('maintenanceUntil');
+  if (maintenanceTitle) maintenanceTitle.value = maintenance.title || '';
+  if (maintenanceMessage) maintenanceMessage.value = maintenance.message || '';
+  if (maintenanceUntil) maintenanceUntil.value = maintenance.until ? String(maintenance.until).slice(0, 16) : '';
   const citySelect = document.getElementById('cityFilter');
   if (citySelect) {
     const [cityData, meData] = await Promise.all([
@@ -249,10 +262,11 @@ async function loadRows(){
     setRowsLoadingState(false);
     return loadRows();
   }
-  t.innerHTML='<tr><th>Дата</th><th>Статус</th><th>Город</th><th>ФИО</th><th>Аппарат</th><th>Категория</th><th>В сети</th><th>Описание</th><th>Фото</th><th></th></tr>'+(items.map(r=>`<tr><td>${esc(new Date(r.createdAt).toLocaleString('ru-RU'))}</td><td><select class="adm-select" data-status-id="${r.id}" data-previous-status="${r.status || 'new'}" aria-label="Статус заявки">${statusOptions(r.status || 'new')}</select></td><td>${renderCityBadge(r.city)}</td><td>${esc(r.fio)}</td><td>${esc(r.machineNumber)}</td><td>${esc(r.category)}</td><td>${esc(r.online)}</td><td>${esc(r.description)}</td><td class="adm-photos">${(r.photos||[]).map(p=>`<a href="#" class="photo-link" data-photo="${encodeURIComponent(p)}">Фото</a>`).join('')}</td><td><button class="adm-btn adm-btn-danger" data-del="${r.id}" type="button">Удалить</button></td></tr>`).join(''));
-  if (!items.length) t.innerHTML += `<tr><td colspan="10"><div class="adm-empty">${cityFilter ? `Нет данных по городу ${esc(cityFilter)} и текущим фильтрам` : 'Нет данных по доступным городам и текущим фильтрам'}</div></td></tr>`;
+  t.innerHTML='<tr><th>Дата</th><th>Статус</th><th>Ответственный</th><th>Заметка</th><th>Город</th><th>ФИО</th><th>Аппарат</th><th>Категория</th><th>В сети</th><th>Описание</th><th>Фото</th><th></th></tr>'+(items.map(r=>`<tr><td>${esc(new Date(r.createdAt).toLocaleString('ru-RU'))}</td><td><select class="adm-select" data-status-id="${r.id}" data-previous-status="${r.status || 'new'}" aria-label="Статус заявки">${statusOptions(r.status || 'new')}</select></td><td>${esc(r.assignee || '—')}</td><td>${esc(r.adminNote || '')}</td><td>${renderCityBadge(r.city)}</td><td>${esc(r.fio)}</td><td>${esc(r.machineNumber)}</td><td>${esc(r.category)}</td><td>${esc(r.online)}</td><td>${esc(r.description)}</td><td class="adm-photos">${(r.photos||[]).map(p=>`<a href="#" class="photo-link" data-photo="${encodeURIComponent(p)}">Фото</a>`).join('')}</td><td><button class="adm-btn adm-btn-light" data-details="${r.id}" data-assignee="${esc(r.assignee || '')}" data-note="${esc(r.adminNote || '')}" type="button">Детали</button><button class="adm-btn adm-btn-danger" data-del="${r.id}" type="button">Удалить</button></td></tr>`).join(''));
+  if (!items.length) t.innerHTML += `<tr><td colspan="12"><div class="adm-empty">${cityFilter ? `Нет данных по городу ${esc(cityFilter)} и текущим фильтрам` : 'Нет данных по доступным городам и текущим фильтрам'}</div></td></tr>`;
   renderCategoryStats(items);
   t.querySelectorAll('[data-del]').forEach(btn=>btn.addEventListener('click', ()=>deleteSubmission(btn.dataset.del)));
+  t.querySelectorAll('[data-details]').forEach(btn=>btn.addEventListener('click', ()=>updateSubmissionDetails(btn.dataset.details, btn.dataset.assignee || '', btn.dataset.note || '')));
   t.querySelectorAll('[data-status-id]').forEach(select=>select.addEventListener('change', ()=>updateSubmissionStatus(select.dataset.statusId, select.value, select)));
   const pageSizeSafe2 = Number(document.getElementById('pageSize')?.value || 20);
   setRowsLoadingState._isLastPage = items.length < pageSizeSafe2;
@@ -279,6 +293,19 @@ async function updateSubmissionStatus(id, status, select){
     showToast(`Статус заявки: ${statusLabel(status)}`);
   }
   if (select) select.disabled = false;
+}
+
+
+async function updateSubmissionDetails(id, currentAssignee = '', currentNote = ''){
+  const assignee = window.prompt('Ответственный / Telegram @tag', currentAssignee) ?? currentAssignee;
+  const adminNote = window.prompt('Внутренняя заметка', currentNote) ?? currentNote;
+  const mentionReason = window.prompt('Причина призыва в Telegram (оставьте пустым, чтобы не отправлять)', '') || '';
+  const { ok, data } = await ReportFormApi.requestJson(`/api/report-form/submissions/${id}/details`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ assignee, adminNote, mentionReason }) });
+  if(!ok){ showToast('Не удалось сохранить детали: ' + (data.error || 'Ошибка запроса'), true); return; }
+  const notification = data.notification || {};
+  const suffix = mentionReason ? (notification.sent ? ' и призыв отправлен в Telegram' : notification.skipped ? ' (Telegram не настроен)' : ' (Telegram не отправлен)') : '';
+  showToast(`Детали заявки сохранены${suffix}`);
+  await loadRows();
 }
 
 async function deleteSubmission(id){
@@ -346,9 +373,16 @@ saveCfg.addEventListener('click', async()=>{
   if (isSavingConfig) return;
   isSavingConfig = true;
   saveCfg.disabled = true;
+  let parsedCategoryRules = {};
+  try { parsedCategoryRules = JSON.parse(document.getElementById('categoryRules')?.value || '{}'); }
+  catch (_error) { showToast('Правила категорий должны быть валидным JSON', true); isSavingConfig = false; saveCfg.disabled = false; return; }
   const payload={
     fioOptionsByCity: collectFioOptionsByCity(),
-    categoryOptions: listFromTextarea(cats)
+    categoryOptions: listFromTextarea(cats),
+    offlineReasonOptions: listFromTextarea(document.getElementById('offlineReasons')),
+    categoryRules: parsedCategoryRules,
+    maintenance: { title: document.getElementById('maintenanceTitle')?.value || '', message: document.getElementById('maintenanceMessage')?.value || '', until: document.getElementById('maintenanceUntil')?.value || '' },
+    isDisabled: Boolean(document.getElementById('formDisabled')?.checked)
   };
   const { ok, data } = await ReportFormApi.requestJson('/api/report-form/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   if (!ok) {

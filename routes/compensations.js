@@ -13,6 +13,7 @@ const { findVendor } = require('../services/vendorMap');
 const router = express.Router();
 
 const REASONS = ['NRP', 'Почасовая оплата', 'Чеки', 'Стажировка', 'Аренда', 'Переклейка', 'Модульный ремонт', 'Обновление ПО', 'QR', 'Добавление ПБ', 'Воблер'];
+const ENTRY_TYPES = { compensation: 'Компенсация', adjustment: 'Корректировка' };
 const SPECIALIZATIONS = ['Мувер МСК', 'Инженер МСК', 'Инженер IOT', 'Супервайзер МСК', 'Курьер'];
 
 let compensationsTablePromise = null;
@@ -97,6 +98,16 @@ function addCityScopeWhere(req, conditions, params, query = {}) {
   }
 }
 
+
+function normalizeEntryType(value) {
+  const raw = String(value || '').trim().toLowerCase();
+  return raw === 'adjustment' || raw === 'корректировка' ? 'adjustment' : 'compensation';
+}
+
+function entryTypeLabel(value) {
+  return ENTRY_TYPES[normalizeEntryType(value)] || ENTRY_TYPES.compensation;
+}
+
 function normalizeMoney(value) {
   const num = Number(String(value || '').replace(',', '.'));
   return Number.isFinite(num) ? Math.round(num * 100) / 100 : NaN;
@@ -115,6 +126,7 @@ async function ensureCompensationsTable() {
         reason VARCHAR(128) NOT NULL,
         specialization VARCHAR(128) NOT NULL,
         amount DECIMAL(12,2) NOT NULL,
+        entry_type VARCHAR(32) NOT NULL DEFAULT 'compensation',
         city VARCHAR(128) NOT NULL DEFAULT 'Москва',
         created_by VARCHAR(128) NOT NULL DEFAULT '',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -137,6 +149,10 @@ async function ensureCompensationsTable() {
       if (!cityColumns.length) {
         await pool.query("ALTER TABLE compensations ADD COLUMN city VARCHAR(128) NOT NULL DEFAULT 'Москва' AFTER amount");
       }
+      const [typeColumns] = await pool.query("SHOW COLUMNS FROM compensations LIKE 'entry_type'");
+      if (!typeColumns.length) {
+        await pool.query("ALTER TABLE compensations ADD COLUMN entry_type VARCHAR(32) NOT NULL DEFAULT 'compensation' AFTER amount");
+      }
       // created_by is expected to exist in modern schema; skip runtime migration check
     })().catch((error) => {
       compensationsTablePromise = null;
@@ -150,7 +166,7 @@ async function ensureCompensationsTable() {
 
 async function getCompensationById(pool, id) {
   const [rows] = await pool.query(
-    `SELECT id, compensation_date, fio, reason, specialization, amount, city, created_at, updated_at
+    `SELECT id, compensation_date, fio, reason, specialization, amount, entry_type, city, created_at, updated_at
      FROM compensations
      WHERE id = ?`,
     [id]
@@ -166,6 +182,8 @@ function mapRecord(row) {
     reason: row.reason,
     specialization: row.specialization,
     amount: Number(row.amount || 0),
+    entryType: normalizeEntryType(row.entry_type),
+    entryTypeLabel: entryTypeLabel(row.entry_type),
     city: normalizeCompensationCity(row.city),
     createdBy: row.created_by || '',
     createdAt: row.created_at,
@@ -185,12 +203,14 @@ function buildEmployeeCategorySummary(records) {
         city: record.city,
         specialization: record.specialization,
         categories: Object.fromEntries(REASONS.map(reason => [reason, 0])),
+        entryTypes: new Set(),
         totalAmount: 0,
         count: 0
       });
     }
 
     const employee = employeesMap.get(employeeKey);
+    employee.entryTypes.add(entryTypeLabel(record.entryType));
     if (Object.prototype.hasOwnProperty.call(employee.categories, record.reason)) {
       employee.categories[record.reason] += record.amount;
     }
@@ -198,7 +218,7 @@ function buildEmployeeCategorySummary(records) {
     employee.count += 1;
   }
 
-  return Array.from(employeesMap.values()).sort((a, b) => b.totalAmount - a.totalAmount || a.fio.localeCompare(b.fio));
+  return Array.from(employeesMap.values()).map((employee) => ({ ...employee, entryTypes: Array.from(employee.entryTypes).join(', ') || ENTRY_TYPES.compensation })).sort((a, b) => b.totalAmount - a.totalAmount || a.fio.localeCompare(b.fio));
 }
 
 function formatCsvMoney(value) {
@@ -206,7 +226,7 @@ function formatCsvMoney(value) {
 }
 
 function buildCompensationsCsv(employees, cityMeta = {}) {
-  const headers = ['applied_city_scope', 'applied_city_filter', 'ФИО', 'Вендор', 'Город', 'Роль', ...REASONS, 'Итого'];
+  const headers = ['applied_city_scope', 'applied_city_filter', 'ФИО', 'Вендинг пользователя', 'Город', 'Роль', 'Тип', ...REASONS, 'Итого'];
   const totals = Object.fromEntries(REASONS.map(reason => [reason, 0]));
   let grandTotal = 0;
   const rows = [];
@@ -223,6 +243,7 @@ function buildCompensationsCsv(employees, cityMeta = {}) {
       findVendor(employee.fio) || '',
       employee.city || 'Москва',
       employee.specialization,
+      employee.entryTypes || ENTRY_TYPES.compensation,
       ...REASONS.map(reason => formatCsvMoney(employee.categories[reason] || 0)),
       formatCsvMoney(employee.totalAmount)
     ]);
@@ -232,6 +253,7 @@ function buildCompensationsCsv(employees, cityMeta = {}) {
     cityMeta.cityScopeLabel || 'Все города',
     cityMeta.cityFilter || '',
     'Итого',
+    '',
     '',
     '',
     '',
@@ -245,7 +267,7 @@ function buildCompensationsCsv(employees, cityMeta = {}) {
 
 router.get('/meta', (req, res) => {
   const cityMeta = compensationCityMeta(req, req.query);
-  res.json({ reasons: REASONS, specializations: SPECIALIZATIONS, cities: allowedCities(req), ...cityMeta });
+  res.json({ reasons: REASONS, entryTypes: ENTRY_TYPES, specializations: SPECIALIZATIONS, cities: allowedCities(req), ...cityMeta });
 });
 
 router.get('/people', async (req, res) => {
@@ -290,7 +312,7 @@ router.get('/stats', async (req, res) => {
     const params = [from, to];
     addCityScopeWhere(req, conditions, params, req.query);
     const [rows] = await pool.query(
-      `SELECT c.id, c.compensation_date, c.fio, c.reason, c.specialization, c.amount, c.city,
+      `SELECT c.id, c.compensation_date, c.fio, c.reason, c.specialization, c.amount, c.entry_type, c.city,
               c.created_at, c.updated_at,
               COALESCE(NULLIF(c.created_by, ''), (
                 SELECT al.created_by
@@ -360,7 +382,7 @@ router.get('/download', async (req, res) => {
     const params = [from, to];
     addCityScopeWhere(req, conditions, params, req.query);
     const [rows] = await pool.query(
-      `SELECT id, compensation_date, fio, reason, specialization, amount, city, created_at, updated_at
+      `SELECT id, compensation_date, fio, reason, specialization, amount, entry_type, city, created_at, updated_at
        FROM compensations
        WHERE ${conditions.join(' AND ')}
        ORDER BY fio ASC, specialization ASC, reason ASC`,
@@ -390,9 +412,10 @@ router.post('/', async (req, res) => {
     const reason = (payload.reason || '').trim();
     const specialization = (payload.specialization || '').trim();
     const amount = normalizeMoney(payload.amount);
+    const entryType = normalizeEntryType(payload.entryType || payload.type);
     const city = normalizeCompensationCity(payload.city, defaultCity(req));
 
-    if (!date || !fio || !reason || !specialization || !Number.isFinite(amount) || amount <= 0) {
+    if (!date || !fio || !reason || !specialization || !Number.isFinite(amount) || amount === 0) {
       return res.status(400).json({ error: 'Дата, ФИО, сумма, причина и специализация обязательны' });
     }
     if (!REASONS.includes(reason)) return res.status(400).json({ error: 'Некорректная причина компенсации' });
@@ -405,12 +428,12 @@ router.post('/', async (req, res) => {
 
     const pool = await ensureCompensationsTable();
     const [result] = await pool.query(
-      'INSERT INTO compensations (compensation_date, fio, reason, specialization, amount, city, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [date, fio, reason, specialization, amount, city, auditUser(req)]
+      'INSERT INTO compensations (compensation_date, fio, reason, specialization, amount, entry_type, city, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [date, fio, reason, specialization, amount, entryType, city, auditUser(req)]
     );
 
     const [rows] = await pool.query(
-      'SELECT id, compensation_date, fio, reason, specialization, amount, city, created_at, updated_at FROM compensations WHERE id = ?',
+      'SELECT id, compensation_date, fio, reason, specialization, amount, entry_type, city, created_at, updated_at FROM compensations WHERE id = ?',
       [result.insertId]
     );
     const record = mapRecord(rows[0]);

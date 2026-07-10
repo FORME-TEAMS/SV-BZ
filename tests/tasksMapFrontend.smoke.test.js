@@ -23,6 +23,7 @@ assert.ok(js.includes('/api/tasks-map/tasks?'), 'frontend should request tasks e
 assert.ok(js.includes("params.set('taskType', taskType)"), 'frontend should pass task type filter');
 const routeSource = fs.readFileSync('routes/tasksMap.js', 'utf8');
 assert.ok(!routeSource.includes('hiddenNrp'), 'backend should not hide tasks by NRP');
+assert.ok(fs.readFileSync('services/tasksPolygonStats.js', 'utf8').includes('buildTasksPolygonStats'), 'task polygon stats service should exist');
 assert.ok(routeSource.includes('resolveCityDataDir'), 'backend should resolve city-specific vendings directories');
 assert.ok(routeSource.includes('vendingsByStation(req, city)'), 'backend should pick vendings for the selected city');
 assert.ok(js.includes('new ymaps.Placemark'), 'frontend should render Yandex map markers');

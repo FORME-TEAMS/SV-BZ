@@ -583,6 +583,12 @@ app.get('/polygon-stats-map', (req, res) => {
 app.get('/tasks-map', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'tasks-map.html'));
 });
+app.get('/air-tasks-map', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'air-tasks-map.html'));
+});
+app.get('/air-polygon-stats', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'air-polygon-stats.html'));
+});
 
 app.get('/polygon-machine-filter', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'polygon-machine-filter.html'));

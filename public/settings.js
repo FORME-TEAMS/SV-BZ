@@ -553,6 +553,112 @@ byId('zonesBody')?.addEventListener('click', (event) => {
   if (button) deleteZone({ currentTarget: button });
 });
 
+
+let markerLayers = [];
+
+function setMarkerLayersMessage(text, type = '') {
+  const el = byId('markerLayersMessage');
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = `settings-message ${type}`.trim();
+}
+
+function markerLayerId(label = '') {
+  return String(label || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || `layer-${Date.now()}`;
+}
+
+function markerLayerRows() {
+  return markerLayers.map((layer, index) => `
+    <tr data-marker-layer-index="${index}">
+      <td><input data-marker-field="enabled" type="checkbox" ${layer.enabled !== false ? 'checked' : ''} aria-label="Фильтр включён"></td>
+      <td><input data-marker-field="label" value="${escapeHtml(layer.label || '')}" required></td>
+      <td><input data-marker-field="fileName" value="${escapeHtml(layer.fileName || '')}" required></td>
+      <td><input data-marker-field="categoryPattern" value="${escapeHtml(layer.categoryPattern || '')}" placeholder="${escapeHtml(layer.label || '')}"></td>
+      <td><input data-marker-field="donePattern" value="${escapeHtml(layer.donePattern || '')}" placeholder="необязательно"></td>
+      <td><input data-marker-field="color" type="color" value="${escapeHtml(layer.color || '#2563eb')}"></td>
+      <td>${['vobler', 'sim'].includes(layer.id) ? '<span class="settings-subtitle">Базовый</span>' : '<button class="settings-danger-btn" type="button" data-delete-marker-layer>Удалить</button>'}</td>
+    </tr>`).join('') || '<tr><td colspan="7">Фильтры ещё не добавлены</td></tr>';
+}
+
+function renderMarkerLayers() {
+  const body = byId('markerLayersBody');
+  if (!body) return;
+  body.innerHTML = markerLayerRows() + (markerLayers.length ? '<tr><td colspan="7"><button class="settings-btn" type="button" id="saveMarkerLayersBtn">Сохранить фильтры</button></td></tr>' : '');
+}
+
+async function saveMarkerLayers(button) {
+  const rows = [...(byId('markerLayersBody')?.querySelectorAll('tr[data-marker-layer-index]') || [])];
+  const layers = rows.map((row, fallbackIndex) => {
+    const previous = markerLayers[Number(row.dataset.markerLayerIndex)] || {};
+    const value = (field) => row.querySelector(`[data-marker-field="${field}"]`)?.value || '';
+    const checked = (field) => row.querySelector(`[data-marker-field="${field}"]`)?.checked === true;
+    return {
+      ...previous,
+      id: previous.id || markerLayerId(value('label') || previous.label),
+      label: value('label'),
+      fileName: value('fileName'),
+      categoryPattern: value('categoryPattern') || value('label'),
+      donePattern: value('donePattern'),
+      color: value('color') || '#2563eb',
+      enabled: checked('enabled'),
+    };
+  });
+  const data = await withApiAction(() => apiJson('/api/settings/polygon-map-layers', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ layers })
+  }), { button, loadingText: 'Сохраняем...' });
+  markerLayers = Array.isArray(data.layers) ? data.layers : layers;
+  renderMarkerLayers();
+  setMarkerLayersMessage('Фильтры карты сохранены', 'ok');
+  await loadAudit();
+}
+
+async function loadMarkerLayers() {
+  const body = byId('markerLayersBody');
+  if (!body) return;
+  try {
+    const data = await apiJson('/api/settings/polygon-map-layers');
+    markerLayers = Array.isArray(data.layers) ? data.layers : [];
+    renderMarkerLayers();
+  } catch (error) {
+    body.innerHTML = `<tr><td colspan="7">${escapeHtml(error.message)}</td></tr>`;
+  }
+}
+
+byId('markerLayerForm')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const label = byId('markerLayerLabel').value.trim();
+  const fileName = byId('markerLayerFileName').value.trim();
+  if (!label || !fileName) return;
+  markerLayers.push({
+    id: markerLayerId(label),
+    label,
+    fileName,
+    categoryPattern: byId('markerLayerCategoryPattern').value.trim() || label,
+    donePattern: byId('markerLayerDonePattern').value.trim(),
+    color: byId('markerLayerColor').value || '#2563eb',
+    enabled: true,
+  });
+  renderMarkerLayers();
+  event.currentTarget.reset();
+  byId('markerLayerColor').value = '#2563eb';
+  await saveMarkerLayers(event.submitter);
+});
+
+byId('markerLayersBody')?.addEventListener('click', async (event) => {
+  const deleteButton = event.target.closest('[data-delete-marker-layer]');
+  if (deleteButton) {
+    const row = deleteButton.closest('tr[data-marker-layer-index]');
+    markerLayers.splice(Number(row.dataset.markerLayerIndex), 1);
+    renderMarkerLayers();
+    await saveMarkerLayers(deleteButton);
+    return;
+  }
+  const saveButton = event.target.closest('#saveMarkerLayersBtn');
+  if (saveButton) await saveMarkerLayers(saveButton);
+});
+
 async function initSettingsPage() {
   const me = await apiJson('/api/me').catch(() => ({ user: null }));
   const role = me?.user?.role || '';
@@ -567,6 +673,7 @@ async function initSettingsPage() {
   setAccessMessage('');
   await loadUsers();
   await loadPolygonCities();
+  await loadMarkerLayers();
   await loadSalarySettings();
   await loadZones();
   await loadAudit();

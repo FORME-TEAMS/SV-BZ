@@ -117,7 +117,7 @@ async function requestText(baseUrl, route, options = {}) {
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.fioOptionsByCity['Москва'], ['Иван Иванов']);
     assert.deepStrictEqual(res.data.fioOptionsByCity['Санкт-Петербург'], ['Петр Петров']);
-    assert.deepStrictEqual(res.data.categoryOptions, ['NRP', 'Другое', 'Воблеры']);
+    assert.deepStrictEqual(res.data.categoryOptions, ['NRP', 'Другое', 'Воблеры', 'Замена СИМ']);
     assert.ok(res.data.cityOptions.includes('Москва'));
     assert.strictEqual(res.data.citySource, 'cityDirectory');
     assert.ok(res.data.cityDirectory.some((city) => city.key === 'moscow' && city.name === 'Москва'));
@@ -126,7 +126,7 @@ async function requestText(baseUrl, route, options = {}) {
 
     let csv = await requestText(baseUrl, '/api/report-form/export.csv');
     assert.strictEqual(csv.status, 200);
-    assert.match(csv.text, /date;status;city;applied_city_scope;applied_city_filter;visible_city_counts;missing_city_rows;unknown_city_rows;unknown_fio_cities;applied_city_directory;fio;machine_number;category/);
+    assert.match(csv.text, /date;status;assignee;admin_note;status_history;city;applied_city_scope;applied_city_filter;visible_city_counts;missing_city_rows;unknown_city_rows;unknown_fio_cities;applied_city_directory;fio;machine_number;category/);
     assert.match(csv.text, /Москва;Москва;;Москва: 2;1;0;Неизвестный город;Москва | Санкт-Петербург | Сочи;Иван Иванов/);
     assert.match(csv.text, /Иван Иванов/);
     assert.match(csv.text, /Legacy Blank City/);
@@ -183,7 +183,7 @@ async function requestText(baseUrl, route, options = {}) {
     res = await request(baseUrl, '/api/report-form/config', { method: 'PUT', body: { fioOptionsByCity: { 'Москва': ['Иван Иванов'], 'Санкт-Петербург': ['Петр Петров'], 'Сочи': [] }, categoryOptions: ['NRP'] } });
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.config.cityOptions, ['Москва', 'Санкт-Петербург', 'Сочи']);
-    assert.deepStrictEqual(res.data.config.categoryOptions, ['NRP', 'Воблеры']);
+    assert.deepStrictEqual(res.data.config.categoryOptions, ['NRP', 'Воблеры', 'Замена СИМ']);
     assert.ok(auditLogs.some((log) => log.entityType === 'report_form_config' && log.action === 'update'));
 
     res = await request(baseUrl, '/api/report-form/submissions/1/status', { method: 'PATCH', body: { status: 'in_progress' } });
@@ -263,8 +263,12 @@ async function requestText(baseUrl, route, options = {}) {
     res = await request(baseUrl, '/api/public/report-form/submit', { method: 'POST', body: validSubmitForm, headers: { 'x-forwarded-for': '198.51.100.4' } });
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.city, 'Москва');
+    assert.strictEqual(res.data.submissionId, 1);
     assert.ok(auditLogs.some((log) => log.entityType === 'report_form_public_submit' && log.action === 'accepted' && log.after.city === 'Москва' && log.after.machineNumber === 'A-099'));
     assert.ok(submissions.some((item) => item.machineNumber === 'A-099' && item.formListsSnapshot.selectedCity === 'Москва' && item.formListsSnapshot.selectedCategory === 'NRP'));
+    res = await request(baseUrl, '/api/public/report-form/status/1');
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.data.submission.statusLabel, 'Новая');
 
     const validOfflineReasonForm = new FormData();
     validOfflineReasonForm.append('city', 'Москва');

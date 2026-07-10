@@ -41,6 +41,7 @@
       .audit-settings-table td:nth-child(1)::before{content:'Дата'}.audit-settings-table td:nth-child(2)::before{content:'Пользователь'}.audit-settings-table td:nth-child(3)::before{content:'Сущность'}.audit-settings-table td:nth-child(4)::before{content:'Действие'}.audit-settings-table td:nth-child(5)::before{content:'ID'}.audit-settings-table td:nth-child(6)::before{content:'Изменения'}
       .zones-settings-table td:nth-child(1)::before{content:'Зона'}.zones-settings-table td:nth-child(2)::before{content:'Тип'}.zones-settings-table td:nth-child(3)::before{content:'Город'}.zones-settings-table td:nth-child(4)::before{content:'Действия'}
       .polygon-cities-settings-table td:nth-child(1)::before{content:'Город'}.polygon-cities-settings-table td:nth-child(2)::before{content:'Статус'}.polygon-cities-settings-table td:nth-child(3)::before{content:'Папка'}.polygon-cities-settings-table td:nth-child(4)::before{content:'Полигоны'}.polygon-cities-settings-table td:nth-child(5)::before{content:'Действия'}
+      .marker-layers-settings-table td:nth-child(1)::before{content:'Вкл.'}.marker-layers-settings-table td:nth-child(2)::before{content:'Название'}.marker-layers-settings-table td:nth-child(3)::before{content:'Файл'}.marker-layers-settings-table td:nth-child(4)::before{content:'Категория'}.marker-layers-settings-table td:nth-child(5)::before{content:'Выполнено'}.marker-layers-settings-table td:nth-child(6)::before{content:'Цвет'}.marker-layers-settings-table td:nth-child(7)::before{content:'Действия'}
     }
   </style>
 </head>
@@ -125,6 +126,30 @@
             <table class="settings-table polygon-cities-settings-table">
               <thead><tr><th>Город</th><th>Статус</th><th>Папка</th><th>Полигоны</th><th>Действия</th></tr></thead>
               <tbody id="polygonCitiesBody"><tr><td colspan="5">Загрузка...</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="settings-card app-mobile-card" data-admin-only>
+          <div class="settings-card-head">
+            <div>
+              <h2>Фильтры публичной карты</h2>
+              <div class="settings-subtitle">Добавляйте фильтры по типу «Воблер» и «Замена СИМ»: укажите название и CSV-файл из папки data, откуда карта будет брать точки.</div>
+            </div>
+          </div>
+          <form class="settings-grid app-mobile-filter-grid" id="markerLayerForm">
+            <div class="settings-field"><label>Название</label><input id="markerLayerLabel" placeholder="Например: Батареи" required></div>
+            <div class="settings-field"><label>Файл в data</label><input id="markerLayerFileName" placeholder="battery.csv" required></div>
+            <div class="settings-field"><label>Категория заявки (regex)</label><input id="markerLayerCategoryPattern" placeholder="Батарея"></div>
+            <div class="settings-field"><label>Статус выполнено (regex)</label><input id="markerLayerDonePattern" placeholder="замен|готов|да"></div>
+            <div class="settings-field"><label>Цвет</label><input id="markerLayerColor" type="color" value="#2563eb"></div>
+            <button class="settings-btn app-mobile-action" type="submit">Добавить фильтр</button>
+          </form>
+          <div class="settings-message" id="markerLayersMessage" role="status" aria-live="polite"></div>
+          <div class="settings-table-wrap">
+            <table class="settings-table marker-layers-settings-table">
+              <thead><tr><th>Вкл.</th><th>Название</th><th>Файл</th><th>Категория</th><th>Выполнено</th><th>Цвет</th><th>Действия</th></tr></thead>
+              <tbody id="markerLayersBody"><tr><td colspan="7">Загрузка...</td></tr></tbody>
             </table>
           </div>
         </section>

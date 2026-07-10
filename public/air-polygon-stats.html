@@ -1,0 +1,47 @@
+<!DOCTYPE html><html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>AIR статистика полигонов</title><link rel="stylesheet" href="/style.css">
+</head><body data-page="air-polygon-stats">
+<div class="desktop-container">
+  <div class="desktop-wrapper">
+    <aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside>
+    <main class="desktop-main">
+      <div class="polygon-stats-wrap air-polygon-stats-wrap">
+        <section class="polygon-stats-hero app-mobile-card air-polygon-stats-hero">
+          <div>
+            <p class="polygon-stats-kicker">AIR · отдельный модуль</p>
+            <h1>Статистика по полигонам AIR</h1>
+            <p>Считает показатели по GeoJSON-полигонам из <code>data/air</code> и свежему <code>vendings*.csv</code>, не затрагивая основной модуль /polygon-stats.</p>
+          </div>
+          <a class="settings-btn secondary air-polygon-stats-link" href="/air-tasks-map">Карта задач AIR</a>
+        </section>
+        <section class="polygon-stats-card app-mobile-card">
+          <div class="polygon-stats-toolbar app-mobile-filter-grid">
+            <label class="app-field">Город<select id="airPolygonStatsCity" class="app-mobile-select"><option value="Москва" selected>Москва</option><option value="Санкт-Петербург">Санкт-Петербург</option></select></label>
+            <label class="app-field">Полигон<select id="airPolygonStatsPolygon" class="app-mobile-select"><option value="">Все полигоны AIR</option></select></label>
+            <button id="airPolygonStatsRefresh" class="settings-btn app-mobile-action" type="button">Обновить</button>
+            <span id="airPolygonStatsStatus" class="nrp-table-status" role="status" aria-live="polite">Загружаем...</span>
+          </div>
+        </section>
+        <section class="polygon-stats-card app-mobile-card air-polygon-stats-summary-card">
+          <div class="polygon-stats-section-head"><div><h2>Сводка AIR</h2><p>Сумма и средние по выбранным AIR-полигонам.</p></div></div>
+          <div class="polygon-stats-grid" id="airPolygonStatsSummary"></div>
+        </section>
+        <section class="polygon-stats-card app-mobile-card">
+          <div class="polygon-stats-section-head"><div><h2>Показатели по полигонам</h2><p>Каждая строка — отдельный GeoJSON из папки data/air.</p></div></div>
+          <div class="settings-table-wrap air-polygon-stats-table-wrap">
+            <table class="settings-table air-polygon-stats-table" id="airPolygonStatsTable">
+              <thead><tr><th>Полигон</th><th>Источник vendings</th><th>Общее количество станций в полигоне</th><th>Средний % заполненности</th><th>% доступности (статус OK)</th><th>Суммарное кол-во заполненных ячеек</th><th>Суммарное кол-во пустых ячеек</th><th>Среднее количество дней не в сети</th></tr></thead>
+              <tbody id="airPolygonStatsBody"><tr><td colspan="8">Загрузка...</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+<script src="/apiClient.js"></script>
+<script src="/air-polygon-stats.js"></script>
+<script src="/shared-menu.js"></script>
+<script src="/shared-mobile-menu.js"></script>
+</body></html>

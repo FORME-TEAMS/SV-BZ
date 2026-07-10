@@ -236,7 +236,9 @@
       const critical = criticalCount(stats);
       const tone = critical ? 'danger' : metricTone('availabilityPercent', stats.availabilityPercent);
       const active = String(row.polygon || '') === String(data.selectedPolygon || '');
-      return `<button type="button" class="polygon-stats-mini-polygon is-${tone}${active ? ' is-active' : ''}" data-polygon="${escapeHtml(row.polygon || '')}"><b>${escapeHtml(polygonLabel(row.label || row.polygon))}</b><span>${fmt(critical)} критичных</span><small>${pct(stats.availabilityPercent)} доступность · ${fmt(stats.total)} аппаратов</small><em>Пустые ${fmt(stats.empty)} · полные ${fmt(stats.full)}</em></button>`;
+      const tasks = stats.tasks || {};
+      const taskText = Number(tasks.openTasks || 0) ? ` · задачи ${fmt(tasks.openTasks)} / ср. ${fmt(tasks.averageAgeDays)} дн.` : '';
+      return `<button type="button" class="polygon-stats-mini-polygon is-${tone}${active ? ' is-active' : ''}" data-polygon="${escapeHtml(row.polygon || '')}"><b>${escapeHtml(polygonLabel(row.label || row.polygon))}</b><span>${fmt(critical)} критичных${taskText}</span><small>${pct(stats.availabilityPercent)} доступность · ${fmt(stats.total)} аппаратов</small><em>Пустые ${fmt(stats.empty)} · полные ${fmt(stats.full)}</em></button>`;
     }).join('');
     el.querySelectorAll('[data-polygon]').forEach((button) => button.addEventListener('click', () => {
       const select = byId('polygonStatsSelect');
@@ -252,6 +254,8 @@
     const nrpSources = stats.notRespondingSources || {};
     const nrpScope = stats.nrpPolygonScope || {};
     const nrpInfo = stats.nrpInfo || {};
+    const taskStats = stats.taskStats || {};
+    const hasOpenTasks = Number(taskStats.openTasks || 0) > 0;
     const onlineInDbNumbers = Array.isArray(nrpInfo.onlineInDbNumbers) ? nrpInfo.onlineInDbNumbers : [];
     const nrpHint = `В базе на полигоне: ${fmt(nrpInfo.inDbOnPolygon ?? nrpScope.matchedSelectedPolygon ?? 0)}, >24ч: ${fmt(nrpInfo.offlineOver24h ?? nrpSources.over24WithoutNrp ?? 0)}, <24ч: ${fmt(nrpInfo.offlineUnder24h ?? nrpSources.hiddenUnder24WithoutNrp ?? 0)}`;
     const cards = byId('polygonStatsCards');
@@ -259,6 +263,7 @@
     if (!cards) return;
     cards.innerHTML = [
       statCard('total', 'Всего аппаратов', fmt(stats.total), data.selectedPolygon ? polygonLabel(data.selectedPolygon) : 'Все полигоны'),
+      statCard('tasks', 'Открытые задачи', fmt(taskStats.openTasks), hasOpenTasks ? `средний возраст ${fmt(taskStats.averageAgeDays)} дн.` : 'нет открытых задач', hasOpenTasks ? 'warning' : 'good'),
       statCard('availabilityPercent', 'Доступность', pct(stats.availabilityPercent), metricHint('availabilityPercent', `${fmt(stats.online)} ok / ${fmt(stats.availabilityTotal ?? stats.total)} всего`), metricTone('availabilityPercent', stats.availabilityPercent)),
       statCard('emptyPercent', 'Пустые', pct(stats.emptyPercent), metricHint('emptyPercent', `${fmt(stats.empty)} с запыленностью 0%`), metricTone('emptyPercent', stats.emptyPercent)),
       statCard('fullPercent', 'Полные', pct(stats.fullPercent), metricHint('fullPercent', `${fmt(stats.full)} с запыленностью 100%`), metricTone('fullPercent', stats.fullPercent)),
