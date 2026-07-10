@@ -182,6 +182,8 @@ async function request(baseUrl, route, options = {}) {
     res = await request(baseUrl, '/api/compensations/meta');
     assert.strictEqual(res.status, 200);
     assert.ok(res.data.reasons.includes('Обновление ПО'));
+    assert.ok(res.data.adjustmentReasons.includes('Перерасчёт'));
+    assert.ok(res.data.reasonOptions.includes('Перерасчёт'));
     assert.ok(res.data.specializations.includes('Супервайзер МСК'));
     assert.deepStrictEqual(res.data.cityScope, ['Москва']);
     assert.strictEqual(res.data.cityScopeLabel, 'Москва');
@@ -214,9 +216,9 @@ async function request(baseUrl, route, options = {}) {
     assert.match(res.headers.get('content-disposition'), /compensations_2026-05-15\.csv/);
     assert.ok(auditLogs.some((log) => log.entityType === 'compensation' && log.action === 'export_csv'));
 
-    res = await request(baseUrl, '/api/compensations', { method: 'POST', body: { date: '2026-05-15', fio: 'Компенсация', reason: 'Обновление ПО', specialization: 'Супервайзер МСК', city: 'Москва', amount: '250,25', entryType: 'adjustment' } });
+    res = await request(baseUrl, '/api/compensations', { method: 'POST', body: { date: '2026-05-15', fio: 'Компенсация', reason: 'Перерасчёт', specialization: 'Супервайзер МСК', city: 'Москва', amount: '250,25', entryType: 'adjustment' } });
     assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.data.record.reason, 'Обновление ПО');
+    assert.strictEqual(res.data.record.reason, 'Перерасчёт');
     assert.strictEqual(res.data.record.specialization, 'Супервайзер МСК');
     assert.strictEqual(res.data.record.entryType, 'adjustment');
     assert.strictEqual(res.data.record.entryTypeLabel, 'Корректировка');

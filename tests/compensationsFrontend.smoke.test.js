@@ -44,4 +44,12 @@ assert.ok(!html.includes('btn.disabled = false'));
 assert.ok(css.includes('button.mobile-nav-item'));
 assert.ok(css.includes('.finance-mobile-table td[data-label]::before'));
 
+
+assert.ok(html.includes("const ADJUSTMENT_REASONS"), 'frontend should have default adjustment reasons');
+assert.ok(html.includes('meta.adjustmentReasons'), 'frontend should read adjustment reasons from meta');
+assert.ok(html.includes('function currentReasonList'), 'frontend should switch reason list by entry type');
+assert.ok(html.includes('function renderReasonOptions'), 'frontend should render dynamic reason dropdown');
+assert.ok(html.includes("#entryType')?.addEventListener('change'"), 'entry type change should rerender reasons');
+assert.ok(html.includes('reasonOptions'), 'stats table should use dynamic reason columns');
+
 console.log('compensationsFrontend.smoke.test.js passed');

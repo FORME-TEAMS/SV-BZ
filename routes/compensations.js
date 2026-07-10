@@ -9,6 +9,7 @@ const { listCities, normalizeCityName } = require('../services/cityDirectory');
 const { cityMeta: buildCityMeta } = require('../services/cityMeta');
 const { recordCityScopeDenied } = require('../services/observability');
 const { findVendor } = require('../services/vendorMap');
+const { readCompensationSettings } = require('../services/compensationSettings');
 
 const router = express.Router();
 
@@ -108,6 +109,35 @@ function entryTypeLabel(value) {
   return ENTRY_TYPES[normalizeEntryType(value)] || ENTRY_TYPES.compensation;
 }
 
+function compensationSettings(req) {
+  return readCompensationSettings(req.app.locals.polygonStatsDataDir);
+}
+
+function uniqueReasons(...groups) {
+  const seen = new Set();
+  const result = [];
+  for (const group of groups) {
+    for (const reason of Array.isArray(group) ? group : []) {
+      const text = String(reason || '').trim();
+      const key = text.toLowerCase();
+      if (!text || seen.has(key)) continue;
+      seen.add(key);
+      result.push(text);
+    }
+  }
+  return result;
+}
+
+function reasonOptionsForRequest(req) {
+  const settings = compensationSettings(req);
+  const adjustmentReasons = settings.adjustmentReasons || [];
+  return {
+    compensationReasons: REASONS,
+    adjustmentReasons,
+    allReasons: uniqueReasons(REASONS, adjustmentReasons),
+  };
+}
+
 function normalizeMoney(value) {
   const num = Number(String(value || '').replace(',', '.'));
   return Number.isFinite(num) ? Math.round(num * 100) / 100 : NaN;
@@ -192,7 +222,7 @@ function mapRecord(row) {
 }
 
 
-function buildEmployeeCategorySummary(records) {
+function buildEmployeeCategorySummary(records, reasonOptions = REASONS) {
   const employeesMap = new Map();
 
   for (const record of records) {
@@ -202,7 +232,7 @@ function buildEmployeeCategorySummary(records) {
         fio: record.fio,
         city: record.city,
         specialization: record.specialization,
-        categories: Object.fromEntries(REASONS.map(reason => [reason, 0])),
+        categories: Object.fromEntries(reasonOptions.map(reason => [reason, 0])),
         entryTypes: new Set(),
         totalAmount: 0,
         count: 0
@@ -225,14 +255,14 @@ function formatCsvMoney(value) {
   return Number(value || 0).toFixed(2).replace('.', ',');
 }
 
-function buildCompensationsCsv(employees, cityMeta = {}) {
-  const headers = ['applied_city_scope', 'applied_city_filter', 'ФИО', 'Вендинг пользователя', 'Город', 'Роль', 'Тип', ...REASONS, 'Итого'];
-  const totals = Object.fromEntries(REASONS.map(reason => [reason, 0]));
+function buildCompensationsCsv(employees, cityMeta = {}, reasonOptions = REASONS) {
+  const headers = ['applied_city_scope', 'applied_city_filter', 'ФИО', 'Вендинг пользователя', 'Город', 'Роль', 'Тип', ...reasonOptions, 'Итого'];
+  const totals = Object.fromEntries(reasonOptions.map(reason => [reason, 0]));
   let grandTotal = 0;
   const rows = [];
 
   for (const employee of employees) {
-    for (const reason of REASONS) {
+    for (const reason of reasonOptions) {
       totals[reason] += employee.categories[reason] || 0;
     }
     grandTotal += employee.totalAmount;
@@ -244,7 +274,7 @@ function buildCompensationsCsv(employees, cityMeta = {}) {
       employee.city || 'Москва',
       employee.specialization,
       employee.entryTypes || ENTRY_TYPES.compensation,
-      ...REASONS.map(reason => formatCsvMoney(employee.categories[reason] || 0)),
+      ...reasonOptions.map(reason => formatCsvMoney(employee.categories[reason] || 0)),
       formatCsvMoney(employee.totalAmount)
     ]);
   }
@@ -257,7 +287,7 @@ function buildCompensationsCsv(employees, cityMeta = {}) {
     '',
     '',
     '',
-    ...REASONS.map(reason => formatCsvMoney(totals[reason] || 0)),
+    ...reasonOptions.map(reason => formatCsvMoney(totals[reason] || 0)),
     formatCsvMoney(grandTotal)
   ]);
 
@@ -267,7 +297,8 @@ function buildCompensationsCsv(employees, cityMeta = {}) {
 
 router.get('/meta', (req, res) => {
   const cityMeta = compensationCityMeta(req, req.query);
-  res.json({ reasons: REASONS, entryTypes: ENTRY_TYPES, specializations: SPECIALIZATIONS, cities: allowedCities(req), ...cityMeta });
+  const { adjustmentReasons, allReasons } = reasonOptionsForRequest(req);
+  res.json({ reasons: REASONS, adjustmentReasons, reasonOptions: allReasons, entryTypes: ENTRY_TYPES, specializations: SPECIALIZATIONS, cities: allowedCities(req), ...cityMeta });
 });
 
 router.get('/people', async (req, res) => {
@@ -327,6 +358,7 @@ router.get('/stats', async (req, res) => {
     );
 
     const records = rows.map(mapRecord);
+    const { allReasons } = reasonOptionsForRequest(req);
     const daysMap = new Map();
     const reasonMap = new Map();
 
@@ -347,7 +379,7 @@ router.get('/stats', async (req, res) => {
     }
 
     const days = Array.from(daysMap.values()).sort((a, b) => b.date.localeCompare(a.date));
-    const employees = buildEmployeeCategorySummary(records);
+    const employees = buildEmployeeCategorySummary(records, allReasons);
     const reasons = Array.from(reasonMap.values()).sort((a, b) => b.totalAmount - a.totalAmount || a.reason.localeCompare(b.reason));
 
     const cityMeta = compensationCityMeta(req, req.query);
@@ -363,7 +395,8 @@ router.get('/stats', async (req, res) => {
       },
       days,
       employees,
-      reasons
+      reasons,
+      reasonOptions: allReasons
     });
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message });
@@ -390,10 +423,11 @@ router.get('/download', async (req, res) => {
     );
 
     const records = rows.map(mapRecord);
-    const employees = buildEmployeeCategorySummary(records);
+    const { allReasons } = reasonOptionsForRequest(req);
+    const employees = buildEmployeeCategorySummary(records, allReasons);
     const cityMeta = compensationCityMeta(req, req.query);
     await logAudit({ entityType: 'compensation', entityId: 'download', action: 'export_csv', createdBy: auditUser(req), after: { from, to, records: records.length, employees: employees.length, ...cityMeta } });
-    const csv = buildCompensationsCsv(employees, cityMeta);
+    const csv = buildCompensationsCsv(employees, cityMeta, allReasons);
     const suffix = from === to ? from : `${from}_${to}`;
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -418,7 +452,11 @@ router.post('/', async (req, res) => {
     if (!date || !fio || !reason || !specialization || !Number.isFinite(amount) || amount === 0) {
       return res.status(400).json({ error: 'Дата, ФИО, сумма, причина и специализация обязательны' });
     }
-    if (!REASONS.includes(reason)) return res.status(400).json({ error: 'Некорректная причина компенсации' });
+    const { compensationReasons, adjustmentReasons } = reasonOptionsForRequest(req);
+    const allowedReasons = entryType === 'adjustment' ? adjustmentReasons : compensationReasons;
+    if (!allowedReasons.includes(reason)) {
+      return res.status(400).json({ error: entryType === 'adjustment' ? 'Некорректная причина корректировки' : 'Некорректная причина компенсации' });
+    }
     if (!SPECIALIZATIONS.includes(specialization)) return res.status(400).json({ error: 'Некорректная специализация' });
 
     if (!canAccessCity(req.authUser, city)) {

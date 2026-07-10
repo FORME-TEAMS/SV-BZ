@@ -154,6 +154,20 @@
           </div>
         </section>
 
+
+        <section class="settings-card app-mobile-card" data-admin-only>
+          <div class="settings-card-head">
+            <div>
+              <h2>Компенсации и корректировки</h2>
+              <div class="settings-subtitle">Причины корректировок показываются в выпадающем списке только при типе записи “Корректировка”. Одна причина — одна строка.</div>
+            </div>
+          </div>
+          <form id="compensationSettingsForm">
+            <div class="settings-field"><label>Причины корректировок</label><textarea id="compAdjustmentReasons" placeholder="Перерасчёт&#10;Доначисление&#10;Списание"></textarea></div>
+            <button class="settings-btn app-mobile-action" type="submit">Сохранить причины корректировок</button>
+          </form>
+          <div class="settings-message" id="compensationSettingsMessage" role="status" aria-live="polite"></div>
+        </section>
         <section class="settings-card app-mobile-card" data-admin-only>
           <h2>Настройки зарплаты</h2>
           <form class="settings-grid app-mobile-filter-grid" id="salarySettingsForm">

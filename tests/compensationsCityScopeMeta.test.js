@@ -11,7 +11,10 @@ assert.ok(route.includes("buildCityMeta({ scope, cityFilter, allCitiesLabel: 'В
 assert.ok(route.includes('cityFilter'));
 assert.ok(route.includes("'applied_city_scope'"));
 assert.ok(route.includes("'applied_city_filter'"));
-assert.ok(route.includes('buildCompensationsCsv(employees, cityMeta)'));
+assert.ok(route.includes('buildCompensationsCsv(employees, cityMeta, allReasons)'));
+assert.ok(route.includes('adjustmentReasons'), 'meta should expose configurable adjustment reasons');
+assert.ok(route.includes('reasonOptions: allReasons'), 'stats should expose dynamic reason columns');
+assert.ok(route.includes('Некорректная причина корректировки'), 'backend should validate adjustment reasons separately');
 assert.ok(route.includes('ENTRY_TYPES'));
 assert.ok(route.includes('entry_type'));
 assert.ok(route.includes('entryTypeLabel'));

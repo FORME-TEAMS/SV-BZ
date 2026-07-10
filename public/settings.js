@@ -556,6 +556,55 @@ byId('zonesBody')?.addEventListener('click', (event) => {
 
 let markerLayers = [];
 
+
+function setCompensationSettingsMessage(text, type = '') {
+  const el = byId('compensationSettingsMessage');
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = `settings-message ${type}`.trim();
+}
+
+function parseLines(value = '') {
+  const seen = new Set();
+  const result = [];
+  String(value || '').split(/\r?\n/).forEach((line) => {
+    const text = line.trim().replace(/\s+/g, ' ');
+    const key = text.toLowerCase();
+    if (!text || seen.has(key)) return;
+    seen.add(key);
+    result.push(text);
+  });
+  return result;
+}
+
+async function loadCompensationSettings() {
+  const textarea = byId('compAdjustmentReasons');
+  if (!textarea) return;
+  try {
+    const data = await apiJson('/api/settings/compensations');
+    textarea.value = (Array.isArray(data.adjustmentReasons) ? data.adjustmentReasons : []).join('\n');
+  } catch (error) {
+    setCompensationSettingsMessage(error.message, 'error');
+  }
+}
+
+byId('compensationSettingsForm')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const adjustmentReasons = parseLines(byId('compAdjustmentReasons')?.value || '');
+  try {
+    const data = await withApiAction(() => apiJson('/api/settings/compensations', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adjustmentReasons })
+    }), { button: event.submitter, loadingText: 'Сохраняем...' });
+    byId('compAdjustmentReasons').value = (data.adjustmentReasons || adjustmentReasons).join('\n');
+    setCompensationSettingsMessage('Причины корректировок сохранены', 'ok');
+    await loadAudit();
+  } catch (error) {
+    setCompensationSettingsMessage(error.message, 'error');
+  }
+});
+
 function setMarkerLayersMessage(text, type = '') {
   const el = byId('markerLayersMessage');
   if (!el) return;
@@ -674,6 +723,7 @@ async function initSettingsPage() {
   await loadUsers();
   await loadPolygonCities();
   await loadMarkerLayers();
+  await loadCompensationSettings();
   await loadSalarySettings();
   await loadZones();
   await loadAudit();

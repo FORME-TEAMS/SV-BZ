@@ -12,6 +12,7 @@ const { listPolygonCityAdmin, assignPolygonToCity, savePolygonForCity, rollbackP
 const { vendingsIndexDiagnostics, rebuildVendingsIndex } = require('../services/vendingsIndexService');
 const { listMarkerLayers, saveMarkerLayers } = require('../services/polygonMapLayers');
 const { getObservabilitySnapshot } = require('../services/observability');
+const { readCompensationSettings, saveCompensationSettings } = require('../services/compensationSettings');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
@@ -123,6 +124,26 @@ function cityDiagnostics(req, identifier = '') {
 function settingsDataDir(req) {
   return req.app.locals.polygonStatsDataDir || path.join(process.cwd(), 'data');
 }
+
+
+router.get('/compensations', async (req, res) => {
+  try {
+    res.json(readCompensationSettings(settingsDataDir(req)));
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.put('/compensations', async (req, res) => {
+  try {
+    const before = readCompensationSettings(settingsDataDir(req));
+    const settings = saveCompensationSettings(settingsDataDir(req), req.body || {});
+    await logAudit({ entityType: 'compensations_settings', entityId: 'settings', action: 'update', createdBy: req.authUser?.login, before, after: settings });
+    res.json({ success: true, ...settings });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
 
 router.get('/polygon-map-layers', async (req, res) => {
   try {
