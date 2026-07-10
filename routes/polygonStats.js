@@ -492,7 +492,36 @@ async function activeNrpDisplayNumbers(cityScope = []) {
   }
 }
 
+
+function parseWorkTimeMinutes(value = '') {
+  const text = String(value || '').trim();
+  const match = text.match(/(\d{1,2})[:.](\d{2})/);
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (!Number.isInteger(hours) || !Number.isInteger(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
+  return hours * 60 + minutes;
+}
+
+function moscowMinutesNow(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Moscow', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(now);
+  const hour = Number(parts.find((part) => part.type === 'hour')?.value || 0);
+  const minute = Number(parts.find((part) => part.type === 'minute')?.value || 0);
+  return hour * 60 + minute;
+}
+
+function locationOpenState(openTime = '', closeTime = '', now = new Date()) {
+  const open = parseWorkTimeMinutes(openTime);
+  const close = parseWorkTimeMinutes(closeTime);
+  const label = [openTime, closeTime].filter(Boolean).join('–');
+  if (open === null || close === null || open === close) return { hasWorkingHours: Boolean(label), isLocationClosedNow: false, workingHours: label };
+  const current = moscowMinutesNow(now);
+  const isOpen = open < close ? current >= open && current < close : current >= open || current < close;
+  return { hasWorkingHours: true, isLocationClosedNow: !isOpen, workingHours: label };
+}
+
 function publicMachinePayload(item) {
+  const openState = locationOpenState(item.locationOpenTime, item.locationCloseTime);
   return {
     displayNumber: item.displayNumber,
     placeName: item.placeName,
@@ -506,6 +535,11 @@ function publicMachinePayload(item) {
     isFull: item.isFull,
     isOfflineOver24h: item.isOfflineOver24h,
     offlineHours: item.offlineHours,
+    locationOpenTime: item.locationOpenTime || '',
+    locationCloseTime: item.locationCloseTime || '',
+    workingHours: openState.workingHours,
+    hasWorkingHours: openState.hasWorkingHours,
+    isLocationClosedNow: item.status === 'not_responding' && openState.isLocationClosedNow,
     visibilityReason: item.visibilityReason,
     lat: item.lat,
     lon: item.lon
