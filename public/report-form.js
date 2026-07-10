@@ -18,6 +18,7 @@ let categoryRules = {};
 let draftRestored = false;
 let maintenanceSettings = { title: 'Форма отключена', message: 'На техническое обслуживание, скоро мы вернемся.', until: '' };
 let duplicateOverrideKey = '';
+let currentMachineLookupItem = null;
 
 const rf = document.getElementById('rf');
 const rfMaintenance = document.getElementById('rfMaintenance');
@@ -44,6 +45,7 @@ const offlineReason = document.getElementById('offlineReason');
 const machineLookupInfo = document.getElementById('machineLookupInfo');
 const duplicateWarning = document.getElementById('duplicateWarning');
 const categorySlaInfo = document.getElementById('categorySlaInfo');
+const categoryHintInfo = document.getElementById('categoryHintInfo');
 const draftRestoredNotice = document.getElementById('draftRestoredNotice');
 const clearDraftNotice = document.getElementById('clearDraftNotice');
 const photoPreviewList = document.getElementById('photoPreviewList');
@@ -132,6 +134,69 @@ function currentSlaText(rule = currentCategoryRule()) {
     if (rule.slaText) return rule.slaText;
     const formatted = formatSlaHours(rule.slaHours);
     return formatted ? `Ожидаемый срок обработки: ${formatted}` : '';
+}
+
+
+function normalizeHintText(value = '') {
+    return String(value || '').toLowerCase().replace(/ё/g, 'е').trim();
+}
+
+function categoryOptionValues() {
+    return [...(category?.options || [])].map((option) => option.value).filter(Boolean);
+}
+
+function findCategoryByPatterns(patterns = []) {
+    return categoryOptionValues().find((value) => patterns.some((pattern) => pattern.test(normalizeHintText(value)))) || '';
+}
+
+function categoryHintForMachine(item = {}) {
+    const status = normalizeHintText(item.status);
+    const dust = Number(item.dustPercent);
+    if (status === 'not_responding') {
+        const value = findCategoryByPatterns([/\bnrp\b/, /нрп/, /не\s*в\s*сети/, /offline/]);
+        if (value) return { category: value, reason: 'аппарат не отвечает по данным vendings выбранного города' };
+    }
+    if (Number.isFinite(dust) && dust >= 100) {
+        const value = findCategoryByPatterns([/заполн/, /полный/, /full/]);
+        if (value) return { category: value, reason: 'заполненность 100%' };
+    }
+    if (Number.isFinite(dust) && dust <= 0) {
+        const value = findCategoryByPatterns([/пуст/, /empty/, /нет\s*товар/]);
+        if (value) return { category: value, reason: 'заполненность 0%' };
+    }
+    return null;
+}
+
+function hideCategoryHint() {
+    if (!categoryHintInfo) return;
+    categoryHintInfo.replaceChildren();
+    categoryHintInfo.classList.add('is-hidden');
+}
+
+function renderCategoryHint(item = currentMachineLookupItem) {
+    if (!categoryHintInfo) return;
+    categoryHintInfo.replaceChildren();
+    const hint = item ? categoryHintForMachine(item) : null;
+    if (!hint || !hint.category || category?.value === hint.category) {
+        categoryHintInfo.classList.add('is-hidden');
+        return;
+    }
+    const text = document.createElement('span');
+    text.textContent = `Подсказка: возможно нужна категория “${hint.category}” — ${hint.reason}.`;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'rf-category-hint-btn';
+    button.textContent = 'Выбрать категорию';
+    button.addEventListener('click', () => {
+        category.value = hint.category;
+        resetDuplicateOverride();
+        updateVoblerMode();
+        saveDraft();
+        renderCategoryHint();
+        showToast(`Категория “${hint.category}” выбрана`);
+    });
+    categoryHintInfo.append(text, button);
+    categoryHintInfo.classList.remove('is-hidden');
 }
 
 function updateCategorySlaInfo() {
@@ -530,15 +595,19 @@ function showDuplicateWarning(count, key) {
 async function lookupMachine() {
     const q = machine?.value?.trim() || '';
     const city = citySelect?.value?.trim() || '';
-    if (q.length < 2 || !city) { setMachineLookup(''); return; }
+    if (q.length < 2 || !city) { currentMachineLookupItem = null; setMachineLookup(''); hideCategoryHint(); return; }
     try {
         const params = new URLSearchParams({ city, q });
         const { ok, data } = await ReportFormApi.requestJson(`${MACHINE_LOOKUP_ENDPOINT}?${params.toString()}`);
-        if (!ok) return setMachineLookup('Не удалось проверить аппарат', 'error');
+        if (!ok) { currentMachineLookupItem = null; hideCategoryHint(); return setMachineLookup('Не удалось проверить аппарат', 'error'); }
         const item = (data.items || [])[0];
-        if (!item) return setMachineLookup(`Аппарат не найден в vendings выбранного города (${city})`, 'warning');
-        setMachineLookup(`Найдено: ${item.displayNumber} · ${item.placeName || 'без названия'}${item.address ? ` · ${item.address}` : ''}${item.status ? ` · статус ${item.status}` : ''}`, 'success');
+        if (!item) { currentMachineLookupItem = null; hideCategoryHint(); return setMachineLookup(`Аппарат не найден в vendings выбранного города (${city})`, 'warning'); }
+        currentMachineLookupItem = item;
+        setMachineLookup(`Найдено: ${item.displayNumber} · ${item.placeName || 'без названия'}${item.address ? ` · ${item.address}` : ''}${item.status ? ` · статус ${item.status}` : ''}${Number.isFinite(Number(item.dustPercent)) ? ` · заполненность ${item.dustPercent}%` : ''}`, 'success');
+        renderCategoryHint(item);
     } catch (_error) {
+        currentMachineLookupItem = null;
+        hideCategoryHint();
         setMachineLookup('Не удалось проверить аппарат', 'error');
     }
 }
@@ -680,11 +749,11 @@ async function submitReportForm(e) {
 }
 
 rf.addEventListener('submit', submitReportForm);
-category?.addEventListener('change', () => { resetDuplicateOverride(); updateVoblerMode(); saveDraft(); });
+category?.addEventListener('change', () => { resetDuplicateOverride(); updateVoblerMode(); renderCategoryHint(); saveDraft(); });
 comment?.addEventListener('input', () => { updateCommentCounter(); updateVoblerMode(); saveDraft(); });
 machine?.addEventListener('input', () => { resetDuplicateOverride(); hideDuplicateWarning(); updateProgress(); saveDraft(); lookupMachineDebounced(); });
 fioSelect?.addEventListener('change', () => { updateProgress(); saveDraft(); });
-citySelect?.addEventListener('change', () => { resetDuplicateOverride(); hideDuplicateWarning(); updateCategorySlaInfo(); updateProgress(); saveDraft(); lookupMachineDebounced(); });
+citySelect?.addEventListener('change', () => { resetDuplicateOverride(); hideDuplicateWarning(); currentMachineLookupItem = null; hideCategoryHint(); updateCategorySlaInfo(); updateProgress(); saveDraft(); lookupMachineDebounced(); });
 offlineReason?.addEventListener('change', () => { updateProgress(); saveDraft(); });
 onlineYes?.addEventListener('change', () => { updateVoblerMode(); saveDraft(); });
 onlineNo?.addEventListener('change', () => { updateVoblerMode(); saveDraft(); });
