@@ -52,6 +52,7 @@ const photoPreviewList = document.getElementById('photoPreviewList');
 const photoLabel = document.getElementById('photoLabel');
 const commentLabel = document.getElementById('commentLabel');
 const commentCounter = document.getElementById('commentCounter');
+const commentTemplates = document.getElementById('commentTemplates');
 const progressPercent = document.getElementById('rfProgressPercent');
 const progressText = document.getElementById('rfProgressText');
 const statusCheckId = document.getElementById('statusCheckId');
@@ -105,14 +106,15 @@ function normalizeCategoryRule(rule = {}) {
         slaByCity: rule.slaByCity && typeof rule.slaByCity === 'object' && !Array.isArray(rule.slaByCity) ? rule.slaByCity : {},
         commentRequiredWhenNegative: Boolean(rule.commentRequiredWhenNegative),
         negativeCommentPlaceholder: String(rule.negativeCommentPlaceholder || '').trim(),
+        commentTemplates: Array.isArray(rule.commentTemplates) ? [...new Set(rule.commentTemplates.map((item) => String(item || '').trim()).filter(Boolean))].slice(0, 12) : [],
         offlineReasonRequired: rule.offlineReasonRequired !== false,
     };
 }
 
 function defaultCategoryRule(value = category?.value || '') {
-    if (isVoblerCategory(value)) return normalizeCategoryRule({ onlineTitle: 'Воблер обработан?', positiveAnswer: 'Обработан', negativeAnswer: 'Не обработан', photoLabel: 'Фото помещения', photoRequired: true, commentRequiredWhenNegative: true, negativeCommentPlaceholder: 'Укажите причину, почему воблер не обработан...', offlineReasonRequired: false });
-    if (isSimCategory(value)) return normalizeCategoryRule({ onlineTitle: 'СИМ заменена?', positiveAnswer: 'Заменили', negativeAnswer: 'Не заменили', photoLabel: 'Фото помещения', photoRequired: true, offlineReasonRequired: false });
-    return normalizeCategoryRule({ onlineTitle: 'Аппарат в сети?', positiveAnswer: 'Да', negativeAnswer: 'Нет', photoLabel: 'Фото аппарата', photoRequired: true, offlineReasonRequired: true });
+    if (isVoblerCategory(value)) return normalizeCategoryRule({ onlineTitle: 'Воблер обработан?', positiveAnswer: 'Обработан', negativeAnswer: 'Не обработан', photoLabel: 'Фото помещения', photoRequired: true, commentRequiredWhenNegative: true, negativeCommentPlaceholder: 'Укажите причину, почему воблер не обработан...', commentTemplates: ['Воблер обработан, фото прикреплено', 'Не смогли обработать: нет доступа в помещение', 'Не смогли обработать: точка закрыта'], offlineReasonRequired: false });
+    if (isSimCategory(value)) return normalizeCategoryRule({ onlineTitle: 'СИМ заменена?', positiveAnswer: 'Заменили', negativeAnswer: 'Не заменили', photoLabel: 'Фото помещения', photoRequired: true, commentTemplates: ['СИМ заменена, связь восстановлена', 'СИМ не заменена: нет доступа', 'Нужна повторная проверка связи'], offlineReasonRequired: false });
+    return normalizeCategoryRule({ onlineTitle: 'Аппарат в сети?', positiveAnswer: 'Да', negativeAnswer: 'Нет', photoLabel: 'Фото аппарата', photoRequired: true, commentTemplates: ['Аппарат не отвечает, нужна проверка на месте', 'Аппарат в сети, проблема не подтвердилась', 'Нет доступа к аппарату'], offlineReasonRequired: true });
 }
 
 function currentCategoryRule(value = category?.value || '') {
@@ -197,6 +199,43 @@ function renderCategoryHint(item = currentMachineLookupItem) {
     });
     categoryHintInfo.append(text, button);
     categoryHintInfo.classList.remove('is-hidden');
+}
+
+
+function applyCommentTemplate(template = '') {
+    if (!comment) return;
+    const text = String(template || '').trim();
+    if (!text) return;
+    const current = comment.value.trim();
+    comment.value = current ? `${current}\n${text}`.slice(0, 500) : text.slice(0, 500);
+    updateCommentCounter();
+    updateProgress();
+    saveDraft();
+    comment.focus();
+}
+
+function renderCommentTemplates() {
+    if (!commentTemplates) return;
+    const rule = currentCategoryRule();
+    const templates = Array.isArray(rule.commentTemplates) ? rule.commentTemplates : [];
+    commentTemplates.replaceChildren();
+    if (!templates.length) {
+        commentTemplates.classList.add('is-hidden');
+        return;
+    }
+    const title = document.createElement('span');
+    title.className = 'rf-comment-templates-title';
+    title.textContent = 'Быстрый комментарий:';
+    commentTemplates.appendChild(title);
+    templates.forEach((template) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'rf-comment-template-btn';
+        button.textContent = template;
+        button.addEventListener('click', () => applyCommentTemplate(template));
+        commentTemplates.appendChild(button);
+    });
+    commentTemplates.classList.remove('is-hidden');
 }
 
 function updateCategorySlaInfo() {
@@ -331,6 +370,7 @@ function updateVoblerMode() {
     if (comment) comment.placeholder = needsNegativeComment ? (rule.negativeCommentPlaceholder || 'Укажите причину...') : 'Опишите вашу ситуацию как можно подробнее...';
     updateOfflineReasonVisibility();
     updateCategorySlaInfo();
+    renderCommentTemplates();
     updateProgress();
 }
 
@@ -519,6 +559,7 @@ function clearRestoredDraftForm() {
     renderSelectedPhotos();
     updateCommentCounter();
     updateVoblerMode();
+    renderCommentTemplates();
     updateProgress();
     showToast('Черновик очищен');
 }

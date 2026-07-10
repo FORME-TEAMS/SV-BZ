@@ -66,6 +66,7 @@ function normalizeCategoryRules(value = {}) {
     slaByCity: rule?.slaByCity && typeof rule.slaByCity === 'object' && !Array.isArray(rule.slaByCity) ? Object.fromEntries(Object.entries(rule.slaByCity).map(([city, text]) => [normalizeReportFormCity(city), String(text || '').trim()]).filter(([, text]) => text)) : {},
     commentRequiredWhenNegative: Boolean(rule?.commentRequiredWhenNegative),
     negativeCommentPlaceholder: String(rule?.negativeCommentPlaceholder || '').trim(),
+    commentTemplates: Array.isArray(rule?.commentTemplates) ? [...new Set(rule.commentTemplates.map((item) => String(item || '').trim()).filter(Boolean))].slice(0, 12) : [],
     offlineReasonRequired: rule?.offlineReasonRequired !== false,
   }]).filter(([category]) => category));
 }
