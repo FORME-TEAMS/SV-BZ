@@ -459,7 +459,7 @@ async function capturePolygonStatsMonthlyAverageForAllCities(targetApp = app) {
 function scheduleDailySupervisorChecks(targetApp = app) {
     const run = async () => {
         try {
-            const day = await ensureSupervisorCheckDay(targetApp, { date: todayIso(), roleType: 'engineer', cityScope: [], force: true });
+            const day = await ensureSupervisorCheckDay(targetApp, { date: todayIso(), roleType: 'engineer', force: true });
             console.log(`✅ Таблица проверки СВ сформирована: ${day.date}, строк: ${day.rows.length}`);
         } catch (error) {
             console.error('⚠️ Ошибка формирования проверки СВ:', error.message);

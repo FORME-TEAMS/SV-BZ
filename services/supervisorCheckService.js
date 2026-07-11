@@ -2,7 +2,6 @@ const fs = require('fs');
 const path = require('path');
 const bookingsRouter = require('../routes/bookings');
 const { readBookings } = require('./csvParser');
-const { cityKey } = require('./cityDirectory');
 
 const DEFAULT_STORE_PATH = path.join(__dirname, '../data/supervisor_checks.json');
 const CHECK_COLUMNS = ['fio', 'workTime', 'slotStartedAt', 'firstPointAt', 'idleOnSlot', 'supervisorComment', 'actionsTaken'];
@@ -30,8 +29,8 @@ function writeStore(store, storePath = DEFAULT_STORE_PATH) {
     fs.writeFileSync(storePath, JSON.stringify(store, null, 2));
 }
 
-function dayKey(date, city = '') {
-    return `${date}::${cityKey(city || 'all')}`;
+function dayKey(date) {
+    return `${date}::all-site-polygons`;
 }
 
 function normalizeText(value = '') {
@@ -67,12 +66,11 @@ function mergeGeneratedRows(existingRows = [], generatedRows = []) {
     return generatedRows.map((generated) => ({ ...generated, ...(existingById.get(generated.id) || {}), fio: generated.fio, workTime: generated.workTime, polygon: generated.polygon }));
 }
 
-async function buildRowsFromSchedule(app, { date = todayIso(), roleType = 'engineer', cityScope = [] } = {}) {
+async function buildRowsFromSchedule(app, { date = todayIso(), roleType = 'engineer' } = {}) {
     const pool = await bookingsRouter.ensureScheduleTables();
-    const cityScopeArray = Array.isArray(cityScope) ? cityScope : [];
     const [allowedZones, allZoneNames] = await Promise.all([
-        bookingsRouter.listScheduleZones(roleType, pool, cityScopeArray),
-        bookingsRouter.allScheduleZoneNames(pool, cityScopeArray)
+        bookingsRouter.listScheduleZones(roleType, pool, []),
+        bookingsRouter.allScheduleZoneNames(pool, [])
     ]);
     const allowedZoneSet = new Set(allowedZones.map((zone) => zone.name));
     const csvPath = await bookingsRouter.resolveBookingsCsvPath(app);
@@ -83,18 +81,16 @@ async function buildRowsFromSchedule(app, { date = todayIso(), roleType = 'engin
         .sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru') || a.fio.localeCompare(b.fio, 'ru'));
 }
 
-async function ensureSupervisorCheckDay(app, { date = todayIso(), roleType = 'engineer', cityScope = [], force = false } = {}) {
+async function ensureSupervisorCheckDay(app, { date = todayIso(), roleType = 'engineer', force = false } = {}) {
     const storePath = app?.locals?.supervisorChecksPath || DEFAULT_STORE_PATH;
     const store = readStore(storePath);
-    const cityLabel = Array.isArray(cityScope) && cityScope.length ? cityScope.join(', ') : 'Все доступные города';
-    const key = dayKey(date, cityLabel);
-    const current = store.days[key] || { date, city: cityLabel, roleType, rows: [], generatedAt: '' };
-    const generatedRows = await buildRowsFromSchedule(app, { date, roleType, cityScope });
+    const key = dayKey(date);
+    const current = store.days[key] || { date, roleType, rows: [], generatedAt: '' };
+    const generatedRows = await buildRowsFromSchedule(app, { date, roleType });
     const shouldRefresh = force || !current.generatedAt;
     const rows = shouldRefresh ? mergeGeneratedRows(current.rows, generatedRows) : current.rows;
     store.days[key] = {
         date,
-        city: cityLabel,
         roleType,
         generatedAt: shouldRefresh ? new Date().toISOString() : current.generatedAt,
         rows
@@ -103,10 +99,10 @@ async function ensureSupervisorCheckDay(app, { date = todayIso(), roleType = 'en
     return store.days[key];
 }
 
-function updateSupervisorCheckRow(app, { date, city = 'Все доступные города', rowId, patch = {} } = {}) {
+function updateSupervisorCheckRow(app, { date, rowId, patch = {} } = {}) {
     const storePath = app?.locals?.supervisorChecksPath || DEFAULT_STORE_PATH;
     const store = readStore(storePath);
-    const key = dayKey(date, city);
+    const key = dayKey(date);
     const day = store.days[key];
     if (!day) throw new Error('Таблица проверки за день не сформирована');
     const row = day.rows.find((item) => item.id === rowId);
