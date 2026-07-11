@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Генератор расписания</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    .gen-wrap{padding:24px 32px;display:grid;gap:14px}.gen-card,.gen-hero{background:#fff;border:1px solid var(--border-color);border-radius:22px;box-shadow:var(--shadow-card);padding:18px}.gen-hero h1{margin:0 0 8px;font-size:30px}.gen-hero p{margin:0;color:var(--text-secondary);line-height:1.45}.gen-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.gen-form{display:grid;grid-template-columns:1.2fr 1fr 1.2fr auto;gap:10px;align-items:end}.gen-field label{display:block;font-size:12px;font-weight:900;color:var(--text-secondary);text-transform:uppercase;margin-bottom:6px}.gen-field input,.gen-field select{width:100%;min-height:44px;border:1px solid var(--border-color);border-radius:14px;background:var(--bg-input);padding:10px 12px}.gen-days{display:flex;flex-wrap:wrap;gap:6px}.gen-days label{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--border-color);border-radius:999px;padding:8px 10px;font-weight:800}.gen-btn{border:0;border-radius:14px;background:var(--yellow);min-height:44px;padding:10px 16px;font-weight:900;cursor:pointer}.gen-table{width:100%;border-collapse:separate;border-spacing:0;min-width:900px}.gen-table th,.gen-table td{padding:10px;border-bottom:1px solid var(--border-color);vertical-align:top;text-align:left}.gen-table th{font-size:12px;color:var(--text-secondary);text-transform:uppercase;background:#fafafa}.gen-worker{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--border-color);padding:9px 0}.gen-worker:last-child{border-bottom:0}.gen-muted{color:var(--text-secondary);font-size:13px;font-weight:700}.gen-warn{padding:8px 10px;border:1px solid #fecdd3;border-radius:12px;background:#fff1f2;color:#9f1239;font-weight:800;margin:4px 0}.gen-assignment{padding:6px 8px;border-radius:10px;background:#f0fff6;border:1px solid rgba(22,163,74,.18);margin:4px 0}.gen-scroll{overflow:auto}.gen-central{display:flex;flex-wrap:wrap;gap:6px}.gen-central span{border:1px solid #f59e0b;background:#fffbeb;color:#92400e;border-radius:999px;padding:6px 9px;font-weight:900;font-size:12px}@media(max-width:900px){.gen-wrap{padding:12px}.gen-grid,.gen-form{grid-template-columns:1fr}.gen-table{min-width:720px}}
+  </style>
+</head>
+<body data-page="schedule-generator">
+<div class="desktop-container"><div class="desktop-wrapper"><aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside><main class="desktop-main"><div class="gen-wrap" id="scheduleGeneratorApp"></div></main></div></div>
+<script src="/apiClient.js"></script>
+<script src="/shared-menu.js"></script>
+<script src="/ui-utils.js"></script>
+<script src="/schedule-generator.js"></script>
+</body>
+</html>
