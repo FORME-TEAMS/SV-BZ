@@ -14,6 +14,14 @@ const { readBookings } = require('../services/csvParser');
   const bookings = await readBookings(csvPath, { allowedZones: ['Юг'], dates: new Set(['2026-07-10']) });
   assert.strictEqual(bookings.length, 1);
   assert.strictEqual(bookings[0].status, 'Невыход на слот');
+
+  fs.writeFileSync(csvPath, row.replace('Запланирован', 'Провален').replace('Да', ''));
+  const failedBookings = await readBookings(csvPath, { allowedZones: ['Юг'], dates: new Set(['2026-07-10']) });
+  assert.strictEqual(failedBookings[0].status, 'Невыход на слот');
+
+  fs.writeFileSync(csvPath, row.replace('Да', ''));
+  const plannedBookings = await readBookings(csvPath, { allowedZones: ['Юг'], dates: new Set(['2026-07-10']) });
+  assert.strictEqual(plannedBookings[0].status, 'Запланирован');
   fs.unlinkSync(csvPath);
   console.log('csvParserNoShow.test.js passed');
 })();

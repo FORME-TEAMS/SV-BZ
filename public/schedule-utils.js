@@ -11,7 +11,7 @@
     const normalized = String(rawStatus || '').trim().toLowerCase();
     if(!normalized) return { cardClass: 'slot-planned', badgeClass: 'slot-status-planned', label: 'Запланирован' };
     if(normalized.includes('отмен')) return { cardClass: 'slot-cancelled', badgeClass: 'slot-status-cancelled', label: 'Отменен' };
-    if(normalized.includes('провал')) return { cardClass: 'slot-failed', badgeClass: 'slot-status-failed', label: 'Провален' };
+    if(normalized.includes('провал') || normalized.includes('невыход') || normalized.includes('не выш') || normalized.includes('no show')) return { cardClass: 'slot-failed', badgeClass: 'slot-status-failed', label: 'Невыход' };
     if(normalized.includes('процес')) return { cardClass: 'slot-in-progress', badgeClass: 'slot-status-in-progress', label: 'В процессе' };
     if(normalized.includes('заплан')) return { cardClass: 'slot-planned', badgeClass: 'slot-status-planned', label: 'Запланирован' };
     return { cardClass: 'slot-in-progress', badgeClass: 'slot-status-in-progress', label: rawStatus };

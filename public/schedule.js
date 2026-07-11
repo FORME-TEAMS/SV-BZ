@@ -216,7 +216,7 @@ function collectScheduleAlerts(data){
         if (!isFailedSlotStatus(slot.status)) return;
         alerts.push({
           key: [person.fullname, date, slot.startTime, slot.endTime, slot.zoneFull || slot.zone, slot.status].join('|'),
-          message: `${person.fullname}: слот провален / невыход · ${formatDay(date)} · ${slot.timeRange || 'время —'} · ${slot.zone || 'зона не указана'}`
+          message: `${person.fullname}: невыход на слот · ${formatDay(date)} · ${slot.timeRange || 'время —'} · ${slot.zone || 'зона не указана'}`
         });
       });
     });
