@@ -32,6 +32,7 @@
         ['navSlotsNrp', 'slots', 'Слоты', '/', 'slots', true],
         ['navScheduleDesktop', 'schedule', 'График', '/schedule', 'schedule', true],
         ['navSupervisorScheduleDesktop', 'supervisor-schedule', 'График СВ', '/supervisor-schedule', 'supervisorSchedule', true],
+        ['navSupervisorChecksDesktop', 'supervisor-checks', 'Проверка СВ', '/supervisor-checks', 'supervisorSchedule', true],
         ['navNrpDesktop', 'nrp', 'NRP', '/nrp', 'nrp', true]
       ]},
       { title: 'Деньги и склад', items: [

@@ -13,6 +13,7 @@ const { requestIdMiddleware, recordLoginFailure: recordFailedLoginMetric, record
 const { sendHealth, sendReady } = require('./services/healthService');
 const { findActiveUser, verifyCredentials, seedAuthUsersFromConfig, changeOwnPassword, canManageUsers, canMutateData, canAccessModule, canExportCsv, canDeleteRecords } = require('./services/authService');
 const { isPublicPageAsset, isPublicApiPath, isActionAuthBypassPath, moduleForPath } = require('./config/accessRoutes');
+const { ensureSupervisorCheckDay, todayIso } = require('./services/supervisorCheckService');
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '443', 10);
@@ -454,6 +455,21 @@ async function capturePolygonStatsMonthlyAverageForAllCities(targetApp = app) {
     });
 }
 
+
+function scheduleDailySupervisorChecks(targetApp = app) {
+    const run = async () => {
+        try {
+            const day = await ensureSupervisorCheckDay(targetApp, { date: todayIso(), roleType: 'engineer', cityScope: [], force: true });
+            console.log(`✅ Таблица проверки СВ сформирована: ${day.date}, строк: ${day.rows.length}`);
+        } catch (error) {
+            console.error('⚠️ Ошибка формирования проверки СВ:', error.message);
+        } finally {
+            setManagedTimeout(targetApp, 'supervisorChecksDailyTimer', run, millisecondsUntilNextDailyRun('12:00'));
+        }
+    };
+    return setManagedTimeout(targetApp, 'supervisorChecksDailyTimer', run, millisecondsUntilNextDailyRun('12:00'));
+}
+
 function scheduleMonthlyPolygonStatsAverage(targetApp = app) {
     const run = async () => {
         try {
@@ -556,6 +572,10 @@ app.get('/supervisor-schedule', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'supervisor-schedule.html'));
 });
 
+app.get('/supervisor-checks', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'supervisor-checks.html'));
+});
+
 app.get('/compensations', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'compensations.html'));
 });
@@ -625,6 +645,7 @@ async function startServer() {
     startPolygonStatsVendingsWatcher(app);
     scheduleDailyPolygonStatsCapture(app);
     scheduleMonthlyPolygonStatsAverage(app);
+    scheduleDailySupervisorChecks(app);
 
     const sslKeyPath = path.join(__dirname, 'ssl.key');
     const sslCertPath = path.join(__dirname, 'ssl.crt');
@@ -667,4 +688,4 @@ if (require.main === module) {
     startServer();
 }
 
-module.exports = { app, startServer, signAuth, verifyAuthToken, moduleForPath, isTrustedRequestOrigin, MAX_SAFE_TIMEOUT_MS, setManagedTimeout, createVendingsPrewarmQueue, millisecondsUntilNextDailyRun, millisecondsUntilNextMonthlyRun, runScheduledForActiveCities, startPolygonStatsVendingsWatcher, scheduleDailyPolygonStatsCapture, scheduleMonthlyPolygonStatsAverage, capturePolygonStatsForApp, capturePolygonStatsForAllCities, capturePolygonStatsMonthlyAverageForApp, capturePolygonStatsMonthlyAverageForAllCities };
+module.exports = { app, startServer, signAuth, verifyAuthToken, moduleForPath, isTrustedRequestOrigin, MAX_SAFE_TIMEOUT_MS, setManagedTimeout, createVendingsPrewarmQueue, millisecondsUntilNextDailyRun, millisecondsUntilNextMonthlyRun, runScheduledForActiveCities, startPolygonStatsVendingsWatcher, scheduleDailyPolygonStatsCapture, scheduleDailySupervisorChecks, scheduleMonthlyPolygonStatsAverage, capturePolygonStatsForApp, capturePolygonStatsForAllCities, capturePolygonStatsMonthlyAverageForApp, capturePolygonStatsMonthlyAverageForAllCities };

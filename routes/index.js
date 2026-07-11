@@ -24,6 +24,7 @@ const airTasksMapRouter = require('./airTasksMap');
 const airPolygonStatsRouter = require('./airPolygonStats');
 const reportFormRouter = require('./reportForm');
 const streetWorkersRouter = require('./streetWorkers');
+const supervisorChecksRouter = require('./supervisorChecks');
 const { canAccessModule } = require('../services/authService');
 
 router.use('/api/bookings', requireModule('slots'), bookingsRouter);
@@ -39,6 +40,7 @@ router.use('/api/tasks-map', requireModule('heatmap'), tasksMapRouter);
 router.use('/api/air-tasks-map', requireModule('heatmap'), airTasksMapRouter);
 router.use('/api/air-polygon-stats', requireModule('heatmap'), airPolygonStatsRouter);
 router.use('/api/street-workers', requireModule('heatmap'), streetWorkersRouter);
+router.use('/api/supervisor-checks', requireModule('slots'), supervisorChecksRouter);
 router.use('/api', reportFormRouter);
 
 router._private = { isPublicApiRoute: isPublicApiRequest };
