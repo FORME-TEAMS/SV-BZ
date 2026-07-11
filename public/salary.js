@@ -90,6 +90,9 @@
                                 ${day.moverCount > 0 ? `<div class="daily-stat mover">📦 МУВ: ${day.moverCount}</div>` : ''}
                                 ${day.iotCount > 0 ? `<div class="daily-stat iot">🌐 IoT: ${day.iotCount}</div>` : ''}
                                 ${day.removedPointsCount > 0 ? `<div class="daily-stat removed">🗑️ Удалено по таймингу: ${day.removedPointsCount}</div>` : ''}
+                                ${day.firstPointAt ? `<div class="daily-stat timing">🟢 Первая точка: ${escapeHtml(day.firstPointAt)}</div>` : ''}
+                                ${day.lastPointAt ? `<div class="daily-stat timing">🔴 Последняя точка: ${escapeHtml(day.lastPointAt)}</div>` : ''}
+                                ${day.longPointGaps ? `<div class="daily-stat timing">⏱️ Перерывы &gt; 2ч: ${escapeHtml(day.longPointGaps)}</div>` : ''}
                             </div>
                             <div class="daily-sum">
                                 Итого за день: ${day.sum.toLocaleString()} ₽
@@ -245,6 +248,9 @@
                                 <th>КУРЬЕР</th>
                                 <th>IoT</th>
                                 <th>Удалено дублей</th>
+                                <th>Первая точка</th>
+                                <th>Последняя точка</th>
+                                <th>Перерывы &gt;2ч</th>
                                 <th>Время</th>
                                 <th>Сумма</th>
                             </tr>
@@ -280,6 +286,9 @@
                     <td>${emp.courierOps || 0}</td>
                     <td>${emp.iotOps || 0}</td>
                     <td>${emp.removedPointsCount || 0}</td>
+                    <td>${escapeHtml(emp.firstPointAt || '—')}</td>
+                    <td>${escapeHtml(emp.lastPointAt || '—')}</td>
+                    <td>${escapeHtml(emp.longPointGaps || '—')}</td>
                     <td>${timeStr}</td>
                     <td><strong>${emp.totalSum.toLocaleString()} ₽</strong></td>
                 </tr>
@@ -288,7 +297,7 @@
             if (isExpanded && emp.dailyData && emp.dailyData.length > 0) {
                 employeesHtml += `
                     <tr class="details-row">
-                        <td colspan="12" class="details-cell">
+                        <td colspan="15" class="details-cell">
                             ${getDailyDetailsHtml(emp)}
                         </td>
                     </tr>

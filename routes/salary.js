@@ -113,7 +113,7 @@ router.post('/upload', upload.single('file'), async (req, res) => timeAsyncOpera
             'applied_city_scope', 'applied_city_filter', 'ФИО', 'вендер', 'количество смен',
             'КУРЬЕР Операции (Загрузка/Выгрузка)',
             'ИНЖ Операции', 'МУВ Операции (полевые)', 'IoT Операции',
-            'всего операций', 'удалено дублей', 'время выполнения (мин)', 'время выполнения',
+            'всего операций', 'удалено дублей', 'первая точка', 'последняя точка', 'промежутки между точками более 2 часов', 'время выполнения (мин)', 'время выполнения',
             ...sortedDates,
             'Сумма'
         ];
@@ -165,6 +165,9 @@ router.post('/upload', upload.single('file'), async (req, res) => timeAsyncOpera
                 iotOps: emp.iotOps,
                 totalExecutionTime: emp.totalExecutionTime,
                 removedPointsCount: emp.removedPointsCount || 0,
+                firstPointAt: emp.firstPointAt || '',
+                lastPointAt: emp.lastPointAt || '',
+                longPointGaps: emp.longPointGaps || '',
                 totalSum: emp.totalSum,
                 dailyData: Array.from(emp.dailyData.entries()).map(([date, data]) => ({
                     date: date,
@@ -173,6 +176,9 @@ router.post('/upload', upload.single('file'), async (req, res) => timeAsyncOpera
                     courierCount: data.courierCount,
                     iotCount: data.iotCount,
                     removedPointsCount: data.removedPointsCount || 0,
+                    firstPointAt: data.firstPointAt || '',
+                    lastPointAt: data.lastPointAt || '',
+                    longPointGaps: data.longPointGaps || '',
                     sum: data.sum
                 }))
             };

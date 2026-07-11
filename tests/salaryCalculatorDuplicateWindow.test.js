@@ -34,7 +34,9 @@ fs.writeFileSync(file, [header, ...rows].map((row) => row.join('\t')).join('\n')
     assert.strictEqual(employee.removedPointsCount, 2);
     const report = generateSalaryReport(employees, ['14.06.2026']);
     assert.strictEqual(report[0]['удалено дублей'], 2);
-    assert.strictEqual(report[0]['14.06.2026'], '2 (170₽)');
+    assert.ok(report[0]['14.06.2026'].startsWith('2 (170₽)'));
+    assert.strictEqual(report[0]['первая точка'], '11:23');
+    assert.strictEqual(report[0]['последняя точка'], '11:45');
   } finally {
     fs.rmSync(file, { force: true });
   }

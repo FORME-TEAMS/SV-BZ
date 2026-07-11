@@ -47,6 +47,13 @@ assert.ok(!js.includes("calculateBtn.textContent = 'Загрузка...'"));
 assert.ok(!js.includes("calculateBtn.textContent = 'Рассчитать'"));
 assert.ok(js.includes('function downloadReport()'));
 assert.ok(js.includes('data-salary-download'));
+assert.ok(js.includes('Первая точка'));
+assert.ok(js.includes('Последняя точка'));
+assert.ok(js.includes('Перерывы &gt;2ч'));
+assert.ok(js.includes('day.firstPointAt'));
+assert.ok(js.includes('day.lastPointAt'));
+assert.ok(js.includes('day.longPointGaps'));
+
 assert.ok(js.includes("document.addEventListener('click'"));
 assert.ok(js.includes("event.target.closest('.employee-row[data-fio]')"));
 assert.ok(fs.readFileSync('public/salary-events.js', 'utf8').includes('Пожалуйста, загрузите CSV файл'));

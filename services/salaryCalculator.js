@@ -147,6 +147,29 @@ function formatDate(date) {
     return `${String(date.getDate()).padStart(2, '0')}.${String(date.getMonth() + 1).padStart(2, '0')}.${date.getFullYear()}`;
 }
 
+function formatOperationTime(timestamp) {
+    if (!Number.isFinite(Number(timestamp))) return '';
+    const date = new Date(Number(timestamp));
+    return `${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')}`;
+}
+
+function summarizePointTiming(timestamps = [], gapThresholdMinutes = 120) {
+    const sorted = Array.from(new Set((timestamps || []).map(Number).filter(Number.isFinite))).sort((a, b) => a - b);
+    const gaps = [];
+    for (let index = 1; index < sorted.length; index++) {
+        const diffMinutes = Math.round((sorted[index] - sorted[index - 1]) / 60000);
+        if (diffMinutes > gapThresholdMinutes) {
+            gaps.push(`${formatOperationTime(sorted[index - 1])}–${formatOperationTime(sorted[index])} (${Math.floor(diffMinutes / 60)}ч ${diffMinutes % 60}м)`);
+        }
+    }
+    return {
+        firstPointAt: sorted.length ? formatOperationTime(sorted[0]) : '',
+        lastPointAt: sorted.length ? formatOperationTime(sorted[sorted.length - 1]) : '',
+        longPointGaps: gaps.join('; '),
+        pointTimestamps: sorted
+    };
+}
+
 function applyMoverDailyFixedPay(emp, daily, settings = DEFAULT_SALARY_SETTINGS) {
     const normalized = normalizeSalarySettings(settings);
     const rates = buildRates(normalized);
@@ -469,7 +492,10 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
                 totalExecutionTime: 0,
                 removedPointsCount: 0,
                 dailyData: new Map(),
-                uniqueDays: new Set()
+                uniqueDays: new Set(),
+                firstPointAt: '',
+                lastPointAt: '',
+                longPointGaps: ''
             });
         }
         
@@ -483,11 +509,13 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
                 courierCount: 0,
                 iotCount: 0,
                 removedPointsCount: 0,
-                sum: 0
+                sum: 0,
+                pointTimestamps: []
             });
         }
         
         const daily = emp.dailyData.get(dateKey);
+        daily.pointTimestamps.push(...visit.operations.map((op) => op.timestamp));
         const removedPointsForDay = removedByEmployeeDay.get(`${visit.fio}||${dateKey}`) || 0;
         daily.removedPointsCount += removedPointsForDay;
         emp.removedPointsCount += removedPointsForDay;
@@ -530,9 +558,21 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
     }
     
     for (const emp of employees.values()) {
-        for (const daily of emp.dailyData.values()) {
+        const employeePointTimestamps = [];
+        const employeeDailyGaps = [];
+        for (const [dateKey, daily] of emp.dailyData.entries()) {
             applyMoverDailyFixedPay(emp, daily, normalizedSalarySettings);
+            const timing = summarizePointTiming(daily.pointTimestamps);
+            daily.firstPointAt = timing.firstPointAt;
+            daily.lastPointAt = timing.lastPointAt;
+            daily.longPointGaps = timing.longPointGaps;
+            if (timing.longPointGaps) employeeDailyGaps.push(`${dateKey}: ${timing.longPointGaps}`);
+            employeePointTimestamps.push(...timing.pointTimestamps);
         }
+        const sortedEmployeeTimestamps = employeePointTimestamps.sort((a, b) => a - b);
+        emp.firstPointAt = sortedEmployeeTimestamps.length ? formatOperationTime(sortedEmployeeTimestamps[0]) : '';
+        emp.lastPointAt = sortedEmployeeTimestamps.length ? formatOperationTime(sortedEmployeeTimestamps[sortedEmployeeTimestamps.length - 1]) : '';
+        emp.longPointGaps = employeeDailyGaps.join('; ');
         emp.shiftsCount = emp.uniqueDays.size;
     }
 
@@ -566,6 +606,9 @@ function generateSalaryReport(employees, sortedDates) {
             'IoT Операции': emp.iotOps,
             'всего операций': emp.courierOps + emp.engineeringOps + emp.moverOps + emp.iotOps,
             'удалено дублей': emp.removedPointsCount || 0,
+            'первая точка': emp.firstPointAt || '',
+            'последняя точка': emp.lastPointAt || '',
+            'промежутки между точками более 2 часов': emp.longPointGaps || '',
             'время выполнения (мин)': emp.totalExecutionTime,
             'время выполнения': timeStr
         };
@@ -574,7 +617,8 @@ function generateSalaryReport(employees, sortedDates) {
             const daily = emp.dailyData.get(date);
             if (daily) {
                 const totalOps = daily.courierCount + daily.engineeringCount + daily.moverCount + daily.iotCount;
-                row[date] = `${totalOps} (${daily.sum}₽)`;
+                const timing = [daily.firstPointAt ? `первая ${daily.firstPointAt}` : '', daily.lastPointAt ? `последняя ${daily.lastPointAt}` : '', daily.longPointGaps ? `>2ч: ${daily.longPointGaps}` : ''].filter(Boolean).join('; ');
+                row[date] = `${totalOps} (${daily.sum}₽)${timing ? ` · ${timing}` : ''}`;
             } else {
                 row[date] = '-';
             }
