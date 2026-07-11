@@ -8,13 +8,15 @@ async function apiJson(url, options = {}){ return apiClient.json(url, { method: 
 
 function renderShell(){
   app.innerHTML = `
-    <section class="gen-hero"><h1>Генератор расписания</h1><p>Внесите ФИО, рабочие дни и приоритетный полигон. Полигоны подтягиваются из списка полигонов сайта. Если приоритет не указан — сотрудник ставится на свободный полигон; если свободных нет, день подсвечивается. Центральные полигоны не должны быть пустыми.</p></section>
+    <section class="gen-hero"><h1>Генератор расписания</h1><p>Внесите ФИО, рабочие дни или цикл 2/2, 3/2 и приоритетный полигон. Полигоны подтягиваются из списка полигонов сайта. Если приоритет не указан — сотрудник ставится на свободный полигон; если свободных нет, день подсвечивается. Центральные полигоны не должны быть пустыми.</p></section>
     <section class="gen-card"><div class="gen-muted">Центральные полигоны</div><div class="gen-central" id="centralList"></div></section>
     <section class="gen-grid">
       <div class="gen-card"><h2>Работники и графики</h2><div class="gen-form">
         <div class="gen-field"><label for="workerFio">ФИО</label><input id="workerFio" placeholder="Владимир Прозоровский"></div>
         <div class="gen-field"><label for="workerPolygon">Приоритетный полигон курьера</label><select id="workerPolygon"><option value="">Без приоритета</option></select></div>
-        <div class="gen-field"><label>Дни работы</label><div class="gen-days" id="workerDays"></div></div>
+        <div class="gen-field"><label for="scheduleMode">Тип графика</label><select id="scheduleMode"><option value="weekDays">По дням недели</option><option value="cycle">Цикл 2/2 или 3/2</option></select></div>
+        <div class="gen-field" id="weekDaysField"><label>Дни работы</label><div class="gen-days" id="workerDays"></div></div>
+        <div class="gen-field" id="cycleField"><label>Цикл</label><div class="gen-days"><input id="cycleWorkDays" type="number" min="1" max="31" value="2" aria-label="Рабочих дней"><span class="gen-muted">/</span><input id="cycleOffDays" type="number" min="1" max="31" value="2" aria-label="Выходных дней"><input id="cycleStartDate" type="date" value="${todayIso()}" aria-label="Первый рабочий день цикла"></div></div>
         <button class="gen-btn" id="saveWorker" type="button">Добавить</button>
       </div><div id="workersList"></div></div>
       <div class="gen-card"><h2>Генерация</h2><div class="gen-form" style="grid-template-columns:1fr 1fr auto">
@@ -27,6 +29,8 @@ function renderShell(){
   document.getElementById('workerDays').innerHTML = dayLabels.map((day)=>`<label><input type="checkbox" value="${day.v}">${day.t}</label>`).join('');
   document.getElementById('saveWorker').addEventListener('click', saveWorker);
   document.getElementById('runGenerator').addEventListener('click', generateSchedule);
+  document.getElementById('scheduleMode').addEventListener('change', updateScheduleModeFields);
+  updateScheduleModeFields();
 }
 
 async function loadConfig(){
@@ -39,21 +43,41 @@ async function loadConfig(){
   renderWorkers();
 }
 
+
+function updateScheduleModeFields(){
+  const isCycle = document.getElementById('scheduleMode')?.value === 'cycle';
+  const weekDaysField = document.getElementById('weekDaysField');
+  const cycleField = document.getElementById('cycleField');
+  if (weekDaysField) weekDaysField.hidden = isCycle;
+  if (cycleField) cycleField.hidden = !isCycle;
+}
+
+function workerScheduleLabel(worker){
+  if (worker.scheduleMode === 'cycle') return `${worker.cycleWorkDays || 2}/${worker.cycleOffDays || 2} с ${worker.cycleStartDate || 'сегодня'}`;
+  return dayLabels.filter((day)=>(worker.weekDays || []).includes(day.v)).map((day)=>day.t).join(', ') || 'дни не выбраны';
+}
+
 function renderWorkers(){
   const host = document.getElementById('workersList');
-  host.innerHTML = state.workers.length ? state.workers.map((worker)=>`<div class="gen-worker"><div><b>${escapeHtml(worker.fio)}</b><div class="gen-muted">${escapeHtml(worker.priorityPolygon || 'без приоритета')} · ${dayLabels.filter((day)=>(worker.weekDays || []).includes(day.v)).map((day)=>day.t).join(', ') || 'дни не выбраны'}</div></div><button class="gen-btn" data-delete-worker="${escapeHtml(worker.id)}" type="button">Удалить</button></div>`).join('') : '<div class="gen-muted">Пока нет работников. Добавьте ФИО и график вручную.</div>';
+  host.innerHTML = state.workers.length ? state.workers.map((worker)=>`<div class="gen-worker"><div><b>${escapeHtml(worker.fio)}</b><div class="gen-muted">${escapeHtml(worker.priorityPolygon || 'без приоритета')} · ${escapeHtml(workerScheduleLabel(worker))}</div></div><button class="gen-btn" data-delete-worker="${escapeHtml(worker.id)}" type="button">Удалить</button></div>`).join('') : '<div class="gen-muted">Пока нет работников. Добавьте ФИО и график вручную.</div>';
   host.querySelectorAll('[data-delete-worker]').forEach((button)=>button.addEventListener('click', () => deleteWorker(button.dataset.deleteWorker)));
 }
 
 async function saveWorker(){
   const fio = document.getElementById('workerFio').value.trim();
   const priorityPolygon = document.getElementById('workerPolygon').value;
+  const scheduleMode = document.getElementById('scheduleMode').value;
   const weekDays = Array.from(document.querySelectorAll('#workerDays input:checked')).map((item)=>Number(item.value));
+  const cycleWorkDays = Number(document.getElementById('cycleWorkDays').value) || 2;
+  const cycleOffDays = Number(document.getElementById('cycleOffDays').value) || 2;
+  const cycleStartDate = document.getElementById('cycleStartDate').value || todayIso();
   if (!fio) return AppUI.notifyByType('⚠️ Укажите ФИО', 'warning');
-  const data = await apiJson('/api/schedule-generator/workers', { method: 'POST', body: { fio, priorityPolygon, weekDays } });
+  const data = await apiJson('/api/schedule-generator/workers', { method: 'POST', body: { fio, priorityPolygon, scheduleMode, weekDays, cycleWorkDays, cycleOffDays, cycleStartDate } });
   state.workers = data.workers || [];
   document.getElementById('workerFio').value = '';
   document.querySelectorAll('#workerDays input').forEach((item)=>{ item.checked = false; });
+  document.getElementById('scheduleMode').value = 'weekDays';
+  updateScheduleModeFields();
   renderWorkers();
 }
 

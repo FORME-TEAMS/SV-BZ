@@ -31,6 +31,11 @@ function normalizeWeekDays(value = []) {
         .filter((day) => WEEK_DAYS.includes(day))));
 }
 
+function normalizeCycle(value, fallback) {
+    const number = Number(value);
+    return Number.isInteger(number) && number > 0 && number <= 31 ? number : fallback;
+}
+
 function addDays(date, days) {
     const next = new Date(date.getTime());
     next.setUTCDate(next.getUTCDate() + days);
@@ -59,7 +64,11 @@ function upsertWorker(app, payload = {}) {
         id,
         fio,
         priorityPolygon: normalizeText(payload.priorityPolygon),
-        weekDays: normalizeWeekDays(payload.weekDays)
+        scheduleMode: payload.scheduleMode === 'cycle' ? 'cycle' : 'weekDays',
+        weekDays: normalizeWeekDays(payload.weekDays),
+        cycleWorkDays: normalizeCycle(payload.cycleWorkDays, 2),
+        cycleOffDays: normalizeCycle(payload.cycleOffDays, 2),
+        cycleStartDate: toIsoDate(payload.cycleStartDate)
     };
     const existingIndex = store.workers.findIndex((item) => item.id === id);
     if (existingIndex >= 0) store.workers[existingIndex] = worker;
@@ -75,7 +84,20 @@ function deleteWorker(app, workerId) {
     writeStore(store, storePath);
 }
 
+function daysBetween(startDate, date) {
+    const start = new Date(`${toIsoDate(startDate)}T00:00:00.000Z`);
+    const current = new Date(`${toIsoDate(date)}T00:00:00.000Z`);
+    return Math.floor((current - start) / 86400000);
+}
+
 function workerWorksOn(worker, date) {
+    if (worker.scheduleMode === 'cycle') {
+        const workDays = normalizeCycle(worker.cycleWorkDays, 2);
+        const offDays = normalizeCycle(worker.cycleOffDays, 2);
+        const cycleLength = workDays + offDays;
+        const offset = ((daysBetween(worker.cycleStartDate, date) % cycleLength) + cycleLength) % cycleLength;
+        return offset < workDays;
+    }
     const day = new Date(`${date}T00:00:00.000Z`).getUTCDay();
     return normalizeWeekDays(worker.weekDays).includes(day);
 }
