@@ -54,6 +54,7 @@ function renderShell(){
       <div class="schedule-stat"><div class="schedule-stat-label">Без слота в первый день</div><div class="schedule-stat-value" data-stat="off">—</div><div class="schedule-stat-note">выходной / нет графика</div></div>
     </section>
     <div class="schedule-source" id="scheduleSourceStatus" role="status" aria-live="polite">Источник CSV: проверяем...</div>
+    <div class="schedule-alerts" id="scheduleAlerts" role="status" aria-live="polite" hidden></div>
     <button class="schedule-source-retry" id="scheduleSourceRefresh" type="button" hidden>Повторить загрузку источника</button>
     <div class="schedule-mobile-summary" id="scheduleMobileSummary" role="status" aria-live="polite">Загрузка...</div>
     <div class="schedule-mobile-week app-mobile-rail app-mobile-chip-rail" id="scheduleMobileWeek" aria-label="Дни недели" role="tablist"></div>
@@ -186,6 +187,7 @@ async function loadSchedule(){
     state.selectedDate = data.dates.includes(state.selectedDate) ? state.selectedDate : data.dates[0];
     updateSourceStatus({ ...(data.csvSource || {}), cityScope: data.cityScope, cityScopeLabel: data.cityScopeLabel, cityFilter: data.cityFilter });
     renderData();
+    notifyScheduleAlerts(data);
   }catch(err){
     UiFeedback.showApiError(err, error);
     error.classList.add('show');
@@ -198,6 +200,42 @@ async function loadSchedule(){
   } finally {
     if (sourceRetry) sourceRetry.disabled = false;
   }
+}
+
+
+function isFailedSlotStatus(status = ''){
+  const normalized = String(status || '').trim().toLowerCase();
+  return normalized.includes('провал') || normalized.includes('невыход') || normalized.includes('не выш') || normalized.includes('no show');
+}
+
+function collectScheduleAlerts(data){
+  const alerts = [];
+  (data?.performers || []).forEach((person)=>{
+    (data.dates || []).forEach((date)=>{
+      (person.days?.[date] || []).forEach((slot)=>{
+        if (!isFailedSlotStatus(slot.status)) return;
+        alerts.push({
+          key: [person.fullname, date, slot.startTime, slot.endTime, slot.zoneFull || slot.zone, slot.status].join('|'),
+          message: `${person.fullname}: слот провален / невыход · ${formatDay(date)} · ${slot.timeRange || 'время —'} · ${slot.zone || 'зона не указана'}`
+        });
+      });
+    });
+  });
+  return alerts;
+}
+
+function notifyScheduleAlerts(data){
+  const alertBox = document.getElementById('scheduleAlerts');
+  const alerts = collectScheduleAlerts(data);
+  if (alertBox) {
+    alertBox.hidden = !alerts.length;
+    alertBox.innerHTML = alerts.length ? `<strong>Внимание: ${alerts.length} проблемных слотов</strong>${alerts.slice(0, 6).map((alert)=>`<div>${escapeHtml(alert.message)}</div>`).join('')}${alerts.length > 6 ? `<div>+${alerts.length - 6} еще</div>` : ''}` : '';
+  }
+  const shown = new Set(JSON.parse(sessionStorage.getItem('scheduleSlotAlertKeys') || '[]'));
+  const freshAlerts = alerts.filter((alert)=>!shown.has(alert.key));
+  freshAlerts.slice(0, 4).forEach((alert)=>window.AppUI?.notifyByType?.(`⚠ ${alert.message}`, 'warning'));
+  freshAlerts.forEach((alert)=>shown.add(alert.key));
+  sessionStorage.setItem('scheduleSlotAlertKeys', JSON.stringify(Array.from(shown).slice(-200)));
 }
 
 function collectOverlapZones(data, performers){

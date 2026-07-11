@@ -20,6 +20,12 @@ assert.ok(js.includes("document.getElementById('scheduleCity').addEventListener(
 assert.ok(js.includes("if (city) params.set('city', city)"));
 assert.ok(js.includes('id="scheduleSourceStatus"'));
 assert.ok(js.includes('id="scheduleSourceRefresh"'));
+assert.ok(js.includes('id="scheduleAlerts"'));
+assert.ok(js.includes('function collectScheduleAlerts(data)'));
+assert.ok(js.includes('function notifyScheduleAlerts(data)'));
+assert.ok(js.includes('scheduleSlotAlertKeys'));
+assert.ok(js.includes('слот провален / невыход'));
+assert.ok(html.includes('.schedule-alerts'));
 assert.ok(js.includes('id="scheduleMobileWeek"'));
 assert.ok(js.includes('function renderMobileDay(person, date, overlaps = new Set())'));
 assert.ok(js.includes('function selectMobileDate(date)'));
