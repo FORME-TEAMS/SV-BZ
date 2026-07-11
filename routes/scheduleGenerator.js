@@ -4,7 +4,7 @@ const { readStore, upsertWorker, deleteWorker, generateSchedule, listGeneratorPo
 
 router.get('/config', async (req, res) => {
     try {
-        const roleType = req.query.roleType === 'courier' ? 'courier' : 'engineer';
+        const roleType = req.query.roleType === 'engineer' ? 'engineer' : 'courier';
         const store = readStore(req.app?.locals?.scheduleGeneratorPath);
         const polygons = await listGeneratorPolygons(roleType);
         res.json({ workers: store.workers, polygons, centralPolygons: CENTRAL_POLYGONS });
@@ -33,7 +33,7 @@ router.delete('/workers/:id', (req, res) => {
 
 router.post('/generate', async (req, res) => {
     try {
-        const roleType = req.body?.roleType === 'courier' ? 'courier' : 'engineer';
+        const roleType = req.body?.roleType === 'engineer' ? 'engineer' : 'courier';
         const store = readStore(req.app?.locals?.scheduleGeneratorPath);
         const polygons = await listGeneratorPolygons(roleType);
         const schedule = generateSchedule({ workers: store.workers, polygons, start: req.body?.start, days: req.body?.days || 7 });

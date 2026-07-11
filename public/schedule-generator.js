@@ -13,7 +13,7 @@ function renderShell(){
     <section class="gen-grid">
       <div class="gen-card"><h2>Работники и графики</h2><div class="gen-form">
         <div class="gen-field"><label for="workerFio">ФИО</label><input id="workerFio" placeholder="Владимир Прозоровский"></div>
-        <div class="gen-field"><label for="workerPolygon">Приоритетный полигон</label><select id="workerPolygon"><option value="">Без приоритета</option></select></div>
+        <div class="gen-field"><label for="workerPolygon">Приоритетный полигон курьера</label><select id="workerPolygon"><option value="">Без приоритета</option></select></div>
         <div class="gen-field"><label>Дни работы</label><div class="gen-days" id="workerDays"></div></div>
         <button class="gen-btn" id="saveWorker" type="button">Добавить</button>
       </div><div id="workersList"></div></div>
@@ -30,7 +30,7 @@ function renderShell(){
 }
 
 async function loadConfig(){
-  const data = await apiJson('/api/schedule-generator/config');
+  const data = await apiJson('/api/schedule-generator/config?roleType=courier');
   state.workers = data.workers || [];
   state.polygons = data.polygons || [];
   state.centralPolygons = data.centralPolygons || [];
@@ -64,7 +64,7 @@ async function deleteWorker(id){
 }
 
 async function generateSchedule(){
-  const data = await apiJson('/api/schedule-generator/generate', { method: 'POST', body: { start: document.getElementById('genStart').value, days: Number(document.getElementById('genDays').value) || 7 } });
+  const data = await apiJson('/api/schedule-generator/generate', { method: 'POST', body: { start: document.getElementById('genStart').value, days: Number(document.getElementById('genDays').value) || 7, roleType: 'courier' } });
   state.schedule = data.schedule;
   renderGeneration();
 }

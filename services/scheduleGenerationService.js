@@ -133,7 +133,7 @@ function generateSchedule({ workers = [], polygons = [], start, days = 7, centra
     return { dates, centralPolygons, polygons: polygonNames, rows };
 }
 
-async function listGeneratorPolygons(roleType = 'engineer') {
+async function listGeneratorPolygons(roleType = 'courier') {
     const zones = await bookingsRouter.listScheduleZones(roleType, null, []);
     return zones.map((zone) => ({ id: zone.id, name: zone.name, shortName: zone.shortName || zone.name, roleType: zone.roleType }));
 }
