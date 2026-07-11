@@ -39,8 +39,8 @@ async function readBookings(csvPath, options = {}) {
     const rawStatus = values[3] ? values[3].trim() : '';
     if (rawStatus === 'Отменён') continue;
     const noShowValue = values[20] ? values[20].trim() : '';
-    const isFailedStatus = /провал/i.test(rawStatus);
-    const status = noShowValue || isFailedStatus ? 'Невыход на слот' : rawStatus;
+    const isNoShowStatus = /невыход|провал/i.test(rawStatus);
+    const status = isNoShowStatus || (!rawStatus && noShowValue) ? 'Невыход на слот' : rawStatus;
 
     const zone = values[5] ? values[5].trim() : '';
     if (!zone || !isZoneAllowed(zone)) continue;
