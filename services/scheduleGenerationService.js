@@ -143,6 +143,11 @@ function generateSchedule({ workers = [], polygons = [], start, days = 7, centra
             }
         }
 
+        const emptyPolygons = polygonNames.filter((polygon) => !busyPolygons.has(polygon));
+        for (const polygon of emptyPolygons) {
+            warnings.push({ type: 'empty-polygon', polygon, message: `${date}: нет сотрудника на полигоне — ${polygon}` });
+        }
+
         for (const central of centralPolygons) {
             const polygon = normalizeText(central);
             if (polygonNames.includes(polygon) && !busyPolygons.has(polygon)) {
@@ -150,7 +155,7 @@ function generateSchedule({ workers = [], polygons = [], start, days = 7, centra
             }
         }
 
-        return { date, assignments, warnings };
+        return { date, assignments, warnings, emptyPolygons };
     });
     return { dates, centralPolygons, polygons: polygonNames, rows };
 }

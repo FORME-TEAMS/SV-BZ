@@ -23,7 +23,7 @@ function renderShell(){
         <div class="gen-field"><label for="genStart">Дата начала</label><input id="genStart" type="date" value="${todayIso()}"></div>
         <div class="gen-field"><label for="genDays">Дней</label><input id="genDays" type="number" min="1" max="31" value="7"></div>
         <button class="gen-btn" id="runGenerator" type="button">Сгенерировать</button>
-      </div><div class="gen-muted">Если на день не хватит свободных полигонов или пустой центральный — увидите предупреждение.</div></div>
+      </div><div class="gen-muted">Если на день не хватит людей — увидите полигоны без сотрудников и пустые центральные полигоны.</div></div>
     </section>
     <section class="gen-card"><h2>Результат</h2><div class="gen-scroll"><table class="gen-table" id="generationTable"></table></div></section>`;
   document.getElementById('workerDays').innerHTML = dayLabels.map((day)=>`<label><input type="checkbox" value="${day.v}">${day.t}</label>`).join('');
