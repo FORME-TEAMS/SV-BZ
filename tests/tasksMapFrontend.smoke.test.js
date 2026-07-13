@@ -18,9 +18,11 @@ assert.ok(html.includes('modular_repair') && html.includes('Модульный �
 assert.ok(html.includes('charging_diagnostics') && html.includes('Диагностика зарядки'), 'charging_diagnostics filter should exist');
 assert.ok(html.includes('data/task.csv') && html.includes('data/task.cvs'), 'task source should be documented');
 assert.ok(html.includes('is-task-green') && html.includes('is-task-yellow') && html.includes('is-task-red'), 'legend should include task age colors');
+assert.ok(html.includes('is-task-neon-red') && html.includes('10+ дней'), 'legend should include neon red color for tasks older than 10 days');
 assert.ok(js.includes('/api/polygon-stats/polygons?city='), 'frontend should load city polygon filters');
 assert.ok(js.includes('/api/tasks-map/tasks?'), 'frontend should request tasks endpoint');
 assert.ok(js.includes("params.set('taskType', taskType)"), 'frontend should pass task type filter');
+assert.ok(js.includes("task.severity === 'neon_red'"), 'frontend should render neon red marker color');
 const routeSource = fs.readFileSync('routes/tasksMap.js', 'utf8');
 assert.ok(!routeSource.includes('hiddenNrp'), 'backend should not hide tasks by NRP');
 assert.ok(fs.readFileSync('services/tasksPolygonStats.js', 'utf8').includes('buildTasksPolygonStats'), 'task polygon stats service should exist');
@@ -31,6 +33,7 @@ assert.ok(routeSource.includes('iot_diagnostics') && routeSource.includes('degra
 assert.ok(js.includes('new ymaps.Placemark'), 'frontend should render Yandex map markers');
 assert.ok(js.includes('function fitTaskBounds') && js.includes('map.setCenter(bounds[0], 13') && js.includes('map.setZoom(10'), 'map should not zoom out too far when filters leave few points');
 assert.ok(css.includes('.tasks-map-legend .is-task-green') && css.includes('.tasks-map-legend .is-task-yellow') && css.includes('.tasks-map-legend .is-task-red'), 'task legend colors should be styled');
+assert.ok(css.includes('.tasks-map-legend .is-task-neon-red'), 'neon red legend color should be styled');
 assert.ok(server.includes("app.get('/tasks-map'"), 'server should expose tasks map page');
 assert.ok(routes.includes("router.use('/api/tasks-map'"), 'router should mount tasks map API');
 assert.ok(access.includes("'/api/tasks-map/tasks'") && access.includes("'/tasks-map/tasks'"), 'tasks map API should be public');

@@ -66,11 +66,12 @@ function taskTypeOptions() {
 }
 
 function taskAgeInfo(createdAt, now = new Date()) {
-  if (!createdAt) return { ageDays: 0, color: 'red', severity: 'unknown' };
+  if (!createdAt) return { ageDays: 0, color: 'green', severity: 'zero_days' };
   const elapsed = Math.max(0, now.getTime() - createdAt.getTime());
-  const ageDays = Math.max(1, Math.ceil(elapsed / 86400000));
+  const ageDays = elapsed < 86400000 ? 0 : Math.ceil(elapsed / 86400000);
   if (ageDays <= 1) return { ageDays, color: 'green', severity: 'one_day' };
   if (ageDays === 2) return { ageDays, color: 'yellow', severity: 'two_days' };
+  if (ageDays > 10) return { ageDays, color: 'red', severity: 'neon_red' };
   return { ageDays, color: 'red', severity: 'three_days' };
 }
 

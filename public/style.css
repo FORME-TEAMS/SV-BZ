@@ -2727,6 +2727,7 @@ body[data-page="polygon-stats"] .polygon-stats-source-note code{color:#fff;backg
 .tasks-map-legend .is-task-green{background:#22c55e}
 .tasks-map-legend .is-task-yellow{background:#facc15}
 .tasks-map-legend .is-task-red{background:#ef4444}
+.tasks-map-legend .is-task-neon-red{background:#ff003c;box-shadow:0 0 0 3px rgba(255,0,60,.18),0 0 12px rgba(255,0,60,.85)}
 
 /* Modern report form layout matching the mobile/desktop support form sketch */
 body.rf-page{background:radial-gradient(circle at 10% 0%,rgba(37,99,235,.08),transparent 30%),linear-gradient(180deg,#f6f8fc,#eef2f8);color:#111827;}

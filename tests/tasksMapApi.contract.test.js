@@ -67,6 +67,8 @@ async function requestJson(baseUrl, route) {
       '63232;Точка 2;Адрес 2;8;4;ok;55.60;37.60;50',
       '77777;Точка NRP;Адрес 3;8;4;ok;55.70;37.70;50',
       '88888;Точка 4;Адрес 4;8;4;ok;55.80;37.80;50',
+      '55555;Нулевая задача;Адрес 6;8;4;ok;55.40;37.40;50',
+      '66666;Старая задача;Адрес 7;8;4;ok;55.45;37.45;50',
       '99999;Вне полигона;Адрес 5;8;4;ok;59.00;40.00;50',
     ].join('\n'));
     write(path.join(dataDir, 'task.csv'), [
@@ -77,6 +79,8 @@ async function requestJson(baseUrl, route) {
       'park\tred-task\tcreated\tnrp\t88888\t<nil>\tКрасная задача\t<nil>\t2026-06-29 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tmissing-task\tcreated\tnrp\t12345\t<nil>\tНет vending\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\toutside-task\tcreated\tnrp\t99999\t<nil>\tВне полигона\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
+      'park\tzero-task\tcreated\tnrp\t55555\t<nil>\tНулевая задача\t<nil>\t<nil>\t<nil>\t<nil>\t<nil>',
+      'park\tneon-task\tcreated\tnrp\t66666\t<nil>\tСтарая задача\t<nil>\t2026-06-20 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\thidden-iot\tcreated\tiot_diagnostics\t81908\t<nil>\tСкрыть IOT\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\thidden-charger\tcreated\tdegraded_charger\t63232\t<nil>\tСкрыть charger\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\thidden-install\tcreated\tiot_installation\t77777\t<nil>\tСкрыть install\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
@@ -101,19 +105,22 @@ async function requestJson(baseUrl, route) {
       assert.strictEqual(res.data.selectedPolygon, 'Катки.geojson');
       assert.strictEqual(res.data.taskFile, 'task.csv');
       assert.strictEqual(res.data.vendingsFile, 'vendings.csv');
-      assert.strictEqual(res.data.count, 4);
+      assert.strictEqual(res.data.count, 6);
       assert.ok(res.data.taskTypes.some((item) => item.value === 'charging_search' && item.label === 'Поиск зарядки'));
-      assert.strictEqual(res.data.stats.filteredTasks, 7);
-      assert.deepStrictEqual(res.data.tasks.map((item) => item.displayNumber).sort(), ['63232', '77777', '81908', '88888']);
-      assert.deepStrictEqual(res.data.tasks.map((item) => item.color).sort(), ['green', 'red', 'red', 'yellow']);
-      assert.strictEqual(res.data.stats.totalTasks, 7);
+      assert.strictEqual(res.data.stats.filteredTasks, 9);
+      assert.deepStrictEqual(res.data.tasks.map((item) => item.displayNumber).sort(), ['55555', '63232', '66666', '77777', '81908', '88888']);
+      assert.deepStrictEqual(res.data.tasks.map((item) => item.color).sort(), ['green', 'green', 'red', 'red', 'red', 'yellow']);
+      assert.strictEqual(res.data.stats.totalTasks, 9);
       assert.ok(!res.data.tasks.some((item) => ['iot_diagnostics', 'degraded_charger', 'iot_installation'].includes(item.taskType)));
-      assert.strictEqual(res.data.stats.visible, 4);
+      assert.strictEqual(res.data.stats.visible, 6);
       assert.strictEqual(res.data.stats.missingVendings, 2);
       assert.strictEqual(res.data.stats.outsidePolygon, 1);
-      assert.strictEqual(res.data.stats.green, 1);
+      assert.strictEqual(res.data.stats.green, 2);
       assert.strictEqual(res.data.stats.yellow, 1);
-      assert.strictEqual(res.data.stats.red, 2);
+      assert.strictEqual(res.data.stats.red, 3);
+      assert.strictEqual(res.data.tasks.find((item) => item.displayNumber === '55555').ageDays, 0);
+      assert.strictEqual(res.data.tasks.find((item) => item.displayNumber === '55555').color, 'green');
+      assert.strictEqual(res.data.tasks.find((item) => item.displayNumber === '66666').severity, 'neon_red');
       assert.strictEqual(res.data.tasks.find((item) => item.displayNumber === '63232').ageDays, 2);
 
       const filtered = await requestJson(baseUrl, '/api/tasks-map/tasks?city=Москва&polygon=Катки.geojson&taskType=charging_search');
@@ -126,7 +133,7 @@ async function requestJson(baseUrl, route) {
       const hidden = await requestJson(baseUrl, '/api/tasks-map/tasks?city=Москва&polygon=Катки.geojson&taskType=iot_diagnostics');
       assert.strictEqual(hidden.status, 200);
       assert.strictEqual(hidden.data.taskType, '');
-      assert.strictEqual(hidden.data.count, 4);
+      assert.strictEqual(hidden.data.count, 6);
 
       const spb = await requestJson(baseUrl, '/api/tasks-map/tasks?city=Санкт-Петербург&polygon=СВ%20_Милада.geojson');
       assert.strictEqual(spb.status, 200);

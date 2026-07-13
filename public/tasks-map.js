@@ -12,6 +12,7 @@
   }
   function escapeHtml(value = '') { return String(value ?? '').replace(/[&<>'"]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;' }[c])); }
   function color(task) {
+    if (task.severity === 'neon_red') return '#ff003c';
     if (task.color === 'green') return '#22c55e';
     if (task.color === 'yellow') return '#facc15';
     return '#ef4444';
