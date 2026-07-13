@@ -11,8 +11,11 @@
     el.dataset.state = type;
   }
   function escapeHtml(value = '') { return String(value ?? '').replace(/[&<>'"]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;' }[c])); }
+  function isNeonTask(task) {
+    return task?.severity === 'neon_red' || Number(task?.ageDays || 0) > 10;
+  }
   function color(task) {
-    if (task.severity === 'neon_red') return '#ff003c';
+    if (isNeonTask(task)) return '#ff003c';
     if (task.color === 'green') return '#22c55e';
     if (task.color === 'yellow') return '#facc15';
     return '#ef4444';
@@ -38,13 +41,17 @@
     if (!map) {
       map = new ymaps.Map('tasksMap', { center: [55.75, 37.62], zoom: 10, controls: ['zoomControl', 'fullscreenControl'] });
     }
+    const neonLayout = ymaps.templateLayoutFactory.createClass('<div class="tasks-map-neon-marker"></div>');
     map.geoObjects.removeAll();
     const bounds = [];
     tasks.forEach((task) => {
       const coords = [Number(task.lat), Number(task.lon)];
       if (!Number.isFinite(coords[0]) || !Number.isFinite(coords[1])) return;
       bounds.push(coords);
-      map.geoObjects.add(new ymaps.Placemark(coords, { balloonContent: balloon(task), hintContent: `${task.displayNumber || task.stationId}: ${task.ageDays} дн.` }, { preset: 'islands#circleIcon', iconColor: color(task) }));
+      const options = isNeonTask(task)
+        ? { iconLayout: neonLayout, iconShape: { type: 'Circle', coordinates: [0, 0], radius: 14 }, zIndex: 1000 }
+        : { preset: 'islands#circleIcon', iconColor: color(task) };
+      map.geoObjects.add(new ymaps.Placemark(coords, { balloonContent: balloon(task), hintContent: `${task.displayNumber || task.stationId}: ${task.ageDays} дн.` }, options));
     });
     fitTaskBounds(bounds);
   }

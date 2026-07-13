@@ -2728,6 +2728,8 @@ body[data-page="polygon-stats"] .polygon-stats-source-note code{color:#fff;backg
 .tasks-map-legend .is-task-yellow{background:#facc15}
 .tasks-map-legend .is-task-red{background:#ef4444}
 .tasks-map-legend .is-task-neon-red{background:#ff003c;box-shadow:0 0 0 3px rgba(255,0,60,.18),0 0 12px rgba(255,0,60,.85)}
+.tasks-map-neon-marker{width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:999px;background:#ff003c;border:2px solid #fff;box-shadow:0 0 0 4px rgba(255,0,60,.22),0 0 12px rgba(255,0,60,.95),0 0 26px rgba(255,0,60,.85);animation:tasks-map-neon-pulse 1.25s ease-in-out infinite alternate}
+@keyframes tasks-map-neon-pulse{from{transform:scale(.92);box-shadow:0 0 0 3px rgba(255,0,60,.18),0 0 10px rgba(255,0,60,.9),0 0 20px rgba(255,0,60,.7)}to{transform:scale(1.08);box-shadow:0 0 0 6px rgba(255,0,60,.26),0 0 18px rgba(255,0,60,1),0 0 34px rgba(255,0,60,.95)}}
 
 /* Modern report form layout matching the mobile/desktop support form sketch */
 body.rf-page{background:radial-gradient(circle at 10% 0%,rgba(37,99,235,.08),transparent 30%),linear-gradient(180deg,#f6f8fc,#eef2f8);color:#111827;}
