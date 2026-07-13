@@ -77,6 +77,9 @@ async function requestJson(baseUrl, route) {
       'park\tred-task\tcreated\tnrp\t88888\t<nil>\tКрасная задача\t<nil>\t2026-06-29 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tmissing-task\tcreated\tnrp\t12345\t<nil>\tНет vending\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\toutside-task\tcreated\tnrp\t99999\t<nil>\tВне полигона\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
+      'park\thidden-iot\tcreated\tiot_diagnostics\t81908\t<nil>\tСкрыть IOT\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
+      'park\thidden-charger\tcreated\tdegraded_charger\t63232\t<nil>\tСкрыть charger\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
+      'park\thidden-install\tcreated\tiot_installation\t77777\t<nil>\tСкрыть install\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tspb-task\tcreated\tdevice_diagnostics\t42424\t<nil>\tСПБ задача\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tclosed-task\tcreated\tnrp\t81908\t<nil>\tЗакрытая\t<nil>\t2026-07-02 09:00:00\t<nil>\t2026-07-02 10:00:00\tГотово',
     ].join('\n'));
@@ -104,6 +107,7 @@ async function requestJson(baseUrl, route) {
       assert.deepStrictEqual(res.data.tasks.map((item) => item.displayNumber).sort(), ['63232', '77777', '81908', '88888']);
       assert.deepStrictEqual(res.data.tasks.map((item) => item.color).sort(), ['green', 'red', 'red', 'yellow']);
       assert.strictEqual(res.data.stats.totalTasks, 7);
+      assert.ok(!res.data.tasks.some((item) => ['iot_diagnostics', 'degraded_charger', 'iot_installation'].includes(item.taskType)));
       assert.strictEqual(res.data.stats.visible, 4);
       assert.strictEqual(res.data.stats.missingVendings, 2);
       assert.strictEqual(res.data.stats.outsidePolygon, 1);
@@ -118,6 +122,11 @@ async function requestJson(baseUrl, route) {
       assert.strictEqual(filtered.data.count, 1);
       assert.strictEqual(filtered.data.stats.filteredTasks, 1);
       assert.deepStrictEqual(filtered.data.tasks.map((item) => item.displayNumber), ['81908']);
+
+      const hidden = await requestJson(baseUrl, '/api/tasks-map/tasks?city=Москва&polygon=Катки.geojson&taskType=iot_diagnostics');
+      assert.strictEqual(hidden.status, 200);
+      assert.strictEqual(hidden.data.taskType, '');
+      assert.strictEqual(hidden.data.count, 4);
 
       const spb = await requestJson(baseUrl, '/api/tasks-map/tasks?city=Санкт-Петербург&polygon=СВ%20_Милада.geojson');
       assert.strictEqual(spb.status, 200);
