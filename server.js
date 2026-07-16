@@ -604,6 +604,10 @@ app.get('/polygon-stats-map', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'polygon-stats-map.html'));
 });
 
+app.get('/polygon-neon-map', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'polygon-neon-map.html'));
+});
+
 app.get('/tasks-map', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'tasks-map.html'));
 });

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Неоновая карта аппаратов</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body data-page="polygon-neon-map-hidden">
+  <main class="public-polygon-map-page polygon-neon-map-page">
+    <section class="public-polygon-map-card public-polygon-map-hero">
+      <div>
+        <p class="public-map-kicker">Скрытый модуль</p>
+        <h1>Неоновая подсветка аппаратов</h1>
+        <p>Введите номер аппарата — он будет вынесен отдельной красной неоновой точкой с дыханием. Страница не добавлена в меню и доступна только по прямой ссылке.</p>
+      </div>
+      <span id="polygonNeonMapStatus" class="nrp-table-status" role="status" aria-live="polite">Загружаем...</span>
+    </section>
+    <section class="public-polygon-map-card public-polygon-map-controls">
+      <label class="app-field">Город
+        <select id="polygonNeonMapCity" class="app-mobile-select"><option value="Москва">Москва</option></select>
+      </label>
+      <label class="app-field">Полигон
+        <select id="polygonNeonMapPolygon" class="app-mobile-select"><option value="Катки">Катки</option></select>
+      </label>
+      <label class="app-field">Номер аппарата
+        <input id="polygonNeonMapNumber" class="app-mobile-input" placeholder="Например, 12345">
+      </label>
+      <button id="polygonNeonMapAdd" class="nrp-btn" type="button">Подсветить</button>
+      <button id="polygonNeonMapClear" class="nrp-btn secondary" type="button">Очистить</button>
+      <button id="polygonNeonMapRefresh" class="nrp-btn" type="button">Обновить карту</button>
+      <span id="polygonNeonMapCount" class="polygon-stats-counter">0 аппаратов</span>
+    </section>
+    <section class="public-polygon-map-card">
+      <div id="polygonNeonMap" class="public-polygon-map" role="img" aria-label="Скрытая неоновая карта аппаратов"></div>
+      <div class="polygon-stats-map-legend"><span><i class="is-neon-machine"></i>Неоновая подсветка</span><span><i class="is-partial"></i>Остальные аппараты</span></div>
+    </section>
+  </main>
+<script src="https://api-maps.yandex.ru/2.1/?apikey=af322294-4703-4231-9453-02793a8f897c&lang=ru_RU" type="text/javascript"></script>
+<script src="/apiClient.js"></script>
+<script src="/polygon-neon-map.js"></script>
+</body>
+</html>
