@@ -5,8 +5,10 @@
   const fmt = (value) => Number(value || 0).toLocaleString('ru-RU');
   let publicMap = null;
   let publicClusterer = null;
+  let publicNeonCollection = null;
   let filtersLoaded = false;
   let markerLayers = [];
+  const NEON_STORAGE_KEY = 'polygonNeonMapNumbers';
 
   function setStatus(text, type = '') {
     const el = byId('publicPolygonMapStatus');
@@ -36,8 +38,31 @@
   function locationText(item) {
     return [item.placeName, item.address && !String(item.placeName || '').includes(item.address) ? item.address : ''].filter(Boolean).join(' · ');
   }
+  function normalizeNumber(value = '') {
+    return String(value || '').trim().replace(/\.0+$/, '').replace(/\D+/g, '').replace(/^0+(?=\d)/, '');
+  }
+  function normalizeColor(value = '#ef123d') {
+    const color = String(value || '').trim();
+    return /^#[0-9a-f]{6}$/i.test(color) ? color : '#ef123d';
+  }
+  function readNeonItems() {
+    try {
+      return JSON.parse(localStorage.getItem(NEON_STORAGE_KEY) || '[]')
+        .map((item) => (typeof item === 'string' || typeof item === 'number'
+          ? { number: normalizeNumber(item), color: '#ef123d' }
+          : { number: normalizeNumber(item?.number || item?.displayNumber), color: normalizeColor(item?.color) }))
+        .filter((item) => item.number);
+    } catch (_) {
+      return [];
+    }
+  }
+  function neonConfigFor(item, neonItems) {
+    const number = normalizeNumber(item.displayNumber);
+    return neonItems.find((entry) => entry.number === number) || null;
+  }
   function balloon(item) {
-    return `<div class="polygon-stats-map-balloon"><b>${escapeHtml(item.displayNumber || 'Аппарат')}</b><span>${escapeHtml(locationText(item) || 'Адрес не указан')}</span><dl><dt>Состояние</dt><dd>${escapeHtml(stateText(item))}</dd><dt>Ячейки</dt><dd>${fmt(item.freeCells)} / ${fmt(item.totalCells)}</dd>${item.workingHours ? `<dt>Время работы</dt><dd>${escapeHtml(item.workingHours)}${item.isLocationClosedNow ? ' · закрыто' : ''}</dd>` : ''}<dt>Координаты</dt><dd>${escapeHtml(`${item.lat}, ${item.lon}`)}</dd></dl></div>`;
+    const neonRow = item.__neon ? `<dt>Подсветка</dt><dd>${escapeHtml(item.__neon.color)}</dd>` : '';
+    return `<div class="polygon-stats-map-balloon"><b>${escapeHtml(item.displayNumber || 'Аппарат')}</b><span>${escapeHtml(locationText(item) || 'Адрес не указан')}</span><dl><dt>Состояние</dt><dd>${escapeHtml(stateText(item))}</dd>${neonRow}<dt>Ячейки</dt><dd>${fmt(item.freeCells)} / ${fmt(item.totalCells)}</dd>${item.workingHours ? `<dt>Время работы</dt><dd>${escapeHtml(item.workingHours)}${item.isLocationClosedNow ? ' · закрыто' : ''}</dd>` : ''}<dt>Координаты</dt><dd>${escapeHtml(`${item.lat}, ${item.lon}`)}</dd></dl></div>`;
   }
   function option(label, value, selected = false) {
     return `<option value="${escapeHtml(value)}"${selected ? ' selected' : ''}>${escapeHtml(label)}</option>`;
@@ -102,7 +127,10 @@
   function renderMap(machines) {
     const el = byId('publicPolygonMap');
     const count = byId('publicPolygonMapCount');
-    if (count) count.textContent = `${fmt(machines.length)} аппаратов`;
+    const neonItems = readNeonItems();
+    const enriched = (machines || []).map((item) => ({ ...item, __neon: neonConfigFor(item, neonItems) }));
+    const neonCount = enriched.filter((item) => item.__neon).length;
+    if (count) count.textContent = `${fmt(enriched.length)} аппаратов${neonCount ? ` · подсвечено ${fmt(neonCount)}` : ''}`;
     if (!el) return;
     if (typeof ymaps === 'undefined') {
       el.innerHTML = '<div class="polygon-stats-map-empty">Яндекс.Карты не загрузились</div>';
@@ -113,11 +141,26 @@
         publicMap = new ymaps.Map('publicPolygonMap', { center: [55.751244, 37.618423], zoom: 10, controls: ['zoomControl', 'fullscreenControl'] });
       }
       if (publicClusterer) publicMap.geoObjects.remove(publicClusterer);
-      const marks = machines.map((item) => new ymaps.Placemark([Number(item.lat), Number(item.lon)], { balloonContent: balloon(item), hintContent: `${item.displayNumber} · ${stateText(item)}` }, { preset: 'islands#circleDotIcon', iconColor: mapTone(item) }));
+      if (publicNeonCollection) publicMap.geoObjects.remove(publicNeonCollection);
+      const marks = [];
+      publicNeonCollection = new ymaps.GeoObjectCollection();
+      enriched.forEach((item) => {
+        const coords = [Number(item.lat), Number(item.lon)];
+        if (!Number.isFinite(coords[0]) || !Number.isFinite(coords[1])) return;
+        const properties = { balloonContent: balloon(item), hintContent: `${item.displayNumber} · ${item.__neon ? 'подсветка' : stateText(item)}` };
+        if (item.__neon) {
+          const color = normalizeColor(item.__neon.color);
+          const neonLayout = ymaps.templateLayoutFactory.createClass(`<div class="polygon-neon-map-marker" style="--polygon-neon-color:${color}"></div>`);
+          publicNeonCollection.add(new ymaps.Placemark(coords, properties, { iconLayout: neonLayout, iconShape: { type: 'Circle', coordinates: [0, 0], radius: 18 }, zIndex: 1300 }));
+          return;
+        }
+        marks.push(new ymaps.Placemark(coords, properties, { preset: 'islands#circleDotIcon', iconColor: mapTone(item) }));
+      });
       publicClusterer = new ymaps.Clusterer({ preset: 'islands#blueClusterIcons', groupByCoordinates: false, clusterDisableClickZoom: false });
       publicClusterer.add(marks);
       publicMap.geoObjects.add(publicClusterer);
-      if (marks.length) publicMap.setBounds(ymaps.util.bounds.fromPoints(machines.map((item) => [Number(item.lat), Number(item.lon)])), { checkZoomRange: true, zoomMargin: 42 });
+      publicMap.geoObjects.add(publicNeonCollection);
+      if (enriched.length) publicMap.setBounds(ymaps.util.bounds.fromPoints(enriched.map((item) => [Number(item.lat), Number(item.lon)])), { checkZoomRange: true, zoomMargin: 42 });
     });
   }
   async function loadMap() {
