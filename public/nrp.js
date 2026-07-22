@@ -777,6 +777,75 @@ async function uploadNrpWithInput(inputId) {
 function uploadNrpMobile() { uploadNrpWithInput('nrpFile'); }
 function uploadNrpDesktop() { uploadNrpWithInput('nrpFileDesktop'); }
 
+
+const nrpVendingLookupTimers = new Map();
+
+function normalizeNrpDisplayNumber(value = '') {
+    return String(value || '').replace(/\s+/g, '').replace(/^#/, '').replace(/\.0+$/, '');
+}
+
+function nrpVendingAutofillElements(prefix = '') {
+    return {
+        display: document.getElementById(`displayNumber${prefix}`),
+        place: document.getElementById(`placeName${prefix}`),
+        address: document.getElementById(`address${prefix}`),
+        city: document.getElementById(`nrpSingleCity${prefix}`)
+    };
+}
+
+function setAutofilledValue(input, value) {
+    if (!input || !value) return false;
+    if (input.value.trim() && input.dataset.nrpVendingAutofilled !== '1') return false;
+    input.value = value;
+    input.dataset.nrpVendingAutofilled = '1';
+    return true;
+}
+
+async function autofillNrpVending(prefix = '') {
+    const { display, place, address, city } = nrpVendingAutofillElements(prefix);
+    if (!display) return null;
+    const displayNumber = normalizeNrpDisplayNumber(display.value);
+    if (!displayNumber || !/^\d+$/.test(displayNumber)) return null;
+    const cityValue = city?.value || '';
+    const lookupKey = `${displayNumber}|${cityValue}`;
+    if (display.dataset.nrpVendingLookupKey === lookupKey) return null;
+    display.dataset.nrpVendingLookupKey = lookupKey;
+
+    const params = new URLSearchParams();
+    if (cityValue) params.set('city', cityValue);
+    try {
+        const suffix = params.toString() ? `?${params.toString()}` : '';
+        const data = await apiJson(`/api/nrp/vending/${encodeURIComponent(displayNumber)}${suffix}`);
+        const placeFilled = setAutofilledValue(place, data.placeName || '');
+        const addressFilled = setAutofilledValue(address, data.address || '');
+        if (placeFilled || addressFilled) AppUI.notifyByType('Данные аппарата подтянуты из vendings', 'success');
+        return data;
+    } catch (error) {
+        delete display.dataset.nrpVendingLookupKey;
+        return null;
+    }
+}
+
+function scheduleNrpVendingAutofill(prefix = '') {
+    clearTimeout(nrpVendingLookupTimers.get(prefix));
+    nrpVendingLookupTimers.set(prefix, setTimeout(() => autofillNrpVending(prefix), 500));
+}
+
+function bindNrpVendingAutofill(prefix = '') {
+    const { display, place, address, city } = nrpVendingAutofillElements(prefix);
+    if (!display) return;
+    display.addEventListener('input', () => {
+        delete display.dataset.nrpVendingLookupKey;
+        scheduleNrpVendingAutofill(prefix);
+    });
+    display.addEventListener('blur', () => autofillNrpVending(prefix));
+    city?.addEventListener('change', () => {
+        delete display.dataset.nrpVendingLookupKey;
+        autofillNrpVending(prefix);
+    });
+    [place, address].forEach((input) => input?.addEventListener('input', () => { input.dataset.nrpVendingAutofilled = '0'; }));
+}
+
 function showOnlineTab() {
     activeTab = 'online';
     nrpSelectedForBulkDelete.clear();
@@ -807,14 +876,16 @@ async function addManual(isDesktop = false) {
         return;
     }
 
+    if (!/^\d+$/.test(displayNumber)) {
+        AppUI.notify('Номер аппарата должен содержать только цифры', 'warning');
+        return;
+    }
+
+    await autofillNrpVending(prefix);
     const placeName = document.getElementById(`placeName${prefix}`).value;
     const address = document.getElementById(`address${prefix}`).value;
     if (!placeName.trim() || !address.trim()) {
         AppUI.notify('Название точки и адрес обязательны', 'warning');
-        return;
-    }
-    if (!/^\d+$/.test(displayNumber)) {
-        AppUI.notify('Номер аппарата должен содержать только цифры', 'warning');
         return;
     }
 
@@ -1050,6 +1121,8 @@ document.addEventListener('keydown', (event) => {
 bindReasonSelect('reason', 'reasonOther');
 bindReasonSelect('reasonDesktop', 'reasonOtherDesktop');
 bindReasonSelect('editReason', 'editReasonOther');
+bindNrpVendingAutofill('');
+bindNrpVendingAutofill('Desktop');
 
 // Загружаем данные
 loadNrpUserContext().then(async () => { await fillNrpCityFilters(); await fillNrpUserFilters(); }).finally(() => renderTables());

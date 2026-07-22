@@ -103,3 +103,10 @@ assert.ok(js.includes("const data = await apiJson('/api/nrp/creators');"));
 assert.ok(js.includes("params.set('createdBy', userFilter)"));
 assert.ok(js.includes('fillNrpSingleCitySelect'));
 assert.ok(js.includes('city: cityValue || undefined'));
+assert.ok(js.includes("function bindNrpVendingAutofill(prefix = '')"));
+assert.ok(js.includes('/api/nrp/vending/'));
+assert.ok(js.includes("function autofillNrpVending(prefix = '')"));
+assert.ok(js.includes('placeName${prefix}'));
+assert.ok(js.includes('address${prefix}'));
+assert.ok(js.includes("bindNrpVendingAutofill('Desktop')"));
+

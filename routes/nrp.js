@@ -22,6 +22,8 @@ const {
 const { timeAsyncOperation, recordCityScopeDenied } = require('../services/observability');
 const { parseCsvFile } = require('../services/csvService');
 const { pickLatestVendingsFile } = require('../services/vendingsFileService');
+const { getVendingsIndex } = require('../services/vendingsIndexService');
+const { resolveCityDataDir } = require('../services/polygonStatsService');
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -191,6 +193,42 @@ function scopedCityFilter(req) {
 }
 
 
+
+function normalizeVendingDisplayNumber(value = '') {
+    return String(value || '')
+        .trim()
+        .replace(/\.0+$/, '')
+        .replace(/\s+/g, '')
+        .replace(/^#/, '')
+        .replace(/^0+(?=\d)/, '');
+}
+
+function nrpVendingsRootDir(req) {
+    return req.app?.locals?.polygonStatsDataDir || path.join(process.cwd(), 'data');
+}
+
+function nrpVendingsLookupDirs(req, city = '') {
+    const rootDir = nrpVendingsRootDir(req);
+    const dirs = [];
+    if (city) dirs.push(resolveCityDataDir(rootDir, city));
+    dirs.push(rootDir);
+    return [...new Set(dirs.map((dir) => path.resolve(dir)))];
+}
+
+function findNrpVendingByDisplayNumber(req, displayNumber, city = '') {
+    const normalizedDisplayNumber = normalizeVendingDisplayNumber(displayNumber);
+    if (!normalizedDisplayNumber) return null;
+
+    for (const dataDir of nrpVendingsLookupDirs(req, city)) {
+        const index = getVendingsIndex(dataDir);
+        const direct = index.byDisplayNumber.get(String(displayNumber || '').trim().toLowerCase())
+            || index.byDisplayNumber.get(normalizedDisplayNumber.toLowerCase());
+        const row = direct || (index.rows || []).find((item) => normalizeVendingDisplayNumber(item.displayNumber) === normalizedDisplayNumber);
+        if (row) return { row, metadata: index.metadata || {}, dataDir };
+    }
+    return null;
+}
+
 function readOnlineVendingStatuses() {
     const selected = pickLatestVendingsFile(path.join(process.cwd(), 'data'));
     if (!selected || !fs.existsSync(selected.fullPath)) return { statuses: new Map(), source: 'missing', fileName: 'data/vendings*.csv' };
@@ -297,6 +335,32 @@ router.get('/creators', async (req, res) => {
     }
 });
 
+
+
+router.get('/vending/:displayNumber', async (req, res) => {
+    try {
+        const displayNumber = normalizeVendingDisplayNumber(req.params.displayNumber);
+        if (!displayNumber) return res.status(400).json({ error: 'Номер аппарата обязателен' });
+        const city = String(req.query.city || '').trim();
+        if (city && !canAccessCity(req.authUser, city)) return denyNrpCity(req, res, city, displayNumber);
+
+        const match = findNrpVendingByDisplayNumber(req, displayNumber, city);
+        if (!match) return res.status(404).json({ error: 'Аппарат не найден в vendings', displayNumber });
+        const { row, metadata, dataDir } = match;
+        res.json({
+            success: true,
+            displayNumber: row.displayNumber || displayNumber,
+            placeName: row.placeName || row.name || '',
+            address: row.address || '',
+            city: city || '',
+            vendingsFile: metadata.sourceFile || '',
+            dataDir
+        });
+    } catch (error) {
+        console.error('❌ Error in GET /vending/:displayNumber:', error.message);
+        sendNrpError(res, error);
+    }
+});
 
 router.get('/source', async (req, res) => {
     try {
