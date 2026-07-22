@@ -199,8 +199,7 @@ function normalizeVendingDisplayNumber(value = '') {
         .trim()
         .replace(/\.0+$/, '')
         .replace(/\s+/g, '')
-        .replace(/^#/, '')
-        .replace(/^0+(?=\d)/, '');
+        .replace(/^#/, '');
 }
 
 function nrpVendingsRootDir(req) {
@@ -215,15 +214,31 @@ function nrpVendingsLookupDirs(req, city = '') {
     return [...new Set(dirs.map((dir) => path.resolve(dir)))];
 }
 
+
+function vendingRowMatchesCity(row, city = '') {
+    const requestedCity = String(city || '').trim();
+    if (!requestedCity) return true;
+    const rowCity = String(row?.city || '').trim();
+    if (!rowCity) return cityKey(requestedCity) === cityKey('Москва');
+    return cityKey(rowCity) === cityKey(requestedCity);
+}
+
+function pickNrpVendingRow(index, displayNumber, city = '') {
+    const directCandidates = [
+        index.byDisplayNumber.get(String(displayNumber || '').trim().toLowerCase()),
+        index.byDisplayNumber.get(normalizeVendingDisplayNumber(displayNumber).toLowerCase())
+    ].filter(Boolean);
+    const rowCandidates = (index.rows || []).filter((item) => normalizeVendingDisplayNumber(item.displayNumber) === normalizeVendingDisplayNumber(displayNumber));
+    return [...directCandidates, ...rowCandidates].find((row) => vendingRowMatchesCity(row, city)) || null;
+}
+
 function findNrpVendingByDisplayNumber(req, displayNumber, city = '') {
     const normalizedDisplayNumber = normalizeVendingDisplayNumber(displayNumber);
     if (!normalizedDisplayNumber) return null;
 
     for (const dataDir of nrpVendingsLookupDirs(req, city)) {
         const index = getVendingsIndex(dataDir);
-        const direct = index.byDisplayNumber.get(String(displayNumber || '').trim().toLowerCase())
-            || index.byDisplayNumber.get(normalizedDisplayNumber.toLowerCase());
-        const row = direct || (index.rows || []).find((item) => normalizeVendingDisplayNumber(item.displayNumber) === normalizedDisplayNumber);
+        const row = pickNrpVendingRow(index, normalizedDisplayNumber, city);
         if (row) return { row, metadata: index.metadata || {}, dataDir };
     }
     return null;
@@ -352,7 +367,7 @@ router.get('/vending/:displayNumber', async (req, res) => {
             displayNumber: row.displayNumber || displayNumber,
             placeName: row.placeName || row.name || '',
             address: row.address || '',
-            city: city || '',
+            city: row.city || city || '',
             vendingsFile: metadata.sourceFile || '',
             dataDir
         });

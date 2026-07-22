@@ -7,8 +7,11 @@ assert.ok(route.includes("router.get('/vending/:displayNumber'"));
 assert.ok(route.includes("require('../services/vendingsIndexService')"));
 assert.ok(route.includes('function normalizeVendingDisplayNumber'));
 assert.ok(route.includes('function findNrpVendingByDisplayNumber'));
+assert.ok(route.includes('function vendingRowMatchesCity'));
+assert.ok(route.includes('function pickNrpVendingRow'));
 assert.ok(route.includes('resolveCityDataDir(rootDir, city)'));
 assert.ok(route.includes('placeName: row.placeName || row.name ||'));
+assert.ok(route.includes('city: row.city || city ||'));
 assert.ok(route.includes("address: row.address || ''"));
 assert.ok(route.includes("Аппарат не найден в vendings"));
 

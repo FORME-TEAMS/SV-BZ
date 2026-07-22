@@ -87,6 +87,7 @@ function mapVendingsRows(parsed, { now = new Date() } = {}) {
   const addressIdx = findHeaderIndex(headers, [/^address$/, /адрес/, /location.*address/], -1);
   const nameIdx = findHeaderIndex(headers, [/^name$/, /^title$/, /display.*name/, /machine.*name/, /название/], -1);
   const vendingTypeIdx = findHeaderIndex(headers, [/^vendingtype$/, /vending_type/, /тип.*вендинг/, /тип.*аппарат/], -1);
+  const cityIdx = findHeaderIndex(headers, [/^city$/, /город/], -1);
   const statusIdx = findHeaderIndex(headers, [/^status$/, /статус/], 8);
   const latIdx = findHeaderIndex(headers, [/locationlatitude/, /latitude/, /широт/], 20);
   const lonIdx = findHeaderIndex(headers, [/locationlongitude/, /longitude/, /долгот/], 21);
@@ -113,6 +114,7 @@ function mapVendingsRows(parsed, { now = new Date() } = {}) {
       displayNumber,
       placeName: normalizeText(cells[placeIdx]),
       address: addressIdx >= 0 ? normalizeText(cells[addressIdx]) : '',
+      city: cityIdx >= 0 ? normalizeText(cells[cityIdx]) : '',
       name: nameIdx >= 0 && nameIdx !== placeIdx ? normalizeText(cells[nameIdx]) : '',
       vendingType: vendingTypeIdx >= 0 ? normalizeText(cells[vendingTypeIdx]) : '',
       franchiseeName: franchiseeIdx >= 0 ? normalizeText(cells[franchiseeIdx]) : '',

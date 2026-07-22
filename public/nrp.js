@@ -806,7 +806,7 @@ async function autofillNrpVending(prefix = '') {
     if (!display) return null;
     const displayNumber = normalizeNrpDisplayNumber(display.value);
     if (!displayNumber || !/^\d+$/.test(displayNumber)) return null;
-    const cityValue = city?.value || '';
+    const cityValue = city?.value || 'Москва';
     const lookupKey = `${displayNumber}|${cityValue}`;
     if (display.dataset.nrpVendingLookupKey === lookupKey) return null;
     display.dataset.nrpVendingLookupKey = lookupKey;
