@@ -274,7 +274,15 @@ function findNrpPolygonName(polygons = [], requested = '') {
 }
 
 function listNrpPolygons(req, cityScope = []) {
-    return Array.from(new Set(nrpPolygonConfigs(req, cityScope).flatMap((config) => listPolygonFiles(config.polygonsDir)))).sort((a, b) => a.localeCompare(b, 'ru'));
+    const names = new Set();
+    nrpPolygonConfigs(req, cityScope).forEach((config) => {
+        try {
+            listPolygonFiles(config.polygonsDir).forEach((name) => names.add(name));
+        } catch (error) {
+            console.warn('NRP polygons list failed:', config.city, error.message);
+        }
+    });
+    return Array.from(names).sort((a, b) => a.localeCompare(b, 'ru'));
 }
 
 function nrpPolygonDisplayKeys(req, polygonName = '', cityScope = []) {
@@ -282,14 +290,18 @@ function nrpPolygonDisplayKeys(req, polygonName = '', cityScope = []) {
     if (!requested) return null;
     const keys = new Set();
     nrpPolygonConfigs(req, cityScope).forEach((config) => {
-        const polygon = readPolygon(findNrpPolygonName(listPolygonFiles(config.polygonsDir), requested), config.polygonsDir);
-        if (!polygon?.geometry) return;
-        const index = getVendingsIndex(config.dataDir);
-        (index.rows || []).forEach((row) => {
-            if (!row.displayNumber || !Number.isFinite(row.lat) || !Number.isFinite(row.lon)) return;
-            if (!vendingRowMatchesCity(row, config.city)) return;
-            if (pointInPolygonGeometry(row.lon, row.lat, polygon.geometry)) keys.add(onlineStatusKey(row.displayNumber, row.city || config.city));
-        });
+        try {
+            const polygon = readPolygon(findNrpPolygonName(listPolygonFiles(config.polygonsDir), requested), config.polygonsDir);
+            if (!polygon?.geometry) return;
+            const index = getVendingsIndex(config.dataDir);
+            (index.rows || []).forEach((row) => {
+                if (!row.displayNumber || !Number.isFinite(row.lat) || !Number.isFinite(row.lon)) return;
+                if (!vendingRowMatchesCity(row, config.city)) return;
+                if (pointInPolygonGeometry(row.lon, row.lat, polygon.geometry)) keys.add(onlineStatusKey(row.displayNumber, row.city || config.city));
+            });
+        } catch (error) {
+            console.warn('NRP polygon filter failed:', config.city, error.message);
+        }
     });
     return keys;
 }
@@ -325,19 +337,23 @@ function readOnlineVendingStatuses(req, cityScope = []) {
     const sources = [];
 
     uniqueDirs.forEach((dataDir) => {
-        const selected = pickLatestVendingsFile(dataDir);
-        if (!selected || !fs.existsSync(selected.fullPath)) return;
-        const index = getVendingsIndex(dataDir);
-        sources.push(path.relative(process.cwd(), selected.fullPath) || selected.name);
-        (index.rows || []).forEach((row) => {
-            const displayNumber = normalizeVendingDisplayNumber(row.displayNumber);
-            if (!displayNumber) return;
-            const status = String(row.status || '').trim().toLowerCase();
-            if (!status) return;
-            if (row.city) byDisplayCity.set(onlineStatusKey(displayNumber, row.city), status);
-            else if (!byDisplayCity.has(onlineStatusKey(displayNumber, 'Москва'))) byDisplayCity.set(onlineStatusKey(displayNumber, 'Москва'), status);
-            if (!byDisplay.has(displayNumber)) byDisplay.set(displayNumber, status);
-        });
+        try {
+            const selected = pickLatestVendingsFile(dataDir);
+            if (!selected || !fs.existsSync(selected.fullPath)) return;
+            const index = getVendingsIndex(dataDir);
+            sources.push(path.relative(process.cwd(), selected.fullPath) || selected.name);
+            (index.rows || []).forEach((row) => {
+                const displayNumber = normalizeVendingDisplayNumber(row.displayNumber);
+                if (!displayNumber) return;
+                const status = String(row.status || '').trim().toLowerCase();
+                if (!status) return;
+                if (row.city) byDisplayCity.set(onlineStatusKey(displayNumber, row.city), status);
+                else if (!byDisplayCity.has(onlineStatusKey(displayNumber, 'Москва'))) byDisplayCity.set(onlineStatusKey(displayNumber, 'Москва'), status);
+                if (!byDisplay.has(displayNumber)) byDisplay.set(displayNumber, status);
+            });
+        } catch (error) {
+            console.warn('NRP online vendings read failed:', dataDir, error.message);
+        }
     });
 
     return {

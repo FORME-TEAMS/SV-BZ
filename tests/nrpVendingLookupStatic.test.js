@@ -25,6 +25,8 @@ assert.ok(route.includes('function filterNrpRecordsByPolygon'));
 assert.ok(route.includes('pointInPolygonGeometry'));
 assert.ok(route.includes("router.post('/bulk/created-by'"));
 assert.ok(route.includes("action: 'bulk_created_by'"));
+assert.ok(route.includes('NRP online vendings read failed'));
+assert.ok(route.includes('NRP polygon filter failed'));
 
 
 console.log('nrpVendingLookupStatic.test.js passed');
