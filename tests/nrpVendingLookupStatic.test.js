@@ -27,6 +27,8 @@ assert.ok(route.includes("router.post('/bulk/created-by'"));
 assert.ok(route.includes("action: 'bulk_created_by'"));
 assert.ok(route.includes('NRP online vendings read failed'));
 assert.ok(route.includes('NRP polygon filter failed'));
+assert.ok(route.includes('counts: page.counts || {}'));
+assert.ok(route.includes('counts: base.counts || {}'));
 
 
 console.log('nrpVendingLookupStatic.test.js passed');

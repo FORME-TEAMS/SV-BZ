@@ -427,20 +427,18 @@ router.get('/', async (req, res) => {
             res.setHeader('X-NRP-Data-Source', storage.source);
             return res.json({ ...page, filters: nrpResponseFilters('online', req.query.q || req.query.search || '', { createdBy: req.query.createdBy, category: req.query.category }), counts: { ...(base.counts || {}), online: onlineCount }, source: storage.source, onlineSource: online.source, ...nrpCityMeta(req, cityScope, req.query) });
         }
-        const online = readOnlineVendingStatuses(req, cityScope);
-        const onlineCount = await onlineCountForScope(req, cityScope, online.statuses, { createdBy: req.query.createdBy });
         if (req.query.polygon) {
             const sourceRecords = await nrpRepository.listForExport({ tab: requestTab, query: req.query.q || req.query.search, cityScope, createdBy: req.query.createdBy, category: req.query.category });
             const records = filterNrpRecordsByPolygon(sourceRecords, req, req.query.polygon, cityScope);
             const page = paginateRecords(records, req.query.page, req.query.size);
             const base = await nrpRepository.listPage({ page: 1, size: 1, tab: 'all', cityScope, createdBy: req.query.createdBy });
             res.setHeader('X-NRP-Data-Source', storage.source);
-            return res.json({ ...page, filters: nrpResponseFilters(requestTab, req.query.q || req.query.search || '', { createdBy: req.query.createdBy, category: req.query.category }), counts: { ...(base.counts || {}), online: onlineCount }, source: storage.source, onlineSource: online.source, polygon: req.query.polygon, ...nrpCityMeta(req, cityScope, req.query) });
+            return res.json({ ...page, filters: nrpResponseFilters(requestTab, req.query.q || req.query.search || '', { createdBy: req.query.createdBy, category: req.query.category }), counts: base.counts || {}, source: storage.source, polygon: req.query.polygon, ...nrpCityMeta(req, cityScope, req.query) });
         }
         const page = await nrpRepository.listPage({ page: req.query.page, size: req.query.size, tab: requestTab, query: req.query.q || req.query.search, cityScope, createdBy: req.query.createdBy, category: req.query.category });
         res.setHeader('X-NRP-Data-Source', storage.source);
         console.log(`📤 GET /api/nrp: returning ${page.items.length}/${page.total} records from ${storage.source}`);
-        res.json({ ...page, counts: { ...(page.counts || {}), online: onlineCount }, source: storage.source, onlineSource: online.source, ...nrpCityMeta(req, cityScope, req.query) });
+        res.json({ ...page, counts: page.counts || {}, source: storage.source, ...nrpCityMeta(req, cityScope, req.query) });
     } catch (error) {
         console.error('❌ Error in GET /:', error.message);
         sendNrpError(res, error, req.file?.originalname);
