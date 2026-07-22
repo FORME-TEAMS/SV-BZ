@@ -22,7 +22,8 @@ const {
 const { timeAsyncOperation, recordCityScopeDenied } = require('../services/observability');
 const { pickLatestVendingsFile } = require('../services/vendingsFileService');
 const { getVendingsIndex } = require('../services/vendingsIndexService');
-const { resolveCityDataDir } = require('../services/polygonStatsService');
+const { resolveCityDataDir, resolveCityPolygonsDir } = require('../services/polygonStatsService');
+const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('../services/heatmapService');
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -243,6 +244,62 @@ function findNrpVendingByDisplayNumber(req, displayNumber, city = '') {
     return null;
 }
 
+
+function nrpPolygonsRootDir(req) {
+    return req.app?.locals?.polygonStatsPolygonsDir || path.join(nrpVendingsRootDir(req), 'polygons');
+}
+
+function nrpCitiesForScope(cityScope = []) {
+    return (Array.isArray(cityScope) && cityScope.length)
+        ? cityScope
+        : listCities().filter((city) => city.isActive !== false).map((city) => city.name);
+}
+
+function nrpPolygonConfigs(req, cityScope = []) {
+    const rootDir = nrpVendingsRootDir(req);
+    const polygonsRoot = nrpPolygonsRootDir(req);
+    return nrpCitiesForScope(cityScope).map((city) => ({
+        city,
+        dataDir: resolveCityDataDir(rootDir, city),
+        polygonsDir: resolveCityPolygonsDir(polygonsRoot, rootDir, city)
+    }));
+}
+
+function findNrpPolygonName(polygons = [], requested = '') {
+    const value = String(requested || '').trim().toLowerCase();
+    if (!value) return '';
+    return polygons.find((name) => String(name || '').toLowerCase() === value)
+        || polygons.find((name) => String(name || '').toLowerCase().includes(value))
+        || requested;
+}
+
+function listNrpPolygons(req, cityScope = []) {
+    return Array.from(new Set(nrpPolygonConfigs(req, cityScope).flatMap((config) => listPolygonFiles(config.polygonsDir)))).sort((a, b) => a.localeCompare(b, 'ru'));
+}
+
+function nrpPolygonDisplayKeys(req, polygonName = '', cityScope = []) {
+    const requested = String(polygonName || '').trim();
+    if (!requested) return null;
+    const keys = new Set();
+    nrpPolygonConfigs(req, cityScope).forEach((config) => {
+        const polygon = readPolygon(findNrpPolygonName(listPolygonFiles(config.polygonsDir), requested), config.polygonsDir);
+        if (!polygon?.geometry) return;
+        const index = getVendingsIndex(config.dataDir);
+        (index.rows || []).forEach((row) => {
+            if (!row.displayNumber || !Number.isFinite(row.lat) || !Number.isFinite(row.lon)) return;
+            if (!vendingRowMatchesCity(row, config.city)) return;
+            if (pointInPolygonGeometry(row.lon, row.lat, polygon.geometry)) keys.add(onlineStatusKey(row.displayNumber, row.city || config.city));
+        });
+    });
+    return keys;
+}
+
+function filterNrpRecordsByPolygon(records = [], req, polygonName = '', cityScope = []) {
+    const keys = nrpPolygonDisplayKeys(req, polygonName, cityScope);
+    if (!keys) return records;
+    return records.filter((record) => keys.has(onlineStatusKey(record.displayNumber, record.city || 'Москва')));
+}
+
 function onlineStatusKey(displayNumber = '', city = '') {
     const number = normalizeVendingDisplayNumber(displayNumber);
     const cityPart = cityKey(city || 'Москва');
@@ -347,22 +404,42 @@ router.get('/', async (req, res) => {
         if (requestTab === 'online') {
             const online = readOnlineVendingStatuses(req, cityScope);
             const scopedRecords = await nrpRepository.listForExport({ tab: 'all', query: req.query.q || req.query.search, cityScope, createdBy: req.query.createdBy, category: req.query.category });
-            const records = onlineOnly(scopedRecords, online.statuses);
+            const records = filterNrpRecordsByPolygon(onlineOnly(scopedRecords, online.statuses), req, req.query.polygon, cityScope);
             const page = paginateRecords(records, req.query.page, req.query.size);
             const base = await nrpRepository.listPage({ page: 1, size: 1, tab: 'all', cityScope, createdBy: req.query.createdBy });
             const onlineCount = await onlineCountForScope(req, cityScope, online.statuses, { createdBy: req.query.createdBy });
             res.setHeader('X-NRP-Data-Source', storage.source);
             return res.json({ ...page, filters: nrpResponseFilters('online', req.query.q || req.query.search || '', { createdBy: req.query.createdBy, category: req.query.category }), counts: { ...(base.counts || {}), online: onlineCount }, source: storage.source, onlineSource: online.source, ...nrpCityMeta(req, cityScope, req.query) });
         }
-        const page = await nrpRepository.listPage({ page: req.query.page, size: req.query.size, tab: requestTab, query: req.query.q || req.query.search, cityScope, createdBy: req.query.createdBy, category: req.query.category });
         const online = readOnlineVendingStatuses(req, cityScope);
         const onlineCount = await onlineCountForScope(req, cityScope, online.statuses, { createdBy: req.query.createdBy });
+        if (req.query.polygon) {
+            const sourceRecords = await nrpRepository.listForExport({ tab: requestTab, query: req.query.q || req.query.search, cityScope, createdBy: req.query.createdBy, category: req.query.category });
+            const records = filterNrpRecordsByPolygon(sourceRecords, req, req.query.polygon, cityScope);
+            const page = paginateRecords(records, req.query.page, req.query.size);
+            const base = await nrpRepository.listPage({ page: 1, size: 1, tab: 'all', cityScope, createdBy: req.query.createdBy });
+            res.setHeader('X-NRP-Data-Source', storage.source);
+            return res.json({ ...page, filters: nrpResponseFilters(requestTab, req.query.q || req.query.search || '', { createdBy: req.query.createdBy, category: req.query.category }), counts: { ...(base.counts || {}), online: onlineCount }, source: storage.source, onlineSource: online.source, polygon: req.query.polygon, ...nrpCityMeta(req, cityScope, req.query) });
+        }
+        const page = await nrpRepository.listPage({ page: req.query.page, size: req.query.size, tab: requestTab, query: req.query.q || req.query.search, cityScope, createdBy: req.query.createdBy, category: req.query.category });
         res.setHeader('X-NRP-Data-Source', storage.source);
         console.log(`📤 GET /api/nrp: returning ${page.items.length}/${page.total} records from ${storage.source}`);
         res.json({ ...page, counts: { ...(page.counts || {}), online: onlineCount }, source: storage.source, onlineSource: online.source, ...nrpCityMeta(req, cityScope, req.query) });
     } catch (error) {
         console.error('❌ Error in GET /:', error.message);
         sendNrpError(res, error, req.file?.originalname);
+    }
+});
+
+
+router.get('/polygons', async (req, res) => {
+    try {
+        const cityScope = scopedCityFilter(req);
+        if (cityScope === null) return res.status(403).json({ error: 'Нет доступа к городу NRP' });
+        res.json({ polygons: listNrpPolygons(req, cityScope), ...nrpCityMeta(req, cityScope, req.query) });
+    } catch (error) {
+        console.error('❌ Error in GET /polygons:', error.message);
+        sendNrpError(res, error);
     }
 });
 
@@ -410,6 +487,35 @@ router.get('/source', async (req, res) => {
         res.json(await nrpRepository.getStorageStatus());
     } catch (error) {
         sendNrpError(res, error);
+    }
+});
+
+
+router.post('/bulk/created-by', async (req, res) => {
+    try {
+        if (!isNrpAdmin(req)) return res.status(403).json({ error: 'Массово менять автора может только администратор' });
+        const displayNumbers = normalizeBulkDisplayNumbers(req.body?.displayNumbers || req.body?.ids);
+        const createdBy = normalizeLoginValue(req.body?.createdBy);
+        const editorsAndAdmins = (await listUsers()).filter((user) => ['admin', 'manager'].includes(user.role) && user.isActive).map((user) => user.login);
+        if (!displayNumbers.length) return res.status(400).json({ error: 'Выберите аппараты NRP для смены автора' });
+        if (!createdBy || !editorsAndAdmins.includes(createdBy)) return res.status(400).json({ error: 'Выберите доступного автора' });
+        const updated = [];
+        const skipped = [];
+        for (const displayNumber of displayNumbers) {
+            const before = await nrpRepository.findActiveByDisplayNumber(displayNumber);
+            if (!before) { skipped.push({ displayNumber, reason: 'not_found' }); continue; }
+            if (!canAccessCity(req.authUser, before.city)) return denyNrpCity(req, res, before.city, displayNumber);
+            const after = await nrpRepository.updateRecord(displayNumber, { createdBy });
+            if (after) {
+                updated.push(after);
+                await logAudit({ entityType: 'nrp', entityId: displayNumber, action: 'bulk_created_by', createdBy: currentLogin(req), before, after });
+            }
+        }
+        await logAudit({ entityType: 'nrp', entityId: 'bulk_created_by', action: 'bulk_created_by', createdBy: currentLogin(req), after: { requested: displayNumbers.length, updated: updated.length, skipped: skipped.length, createdBy } });
+        res.json({ success: true, requested: displayNumbers.length, updated: updated.length, skipped, createdBy });
+    } catch (error) {
+        console.error('❌ Error in POST /bulk/created-by:', error.message);
+        sendNrpError(res, error, req.file?.originalname);
     }
 });
 

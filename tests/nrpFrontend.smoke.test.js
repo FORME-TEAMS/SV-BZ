@@ -111,4 +111,15 @@ assert.ok(js.includes("function autofillNrpVending(prefix = '')"));
 assert.ok(js.includes('placeName${prefix}'));
 assert.ok(js.includes('address${prefix}'));
 assert.ok(js.includes("bindNrpVendingAutofill('Desktop')"));
+assert.ok(html.includes('id="nrpPolygonFilterDesktop"'));
+assert.ok(html.includes('id="nrpPolygonFilterMobile"'));
+assert.ok(html.includes('id="nrpBulkCreatedByDesktop"'));
+assert.ok(html.includes('id="nrpBulkCreatedByBtn"'));
+assert.ok(js.includes('async function fillNrpPolygonFilters()'));
+assert.ok(js.includes('/api/nrp/polygons'));
+assert.ok(js.includes('function currentNrpPolygonFilter()'));
+assert.ok(js.includes("params.set('polygon', polygonFilter)"));
+assert.ok(js.includes('async function handleBulkCreatedBy(event)'));
+assert.ok(js.includes('/api/nrp/bulk/created-by'));
+
 

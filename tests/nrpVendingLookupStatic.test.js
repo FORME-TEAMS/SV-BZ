@@ -20,5 +20,11 @@ assert.ok(route.includes('placeName: row.placeName || row.name ||'));
 assert.ok(route.includes('city: row.city || city ||'));
 assert.ok(route.includes("address: row.address || ''"));
 assert.ok(route.includes("Аппарат не найден в vendings"));
+assert.ok(route.includes("router.get('/polygons'"));
+assert.ok(route.includes('function filterNrpRecordsByPolygon'));
+assert.ok(route.includes('pointInPolygonGeometry'));
+assert.ok(route.includes("router.post('/bulk/created-by'"));
+assert.ok(route.includes("action: 'bulk_created_by'"));
+
 
 console.log('nrpVendingLookupStatic.test.js passed');
