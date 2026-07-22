@@ -637,18 +637,15 @@ router.get('/template.csv', (req, res) => {
 router.get('/download', async (req, res) => {
 
     try {
-        const requestTab = String(req.query.tab || 'all').trim();
         const cityScope = scopedCityFilter(req);
         if (cityScope === null) return res.status(403).json({ error: 'Нет доступа к городу NRP' });
-        let filtered = await nrpRepository.listForExport({ tab: requestTab === 'online' ? 'all' : requestTab, query: req.query.q || req.query.search, cityScope, createdBy: req.query.createdBy, category: req.query.category });
-        if (requestTab === 'online') filtered = onlineOnly(filtered, readOnlineVendingStatuses(req, cityScope).statuses);
+        const filtered = await nrpRepository.listForExport({ tab: 'all', cityScope });
         const cityMeta = nrpCityMeta(req, cityScope, req.query);
-        await logAudit({ entityType: 'nrp', entityId: 'download', action: 'export_csv', createdBy: currentLogin(req), after: { tab: requestTab, query: req.query.q || req.query.search || '', count: filtered.length, ...cityMeta } });
+        await logAudit({ entityType: 'nrp', entityId: 'download', action: 'export_csv', createdBy: currentLogin(req), after: { tab: 'all', query: '', count: filtered.length, ...cityMeta } });
         const csv = toCsv(filtered, cityMeta);
         const suffix = new Date().toISOString().slice(0, 10);
-        const tabName = ({ all: 'all', tracker: 'tracker', pending_tracker: 'pending_tracker', observed: 'observed', important: 'important', archived: 'archived', warehouse: 'warehouse', unprocessed: 'new', online: 'online' }[requestTab] || 'tracker');
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="nrp_${tabName}_${suffix}.csv"`);
+        res.setHeader('Content-Disposition', `attachment; filename="nrp_all_${suffix}.csv"`);
         res.send(csv);
     } catch (error) {
         console.error('❌ Error in GET /download:', error.message);

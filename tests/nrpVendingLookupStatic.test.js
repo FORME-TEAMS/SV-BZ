@@ -13,6 +13,8 @@ assert.ok(route.includes('function onlineStatusKey'));
 assert.ok(route.includes('function onlineStatusForRecord'));
 assert.ok(route.includes('byDisplayCity'));
 assert.ok(route.includes("return onlineStatuses.byDisplayCity.get(onlineStatusKey(displayNumber, record?.city || 'Москва')) || ''"));
+assert.ok(route.includes("const filtered = await nrpRepository.listForExport({ tab: 'all', cityScope })"));
+assert.ok(route.includes("filename=\"nrp_all_"));
 assert.ok(route.includes('resolveCityDataDir(rootDir, city)'));
 assert.ok(route.includes('placeName: row.placeName || row.name ||'));
 assert.ok(route.includes('city: row.city || city ||'));

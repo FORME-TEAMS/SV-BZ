@@ -962,15 +962,7 @@ async function refreshStorageSourceHint() {
 function downloadNrp() {
     const doneLoading = AppUI.setLoading(document.getElementById('downloadBtnDesktop') || document.getElementById('downloadBtnMobile'), 'Формируем CSV...');
     setTimeout(doneLoading, 1200);
-    const params = new URLSearchParams({ tab: activeTab });
-    const query = currentNrpSearchQuery();
-    if (query) params.set('q', query);
-    const city = currentNrpCityFilter();
-    if (city) params.set('city', city);
-    const userFilter = currentNrpUserFilter();
-    if (userFilter) params.set('createdBy', userFilter);
-    const categoryFilter = currentNrpCategoryFilter();
-    if (categoryFilter) params.set('category', categoryFilter);
+    const params = new URLSearchParams({ tab: 'all' });
     renderNrpCityScopeStatus();
     window.location.href = `/api/nrp/download?${params.toString()}`;
 }
