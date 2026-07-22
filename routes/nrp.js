@@ -20,7 +20,6 @@ const {
     analyzeImportBuffer 
 } = require('../services/nrpService');
 const { timeAsyncOperation, recordCityScopeDenied } = require('../services/observability');
-const { parseCsvFile } = require('../services/csvService');
 const { pickLatestVendingsFile } = require('../services/vendingsFileService');
 const { getVendingsIndex } = require('../services/vendingsIndexService');
 const { resolveCityDataDir } = require('../services/polygonStatsService');
@@ -244,28 +243,57 @@ function findNrpVendingByDisplayNumber(req, displayNumber, city = '') {
     return null;
 }
 
-function readOnlineVendingStatuses() {
-    const selected = pickLatestVendingsFile(path.join(process.cwd(), 'data'));
-    if (!selected || !fs.existsSync(selected.fullPath)) return { statuses: new Map(), source: 'missing', fileName: 'data/vendings*.csv' };
-    const parsed = parseCsvFile(selected.fullPath, { headers: false });
-    const rows = parsed.rows || [];
-    const firstValues = rows[0]?.values || [];
-    const normalizedHeader = firstValues.map((value) => String(value || '').trim().toLowerCase());
-    const hasHeader = normalizedHeader.includes('displaynumber') || normalizedHeader.includes('status');
-    const displayIndex = normalizedHeader.indexOf('displaynumber') >= 0 ? normalizedHeader.indexOf('displaynumber') : 2;
-    const statusIndex = normalizedHeader.indexOf('status') >= 0 ? normalizedHeader.indexOf('status') : 8;
-    const statuses = new Map();
-    rows.slice(hasHeader ? 1 : 0).forEach((row) => {
-        const values = row.values || [];
-        const displayNumber = String(values[displayIndex] || '').trim();
-        const status = String(values[statusIndex] || '').trim().toLowerCase();
-        if (displayNumber) statuses.set(displayNumber, status);
+function onlineStatusKey(displayNumber = '', city = '') {
+    const number = normalizeVendingDisplayNumber(displayNumber);
+    const cityPart = cityKey(city || 'Москва');
+    return `${number}::${cityPart}`;
+}
+
+function onlineStatusForRecord(record, onlineStatuses) {
+    const displayNumber = normalizeVendingDisplayNumber(record?.displayNumber || '');
+    if (!displayNumber) return '';
+    return onlineStatuses.byDisplayCity.get(onlineStatusKey(displayNumber, record?.city || 'Москва')) || '';
+}
+
+function readOnlineVendingStatuses(req, cityScope = []) {
+    const rootDir = nrpVendingsRootDir(req);
+    const activeCities = (Array.isArray(cityScope) && cityScope.length)
+        ? cityScope
+        : listCities().filter((city) => city.isActive !== false).map((city) => city.name);
+    const dirs = [rootDir, ...activeCities.map((city) => resolveCityDataDir(rootDir, city))]
+        .map((dir) => path.resolve(dir));
+    const uniqueDirs = [...new Set(dirs)];
+    const byDisplay = new Map();
+    const byDisplayCity = new Map();
+    const sources = [];
+
+    uniqueDirs.forEach((dataDir) => {
+        const selected = pickLatestVendingsFile(dataDir);
+        if (!selected || !fs.existsSync(selected.fullPath)) return;
+        const index = getVendingsIndex(dataDir);
+        sources.push(path.relative(process.cwd(), selected.fullPath) || selected.name);
+        (index.rows || []).forEach((row) => {
+            const displayNumber = normalizeVendingDisplayNumber(row.displayNumber);
+            if (!displayNumber) return;
+            const status = String(row.status || '').trim().toLowerCase();
+            if (!status) return;
+            if (row.city) byDisplayCity.set(onlineStatusKey(displayNumber, row.city), status);
+            else if (!byDisplayCity.has(onlineStatusKey(displayNumber, 'Москва'))) byDisplayCity.set(onlineStatusKey(displayNumber, 'Москва'), status);
+            if (!byDisplay.has(displayNumber)) byDisplay.set(displayNumber, status);
+        });
     });
-    return { statuses, source: `data/${selected.name}`, fileName: selected.name };
+
+    return {
+        statuses: { byDisplay, byDisplayCity },
+        byDisplay,
+        byDisplayCity,
+        source: sources.length ? sources.join('; ') : 'missing',
+        fileName: sources.length ? sources.join('; ') : 'data/vendings*.csv'
+    };
 }
 
 function withOnlineStatus(records, onlineStatuses) {
-    return (records || []).map((record) => ({ ...record, onlineStatus: onlineStatuses.get(String(record.displayNumber || '').trim()) || '' }));
+    return (records || []).map((record) => ({ ...record, onlineStatus: onlineStatusForRecord(record, onlineStatuses) }));
 }
 
 function onlineOnly(records, onlineStatuses) {
@@ -282,7 +310,7 @@ function paginateRecords(records, page = 1, size = 200) {
     return { items: records.slice(offset, offset + safeSize), page: currentPage, size: safeSize, total, pages };
 }
 
-async function onlineCountForScope(cityScope, onlineStatuses, filters = {}) {
+async function onlineCountForScope(req, cityScope, onlineStatuses, filters = {}) {
     const scopedRecords = await nrpRepository.listForExport({ tab: 'all', cityScope, createdBy: filters.createdBy });
     return onlineOnly(scopedRecords, onlineStatuses).length;
 }
@@ -317,18 +345,18 @@ router.get('/', async (req, res) => {
         if (cityScope === null) return res.status(403).json({ error: 'Нет доступа к городу NRP' });
         const requestTab = String(req.query.tab || 'tracker').trim();
         if (requestTab === 'online') {
-            const online = readOnlineVendingStatuses();
+            const online = readOnlineVendingStatuses(req, cityScope);
             const scopedRecords = await nrpRepository.listForExport({ tab: 'all', query: req.query.q || req.query.search, cityScope, createdBy: req.query.createdBy, category: req.query.category });
             const records = onlineOnly(scopedRecords, online.statuses);
             const page = paginateRecords(records, req.query.page, req.query.size);
             const base = await nrpRepository.listPage({ page: 1, size: 1, tab: 'all', cityScope, createdBy: req.query.createdBy });
-            const onlineCount = await onlineCountForScope(cityScope, online.statuses, { createdBy: req.query.createdBy });
+            const onlineCount = await onlineCountForScope(req, cityScope, online.statuses, { createdBy: req.query.createdBy });
             res.setHeader('X-NRP-Data-Source', storage.source);
             return res.json({ ...page, filters: nrpResponseFilters('online', req.query.q || req.query.search || '', { createdBy: req.query.createdBy, category: req.query.category }), counts: { ...(base.counts || {}), online: onlineCount }, source: storage.source, onlineSource: online.source, ...nrpCityMeta(req, cityScope, req.query) });
         }
         const page = await nrpRepository.listPage({ page: req.query.page, size: req.query.size, tab: requestTab, query: req.query.q || req.query.search, cityScope, createdBy: req.query.createdBy, category: req.query.category });
-        const online = readOnlineVendingStatuses();
-        const onlineCount = await onlineCountForScope(cityScope, online.statuses, { createdBy: req.query.createdBy });
+        const online = readOnlineVendingStatuses(req, cityScope);
+        const onlineCount = await onlineCountForScope(req, cityScope, online.statuses, { createdBy: req.query.createdBy });
         res.setHeader('X-NRP-Data-Source', storage.source);
         console.log(`📤 GET /api/nrp: returning ${page.items.length}/${page.total} records from ${storage.source}`);
         res.json({ ...page, counts: { ...(page.counts || {}), online: onlineCount }, source: storage.source, onlineSource: online.source, ...nrpCityMeta(req, cityScope, req.query) });
@@ -613,7 +641,7 @@ router.get('/download', async (req, res) => {
         const cityScope = scopedCityFilter(req);
         if (cityScope === null) return res.status(403).json({ error: 'Нет доступа к городу NRP' });
         let filtered = await nrpRepository.listForExport({ tab: requestTab === 'online' ? 'all' : requestTab, query: req.query.q || req.query.search, cityScope, createdBy: req.query.createdBy, category: req.query.category });
-        if (requestTab === 'online') filtered = onlineOnly(filtered, readOnlineVendingStatuses().statuses);
+        if (requestTab === 'online') filtered = onlineOnly(filtered, readOnlineVendingStatuses(req, cityScope).statuses);
         const cityMeta = nrpCityMeta(req, cityScope, req.query);
         await logAudit({ entityType: 'nrp', entityId: 'download', action: 'export_csv', createdBy: currentLogin(req), after: { tab: requestTab, query: req.query.q || req.query.search || '', count: filtered.length, ...cityMeta } });
         const csv = toCsv(filtered, cityMeta);
