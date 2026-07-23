@@ -101,7 +101,7 @@ function parseTasks(filePath, now = new Date()) {
       closedAt: closedAt ? closedAt.toISOString() : '',
       ...age
     };
-  }).filter((row) => row.stationId && !row.closedAt && !/^closed$/i.test(row.statusName) && !HIDDEN_TASK_TYPES.has(row.taskType));
+  }).filter((row) => row.stationId && /^created$/i.test(row.statusName) && !HIDDEN_TASK_TYPES.has(row.taskType));
   return { rows, fileName: path.basename(filePath), exists: true };
 }
 
