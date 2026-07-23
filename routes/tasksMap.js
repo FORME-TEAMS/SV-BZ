@@ -18,7 +18,7 @@ const TASK_TYPE_LABELS = new Map([
   ['modular_repair', 'Модульный ремонт'],
   ['charging_diagnostics', 'Диагностика зарядки']
 ]);
-const HIDDEN_TASK_TYPES = new Set(['iot_diagnostics', 'degraded_charger', 'iot_installation']);
+const HIDDEN_TASK_TYPES = new Set(['iot_diagnostics', 'degraded_charger', 'degraded_charge', 'iot_installation']);
 
 function normalizeText(value = '') {
   const text = String(value ?? '').trim();

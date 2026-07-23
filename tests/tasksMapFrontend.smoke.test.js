@@ -30,7 +30,7 @@ assert.ok(fs.readFileSync('services/tasksPolygonStats.js', 'utf8').includes('bui
 assert.ok(routeSource.includes('resolveCityDataDir'), 'backend should resolve city-specific vendings directories');
 assert.ok(routeSource.includes('vendingsByStation(req, city)'), 'backend should pick vendings for the selected city');
 assert.ok(routeSource.includes('HIDDEN_TASK_TYPES'), 'backend should define hidden task types for the tasks map');
-assert.ok(routeSource.includes('iot_diagnostics') && routeSource.includes('degraded_charger') && routeSource.includes('iot_installation'), 'backend should hide iot diagnostics, degraded charger and iot installation tasks');
+assert.ok(routeSource.includes('iot_diagnostics') && routeSource.includes('degraded_charger') && routeSource.includes('degraded_charge') && routeSource.includes('iot_installation'), 'backend should hide iot diagnostics, degraded charger/degraded charge and iot installation tasks');
 assert.ok(js.includes('new ymaps.Placemark'), 'frontend should render Yandex map markers');
 assert.ok(js.includes('function fitTaskBounds') && js.includes('map.setCenter(bounds[0], 13') && js.includes('map.setZoom(10'), 'map should not zoom out too far when filters leave few points');
 assert.ok(css.includes('.tasks-map-legend .is-task-green') && css.includes('.tasks-map-legend .is-task-yellow') && css.includes('.tasks-map-legend .is-task-red'), 'task legend colors should be styled');

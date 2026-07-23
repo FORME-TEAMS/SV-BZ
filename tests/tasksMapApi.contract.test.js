@@ -83,6 +83,7 @@ async function requestJson(baseUrl, route) {
       'park\tneon-task\tcreated\tnrp\t66666\t<nil>\tСтарая задача\t<nil>\t2026-06-20 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\thidden-iot\tcreated\tiot_diagnostics\t81908\t<nil>\tСкрыть IOT\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\thidden-charger\tcreated\tdegraded_charger\t63232\t<nil>\tСкрыть charger\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
+      'park\thidden-charge\tcreated\tdegraded_charge\t63232\t<nil>\tСкрыть charge\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\thidden-install\tcreated\tiot_installation\t77777\t<nil>\tСкрыть install\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tspb-task\tcreated\tdevice_diagnostics\t42424\t<nil>\tСПБ задача\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tclosed-task\tcreated\tnrp\t81908\t<nil>\tЗакрытая\t<nil>\t2026-07-02 09:00:00\t<nil>\t2026-07-02 10:00:00\tГотово',
@@ -107,11 +108,11 @@ async function requestJson(baseUrl, route) {
       assert.strictEqual(res.data.vendingsFile, 'vendings.csv');
       assert.strictEqual(res.data.count, 6);
       assert.ok(res.data.taskTypes.some((item) => item.value === 'charging_search' && item.label === 'Поиск зарядки'));
-      assert.strictEqual(res.data.stats.filteredTasks, 9);
+      assert.strictEqual(res.data.stats.filteredTasks, 10);
       assert.deepStrictEqual(res.data.tasks.map((item) => item.displayNumber).sort(), ['55555', '63232', '66666', '77777', '81908', '88888']);
       assert.deepStrictEqual(res.data.tasks.map((item) => item.color).sort(), ['green', 'green', 'red', 'red', 'red', 'yellow']);
-      assert.strictEqual(res.data.stats.totalTasks, 9);
-      assert.ok(!res.data.tasks.some((item) => ['iot_diagnostics', 'degraded_charger', 'iot_installation'].includes(item.taskType)));
+      assert.strictEqual(res.data.stats.totalTasks, 10);
+      assert.ok(!res.data.tasks.some((item) => ['iot_diagnostics', 'degraded_charger', 'degraded_charge', 'iot_installation'].includes(item.taskType)));
       assert.strictEqual(res.data.stats.visible, 6);
       assert.strictEqual(res.data.stats.missingVendings, 2);
       assert.strictEqual(res.data.stats.outsidePolygon, 1);
