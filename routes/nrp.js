@@ -321,7 +321,9 @@ function onlineStatusKey(displayNumber = '', city = '') {
 function onlineStatusForRecord(record, onlineStatuses) {
     const displayNumber = normalizeVendingDisplayNumber(record?.displayNumber || '');
     if (!displayNumber) return '';
-    return onlineStatuses.byDisplayCity.get(onlineStatusKey(displayNumber, record?.city || 'Москва')) || '';
+    const scoped = onlineStatuses.byDisplayCity.get(onlineStatusKey(displayNumber, record?.city || 'Москва'));
+    if (scoped) return scoped;
+    return onlineStatuses.byDisplay.get(displayNumber) || '';
 }
 
 function readOnlineVendingStatuses(req, cityScope = []) {
@@ -333,6 +335,7 @@ function readOnlineVendingStatuses(req, cityScope = []) {
         .map((dir) => path.resolve(dir));
     const uniqueDirs = [...new Set(dirs)];
     const byDisplay = new Map();
+    const byDisplayStatusSets = new Map();
     const byDisplayCity = new Map();
     const sources = [];
 
@@ -349,11 +352,16 @@ function readOnlineVendingStatuses(req, cityScope = []) {
                 if (!status) return;
                 if (row.city) byDisplayCity.set(onlineStatusKey(displayNumber, row.city), status);
                 else if (!byDisplayCity.has(onlineStatusKey(displayNumber, 'Москва'))) byDisplayCity.set(onlineStatusKey(displayNumber, 'Москва'), status);
-                if (!byDisplay.has(displayNumber)) byDisplay.set(displayNumber, status);
+                if (!byDisplayStatusSets.has(displayNumber)) byDisplayStatusSets.set(displayNumber, new Set());
+                byDisplayStatusSets.get(displayNumber).add(status);
             });
         } catch (error) {
             console.warn('NRP online vendings read failed:', dataDir, error.message);
         }
+    });
+
+    byDisplayStatusSets.forEach((statuses, displayNumber) => {
+        if (statuses.size === 1) byDisplay.set(displayNumber, [...statuses][0]);
     });
 
     return {
