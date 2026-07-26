@@ -6,6 +6,7 @@ const { pickLatestVendingsFile } = require('../services/vendingsFileService');
 const { parseVendingsForPolygonStats, resolveCityDataDir, resolveCityPolygonsDir } = require('../services/polygonStatsService');
 const { readPolygon, pointInPolygonGeometry, listPolygonFiles } = require('../services/heatmapService');
 const { resolveCity } = require('../services/cityDirectory');
+const { pickLatestTasksFile } = require('../services/tasksFileService');
 
 const router = express.Router();
 const DEFAULT_CITY = 'Москва';
@@ -37,9 +38,7 @@ function taskCsvPath(req) {
   const dataDir = req.app.locals.polygonStatsDataDir || path.join(process.cwd(), 'data');
   const configured = req.app.locals.tasksMapCsvPath;
   if (configured) return configured;
-  const csv = path.join(dataDir, 'task.csv');
-  if (fs.existsSync(csv)) return csv;
-  return path.join(dataDir, 'task.cvs');
+  return pickLatestTasksFile(dataDir)?.fullPath || path.join(dataDir, 'task.csv');
 }
 
 function findHeaderIndex(headers, patterns, fallback = -1) {
@@ -114,7 +113,13 @@ function parseTasks(filePath, now = new Date()) {
       && /^created$/i.test(row.statusName)
       && !row.closedAt
       && !HIDDEN_TASK_TYPES.has(row.taskType));
-  return { rows, fileName: path.basename(filePath), exists: true };
+  return {
+    rows,
+    fileName: path.basename(filePath),
+    exists: true,
+    sourceRows: parsedRows.length,
+    createdRows: parsedRows.filter((row) => /^created$/i.test(row.statusName)).length
+  };
 }
 
 function taskPolygon(req, city) {
@@ -186,6 +191,8 @@ router.get('/tasks', async (req, res) => {
       vendingsFile,
       count: tasks.length,
       stats: {
+        sourceRows: parsedTasks.sourceRows || 0,
+        createdRows: parsedTasks.createdRows || 0,
         totalTasks: parsedTasks.rows.length,
         filteredTasks: filteredRows.length,
         visible: tasks.length,

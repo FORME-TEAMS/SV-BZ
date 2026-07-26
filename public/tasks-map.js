@@ -80,7 +80,7 @@
     if (taskType) params.set('taskType', taskType);
     const data = await apiJson(`/api/tasks-map/tasks?${params.toString()}`);
     render(Array.isArray(data.tasks) ? data.tasks : []);
-    setStatus(`Готово: ${fmt(data.count)} задач, 1 день: ${fmt(data.stats?.green)}, 2 дня: ${fmt(data.stats?.yellow)}, 3+ дня: ${fmt(data.stats?.red)}, файл: ${data.taskFile || 'task.csv'}, vendings: ${data.vendingsFile || '—'}`, 'success');
+    setStatus(`Готово: на карте ${fmt(data.count)}, status_name=created ${fmt(data.stats?.createdRows)} из ${fmt(data.stats?.sourceRows)} строк, 1 день: ${fmt(data.stats?.green)}, 2 дня: ${fmt(data.stats?.yellow)}, 3+ дня: ${fmt(data.stats?.red)}, файл: ${data.taskFile || 'task.csv'}, vendings: ${data.vendingsFile || '—'}`, 'success');
   }
   byId('tasksMapCity')?.addEventListener('change', () => refreshPolygons().then(loadTasks).catch((error) => setStatus(error.message, 'error')));
   byId('tasksMapPolygon')?.addEventListener('change', () => loadTasks().catch((error) => setStatus(error.message, 'error')));

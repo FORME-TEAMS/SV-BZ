@@ -112,6 +112,8 @@ async function requestJson(baseUrl, route) {
       assert.strictEqual(res.data.count, 6);
       assert.ok(res.data.taskTypes.some((item) => item.value === 'charging_search' && item.label === 'Поиск зарядки'));
       assert.strictEqual(res.data.stats.filteredTasks, 9);
+      assert.strictEqual(res.data.stats.sourceRows, 17);
+      assert.strictEqual(res.data.stats.createdRows, 15);
       assert.deepStrictEqual(res.data.tasks.map((item) => item.displayNumber).sort(), ['55555', '63232', '66666', '77777', '81908', '88888']);
       assert.deepStrictEqual(res.data.tasks.map((item) => item.color).sort(), ['green', 'green', 'red', 'red', 'red', 'yellow']);
       assert.strictEqual(res.data.stats.totalTasks, 9);
