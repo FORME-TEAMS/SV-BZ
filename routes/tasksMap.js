@@ -86,7 +86,7 @@ function parseTasks(filePath, now = new Date()) {
   const commentIdx = findHeaderIndex(headers, [/^comment$/, /коммент/, /описан/], 6);
   const createdIdx = findHeaderIndex(headers, [/^utc_created_dttm$/, /created/, /создан/], 8);
   const closedIdx = findHeaderIndex(headers, [/^utc_closed_dttm$/, /closed/, /закрыт/], 10);
-  const rows = (parsed.rows || []).map((row) => {
+  const parsedRows = (parsed.rows || []).map((row) => {
     const values = row.values || [];
     const createdAt = parseTaskDate(values[createdIdx]);
     const closedAt = parseTaskDate(values[closedIdx]);
@@ -101,7 +101,19 @@ function parseTasks(filePath, now = new Date()) {
       closedAt: closedAt ? closedAt.toISOString() : '',
       ...age
     };
-  }).filter((row) => row.stationId && /^created$/i.test(row.statusName) && !HIDDEN_TASK_TYPES.has(row.taskType));
+  });
+  const latestByTaskId = new Map();
+  const rowsWithoutTaskId = [];
+  for (const row of parsedRows) {
+    const taskId = normalizeText(row.taskId).toLowerCase();
+    if (taskId) latestByTaskId.set(taskId, row);
+    else rowsWithoutTaskId.push(row);
+  }
+  const rows = [...latestByTaskId.values(), ...rowsWithoutTaskId]
+    .filter((row) => row.stationId
+      && /^created$/i.test(row.statusName)
+      && !row.closedAt
+      && !HIDDEN_TASK_TYPES.has(row.taskType));
   return { rows, fileName: path.basename(filePath), exists: true };
 }
 
@@ -133,6 +145,7 @@ function vendingsByStation(req, city) {
 
 router.get('/tasks', async (req, res) => {
   try {
+    res.set('Cache-Control', 'no-store');
     const city = requestedCity(req);
     const { selectedName, selected } = taskPolygon(req, city);
     const taskType = normalizeTaskTypeFilter(req.query.taskType);

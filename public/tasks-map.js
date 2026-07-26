@@ -1,6 +1,6 @@
 (() => {
   const byId = (id) => document.getElementById(id);
-  const apiJson = window.apiJson || (async (url) => { const res = await fetch(url); const json = await res.json(); if (!res.ok) throw new Error(json.error || 'Ошибка запроса'); return json; });
+  const apiJson = window.apiJson || (async (url) => { const res = await fetch(url, { cache: 'no-store' }); const json = await res.json(); if (!res.ok) throw new Error(json.error || 'Ошибка запроса'); return json; });
   const fmt = (value) => Number(value || 0).toLocaleString('ru-RU');
   let map;
 
