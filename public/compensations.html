@@ -45,6 +45,10 @@
     .daily-stat { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; padding: 7px 9px; background: var(--bg-input); border-radius: 12px; border:1px solid transparent; }
     .daily-stat.is-adjustment { background:#fff7ed; border-color:#fed7aa; color:#9a3412; }
     .daily-stat.is-compensation { background:#ecfdf5; border-color:#bbf7d0; }
+    .comp-record-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; }
+    .comp-delete-btn { width:32px; height:32px; flex:0 0 32px; border:1px solid #fecaca; border-radius:10px; background:#fff; color:#dc2626; cursor:pointer; font-size:16px; }
+    .comp-delete-btn:hover { background:#fef2f2; border-color:#f87171; }
+    .comp-delete-btn:disabled { opacity:.55; cursor:wait; }
     .comp-type-badge { display:inline-flex; align-items:center; border-radius:999px; padding:3px 7px; font-size:11px; font-weight:900; margin-top:4px; background:#dcfce7; color:#166534; }
     .comp-type-badge.is-adjustment { background:#ffedd5; color:#9a3412; }
     .message { padding: 14px 16px; border-radius: var(--radius-lg); margin-bottom: 16px; font-size: 14px; }
@@ -216,6 +220,10 @@
     root.querySelector('#cityFilter').addEventListener('change', () => loadStats(null, root));
     root.querySelector('#entryType')?.addEventListener('change', () => renderReasonOptions(root));
     root.querySelector('#downloadCsvBtn').addEventListener('click', () => downloadCsv(root));
+    root.querySelector('#resultsContainer').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-delete-compensation]');
+      if (button) deleteCompensation(root, button);
+    });
     loadMetaAndStats(root);
   }
 
@@ -381,6 +389,21 @@
     }
   }
 
+  async function deleteCompensation(root, button) {
+    const id = Number(button.dataset.deleteCompensation);
+    if (!Number.isInteger(id) || id <= 0) return;
+    const label = button.dataset.entryLabel || 'Компенсация';
+    const fio = button.dataset.fio || 'сотрудника';
+    if (!window.confirm(`Удалить запись «${label}» для ${fio}?`)) return;
+    try {
+      await withApiAction(() => apiJson(`/api/compensations/${id}`, { method: 'DELETE' }), { button, loadingText: '…' });
+      showMessage(root, 'Запись компенсации удалена', 'success');
+      await loadStats(null, root);
+    } catch (error) {
+      showMessage(root, error.message || 'Не удалось удалить компенсацию', 'error');
+    }
+  }
+
   function renderStats(root, data) {
     root.querySelector('#statsContainer').innerHTML = `<div class="stats-salary app-mobile-chip-rail">
       <div class="stat-salary-card app-mobile-card"><div class="stat-salary-value">${money(data.stats.totalAmount)}</div><div class="stat-salary-label">Общая сумма</div></div>
@@ -392,7 +415,7 @@
   }
 
   function renderResults(root, data) {
-    const dayCards = data.days.map(day => `<div class="daily-card"><div class="daily-date"><span>📅 ${formatDate(day.date)}</span><span>${money(day.totalAmount)}</span></div><div class="daily-stats">${day.records.map(item => `<div class="daily-stat ${item.entryType === 'adjustment' ? 'is-adjustment' : 'is-compensation'}"><span><strong>${escapeHtml(item.fio)}</strong><br>${escapeHtml(item.city || 'Москва')} · ${escapeHtml(item.specialization)} · ${escapeHtml(item.reason)}<br><span class="comp-type-badge ${item.entryType === 'adjustment' ? 'is-adjustment' : ''}">${escapeHtml(item.entryTypeLabel || 'Компенсация')}</span><br>Внес: ${escapeHtml(item.createdBy || '—')}</span><span>${money(item.amount)}</span></div>`).join('')}</div></div>`).join('');
+    const dayCards = data.days.map(day => `<div class="daily-card"><div class="daily-date"><span>📅 ${formatDate(day.date)}</span><span>${money(day.totalAmount)}</span></div><div class="daily-stats">${day.records.map(item => `<div class="daily-stat ${item.entryType === 'adjustment' ? 'is-adjustment' : 'is-compensation'}"><span><strong>${escapeHtml(item.fio)}</strong><br>${escapeHtml(item.city || 'Москва')} · ${escapeHtml(item.specialization)} · ${escapeHtml(item.reason)}<br><span class="comp-type-badge ${item.entryType === 'adjustment' ? 'is-adjustment' : ''}">${escapeHtml(item.entryTypeLabel || 'Компенсация')}</span><br>Внес: ${escapeHtml(item.createdBy || '—')}</span><span class="comp-record-actions"><strong>${money(item.amount)}</strong><button class="comp-delete-btn" type="button" data-delete-compensation="${Number(item.id)}" data-entry-label="${escapeHtml(item.entryTypeLabel || 'Компенсация')}" data-fio="${escapeHtml(item.fio)}" aria-label="Удалить запись ${escapeHtml(item.fio)}" title="Удалить">🗑</button></span></div>`).join('')}</div></div>`).join('');
     const reasonOptions = Array.isArray(data.reasonOptions) && data.reasonOptions.length ? data.reasonOptions : parseDatasetList(root, 'reasonOptions', REASONS);
     const categoryHeaders = reasonOptions.map(reason => `<th>${escapeHtml(reason)}</th>`).join('');
     const employees = data.employees.map(item => {
