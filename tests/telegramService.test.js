@@ -1,9 +1,10 @@
 const assert = require('assert');
-const { normalizeTelegramMention, reportFormMentionText } = require('../services/telegramService');
+const { normalizeTelegramMention, polygonStatsTelegramConfig, reportFormMentionText } = require('../services/telegramService');
 
 assert.strictEqual(normalizeTelegramMention('ivan_ops'), '@ivan_ops');
 assert.strictEqual(normalizeTelegramMention('@ivan_ops'), '@ivan_ops');
 assert.strictEqual(normalizeTelegramMention('Иван Иванов'), 'Иван Иванов');
+assert.ok(Object.prototype.hasOwnProperty.call(polygonStatsTelegramConfig(), 'chatId'));
 
 const text = reportFormMentionText({ id: 42, assignee: 'ivan_ops', city: 'Москва', machineNumber: '1001', category: 'NRP', status: 'new', fio: 'Петров', description: 'Не отвечает' }, { reason: 'Срочно проверить', by: 'admin' });
 assert.ok(text.includes('@ivan_ops'));

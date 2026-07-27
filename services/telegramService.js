@@ -7,6 +7,14 @@ function telegramConfig() {
   };
 }
 
+function polygonStatsTelegramConfig() {
+  const base = telegramConfig();
+  return {
+    token: process.env.POLYGON_STATS_TELEGRAM_BOT_TOKEN || base.token,
+    chatId: process.env.POLYGON_STATS_TELEGRAM_CHAT_ID || process.env.TELEGRAM_POLYGON_STATS_CHAT_ID || base.chatId,
+  };
+}
+
 function normalizeTelegramMention(value = '') {
   const text = String(value || '').trim();
   if (!text) return '';
@@ -79,8 +87,19 @@ async function sendReportFormAssigneeMention(record = {}, options = {}) {
   return { sent: true, chatId: config.chatId };
 }
 
+async function sendPolygonStatsNewPoints(text = '') {
+  const message = String(text || '').trim();
+  if (!message) return { skipped: true, reason: 'empty_message' };
+  const config = polygonStatsTelegramConfig();
+  if (!config.token || !config.chatId) return { skipped: true, reason: 'telegram_not_configured' };
+  await postTelegramMessage({ ...config, text: message });
+  return { sent: true, chatId: config.chatId };
+}
+
 module.exports = {
   normalizeTelegramMention,
+  polygonStatsTelegramConfig,
   reportFormMentionText,
+  sendPolygonStatsNewPoints,
   sendReportFormAssigneeMention,
 };
