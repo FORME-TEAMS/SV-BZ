@@ -24,6 +24,7 @@ const { pickLatestVendingsFile } = require('../services/vendingsFileService');
 const { getVendingsIndex } = require('../services/vendingsIndexService');
 const { resolveCityDataDir, resolveCityPolygonsDir } = require('../services/polygonStatsService');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('../services/heatmapService');
+const { readVendingStatusesForDisplays } = require('../services/vendingStatusLookupService');
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -331,7 +332,7 @@ function onlineStatusForRecord(record, onlineStatuses) {
     return onlineStatuses.byDisplay.get(displayNumber) || '';
 }
 
-function readOnlineVendingStatuses(req, cityScope = []) {
+async function readOnlineVendingStatuses(req, cityScope = [], nrpRecords = []) {
     const rootDir = nrpVendingsRootDir(req);
     const activeCities = (Array.isArray(cityScope) && cityScope.length)
         ? cityScope
@@ -354,25 +355,27 @@ function readOnlineVendingStatuses(req, cityScope = []) {
         }
     });
 
-    selectedSources
-        .sort((a, b) => Number(b.selected.mtimeMs || 0) - Number(a.selected.mtimeMs || 0))
-        .forEach(({ dataDir, selected }) => {
-            try {
-                const index = getVendingsIndex(dataDir);
-                sources.push(path.relative(process.cwd(), selected.fullPath) || selected.name);
-                (index.rows || []).forEach((row) => {
-                    const displayNumber = normalizeVendingDisplayNumber(row.displayNumber);
-                    if (!displayNumber) return;
-                    const status = normalizeOnlineVendingStatus(row.status);
-                    if (!status) return;
-                    const scopedKey = onlineStatusKey(displayNumber, row.city || 'Москва');
-                    if (!byDisplayCity.has(scopedKey)) byDisplayCity.set(scopedKey, status);
-                    if (!byDisplay.has(displayNumber)) byDisplay.set(displayNumber, status);
-                });
-            } catch (error) {
-                console.warn('NRP online vendings read failed:', dataDir, error.message);
-            }
-        });
+    selectedSources.sort((a, b) => Number(b.selected.mtimeMs || 0) - Number(a.selected.mtimeMs || 0));
+    const unresolvedDisplays = new Set((nrpRecords || []).map((record) => normalizeVendingDisplayNumber(record.displayNumber)).filter(Boolean));
+    for (const { dataDir, selected } of selectedSources) {
+        if (!unresolvedDisplays.size) break;
+        try {
+            sources.push(path.relative(process.cwd(), selected.fullPath) || selected.name);
+            const rows = await readVendingStatusesForDisplays(selected.fullPath, unresolvedDisplays);
+            rows.forEach((row) => {
+                const displayNumber = normalizeVendingDisplayNumber(row.displayNumber);
+                if (!displayNumber) return;
+                const status = normalizeOnlineVendingStatus(row.status);
+                if (!status) return;
+                const scopedKey = onlineStatusKey(displayNumber, row.city || 'Москва');
+                if (!byDisplayCity.has(scopedKey)) byDisplayCity.set(scopedKey, status);
+                if (!byDisplay.has(displayNumber)) byDisplay.set(displayNumber, status);
+                unresolvedDisplays.delete(displayNumber);
+            });
+        } catch (error) {
+            console.warn('NRP online vendings read failed:', dataDir, error.message);
+        }
+    }
 
     return {
         statuses: { byDisplay, byDisplayCity },
@@ -436,7 +439,7 @@ router.get('/', async (req, res) => {
                 nrpRepository.listForExport({ tab: 'all', cityScope, createdBy: req.query.createdBy }),
                 nrpRepository.listPage({ page: 1, size: 1, tab: 'all', cityScope, createdBy: req.query.createdBy })
             ]);
-            const online = readOnlineVendingStatuses(req, cityScope);
+            const online = await readOnlineVendingStatuses(req, cityScope, scopedRecords);
             const allOnlineRecords = onlineOnly(scopedRecords, online.statuses);
             const searchedOnlineRecords = allOnlineRecords.filter((record) => matchesNrpSearch(record, query));
             const records = filterNrpRecordsByPolygon(searchedOnlineRecords, req, req.query.polygon, cityScope);

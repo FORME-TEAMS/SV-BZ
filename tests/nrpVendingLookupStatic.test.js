@@ -22,6 +22,8 @@ assert.ok(!route.includes('byDisplayStatusSets'), 'conflicting stale statuses sh
 assert.ok(route.includes('onlineChecked: scopedRecords.length'), 'online response should report how many NRP records were checked');
 assert.ok(route.includes('const [scopedRecords, base] = await Promise.all'), 'NRP database reads should finish before large vendings files are parsed');
 assert.ok(route.includes('const allOnlineRecords = onlineOnly(scopedRecords, online.statuses)'), 'online rows and count should reuse one NRP scan');
+assert.ok(route.includes('readVendingStatusesForDisplays'), 'online tab should stream only statuses for NRP machines instead of parsing the full vendings index');
+assert.ok(route.includes('await readOnlineVendingStatuses(req, cityScope, scopedRecords)'), 'online status lookup should be asynchronous');
 assert.ok(route.includes("const filtered = await nrpRepository.listForExport({ tab: 'all', cityScope })"));
 assert.ok(route.includes("filename=\"nrp_all_"));
 assert.ok(route.includes('resolveCityDataDir(rootDir, city)'));
