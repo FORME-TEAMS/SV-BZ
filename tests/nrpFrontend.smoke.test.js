@@ -3,6 +3,7 @@ const fs = require('fs');
 
 const html = fs.readFileSync('public/nrp.html', 'utf8');
 const js = fs.readFileSync('public/nrp.js', 'utf8');
+const css = fs.readFileSync('public/style.css', 'utf8');
 const shellJs = fs.readFileSync('public/nrp-shell.js', 'utf8');
 
 assert.ok(html.includes('id="uploadModalCard" role="dialog" aria-modal="true"'));
@@ -77,6 +78,9 @@ assert.ok(js.includes('await withNrpAction(async () => {'));
 assert.ok(js.includes('function updateNrpPaginationInfo()'));
 assert.ok(js.includes("function showOnlineTab()"));
 assert.ok(js.includes("record.onlineStatus === 'ok'"));
+assert.ok(js.includes("activeTab === 'online' ? '' : currentNrpCategoryFilter()"), 'online URL should scan the complete NRP list without a category filter');
+assert.ok(js.includes('nrp-online-status-badge') && js.includes('Статус vendings'), 'online rows should visibly show the OK vendings status');
+assert.ok(css.includes('.nrp-online-status-badge'), 'online status badge should be styled');
 assert.ok(js.includes("activeTab === 'online'") && js.includes('data.onlineChecked'), 'online tab should show how many NRP records were checked');
 assert.ok(js.includes("document.getElementById('checkOnlineBtnDesktop')?.addEventListener('click', showOnlineTab)"));
 assert.ok(!js.includes('/api/nrp/sync-master'));

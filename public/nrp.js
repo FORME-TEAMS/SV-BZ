@@ -58,6 +58,7 @@ async function withNrpAction(action, button = null) {
 }
 let uploadPreviewReady = false;
 readNrpStateFromUrl();
+document.querySelectorAll('.nrp-tab-btn').forEach((item) => item.classList.remove('active'));
 document.querySelectorAll(`.nrp-tab-btn[data-tab="${activeTab}"]`).forEach((item) => item.classList.add('active'));
 
 window.renderTablesDebounced = (() => {
@@ -460,7 +461,7 @@ async function renderTables() {
     if (city) params.set('city', city);
     const userFilter = currentNrpUserFilter();
     if (userFilter) params.set('createdBy', userFilter);
-    const categoryFilter = currentNrpCategoryFilter();
+    const categoryFilter = activeTab === 'online' ? '' : currentNrpCategoryFilter();
     if (categoryFilter) params.set('category', categoryFilter);
     const polygonFilter = currentNrpPolygonFilter();
     if (polygonFilter) params.set('polygon', polygonFilter);
@@ -493,6 +494,7 @@ async function renderTables() {
     if (mobileStats) mobileStats.innerHTML = `<div><span>С трекером</span><b>${withTracker}</b></div><div><span>Ждут</span><b>${pendingTracker}</b></div><div><span>Склад</span><b>${warehouseCount}</b></div>`;
 
     const canBulkSelectTab = true;
+    const tableColumnCount = activeTab === 'online' ? 10 : 9;
     const rows = filtered.map(r => {
         const status = getNrpStatus(r);
         const trackerDisplay = getTrackerDisplay(r);
@@ -506,6 +508,7 @@ async function renderTables() {
             <td>${escapeHtml(r.displayNumber)}</td>
             <td>${escapeHtml(r.placeName)}</td>
             <td>${escapeHtml(r.address)}<br><span class="menu-hint">${escapeHtml(r.city || 'Москва')}</span></td>
+            ${activeTab === 'online' ? '<td><span class="nrp-online-status-badge">OK</span></td>' : ''}
             <td>${escapeHtml(r.reason)}</td>
             <td>${trackerDisplay}</td>
             <td>${getUserBadge(r)}</td>
@@ -525,7 +528,7 @@ async function renderTables() {
     }).join('');
 
     if (!filtered.length) {
-      const empty = '<tr><td colspan="9">Нет записей</td></tr>';
+      const empty = `<tr><td colspan="${tableColumnCount}">${activeTab === 'online' ? 'В списке NRP нет аппаратов со статусом OK в свежем vendings*.csv' : 'Нет записей'}</td></tr>`;
       if (t1) t1.innerHTML = empty;
       if (t2) t2.innerHTML = empty;
       setTableStatus(`По выбранным фильтрам записи не найдены для города: ${nrpCityMeta.cityFilter || 'все доступные города'}`);
@@ -542,13 +545,14 @@ async function renderTables() {
             <th>Номер аппарата</th>
             <th>PlaceName</th>
             <th>Адрес</th>
+            ${activeTab === 'online' ? '<th>Статус vendings</th>' : ''}
             <th>Причина</th>
             <th>Трекер</th>
             <th>Добавил</th>
             <th>Действия</th>
         </tr>
     </thead>
-    <tbody>${rows || '<tr><td colspan="9">Нет данных</td></tr>'}</tbody>`;
+    <tbody>${rows || `<tr><td colspan="${tableColumnCount}">Нет данных</td></tr>`}</tbody>`;
 
     const mobileRows = filtered.map((r, index) => {
         const status = getNrpStatus(r);
@@ -568,6 +572,7 @@ async function renderTables() {
             <td colspan="3" class="mobile-detail-content">
                 <p><b>PlaceName:</b> ${escapeHtml(r.placeName) || '—'}</p>
                 <p><b>Город:</b> ${escapeHtml(r.city || 'Москва')}</p>
+                ${activeTab === 'online' ? '<p><b>Статус vendings:</b> <span class="nrp-online-status-badge">OK</span></p>' : ''}
                 <p><b>Причина:</b> ${escapeHtml(r.reason) || '—'}</p>
                 <p><b>Трекер:</b> ${trackerDisplay}</p>
                 <p><b>Добавил:</b> ${getUserBadge(r)}</p>
