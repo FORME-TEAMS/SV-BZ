@@ -39,4 +39,10 @@ assert.strictEqual(diagnostics.source.found, true);
 assert.strictEqual(diagnostics.index.sourceFile, 'vendings.csv');
 assert.strictEqual(diagnostics.index.rows, 2);
 
+const secondDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vendings-index-second-'));
+fs.copyFileSync(path.join(dir, 'vendings.csv'), path.join(secondDir, 'vendings.csv'));
+getVendingsIndex(secondDir, { now });
+assert.strictEqual(getVendingsIndex(dir, { now }), rebuilt, 'indexes for several city directories should remain cached');
+fs.rmSync(secondDir, { recursive: true, force: true });
+
 console.log('vendingsIndexService.test.js passed');

@@ -4,6 +4,7 @@ const { parseCsvFile } = require('./csvService');
 const { pickLatestVendingsFile, describeVendingsSource } = require('./vendingsFileService');
 
 const indexCache = new Map();
+const VENDINGS_INDEX_CACHE_LIMIT = Math.max(2, Number(process.env.VENDINGS_INDEX_CACHE_LIMIT || 8));
 
 function normalizeText(value) {
   return String(value || '').trim();
@@ -164,10 +165,15 @@ function getVendingsIndex(dataDir, options = {}) {
   const selected = pickLatestVendingsFile(dataDir);
   if (!selected || !fs.existsSync(selected.fullPath)) return { source: null, rows: [], byDisplayNumber: new Map(), metadata: { rows: 0, indexedRows: 0, error: 'Файл vendings.csv не найден' } };
   const key = sourceCacheKey(selected.fullPath);
-  if (!options.force && indexCache.has(key)) return indexCache.get(key);
+  if (!options.force && indexCache.has(key)) {
+    const cached = indexCache.get(key);
+    indexCache.delete(key);
+    indexCache.set(key, cached);
+    return cached;
+  }
   const index = buildVendingsIndexFromFile(selected.fullPath, options);
-  indexCache.clear();
   indexCache.set(key, index);
+  while (indexCache.size > VENDINGS_INDEX_CACHE_LIMIT) indexCache.delete(indexCache.keys().next().value);
   return index;
 }
 
