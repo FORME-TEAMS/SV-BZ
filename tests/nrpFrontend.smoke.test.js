@@ -77,13 +77,14 @@ assert.ok(js.includes('await withNrpAction(async () => {'));
 assert.ok(js.includes('function updateNrpPaginationInfo()'));
 assert.ok(js.includes("function showOnlineTab()"));
 assert.ok(js.includes("record.onlineStatus === 'ok'"));
+assert.ok(js.includes("activeTab === 'online'") && js.includes('data.onlineChecked'), 'online tab should show how many NRP records were checked');
 assert.ok(js.includes("document.getElementById('checkOnlineBtnDesktop')?.addEventListener('click', showOnlineTab)"));
 assert.ok(!js.includes('/api/nrp/sync-master'));
 assert.ok(!js.includes('function syncFromMaster'));
 assert.ok(js.includes('setNrpLoadingState(true)'));
 assert.ok(js.includes('new URLSearchParams({ page: String(nrpPage), size: String(nrpPageSize), tab: activeTab, q: query })'));
 assert.ok(js.includes('nrpTotalPages = data.pages || 1'));
-assert.ok(js.includes("setTableStatus(`Показано записей: ${filtered.length} из ${data.total || filtered.length}`)"));
+assert.ok(js.includes("setTableStatus(`Показано записей: ${filtered.length} из ${data.total || filtered.length}${onlineChecked}`)"));
 assert.ok(js.includes("const message = isForbiddenCity ? renderNrpForbiddenCityMessage(city, e) : `Ошибка загрузки: ${e?.message || 'неизвестно'}`"));
 assert.ok(js.includes("if (!isForbiddenCity) setTableStatus(message);"));
 assert.ok(!js.includes('.onclick'));
@@ -121,5 +122,3 @@ assert.ok(js.includes('function currentNrpPolygonFilter()'));
 assert.ok(js.includes("params.set('polygon', polygonFilter)"));
 assert.ok(js.includes('async function handleBulkCreatedBy(event)'));
 assert.ok(js.includes('/api/nrp/bulk/created-by'));
-
-

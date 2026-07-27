@@ -590,7 +590,8 @@ async function renderTables() {
 
     if (t1) t1.innerHTML = mobileHtml;
     if (t2) t2.innerHTML = html;
-    setTableStatus(`Показано записей: ${filtered.length} из ${data.total || filtered.length}`);
+    const onlineChecked = activeTab === 'online' ? ` · проверено в NRP: ${Number(data.onlineChecked || 0)}` : '';
+    setTableStatus(`Показано записей: ${filtered.length} из ${data.total || filtered.length}${onlineChecked}`);
     updateNrpPaginationInfo();
     updateBulkDeleteButtonVisibility();
 
