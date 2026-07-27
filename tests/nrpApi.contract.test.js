@@ -371,6 +371,7 @@ async function uploadCsv(baseUrl, route, csv, headers = {}) {
     assert.strictEqual(res.status, 200);
     assert.ok(res.data.items.some((item) => item.displayNumber === '123' && item.onlineStatus === 'ok'));
     assert.ok(!res.data.items.some((item) => item.displayNumber === '124'));
+    assert.ok(res.data.items.every((item) => item.onlineStatus === 'ok'));
     assert.strictEqual(res.data.counts.online, 1);
     assert.strictEqual(res.data.filters.tab, 'online');
   } finally {

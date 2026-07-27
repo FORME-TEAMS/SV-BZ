@@ -335,34 +335,39 @@ function readOnlineVendingStatuses(req, cityScope = []) {
         .map((dir) => path.resolve(dir));
     const uniqueDirs = [...new Set(dirs)];
     const byDisplay = new Map();
-    const byDisplayStatusSets = new Map();
     const byDisplayCity = new Map();
     const sources = [];
+    const selectedSources = [];
 
     uniqueDirs.forEach((dataDir) => {
         try {
             const selected = pickLatestVendingsFile(dataDir);
             if (!selected || !fs.existsSync(selected.fullPath)) return;
-            const index = getVendingsIndex(dataDir);
-            sources.push(path.relative(process.cwd(), selected.fullPath) || selected.name);
-            (index.rows || []).forEach((row) => {
-                const displayNumber = normalizeVendingDisplayNumber(row.displayNumber);
-                if (!displayNumber) return;
-                const status = String(row.status || '').trim().toLowerCase();
-                if (!status) return;
-                if (row.city) byDisplayCity.set(onlineStatusKey(displayNumber, row.city), status);
-                else if (!byDisplayCity.has(onlineStatusKey(displayNumber, 'Москва'))) byDisplayCity.set(onlineStatusKey(displayNumber, 'Москва'), status);
-                if (!byDisplayStatusSets.has(displayNumber)) byDisplayStatusSets.set(displayNumber, new Set());
-                byDisplayStatusSets.get(displayNumber).add(status);
-            });
+            selectedSources.push({ dataDir, selected });
         } catch (error) {
             console.warn('NRP online vendings read failed:', dataDir, error.message);
         }
     });
 
-    byDisplayStatusSets.forEach((statuses, displayNumber) => {
-        if (statuses.size === 1) byDisplay.set(displayNumber, [...statuses][0]);
-    });
+    selectedSources
+        .sort((a, b) => Number(b.selected.mtimeMs || 0) - Number(a.selected.mtimeMs || 0))
+        .forEach(({ dataDir, selected }) => {
+            try {
+                const index = getVendingsIndex(dataDir);
+                sources.push(path.relative(process.cwd(), selected.fullPath) || selected.name);
+                (index.rows || []).forEach((row) => {
+                    const displayNumber = normalizeVendingDisplayNumber(row.displayNumber);
+                    if (!displayNumber) return;
+                    const status = String(row.status || '').trim().toLowerCase();
+                    if (!status) return;
+                    const scopedKey = onlineStatusKey(displayNumber, row.city || 'Москва');
+                    if (!byDisplayCity.has(scopedKey)) byDisplayCity.set(scopedKey, status);
+                    if (!byDisplay.has(displayNumber)) byDisplay.set(displayNumber, status);
+                });
+            } catch (error) {
+                console.warn('NRP online vendings read failed:', dataDir, error.message);
+            }
+        });
 
     return {
         statuses: { byDisplay, byDisplayCity },
