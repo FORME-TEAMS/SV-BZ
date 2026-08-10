@@ -3,5 +3,6 @@
     "botToken": "",
     "chatId": ""
   },
+  "scheduleIntervalMinutes": 5,
   "supervisors": []
 }

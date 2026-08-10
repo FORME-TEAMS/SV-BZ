@@ -15,7 +15,7 @@ const { findActiveUser, verifyCredentials, seedAuthUsersFromConfig, changeOwnPas
 const { isPublicPageAsset, isPublicApiPath, isActionAuthBypassPath, moduleForPath } = require('./config/accessRoutes');
 const { ensureSupervisorCheckDay, todayIso } = require('./services/supervisorCheckService');
 const { checkPolygonStatsNewPoints } = require('./services/polygonStatsNewPointsService');
-const { checkSupervisorOfflineMachines, millisecondsUntilNextSupervisorAlert } = require('./services/supervisorOfflineAlertsService');
+const { checkSupervisorOfflineMachines, readAlertConfig } = require('./services/supervisorOfflineAlertsService');
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '443', 10);
@@ -505,6 +505,7 @@ function schedulePolygonStatsNewPointNotifications(targetApp = app) {
 }
 
 function scheduleSupervisorOfflineAlerts(targetApp = app) {
+    const intervalMs = () => readAlertConfig(targetApp.locals.supervisorOfflineAlertsConfigPath).scheduleIntervalMinutes * 60_000;
     const run = async () => {
         try {
             const result = await checkSupervisorOfflineMachines(targetApp);
@@ -512,12 +513,10 @@ function scheduleSupervisorOfflineAlerts(targetApp = app) {
         } catch (error) {
             console.error('⚠️ Ошибка проверки офлайн-аппаратов СВ:', error.message);
         } finally {
-            const offset = Number(process.env.SUPERVISOR_OFFLINE_TIMEZONE_OFFSET_MINUTES || 180);
-            setManagedTimeout(targetApp, 'supervisorOfflineAlertsTimer', run, millisecondsUntilNextSupervisorAlert(new Date(), [11, 15, 18], offset));
+            setManagedTimeout(targetApp, 'supervisorOfflineAlertsTimer', run, intervalMs());
         }
     };
-    const offset = Number(process.env.SUPERVISOR_OFFLINE_TIMEZONE_OFFSET_MINUTES || 180);
-    return setManagedTimeout(targetApp, 'supervisorOfflineAlertsTimer', run, millisecondsUntilNextSupervisorAlert(new Date(), [11, 15, 18], offset));
+    return setManagedTimeout(targetApp, 'supervisorOfflineAlertsTimer', run, intervalMs());
 }
 
 // Middleware

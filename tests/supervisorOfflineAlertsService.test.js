@@ -11,11 +11,12 @@ assert.strictEqual(pointInGeometry(37.5, 55.5, square), true);
 assert.strictEqual(pointInGeometry(39, 55.5, square), false);
 assert.strictEqual(machineKey('Москва', '100.0'), machineKey('москва', '100'));
 assert.deepStrictEqual(config.telegram, { botToken: '', chatId: '' });
+assert.strictEqual(config.scheduleIntervalMinutes, 5);
 assert.deepStrictEqual(machineChunks(Array.from({ length: 26 }), 25).map((chunk) => chunk.length), [25, 1]);
 assert.strictEqual(millisecondsUntilNextSupervisorAlert(new Date('2026-08-10T07:00:00Z')), 60 * 60 * 1000);
 assert.strictEqual(millisecondsUntilNextSupervisorAlert(new Date('2026-08-10T08:00:00Z')), 4 * 60 * 60 * 1000);
 assert.ok(serverSource.includes('scheduleSupervisorOfflineAlerts(app)'));
-assert.ok(serverSource.includes('[11, 15, 18]'));
+assert.ok(serverSource.includes("scheduleIntervalMinutes * 60_000"));
 
 (async () => {
   const result = await checkSupervisorOfflineMachines({ locals: { polygonStatsDataDir: '/tmp/data' } }, {

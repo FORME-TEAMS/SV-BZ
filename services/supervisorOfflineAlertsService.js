@@ -17,10 +17,11 @@ function machineKey(city, displayNumber) {
 }
 
 function readAlertConfig(configPath = DEFAULT_CONFIG_PATH) {
-  if (!fs.existsSync(configPath)) return { telegram: {}, supervisors: [] };
+  if (!fs.existsSync(configPath)) return { telegram: {}, scheduleIntervalMinutes: 5, supervisors: [] };
   const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'));
   return {
     telegram: parsed?.telegram && typeof parsed.telegram === 'object' ? parsed.telegram : {},
+    scheduleIntervalMinutes: Math.max(1, Number(parsed?.scheduleIntervalMinutes) || 5),
     supervisors: Array.isArray(parsed?.supervisors) ? parsed.supervisors : [],
   };
 }
