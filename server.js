@@ -15,6 +15,7 @@ const { findActiveUser, verifyCredentials, seedAuthUsersFromConfig, changeOwnPas
 const { isPublicPageAsset, isPublicApiPath, isActionAuthBypassPath, moduleForPath } = require('./config/accessRoutes');
 const { ensureSupervisorCheckDay, todayIso } = require('./services/supervisorCheckService');
 const { checkPolygonStatsNewPoints } = require('./services/polygonStatsNewPointsService');
+const { checkSupervisorOfflineMachines, millisecondsUntilNextSupervisorAlert } = require('./services/supervisorOfflineAlertsService');
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '443', 10);
@@ -302,6 +303,7 @@ app.locals.polygonStatsPolygonsDir = process.env.POLYGON_STATS_POLYGONS_DIR || p
 app.locals.polygonStatsHistoryPath = process.env.POLYGON_STATS_HISTORY_PATH || path.join(app.locals.polygonStatsDataDir, 'polygon-stats-history.json');
 app.locals.polygonStatsMonthlyAveragesPath = process.env.POLYGON_STATS_MONTHLY_AVERAGES_PATH || path.join(app.locals.polygonStatsDataDir, 'polygon-stats-monthly-averages.json');
 app.locals.polygonStatsNewPointsStatePath = process.env.POLYGON_STATS_NEW_POINTS_STATE_PATH || path.join(app.locals.polygonStatsDataDir, 'polygon-stats-new-points.json');
+app.locals.supervisorOfflineAlertsConfigPath = process.env.SUPERVISOR_OFFLINE_ALERTS_CONFIG_PATH || path.join(app.locals.polygonStatsDataDir, 'supervisor-offline-alerts.json');
 app.locals.polygonMachineFilterDataDir = process.env.POLYGON_MACHINE_FILTER_DATA_DIR || path.join(__dirname, 'data');
 app.locals.polygonMachineFilterPolygonsDir = process.env.POLYGON_MACHINE_FILTER_POLYGONS_DIR || path.join(app.locals.polygonMachineFilterDataDir, 'polygons');
 
@@ -502,6 +504,22 @@ function schedulePolygonStatsNewPointNotifications(targetApp = app) {
     return setManagedTimeout(targetApp, 'polygonStatsNewPointsTimer', run, 10_000);
 }
 
+function scheduleSupervisorOfflineAlerts(targetApp = app) {
+    const run = async () => {
+        try {
+            const result = await checkSupervisorOfflineMachines(targetApp);
+            console.log(`📴 Проверка офлайн-аппаратов СВ: полигонов ${result.checkedScopes}, уведомлений ${result.alerts.length}`);
+        } catch (error) {
+            console.error('⚠️ Ошибка проверки офлайн-аппаратов СВ:', error.message);
+        } finally {
+            const offset = Number(process.env.SUPERVISOR_OFFLINE_TIMEZONE_OFFSET_MINUTES || 180);
+            setManagedTimeout(targetApp, 'supervisorOfflineAlertsTimer', run, millisecondsUntilNextSupervisorAlert(new Date(), [11, 15, 18], offset));
+        }
+    };
+    const offset = Number(process.env.SUPERVISOR_OFFLINE_TIMEZONE_OFFSET_MINUTES || 180);
+    return setManagedTimeout(targetApp, 'supervisorOfflineAlertsTimer', run, millisecondsUntilNextSupervisorAlert(new Date(), [11, 15, 18], offset));
+}
+
 // Middleware
 app.disable('x-powered-by');
 app.use(requestIdMiddleware);
@@ -673,6 +691,7 @@ async function startServer() {
     scheduleMonthlyPolygonStatsAverage(app);
     scheduleDailySupervisorChecks(app);
     schedulePolygonStatsNewPointNotifications(app);
+    scheduleSupervisorOfflineAlerts(app);
 
     const sslKeyPath = path.join(__dirname, 'ssl.key');
     const sslCertPath = path.join(__dirname, 'ssl.crt');
@@ -715,4 +734,4 @@ if (require.main === module) {
     startServer();
 }
 
-module.exports = { app, startServer, signAuth, verifyAuthToken, moduleForPath, isTrustedRequestOrigin, MAX_SAFE_TIMEOUT_MS, setManagedTimeout, createVendingsPrewarmQueue, millisecondsUntilNextDailyRun, millisecondsUntilNextMonthlyRun, runScheduledForActiveCities, startPolygonStatsVendingsWatcher, scheduleDailyPolygonStatsCapture, scheduleDailySupervisorChecks, scheduleMonthlyPolygonStatsAverage, schedulePolygonStatsNewPointNotifications, capturePolygonStatsForApp, capturePolygonStatsForAllCities, capturePolygonStatsMonthlyAverageForApp, capturePolygonStatsMonthlyAverageForAllCities };
+module.exports = { app, startServer, signAuth, verifyAuthToken, moduleForPath, isTrustedRequestOrigin, MAX_SAFE_TIMEOUT_MS, setManagedTimeout, createVendingsPrewarmQueue, millisecondsUntilNextDailyRun, millisecondsUntilNextMonthlyRun, runScheduledForActiveCities, startPolygonStatsVendingsWatcher, scheduleDailyPolygonStatsCapture, scheduleDailySupervisorChecks, scheduleMonthlyPolygonStatsAverage, schedulePolygonStatsNewPointNotifications, scheduleSupervisorOfflineAlerts, capturePolygonStatsForApp, capturePolygonStatsForAllCities, capturePolygonStatsMonthlyAverageForApp, capturePolygonStatsMonthlyAverageForAllCities };

@@ -28,3 +28,19 @@
 - `WORKSHIFTS_DIR` — каталог источника workshifts, по умолчанию `data/` в корне проекта.
 - `ENV_FILE` / `DOTENV_CONFIG_PATH` — явный путь к `.env`.
 - `APP_ROOT` / `PROJECT_ROOT` — дополнительные корни для поиска `.env`.
+
+# Telegram-уведомления об офлайн-аппаратах супервайзеров
+
+Проверка запускается ежедневно в 11:00, 15:00 и 18:00 по UTC+3. Она использует самый свежий `vendings*.csv`, выбирает аппараты со статусом `not_responding` более 24 часов внутри настроенных полигонов и исключает аппараты, уже заведённые в активной базе NRP.
+
+Сопоставление полигонов и Telegram-тегов хранится в `data/supervisor-offline-alerts.json`:
+
+```json
+{
+  "supervisors": [
+    { "city": "Москва", "polygon": "Иващук.geojson", "mention": "@telegram_username" }
+  ]
+}
+```
+
+Для отдельной группы и бота можно задать `SUPERVISOR_OFFLINE_TELEGRAM_BOT_TOKEN` и `SUPERVISOR_OFFLINE_TELEGRAM_CHAT_ID`. Если они не заданы, используются настройки Telegram для статистики полигонов. Путь к конфигурации меняется через `SUPERVISOR_OFFLINE_ALERTS_CONFIG_PATH`, а смещение часового пояса в минутах — через `SUPERVISOR_OFFLINE_TIMEZONE_OFFSET_MINUTES` (по умолчанию `180`).
