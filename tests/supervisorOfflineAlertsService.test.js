@@ -1,6 +1,6 @@
 const assert = require('assert');
 const fs = require('fs');
-const { checkSupervisorOfflineMachines, formatOfflineAlert, machineChunks, machineKey, millisecondsUntilNextSupervisorAlert, pointInGeometry, readAlertConfig } = require('../services/supervisorOfflineAlertsService');
+const { checkSupervisorOfflineMachines, formatOfflineAlert, getSupervisorAlertIntervalMs, machineChunks, machineKey, millisecondsUntilNextSupervisorAlert, pointInGeometry, readAlertConfig } = require('../services/supervisorOfflineAlertsService');
 
 const square = { type: 'Polygon', coordinates: [[[37, 55], [38, 55], [38, 56], [37, 56], [37, 55]]] };
 const serverSource = fs.readFileSync('server.js', 'utf8');
@@ -12,11 +12,12 @@ assert.strictEqual(pointInGeometry(39, 55.5, square), false);
 assert.strictEqual(machineKey('Москва', '100.0'), machineKey('москва', '100'));
 assert.deepStrictEqual(config.telegram, { botToken: '', chatId: '' });
 assert.strictEqual(config.scheduleIntervalMinutes, 5);
+assert.strictEqual(getSupervisorAlertIntervalMs(), 5 * 60_000);
 assert.deepStrictEqual(machineChunks(Array.from({ length: 26 }), 25).map((chunk) => chunk.length), [25, 1]);
 assert.strictEqual(millisecondsUntilNextSupervisorAlert(new Date('2026-08-10T07:00:00Z')), 60 * 60 * 1000);
 assert.strictEqual(millisecondsUntilNextSupervisorAlert(new Date('2026-08-10T08:00:00Z')), 4 * 60 * 60 * 1000);
 assert.ok(serverSource.includes('scheduleSupervisorOfflineAlerts(app)'));
-assert.ok(serverSource.includes("scheduleIntervalMinutes * 60_000"));
+assert.ok(serverSource.includes("getSupervisorAlertIntervalMs(targetApp.locals.supervisorOfflineAlertsConfigPath)"));
 
 (async () => {
   const result = await checkSupervisorOfflineMachines({ locals: { polygonStatsDataDir: '/tmp/data' } }, {

@@ -15,7 +15,7 @@ const { findActiveUser, verifyCredentials, seedAuthUsersFromConfig, changeOwnPas
 const { isPublicPageAsset, isPublicApiPath, isActionAuthBypassPath, moduleForPath } = require('./config/accessRoutes');
 const { ensureSupervisorCheckDay, todayIso } = require('./services/supervisorCheckService');
 const { checkPolygonStatsNewPoints } = require('./services/polygonStatsNewPointsService');
-const { checkSupervisorOfflineMachines, readAlertConfig } = require('./services/supervisorOfflineAlertsService');
+const { checkSupervisorOfflineMachines, getSupervisorAlertIntervalMs } = require('./services/supervisorOfflineAlertsService');
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '443', 10);
@@ -505,7 +505,7 @@ function schedulePolygonStatsNewPointNotifications(targetApp = app) {
 }
 
 function scheduleSupervisorOfflineAlerts(targetApp = app) {
-    const intervalMs = () => readAlertConfig(targetApp.locals.supervisorOfflineAlertsConfigPath).scheduleIntervalMinutes * 60_000;
+    const intervalMs = () => getSupervisorAlertIntervalMs(targetApp.locals.supervisorOfflineAlertsConfigPath);
     const run = async () => {
         try {
             const result = await checkSupervisorOfflineMachines(targetApp);

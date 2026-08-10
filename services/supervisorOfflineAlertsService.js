@@ -3,10 +3,14 @@ const path = require('path');
 const { listCities, resolveCity, cityKey } = require('./cityDirectory');
 const { cityPolygonDir } = require('./polygonCityService');
 const { getVendingsIndex } = require('./vendingsIndexService');
-const { listActiveRecords } = require('./nrpRepository');
 const { normalizeTelegramMention, sendSupervisorOfflineAlert } = require('./telegramService');
 
 const DEFAULT_CONFIG_PATH = path.join(__dirname, '../data/supervisor-offline-alerts.json');
+
+async function defaultListNrpRecords(options = {}) {
+  const { listActiveRecords } = require('./nrpRepository');
+  return listActiveRecords(options);
+}
 
 function normalizeDisplayNumber(value = '') {
   return String(value || '').trim().replace(/\.0+$/, '');
@@ -24,6 +28,10 @@ function readAlertConfig(configPath = DEFAULT_CONFIG_PATH) {
     scheduleIntervalMinutes: Math.max(1, Number(parsed?.scheduleIntervalMinutes) || 5),
     supervisors: Array.isArray(parsed?.supervisors) ? parsed.supervisors : [],
   };
+}
+
+function getSupervisorAlertIntervalMs(configPath = DEFAULT_CONFIG_PATH) {
+  return readAlertConfig(configPath).scheduleIntervalMinutes * 60_000;
 }
 
 function polygonGeometry(raw = '') {
@@ -101,7 +109,7 @@ async function checkSupervisorOfflineMachines(targetApp, options = {}) {
   const configPath = options.configPath || targetApp.locals.supervisorOfflineAlertsConfigPath || DEFAULT_CONFIG_PATH;
   const config = options.config || readAlertConfig(configPath);
   const scopes = options.scopes || loadSupervisorScopes({ configPath, dataDir, polygonsDir });
-  const nrpRecords = await (options.listNrpRecords || listActiveRecords)({ sorted: false });
+  const nrpRecords = await (options.listNrpRecords || defaultListNrpRecords)({ sorted: false });
   const nrpKeys = new Set((nrpRecords || []).map((record) => machineKey(record.city, record.displayNumber)));
   const getIndex = options.getVendingsIndex || getVendingsIndex;
   const send = options.sendNotification || sendSupervisorOfflineAlert;
@@ -142,6 +150,7 @@ module.exports = {
   DEFAULT_CONFIG_PATH,
   checkSupervisorOfflineMachines,
   formatOfflineAlert,
+  getSupervisorAlertIntervalMs,
   loadSupervisorScopes,
   machineKey,
   machineChunks,
