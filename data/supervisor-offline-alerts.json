@@ -1,7 +1,9 @@
 {
   "telegram": {
     "botToken": "",
-    "chatId": ""
+    "chatId": "",
+    "apiBaseUrl": "https://api.telegram.org",
+    "timeoutMs": 15000
   },
   "scheduleIntervalMinutes": 5,
   "supervisors": []

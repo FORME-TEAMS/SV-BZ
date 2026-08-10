@@ -10,7 +10,7 @@ const config = readAlertConfig();
 assert.strictEqual(pointInGeometry(37.5, 55.5, square), true);
 assert.strictEqual(pointInGeometry(39, 55.5, square), false);
 assert.strictEqual(machineKey('Москва', '100.0'), machineKey('москва', '100'));
-assert.deepStrictEqual(config.telegram, { botToken: '', chatId: '' });
+assert.deepStrictEqual(config.telegram, { botToken: '', chatId: '', apiBaseUrl: 'https://api.telegram.org', timeoutMs: 15000 });
 assert.strictEqual(config.scheduleIntervalMinutes, 5);
 assert.strictEqual(getSupervisorAlertIntervalMs(), 5 * 60_000);
 assert.deepStrictEqual(machineChunks(Array.from({ length: 26 }), 25).map((chunk) => chunk.length), [25, 1]);

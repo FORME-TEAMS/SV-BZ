@@ -39,7 +39,9 @@
 {
   "telegram": {
     "botToken": "1234567890:AAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-    "chatId": "-1001234567890"
+    "chatId": "-1001234567890",
+    "apiBaseUrl": "https://telegram-gateway.example.com",
+    "timeoutMs": 15000
   },
   "scheduleIntervalMinutes": 5,
   "supervisors": [
@@ -48,4 +50,6 @@
 }
 ```
 
-Поля `telegram.botToken` и `telegram.chatId` заполняются прямо в JSON — добавлять их в `.env` не требуется. Интервал тестовых уведомлений задаётся полем `scheduleIntervalMinutes`; сейчас установлено `5`. Если поля Telegram оставлены пустыми, используются общие настройки Telegram для статистики полигонов. Путь к конфигурации меняется через `SUPERVISOR_OFFLINE_ALERTS_CONFIG_PATH`. Не добавляйте заполненный файл с реальным токеном в публичный репозиторий.
+Поля `telegram.botToken` и `telegram.chatId` заполняются прямо в JSON — добавлять их в `.env` не требуется. Если сервер не может подключиться к `api.telegram.org`, в `telegram.apiBaseUrl` укажите HTTPS-адрес доверенного reverse proxy/gateway, который пересылает путь `/bot<token>/sendMessage` в Telegram Bot API. Не используйте публичные неизвестные прокси: токен бота передаётся в URL запроса. `telegram.timeoutMs` задаёт таймаут обращения к gateway.
+
+Интервал тестовых уведомлений задаётся полем `scheduleIntervalMinutes`; сейчас установлено `5`. Если токен или ID группы оставлены пустыми, используются общие настройки Telegram для статистики полигонов. Путь к конфигурации меняется через `SUPERVISOR_OFFLINE_ALERTS_CONFIG_PATH`. Не добавляйте заполненный файл с реальным токеном в публичный репозиторий.
