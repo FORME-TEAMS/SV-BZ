@@ -1,3 +1,7 @@
 {
+  "telegram": {
+    "botToken": "",
+    "chatId": ""
+  },
   "supervisors": []
 }

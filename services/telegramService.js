@@ -15,11 +15,11 @@ function polygonStatsTelegramConfig() {
   };
 }
 
-function supervisorOfflineTelegramConfig() {
+function supervisorOfflineTelegramConfig(settings = {}) {
   const base = polygonStatsTelegramConfig();
   return {
-    token: process.env.SUPERVISOR_OFFLINE_TELEGRAM_BOT_TOKEN || base.token,
-    chatId: process.env.SUPERVISOR_OFFLINE_TELEGRAM_CHAT_ID || base.chatId,
+    token: String(settings.botToken || settings.token || '').trim() || base.token,
+    chatId: String(settings.chatId || '').trim() || base.chatId,
   };
 }
 
@@ -104,10 +104,10 @@ async function sendPolygonStatsNewPoints(text = '') {
   return { sent: true, chatId: config.chatId };
 }
 
-async function sendSupervisorOfflineAlert(text = '') {
+async function sendSupervisorOfflineAlert(text = '', settings = {}) {
   const message = String(text || '').trim();
   if (!message) return { skipped: true, reason: 'empty_message' };
-  const config = supervisorOfflineTelegramConfig();
+  const config = supervisorOfflineTelegramConfig(settings);
   if (!config.token || !config.chatId) return { skipped: true, reason: 'telegram_not_configured' };
   await postTelegramMessage({ ...config, text: message });
   return { sent: true, chatId: config.chatId };

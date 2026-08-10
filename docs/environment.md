@@ -33,14 +33,18 @@
 
 Проверка запускается ежедневно в 11:00, 15:00 и 18:00 по UTC+3. Она использует самый свежий `vendings*.csv`, выбирает аппараты со статусом `not_responding` более 24 часов внутри настроенных полигонов и исключает аппараты, уже заведённые в активной базе NRP.
 
-Сопоставление полигонов и Telegram-тегов хранится в `data/supervisor-offline-alerts.json`:
+Токен бота, ID группы, сопоставление полигонов и Telegram-тегов хранятся в `data/supervisor-offline-alerts.json`:
 
 ```json
 {
+  "telegram": {
+    "botToken": "1234567890:AAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "chatId": "-1001234567890"
+  },
   "supervisors": [
     { "city": "Москва", "polygon": "Иващук.geojson", "mention": "@telegram_username" }
   ]
 }
 ```
 
-Для отдельной группы и бота можно задать `SUPERVISOR_OFFLINE_TELEGRAM_BOT_TOKEN` и `SUPERVISOR_OFFLINE_TELEGRAM_CHAT_ID`. Если они не заданы, используются настройки Telegram для статистики полигонов. Путь к конфигурации меняется через `SUPERVISOR_OFFLINE_ALERTS_CONFIG_PATH`, а смещение часового пояса в минутах — через `SUPERVISOR_OFFLINE_TIMEZONE_OFFSET_MINUTES` (по умолчанию `180`).
+Поля `telegram.botToken` и `telegram.chatId` заполняются прямо в JSON — добавлять их в `.env` не требуется. Если поля оставлены пустыми, используются общие настройки Telegram для статистики полигонов. Путь к конфигурации меняется через `SUPERVISOR_OFFLINE_ALERTS_CONFIG_PATH`, а смещение часового пояса в минутах — через `SUPERVISOR_OFFLINE_TIMEZONE_OFFSET_MINUTES` (по умолчанию `180`). Не добавляйте заполненный файл с реальным токеном в публичный репозиторий.

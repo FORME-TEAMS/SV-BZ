@@ -17,9 +17,12 @@ function machineKey(city, displayNumber) {
 }
 
 function readAlertConfig(configPath = DEFAULT_CONFIG_PATH) {
-  if (!fs.existsSync(configPath)) return { supervisors: [] };
+  if (!fs.existsSync(configPath)) return { telegram: {}, supervisors: [] };
   const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-  return { supervisors: Array.isArray(parsed?.supervisors) ? parsed.supervisors : [] };
+  return {
+    telegram: parsed?.telegram && typeof parsed.telegram === 'object' ? parsed.telegram : {},
+    supervisors: Array.isArray(parsed?.supervisors) ? parsed.supervisors : [],
+  };
 }
 
 function polygonGeometry(raw = '') {
@@ -95,6 +98,7 @@ async function checkSupervisorOfflineMachines(targetApp, options = {}) {
   const dataDir = options.dataDir || targetApp.locals.polygonStatsDataDir;
   const polygonsDir = options.polygonsDir || targetApp.locals.polygonStatsPolygonsDir;
   const configPath = options.configPath || targetApp.locals.supervisorOfflineAlertsConfigPath || DEFAULT_CONFIG_PATH;
+  const config = options.config || readAlertConfig(configPath);
   const scopes = options.scopes || loadSupervisorScopes({ configPath, dataDir, polygonsDir });
   const nrpRecords = await (options.listNrpRecords || listActiveRecords)({ sorted: false });
   const nrpKeys = new Set((nrpRecords || []).map((record) => machineKey(record.city, record.displayNumber)));
@@ -115,7 +119,7 @@ async function checkSupervisorOfflineMachines(targetApp, options = {}) {
         continue;
       }
       const notifications = [];
-      for (const chunk of machineChunks(machines)) notifications.push(await send(formatOfflineAlert(scope, chunk, index.source || {})));
+      for (const chunk of machineChunks(machines)) notifications.push(await send(formatOfflineAlert(scope, chunk, index.source || {}), config.telegram));
       results.push({ city: scope.city, polygon: scope.polygon, mention: scope.mention, machines, sent: notifications.every((item) => item.sent === true), notifications });
     }
   }
