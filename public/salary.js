@@ -189,15 +189,19 @@
 
     function renderFraudStats(data) {
         const fraud = data?.cityStats?.fraud || {};
-        const machines = Array.isArray(fraud.machines) ? fraud.machines : [];
+        const employees = Array.isArray(fraud.employees) ? fraud.employees : [];
         const total = Number(fraud.total || 0);
-        if (!total || !machines.length) return '';
-        const machineList = machines.map((item) => {
-            const examples = Array.isArray(item.examples) ? item.examples : [];
-            const title = examples.map((example) => `${example.fio || '—'} · ${example.taskName || '—'} · ${example.durationMinutes} мин`).join('\n');
-            return `<li title="${escapeHtml(title)}"><strong>${escapeHtml(item.machineId)}</strong><span>${Number(item.count || 0)} задач</span></li>`;
+        if (!total || !employees.length) return '';
+        const employeeList = employees.map((employee) => {
+            const machines = Array.isArray(employee.machines) ? employee.machines : [];
+            const machineList = machines.map((item) => {
+                const examples = Array.isArray(item.examples) ? item.examples : [];
+                const title = examples.map((example) => `${example.taskName || '—'} · ${example.durationMinutes} мин · ${example.createdAt || '—'} → ${example.completedAt || '—'}`).join('\n');
+                return `<li title="${escapeHtml(title)}"><strong>${escapeHtml(item.machineId)}</strong><span>${Number(item.count || 0)} задач</span></li>`;
+            }).join('');
+            return `<article class="salary-fraud-employee"><h4>${escapeHtml(employee.fio || 'Без ФИО')} · ${Number(employee.total || 0)} задач / ${Number(employee.machineCount || machines.length)} аппаратов</h4><ul>${machineList}</ul></article>`;
         }).join('');
-        return `<section class="salary-fraud-alert" role="alert"><div><strong>⚠️ Возможный фрод: задачи выполнены менее чем за ${Number(fraud.windowMinutes || 5)} минут от создания</strong><p>Найдено ${total} задач на ${Number(fraud.machineCount || machines.length)} аппаратах.</p></div><ul>${machineList}</ul></section>`;
+        return `<section class="salary-fraud-alert" role="alert"><div><strong>⚠️ Возможный фрод: задачи выполнены менее чем за ${Number(fraud.windowMinutes || 5)} минут от создания</strong><p>Найдено ${total} задач на ${Number(fraud.machineCount || 0)} аппаратах. Аппараты с @ и «Зарядная станция курьеров» исключены.</p></div>${employeeList}</section>`;
     }
 
     function displayStats(stats, container) {

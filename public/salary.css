@@ -610,3 +610,14 @@
     font-size: 12px;
     font-weight: 700;
 }
+
+.salary-fraud-employee {
+    display: grid;
+    gap: 8px;
+}
+
+.salary-fraud-employee h4 {
+    margin: 0;
+    font-size: 14px;
+    color: #7f1d1d;
+}

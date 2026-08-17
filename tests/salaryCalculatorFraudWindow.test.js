@@ -24,7 +24,9 @@ const base = ['task', 'executor', 'Иван Иванов', 'slot', 'loc', 'То�
 const rows = [
   [...base, '85630', 'Диагностика аппарата', '2', '2', 'N/A', 'Москва', '2026-06-14T11:00:00+03:00', '2026-06-14T11:01:00+03:00', 'Выполнена', '2026-06-14T11:04:00+03:00'],
   [...base, '85630', 'NRP', '2', '2', 'N/A', 'Москва', '2026-06-14T11:10:00+03:00', '2026-06-14T11:11:00+03:00', 'Выполнена', '2026-06-14T11:14:59+03:00'],
-  [...base, '98757', 'Выгрузка аппарата', '2', '2', 'N/A', 'Москва', '2026-06-14T11:20:00+03:00', '2026-06-14T11:20:00+03:00', 'Выполнена', '2026-06-14T11:25:00+03:00']
+  [...base, '98757', 'Выгрузка аппарата', '2', '2', 'N/A', 'Москва', '2026-06-14T11:20:00+03:00', '2026-06-14T11:20:00+03:00', 'Выполнена', '2026-06-14T11:25:00+03:00'],
+  [...base, 'Зарядная странция курьеров', 'NRP', '2', '2', 'N/A', 'Москва', '2026-06-14T11:30:00+03:00', '2026-06-14T11:30:00+03:00', 'Выполнена', '2026-06-14T11:31:00+03:00'],
+  [...base, 'station@example.com', 'NRP', '2', '2', 'N/A', 'Москва', '2026-06-14T11:40:00+03:00', '2026-06-14T11:40:00+03:00', 'Выполнена', '2026-06-14T11:41:00+03:00']
 ];
 fs.writeFileSync(file, [header, ...rows].map((row) => row.join('\t')).join('\n'));
 
@@ -36,6 +38,11 @@ fs.writeFileSync(file, [header, ...rows].map((row) => row.join('\t')).join('\n')
     assert.strictEqual(cityStats.fraud.machineCount, 1);
     assert.strictEqual(cityStats.fraud.machines[0].machineId, '85630');
     assert.strictEqual(cityStats.fraud.machines[0].count, 2);
+    assert.strictEqual(cityStats.fraud.employees.length, 1);
+    assert.strictEqual(cityStats.fraud.employees[0].fio, 'Иван Иванов');
+    assert.strictEqual(cityStats.fraud.employees[0].total, 2);
+    assert.ok(!cityStats.fraud.machines.some((machine) => machine.machineId.includes('@')));
+    assert.ok(!cityStats.fraud.machines.some((machine) => machine.machineId === 'Зарядная странция курьеров'));
   } finally {
     fs.rmSync(file, { force: true });
   }

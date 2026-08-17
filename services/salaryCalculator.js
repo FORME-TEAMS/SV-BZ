@@ -143,6 +143,33 @@ function parseDateTime(dateTimeStr) {
     return null;
 }
 
+
+function isExcludedFraudMachine(machineId) {
+    const value = String(machineId || '').trim();
+    if (!value) return false;
+    const normalized = value.toLowerCase().replace(/ё/g, 'е');
+    if (normalized.includes('@')) return true;
+    return normalized.includes('зарядная') && (normalized.includes('станц') || normalized.includes('странц')) && normalized.includes('курьер');
+}
+
+function buildFraudSummary(fraudMachineMap, fraudEmployeeMap) {
+    const machines = Array.from(fraudMachineMap.values()).sort((a, b) => b.count - a.count || a.machineId.localeCompare(b.machineId));
+    const employees = Array.from(fraudEmployeeMap.values()).map((employee) => ({
+        fio: employee.fio,
+        total: employee.total,
+        machineCount: employee.machines.size,
+        machines: Array.from(employee.machines.values()).sort((a, b) => b.count - a.count || a.machineId.localeCompare(b.machineId))
+    })).sort((a, b) => b.total - a.total || a.fio.localeCompare(b.fio));
+
+    return {
+        windowMinutes: 5,
+        total: machines.reduce((sum, item) => sum + item.count, 0),
+        machineCount: machines.length,
+        machines,
+        employees
+    };
+}
+
 function formatDate(date) {
     return `${String(date.getDate()).padStart(2, '0')}.${String(date.getMonth() + 1).padStart(2, '0')}.${date.getFullYear()}`;
 }
@@ -278,6 +305,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
     const acceptedEmployeeMachineTimestamps = new Map();
     const removedByEmployeeDay = new Map();
     const fraudMachineMap = new Map();
+    const fraudEmployeeMap = new Map();
     const fraudWindowMs = 5 * 60 * 1000;
     const duplicateIntervalMs = Math.max(0, Number(groupIntervalMinutes || 0)) * 60 * 1000;
 
@@ -346,18 +374,27 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
             const diffMs = completedDate.getTime() - createdDate.getTime();
             if (diffMs < 0 || diffMs >= fraudWindowMs) return;
             const machineId = vendingId || 'без ID аппарата';
+            if (isExcludedFraudMachine(machineId)) return;
+            const employeeName = String(fio).trim();
+            const example = {
+                fio: employeeName,
+                taskName: String(taskRaw || '').trim(),
+                createdAt: createdDateStr,
+                completedAt: finalDateStr,
+                durationMinutes: Math.max(0, Math.round(diffMs / 60000))
+            };
             const existing = fraudMachineMap.get(machineId) || { machineId, count: 0, examples: [] };
             existing.count++;
-            if (existing.examples.length < 5) {
-                existing.examples.push({
-                    fio: String(fio).trim(),
-                    taskName: String(taskRaw || '').trim(),
-                    createdAt: createdDateStr,
-                    completedAt: finalDateStr,
-                    durationMinutes: Math.max(0, Math.round(diffMs / 60000))
-                });
-            }
+            if (existing.examples.length < 5) existing.examples.push(example);
             fraudMachineMap.set(machineId, existing);
+
+            const employeeFraud = fraudEmployeeMap.get(employeeName) || { fio: employeeName, total: 0, machines: new Map() };
+            employeeFraud.total++;
+            const employeeMachine = employeeFraud.machines.get(machineId) || { machineId, count: 0, examples: [] };
+            employeeMachine.count++;
+            if (employeeMachine.examples.length < 5) employeeMachine.examples.push(example);
+            employeeFraud.machines.set(machineId, employeeMachine);
+            fraudEmployeeMap.set(employeeName, employeeFraud);
         };
 
         registerFraudIfNeeded();
@@ -500,6 +537,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
                 totalSum: 0,
                 totalExecutionTime: 0,
                 removedPointsCount: 0,
+                fraud: { windowMinutes: 5, total: 0, machineCount: 0, machines: [] },
                 dailyData: new Map(),
                 uniqueDays: new Set()
             });
@@ -561,6 +599,12 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         emp.uniqueDays.add(dateKey);
     }
     
+    const fraudSummary = buildFraudSummary(fraudMachineMap, fraudEmployeeMap);
+    for (const fraudEmployee of fraudSummary.employees) {
+        const emp = employees.get(fraudEmployee.fio);
+        if (emp) emp.fraud = { windowMinutes: fraudSummary.windowMinutes, total: fraudEmployee.total, machineCount: fraudEmployee.machineCount, machines: fraudEmployee.machines };
+    }
+
     for (const emp of employees.values()) {
         for (const daily of emp.dailyData.values()) {
             applyMoverDailyFixedPay(emp, daily, normalizedSalarySettings);
@@ -578,9 +622,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
     }
     console.log(`\n💰 ОБЩАЯ СУММА: ${totalSumAll.toLocaleString()} ₽`);
 
-    const fraudMachines = Array.from(fraudMachineMap.values()).sort((a, b) => b.count - a.count || a.machineId.localeCompare(b.machineId));
-
-    return { employees, visits, cityStats: { cityScope: allowedCities, filteredByCity: stats.wrongCity, unknownCity: stats.unknownCity, duplicateSkipped: stats.duplicateSkipped, duplicateWindowMinutes: groupIntervalMinutes, fraud: { windowMinutes: 5, total: fraudMachines.reduce((sum, item) => sum + item.count, 0), machineCount: fraudMachines.length, machines: fraudMachines } } };
+    return { employees, visits, cityStats: { cityScope: allowedCities, filteredByCity: stats.wrongCity, unknownCity: stats.unknownCity, duplicateSkipped: stats.duplicateSkipped, duplicateWindowMinutes: groupIntervalMinutes, fraud: fraudSummary } };
 }
 
 function generateSalaryReport(employees, sortedDates) {

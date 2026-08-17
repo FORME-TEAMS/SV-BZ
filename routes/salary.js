@@ -165,6 +165,7 @@ router.post('/upload', upload.single('file'), async (req, res) => timeAsyncOpera
                 iotOps: emp.iotOps,
                 totalExecutionTime: emp.totalExecutionTime,
                 removedPointsCount: emp.removedPointsCount || 0,
+                fraud: emp.fraud || { windowMinutes: 5, total: 0, machineCount: 0, machines: [] },
                 totalSum: emp.totalSum,
                 dailyData: Array.from(emp.dailyData.entries()).map(([date, data]) => ({
                     date: date,
