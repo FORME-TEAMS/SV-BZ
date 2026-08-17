@@ -42,4 +42,5 @@ Successful uploads return:
 - `csvData` and `filename` for report download fallback.
 - `salarySettings` and `salarySettingsSource` so the UI can show the active rate source and update time.
 - `stats` with totals.
+- `cityStats.fraud` with a count and machine list for tasks completed less than five minutes after creation.
 - `employees` with per-employee and per-day details.

@@ -197,6 +197,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
     let idxStatus = 0;
     let idxDateStatus = 0;
     let idxDateAssign = 0;
+    let idxDateCreate = 0;
     let idxCity = 10;
 
     if (hasHeader) {
@@ -207,6 +208,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         idxStatus = findHeaderColumn(header, ['Итоговый статус', 'Статус'], fileType === 'courier' ? 13 : 12);
         idxDateStatus = findHeaderColumn(header, ['Дата итогового статуса', 'Дата статуса'], fileType === 'courier' ? 14 : 13);
         idxDateAssign = findHeaderColumn(header, ['Дата назначения'], fileType === 'courier' ? 12 : 11);
+        idxDateCreate = findHeaderColumn(header, ['Дата создания'], fileType === 'courier' ? 11 : 10);
         idxCity = findHeaderColumn(header, ['Название региона', 'Регион', 'Город'], fileType === 'courier' ? 10 : 9);
         console.log(`📋 Заголовки файла распознаны: статус в [${idxStatus}], дата статуса в [${idxDateStatus}], регион в [${idxCity}]`);
     } else if (fileType === 'courier') {
@@ -214,6 +216,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         idxStatus = 13;
         idxDateStatus = 14;
         idxDateAssign = 12;
+        idxDateCreate = 11;
         idxCity = 10;
         console.log(`📋 КУРЬЕРСКИЙ файл без заголовка: статус в [${idxStatus}], дата статуса в [${idxDateStatus}]`);
     } else if (fileType === 'general' && isGeneralExportShape(rows[startRow])) {
@@ -221,6 +224,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         idxStatus = 14;
         idxDateStatus = 15;
         idxDateAssign = 13;
+        idxDateCreate = 12;
         idxCity = 11;
         console.log(`📋 ОБЩИЙ файл без заголовка: статус в [${idxStatus}], дата статуса в [${idxDateStatus}]`);
     } else {
@@ -228,11 +232,12 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         idxStatus = 12;
         idxDateStatus = 13;
         idxDateAssign = 11;
+        idxDateCreate = 10;
         idxCity = 9;
         console.log(`📋 МУВЕР/ИНЖЕНЕР файл без заголовка: статус в [${idxStatus}], дата статуса в [${idxDateStatus}]`);
     }
     
-    console.log(`📋 Индексы: ФИО=[${idxFio}], Задача=[${idxTask}], ID вендинга=[${idxVending}], Статус=[${idxStatus}], Дата статуса=[${idxDateStatus}], Дата назначения=[${idxDateAssign}]`);
+    console.log(`📋 Индексы: ФИО=[${idxFio}], Задача=[${idxTask}], ID вендинга=[${idxVending}], Статус=[${idxStatus}], Дата статуса=[${idxDateStatus}], Дата назначения=[${idxDateAssign}], Дата создания=[${idxDateCreate}]`);
     
     if (hasHeader) {
         console.log(`📋 Заголовок обнаружен, начинаем с строки ${startRow}`);
@@ -272,6 +277,8 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
     };
     const acceptedEmployeeMachineTimestamps = new Map();
     const removedByEmployeeDay = new Map();
+    const fraudMachineMap = new Map();
+    const fraudWindowMs = 5 * 60 * 1000;
     const duplicateIntervalMs = Math.max(0, Number(groupIntervalMinutes || 0)) * 60 * 1000;
 
     for (let idx = startRow; idx < rows.length; idx++) {
@@ -283,6 +290,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         const finalStatus = row[idxStatus];         // Итоговый статус
         const finalDateStr = row[idxDateStatus];    // Дата итогового статуса
         const assignedDateStr = row[idxDateAssign]; // Дата назначения
+        const createdDateStr = row[idxDateCreate];   // Дата создания
         const city = String(row[idxCity] || '').trim();
 
         if (!city) stats.unknownCity++;
@@ -329,6 +337,30 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
             stats.noDate++;
             continue;
         }
+
+        const registerFraudIfNeeded = () => {
+            if (!createdDateStr || !finalDateStr) return;
+            const createdDate = parseDateTime(createdDateStr);
+            const completedDate = parseDateTime(finalDateStr);
+            if (!createdDate || !completedDate) return;
+            const diffMs = completedDate.getTime() - createdDate.getTime();
+            if (diffMs < 0 || diffMs >= fraudWindowMs) return;
+            const machineId = vendingId || 'без ID аппарата';
+            const existing = fraudMachineMap.get(machineId) || { machineId, count: 0, examples: [] };
+            existing.count++;
+            if (existing.examples.length < 5) {
+                existing.examples.push({
+                    fio: String(fio).trim(),
+                    taskName: String(taskRaw || '').trim(),
+                    createdAt: createdDateStr,
+                    completedAt: finalDateStr,
+                    durationMinutes: Math.max(0, Math.round(diffMs / 60000))
+                });
+            }
+            fraudMachineMap.set(machineId, existing);
+        };
+
+        registerFraudIfNeeded();
 
         const registerRemovedPoint = () => {
             stats.duplicateSkipped++;
@@ -546,7 +578,9 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
     }
     console.log(`\n💰 ОБЩАЯ СУММА: ${totalSumAll.toLocaleString()} ₽`);
 
-    return { employees, visits, cityStats: { cityScope: allowedCities, filteredByCity: stats.wrongCity, unknownCity: stats.unknownCity, duplicateSkipped: stats.duplicateSkipped, duplicateWindowMinutes: groupIntervalMinutes } };
+    const fraudMachines = Array.from(fraudMachineMap.values()).sort((a, b) => b.count - a.count || a.machineId.localeCompare(b.machineId));
+
+    return { employees, visits, cityStats: { cityScope: allowedCities, filteredByCity: stats.wrongCity, unknownCity: stats.unknownCity, duplicateSkipped: stats.duplicateSkipped, duplicateWindowMinutes: groupIntervalMinutes, fraud: { windowMinutes: 5, total: fraudMachines.reduce((sum, item) => sum + item.count, 0), machineCount: fraudMachines.length, machines: fraudMachines } } };
 }
 
 function generateSalaryReport(employees, sortedDates) {

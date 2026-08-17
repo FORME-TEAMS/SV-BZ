@@ -569,3 +569,44 @@
         grid-template-columns: 1fr;
     }
 }
+
+.salary-fraud-alert {
+    display: grid;
+    gap: 12px;
+    margin: 0 0 20px;
+    padding: 16px;
+    border: 1px solid rgba(239, 68, 68, .35);
+    border-radius: var(--radius-lg);
+    background: linear-gradient(135deg, rgba(254, 226, 226, .92), rgba(255, 247, 237, .88));
+    color: #991b1b;
+}
+
+.salary-fraud-alert p {
+    margin: 6px 0 0;
+    color: #7f1d1d;
+}
+
+.salary-fraud-alert ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.salary-fraud-alert li {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .78);
+    border: 1px solid rgba(239, 68, 68, .22);
+}
+
+.salary-fraud-alert span {
+    color: #b91c1c;
+    font-size: 12px;
+    font-weight: 700;
+}
