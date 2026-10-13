@@ -1,3 +1,4 @@
+const { normalizePriority, priorityLabel } = require('./vendingPriority');
 const { franchiseeName, resolveFranchiseeId, franchiseeIdForDataDir } = require('./franchiseDirectory');
 const fs = require('fs');
 const path = require('path');
@@ -122,11 +123,12 @@ function currentDisconnectionMs(value) {
   return Math.max(...openEvents);
 }
 
-function offlineInfo(status, disconnectionsValue, now = new Date()) {
+function offlineInfo(status, disconnectionsValue, now = new Date(), explicitOfflineSince = '') {
   if (normalizeText(status).toLowerCase() !== 'not_responding') {
     return { offlineSince: '', offlineHours: null, isOfflineOver24h: false };
   }
-  const sinceMs = currentDisconnectionMs(disconnectionsValue);
+  const explicitMs = parseDateMs(explicitOfflineSince);
+  const sinceMs = Number.isFinite(explicitMs) ? explicitMs : currentDisconnectionMs(disconnectionsValue);
   const nowMs = now instanceof Date ? now.getTime() : Date.now();
   if (!Number.isFinite(sinceMs) || !Number.isFinite(nowMs) || nowMs < sinceMs) {
     return { offlineSince: '', offlineHours: null, isOfflineOver24h: false };
@@ -380,6 +382,8 @@ function parseVendingsForPolygonStats(filePath, { now = new Date(), includeRawVa
   const idIdx = findHeaderIndex(headers, [/^id$/], -1);
   const locationIdIdx = findHeaderIndex(headers, [/^locationid$/], -1);
   const deletedAtIdx = findHeaderIndex(headers, [/^deletedat$/], -1);
+  const priorityIdx = findHeaderIndex(headers, [/^(?:priority|priorities|priorityname|vendingpriority|locationpriority)$/, /приоритет/], -1);
+  const offlineSinceIdx = findHeaderIndex(headers, [/^offlinesince$/, /^disconnectedat$/, /^lastdisconnection(?:time|at)?$/, /^disconnectiontime$/], -1);
   const rows = parsed.rows || [];
   const displayIdx = findHeaderIndex(headers, [/displaynumber/, /display_number/, /номер.*аппарат/, /^id.*вендинг/, /^machine/], -1);
   const placeIdx = findHeaderIndex(headers, [/^placename$/, /place_name/, /location.*name/, /локац/, /назван/], -1);
@@ -402,7 +406,7 @@ function parseVendingsForPolygonStats(filePath, { now = new Date(), includeRawVa
     const totalCells = normalizeNumber(cells[totalIdx]);
     const freeCells = normalizeNumber(cells[freeIdx]);
     const status = normalizeText(cells[statusIdx]).toLowerCase();
-    const offline = offlineInfo(status, disconnectionsIdx >= 0 ? cells[disconnectionsIdx] : '', now);
+    const offline = offlineInfo(status, disconnectionsIdx >= 0 ? cells[disconnectionsIdx] : '', now, cells[offlineSinceIdx]);
     const dustPercent = calculateDustPercent(totalCells, freeCells, dustIdx >= 0 ? cells[dustIdx] : '');
     return {
       rawText: [cells[displayIdx], cells[placeIdx], cells[addressIdx], cells[nameIdx], cells[vendingTypeIdx]].map(normalizeText).filter(Boolean).join(' '),
@@ -411,6 +415,9 @@ function parseVendingsForPolygonStats(filePath, { now = new Date(), includeRawVa
       id: normalizeText(cells[idIdx]),
       locationId: normalizeText(cells[locationIdIdx]),
       franchiseeId: resolveFranchiseeId(cells[franchiseeIdIdx]),
+      priority: normalizePriority(cells[priorityIdx]),
+      priorityLabel: priorityLabel(cells[priorityIdx]),
+      priorityRaw: normalizeText(cells[priorityIdx]),
       deletedAt: normalizeText(cells[deletedAtIdx]),
       placeName: normalizeText(cells[placeIdx]),
       address: addressIdx >= 0 ? normalizeText(cells[addressIdx]) : '',
@@ -452,7 +459,7 @@ function machineVisibilityReason(row, nrpDisplayNumbers = null) {
   return 'included';
 }
 
-function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', includeMachines = true, now = new Date(), machinesLimit = 1000, nrpDisplayNumbers = null } = {}) {
+function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', includeMachines = true, now = new Date(), machinesLimit = 1000, nrpDisplayNumbers = null, includeTransientMachines = false } = {}) {
   const sourceDataDir = dataDir;
   dataDir = resolveCityDataDir(dataDir, city);
   polygonsDir = resolveCityPolygonsDir(polygonsDir, dataDir, city);
@@ -499,7 +506,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
 
   rows.forEach((row) => {
     if (!row.displayNumber) return;
-    if (row.isTransientNotResponding) return;
+    if (row.isTransientNotResponding && !includeTransientMachines) return;
     if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) { excluded.invalidCoordinates += 1; return; }
     if (!rowInStatsScope(row)) { excluded.outsidePolygon += 1; return; }
     if (isExcludedVendingType(row.vendingType)) { excluded.vendingType += 1; return; }
@@ -617,6 +624,9 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
       name: row.name,
       vendingType: row.vendingType,
       franchiseeName: row.franchiseeName,
+      franchiseeId: row.franchiseeId,
+      priority: row.priority,
+      priorityLabel: row.priorityLabel,
       status: row.status,
       totalCells: Number.isFinite(row.totalCells) ? row.totalCells : null,
       freeCells: Number.isFinite(row.freeCells) ? row.freeCells : null,

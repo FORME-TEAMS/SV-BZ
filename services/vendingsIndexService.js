@@ -1,3 +1,4 @@
+const { normalizePriority, priorityLabel } = require('./vendingPriority');
 const { franchiseeName, resolveFranchiseeId, franchiseeIdForDataDir } = require('./franchiseDirectory');
 const fs = require('fs');
 const path = require('path');
@@ -65,9 +66,10 @@ function currentDisconnectionMs(value) {
   return openEvents.length ? Math.max(...openEvents) : Number.NaN;
 }
 
-function offlineInfo(status, disconnectionsValue, now = new Date()) {
+function offlineInfo(status, disconnectionsValue, now = new Date(), explicitOfflineSince = '') {
   if (normalizeText(status).toLowerCase() !== 'not_responding') return { offlineSince: '', offlineHours: null, isOfflineOver24h: false };
-  const sinceMs = currentDisconnectionMs(disconnectionsValue);
+  const explicitMs = parseDateMs(explicitOfflineSince);
+  const sinceMs = Number.isFinite(explicitMs) ? explicitMs : currentDisconnectionMs(disconnectionsValue);
   const nowMs = now instanceof Date ? now.getTime() : Date.now();
   if (!Number.isFinite(sinceMs) || !Number.isFinite(nowMs) || nowMs < sinceMs) return { offlineSince: '', offlineHours: null, isOfflineOver24h: false };
   const offlineHours = Math.round(((nowMs - sinceMs) / (60 * 60 * 1000)) * 10) / 10;
@@ -89,6 +91,8 @@ function mapVendingsRows(parsed, { now = new Date() } = {}) {
   const idIdx = findHeaderIndex(headers, [/^id$/], -1);
   const locationIdIdx = findHeaderIndex(headers, [/^locationid$/], -1);
   const deletedAtIdx = findHeaderIndex(headers, [/^deletedat$/], -1);
+  const priorityIdx = findHeaderIndex(headers, [/^(?:priority|priorities|priorityname|vendingpriority|locationpriority)$/, /приоритет/], -1);
+  const offlineSinceIdx = findHeaderIndex(headers, [/^offlinesince$/, /^disconnectedat$/, /^lastdisconnection(?:time|at)?$/, /^disconnectiontime$/], -1);
   const rows = parsed.rows || [];
   const displayIdx = findHeaderIndex(headers, [/displaynumber/, /display_number/, /номер.*аппарат/, /^id.*вендинг/, /^machine/], -1);
   const placeIdx = findHeaderIndex(headers, [/^placename$/, /place_name/, /location.*name/, /локац/, /назван/], -1);
@@ -111,7 +115,7 @@ function mapVendingsRows(parsed, { now = new Date() } = {}) {
     const totalCells = normalizeNumber(cells[totalIdx]);
     const freeCells = normalizeNumber(cells[freeIdx]);
     const status = normalizeText(cells[statusIdx]).toLowerCase();
-    const offline = offlineInfo(status, disconnectionsIdx >= 0 ? cells[disconnectionsIdx] : '', now);
+    const offline = offlineInfo(status, disconnectionsIdx >= 0 ? cells[disconnectionsIdx] : '', now, cells[offlineSinceIdx]);
     const dustPercent = calculateDustPercent(totalCells, freeCells, dustIdx >= 0 ? cells[dustIdx] : '');
     const displayNumber = normalizeText(cells[displayIdx]);
     return {
@@ -121,6 +125,9 @@ function mapVendingsRows(parsed, { now = new Date() } = {}) {
       id: normalizeText(cells[idIdx]),
       locationId: normalizeText(cells[locationIdIdx]),
       franchiseeId: resolveFranchiseeId(cells[franchiseeIdIdx]),
+      priority: normalizePriority(cells[priorityIdx]),
+      priorityLabel: priorityLabel(cells[priorityIdx]),
+      priorityRaw: normalizeText(cells[priorityIdx]),
       deletedAt: normalizeText(cells[deletedAtIdx]),
       placeName: normalizeText(cells[placeIdx]),
       address: addressIdx >= 0 ? normalizeText(cells[addressIdx]) : '',

@@ -1,3 +1,5 @@
+const { readPriorityFilter, normalizePriority, priorityLabel, offlineThresholdHours, matchesPriority, offlineDurationHours, exceedsOfflineThreshold } = require('../services/vendingPriority');
+const { getVendingsIndex } = require('../services/vendingsIndexService');
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
@@ -12,7 +14,7 @@ const { logAudit } = require('../services/auditService');
 const reportFormDb = require('../services/reportFormDb');
 const { parseCsvText } = require('../services/csvService');
 const { listMarkerLayers } = require('../services/polygonMapLayers');
-const { readPolygon, pointInPolygonGeometry } = require('../services/heatmapService');
+const { readPolygon, pointInPolygonGeometry, listPolygonFiles: listPublicMapPolygonFiles } = require('../services/heatmapService');
 
 const polygonStatsService = require('../services/polygonStatsService');
 const {
@@ -53,6 +55,11 @@ function requestedCity(req) {
   const raw = req.query.city || req.body?.city || '';
   const fallback = cityScopeForQuery(req.authUser)[0] || allowedCities(req)[0] || '76663cd1-710b-490f-aabc-997660fee3f7';
   const requested = resolveCity(raw || fallback);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requested)) {
+    const error = new Error('Укажите ID франшизы');
+    error.status = 400;
+    throw error;
+  }
   if (!isPublicPolygonStatsRequest(req) && !canAccessCity(req.authUser, requested)) {
     const error = new Error('Нет доступа к статистике полигонов выбранной франшизы');
     error.status = 403;
@@ -138,7 +145,7 @@ function publicIsNasMachine(item) {
 }
 
 function publicHasValidCells(item) {
-  return Number.isFinite(Number(item.totalCells)) && Number.isFinite(Number(item.freeCells)) && Number(item.totalCells) > 0;
+  return Number.isFinite(item.totalCells) && Number.isFinite(item.freeCells) && item.totalCells > 0;
 }
 
 function publicIsFullMachine(item) {
@@ -153,7 +160,7 @@ function publicState(item) {
   if (item.status === 'not_responding') return 'offline';
   if (publicIsFullMachine(item)) return 'full';
   if (publicIsEmptyMachine(item)) return 'empty';
-  return 'partial';
+  return publicHasValidCells(item) ? 'partial' : 'unknown';
 }
 
 function publicMachineMatchesState(item, state) {
@@ -163,7 +170,7 @@ function publicMachineMatchesState(item, state) {
   if (normalized === 'offline') return item.status === 'not_responding' && item.isOfflineOver24h === true;
   if (normalized === 'full') return publicIsFullMachine(item);
   if (normalized === 'empty') return publicIsEmptyMachine(item);
-  if (normalized === 'partial') return !publicIsFullMachine(item) && !publicIsEmptyMachine(item) && item.status !== 'not_responding';
+  if (normalized === 'partial') return publicHasValidCells(item) && !publicIsFullMachine(item) && !publicIsEmptyMachine(item) && item.status !== 'not_responding';
   return item.status === 'not_responding' && item.isOfflineOver24h === true;
 }
 
@@ -307,11 +314,14 @@ async function buildSimPublicMapPayload(req, now = Date.now()) {
 }
 
 async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
+  const priority = readPriorityFilter(req.query.priority);
+  const vendingIndex = getVendingsIndex(polygonMapLayersDataDir(req));
+  const vendingSignature = JSON.stringify(vendingIndex.source || {});
   const filePath = markerFilePath(req, layer);
   const cache = markerCacheFor(layer.id);
   const stat = fs.existsSync(filePath) ? fs.statSync(filePath) : null;
   const { cityConfig, polygonName, selectedPolygon } = publicMapSelectedPolygon(req);
-  const polygonSignature = `${cityConfig.city}::${polygonName}::${selectedPolygon?.name || ''}`;
+  const polygonSignature = `${cityConfig.city}::${priority}::${vendingSignature}::${polygonName}::${selectedPolygon?.name || ''}`;
   const hiddenNumbers = await activeMarkerReportNumbers(req, layer);
   const reportFormSignature = [...hiddenNumbers].sort().join('|');
   if (cache.payload && cache.sourcePath === filePath && (now - cache.checkedAt) < VOBLER_REFRESH_INTERVAL_MS && cache.sourceMtimeMs === (stat?.mtimeMs || 0) && cache.reportFormSignature === reportFormSignature && cache.polygonSignature === polygonSignature) {
@@ -337,10 +347,17 @@ async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
   const duplicateNumberGroupsCount = duplicateNumberGroups.size;
   const visibleRowsBeforePolygon = rowsWithoutDuplicates.filter((row) => !hiddenNumbers.has(normalizeVoblerKey(row.label)));
   const reportFormRemovedCount = rowsWithoutDuplicates.length - visibleRowsBeforePolygon.length;
-  const visibleRows = selectedPolygon
+  const polygonRows = selectedPolygon
     ? visibleRowsBeforePolygon.filter((row) => pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry))
     : visibleRowsBeforePolygon;
-  const outsidePolygonCount = visibleRowsBeforePolygon.length - visibleRows.length;
+  const outsidePolygonCount = visibleRowsBeforePolygon.length - polygonRows.length;
+  const linkedRows = polygonRows.map((row) => {
+    const vending = vendingIndex.byDisplayNumber.get(String(row.label || '').trim().toLowerCase())
+      || vendingIndex.byDisplayNumber.get(normalizeVoblerKey(row.label));
+    return { ...row, vending };
+  });
+  const franchiseRows = linkedRows.filter((row) => row.vending?.franchiseeId === cityConfig.city);
+  const visibleRows = franchiseRows.filter((row) => matchesPriority(row.vending || {}, priority));
   const removedCount = duplicateRemovedCount + reportFormRemovedCount;
   if (parsed.exists && removedCount > 0) {
     fs.writeFileSync(filePath, serializeVoblerCsv(parsed, visibleRowsBeforePolygon));
@@ -353,26 +370,35 @@ async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
     status: layer.id,
     state: layer.id,
     stateLabel: layer.label,
+    priority: normalizePriority(row.vending?.priority),
+    priorityLabel: priorityLabel(row.vending?.priority),
+    franchiseeId: row.vending.franchiseeId,
     color: layer.color,
-    totalCells: 0,
-    freeCells: 0,
-    dustPercent: 0,
+    totalCells: Number.isFinite(row.vending?.totalCells) ? row.vending.totalCells : null,
+    freeCells: Number.isFinite(row.vending?.freeCells) ? row.vending.freeCells : null,
+    dustPercent: row.vending?.dustPercent ?? null,
     isEmpty: false,
     isFull: false,
     isOfflineOver24h: false,
-    offlineHours: 0,
+    offlineHours: null,
     lat: row.lat,
     lon: row.lon
   }));
   const payload = {
     success: true,
     city: cityConfig.city,
+    priority,
+    priorityLabel: priorityLabel(priority),
+    offlineThresholdHours: offlineThresholdHours(priority),
     vendingsFile: path.basename(filePath),
     selectedPolygon: selectedPolygon?.name || polygonName || layer.label,
     excludedNrpCount: 0,
     stats: { total: sourceRowsCount, [layer.id]: machines.length, excluded: { [`${layer.id}ReportForm`]: reportFormRemovedCount, [`${layer.id}Duplicate`]: duplicateRemovedCount, outsidePolygon: outsidePolygonCount } },
     mapInfo: {
       state: layer.id,
+      priority,
+      filteredByPriority: franchiseRows.length - visibleRows.length,
+      filteredByFranchise: linkedRows.length - franchiseRows.length,
       layer: { id: layer.id, label: layer.label, fileName: layer.fileName, color: layer.color },
       layerLabel: layer.label,
       source: path.basename(filePath),
@@ -416,7 +442,7 @@ function findPolygonByName(polygons, requestedPolygon = '') {
 }
 
 function publicMapPolygon(polygonsDir, requestedPolygon = '', city = '') {
-  const polygons = listPolygonFiles(polygonsDir);
+  const polygons = listPublicMapPolygonFiles(polygonsDir);
   const requested = String(requestedPolygon || '').trim();
   if (requested) return findPolygonByName(polygons, requested) || requested;
   const preferred = preferredPublicMapPolygon(city);
@@ -448,6 +474,7 @@ function publicVisibilityReasonText(item) {
 
 function publicReasonSaysHiddenInNrp(item) {
   const reason = publicVisibilityReasonText(item);
+  if (/without\s+nrp|без\s+(?:nrp|нрп)/i.test(reason)) return false;
   return reason.includes('hidden from stats because nrp in db')
     || (reason.includes('nrp') && reason.includes('hidden'))
     || (reason.includes('нрп') && (reason.includes('скры') || reason.includes('баз')));
@@ -462,9 +489,9 @@ function publicReasonSaysUnder24h(item) {
     || reason.includes('до 24');
 }
 
-function publicIsOfflineWithoutNrp(item, nrpNumbers) {
-  if (!publicIsOfflineOver24h(item)) return false;
-  if (publicReasonSaysUnder24h(item) || publicReasonSaysHiddenInNrp(item)) return false;
+function publicIsOfflineWithoutNrp(item, nrpNumbers, priority = 'all', now = Date.now()) {
+  if (!exceedsOfflineThreshold(item, priority, now)) return false;
+  if (publicReasonSaysHiddenInNrp(item)) return false;
   return !publicNrpNumberMatches(nrpNumbers, item.displayNumber);
 }
 
@@ -520,7 +547,8 @@ function locationOpenState(openTime = '', closeTime = '', now = new Date()) {
   return { hasWorkingHours: true, isLocationClosedNow: !isOpen, workingHours: label };
 }
 
-function publicMachinePayload(item) {
+function publicMachinePayload(item, now = Date.now()) {
+  const hours = offlineDurationHours(item, now);
   const openState = locationOpenState(item.locationOpenTime, item.locationCloseTime);
   return {
     displayNumber: item.displayNumber,
@@ -533,8 +561,11 @@ function publicMachinePayload(item) {
     dustPercent: item.dustPercent,
     isEmpty: item.isEmpty,
     isFull: item.isFull,
-    isOfflineOver24h: item.isOfflineOver24h,
-    offlineHours: item.offlineHours,
+    priority: normalizePriority(item.priority),
+    priorityLabel: priorityLabel(item.priority),
+    franchiseeId: item.franchiseeId,
+    isOfflineOver24h: hours !== null && hours > 24,
+    offlineHours: hours === null ? null : Math.round(hours * 10) / 10,
     locationOpenTime: item.locationOpenTime || '',
     locationCloseTime: item.locationCloseTime || '',
     workingHours: openState.workingHours,
@@ -549,12 +580,13 @@ function publicMachinePayload(item) {
 function normalizePublicMapState(state) {
   const value = String(state || '').trim().toLowerCase();
   if (value === 'problem') return 'offline';
-  return ['all', 'offline', 'full', 'empty', 'partial'].includes(value) ? value : 'offline';
+  return ['all', 'nrp', 'offline', 'full', 'empty', 'partial'].includes(value) ? value : 'offline';
 }
 
 function publicMapCacheKey(req, state) {
   return JSON.stringify({
     state: normalizePublicMapState(state),
+    priority: readPriorityFilter(req.query.priority),
     city: requestedCity(req),
     dataDir: req.app.locals.polygonStatsDataDir || '',
     polygonsDir: req.app.locals.polygonStatsPolygonsDir || '',
@@ -595,6 +627,9 @@ async function buildPublicMapPayload(req, state) {
   const layer = markerLayerById(req, state);
   if (layer) return buildMarkerPublicMapPayload(req, layer);
   const normalizedState = normalizePublicMapState(state);
+  const priority = readPriorityFilter(req.query.priority);
+  const now = req.app.locals.polygonStatsNow || new Date();
+  const threshold = offlineThresholdHours(priority);
   const requestedPolygon = String(req.query.polygon || '');
   const cityConfig = cityOptions(req);
   const nrpNumbers = await activeNrpDisplayNumbers([cityConfig.city]);
@@ -605,32 +640,48 @@ async function buildPublicMapPayload(req, state) {
     polygonsDir: cityConfig.polygonsDir,
     includeMachines: true,
     machinesLimit: 0,
+    includeTransientMachines: true,
+    now,
     nrpDisplayNumbers: nrpNumbers
   });
   const sourceMachines = (data.machines || [])
-    .filter((item) => Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lon)));
-  const matchingSourceMachines = normalizedState === 'offline'
-    ? sourceMachines.filter((item) => publicIsOfflineWithoutNrp(item, nrpNumbers))
-    : sourceMachines.filter((item) => publicMachineMatchesState(item, normalizedState));
+    .filter((item) => Number.isFinite(item.lat) && Number.isFinite(item.lon));
+  const priorityMachines = sourceMachines.filter((item) => matchesPriority(item, priority));
+  const eligibleMachines = priorityMachines.filter((item) => item.status !== 'not_responding' || exceedsOfflineThreshold(item, priority, now));
+  const matchingSourceMachines = normalizedState === 'nrp'
+    ? eligibleMachines.filter((item) => item.status === 'not_responding')
+    : normalizedState === 'offline'
+      ? eligibleMachines.filter((item) => publicIsOfflineWithoutNrp(item, nrpNumbers, priority, now))
+      : eligibleMachines.filter((item) => publicMachineMatchesState(item, normalizedState));
   const hiddenInNrp = normalizedState === 'offline'
-    ? sourceMachines.filter((item) => publicIsOfflineHiddenInNrp(item, nrpNumbers)).length
+    ? eligibleMachines.filter((item) => item.status === 'not_responding' && publicNrpNumberMatches(nrpNumbers, item.displayNumber)).length
     : 0;
-  const machines = matchingSourceMachines.map(publicMachinePayload);
+  const machines = matchingSourceMachines.map((item) => ({ ...publicMachinePayload(item, now), inNrp: publicNrpNumberMatches(nrpNumbers, item.displayNumber) }));
+
   return {
     success: true,
     city: cityConfig.city,
+    priority,
+    priorityLabel: priorityLabel(priority),
+    offlineThresholdHours: threshold,
     vendingsFile: data.vendingsFile,
     selectedPolygon: data.selectedPolygon,
-    excludedNrpCount: hiddenInNrp || Number(data.stats?.nrpInfo?.inDbNotResponding || data.stats?.excluded?.notResponding || 0),
+    excludedNrpCount: hiddenInNrp,
     stats: data.stats,
     mapInfo: {
       state: normalizedState,
-      visibleOfflineOver24h: machines.length,
-      visibleOfflineOver24hWithoutNrp: machines.length,
-      inNrp: 0,
+      priority,
+      offlineThresholdHours: threshold,
+      filteredByPriority: sourceMachines.length - priorityMachines.length,
+      offlineUnknownDuration: priorityMachines.filter((item) => item.status === 'not_responding' && offlineDurationHours(item, now) === null).length,
+      offlineUnderThreshold: priorityMachines.filter((item) => item.status === 'not_responding' && offlineDurationHours(item, now) !== null && !exceedsOfflineThreshold(item, priority, now)).length,
+      visibleOffline: machines.filter((item) => item.status === 'not_responding').length,
+      visibleOfflineOver24h: matchingSourceMachines.filter((item) => exceedsOfflineThreshold(item, 'all', now)).length,
+      visibleOfflineOver24hWithoutNrp: matchingSourceMachines.filter((item) => exceedsOfflineThreshold(item, 'all', now) && !publicNrpNumberMatches(nrpNumbers, item.displayNumber)).length,
+      inNrp: machines.filter((item) => item.inNrp).length,
       hiddenInNrp,
-      offlineOver24hInNrp: hiddenInNrp,
-      offlineUnder24h: Number(data.stats?.nrpInfo?.offlineUnder24h || 0)
+      offlineOver24hInNrp: priorityMachines.filter((item) => exceedsOfflineThreshold(item, 'all', now) && publicNrpNumberMatches(nrpNumbers, item.displayNumber)).length,
+      offlineUnder24h: priorityMachines.filter((item) => item.status === 'not_responding' && offlineDurationHours(item, now) !== null && offlineDurationHours(item, now) <= 24).length
     },
     count: machines.length,
     machines

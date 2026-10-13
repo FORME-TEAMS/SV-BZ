@@ -2,10 +2,11 @@
   const apiJson = (url, options = {}) => window.apiClient.json(url, options);
   const byId = (id) => document.getElementById(id);
   const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
-  const fmt = (value) => Number(value || 0).toLocaleString('ru-RU');
+  const fmt = (value) => value === null || value === undefined || !Number.isFinite(Number(value)) ? '—' : Number(value).toLocaleString('ru-RU');
   let publicMap = null;
   let publicClusterer = null;
-  let filtersLoaded = false;
+  let filtersPromise = null;
+  let requestSequence = 0;
   let markerLayers = [];
 
   function setStatus(text, type = '') {
@@ -28,7 +29,7 @@
     if (item.stateLabel) return item.stateLabel;
     if (item.state === 'vobler') return 'Воблер';
     if (item.state === 'sim') return 'Замена СИМ';
-    if (item.state === 'offline') return `Не в сети${Number.isFinite(Number(item.offlineHours)) ? ` ${Number(item.offlineHours).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ч` : ''}${item.isLocationClosedNow ? ' · заведение закрыто' : ''}`;
+    if (item.state === 'offline') return `Не в сети${typeof item.offlineHours === 'number' && Number.isFinite(item.offlineHours) ? ` ${Number(item.offlineHours).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ч` : ''}${item.isLocationClosedNow ? ' · заведение закрыто' : ''}`;
     if (item.state === 'full') return 'Полный';
     if (item.state === 'empty') return 'Пустой';
     return item.status || '—';
@@ -37,7 +38,7 @@
     return [item.placeName, item.address && !String(item.placeName || '').includes(item.address) ? item.address : ''].filter(Boolean).join(' · ');
   }
   function balloon(item) {
-    return `<div class="polygon-stats-map-balloon"><b>${escapeHtml(item.displayNumber || 'Аппарат')}</b><span>${escapeHtml(locationText(item) || 'Адрес не указан')}</span><dl><dt>Состояние</dt><dd>${escapeHtml(stateText(item))}</dd><dt>Ячейки</dt><dd>${fmt(item.freeCells)} / ${fmt(item.totalCells)}</dd>${item.workingHours ? `<dt>Время работы</dt><dd>${escapeHtml(item.workingHours)}${item.isLocationClosedNow ? ' · закрыто' : ''}</dd>` : ''}<dt>Координаты</dt><dd>${escapeHtml(`${item.lat}, ${item.lon}`)}</dd></dl></div>`;
+    return `<div class="polygon-stats-map-balloon"><b>${escapeHtml(item.displayNumber || 'Аппарат')}</b><span>${escapeHtml(locationText(item) || 'Адрес не указан')}</span><dl><dt>Состояние</dt><dd>${escapeHtml(stateText(item))}</dd><dt>Приоритет</dt><dd>${escapeHtml(item.priorityLabel || 'Не указан')}</dd><dt>Ячейки</dt><dd>${fmt(item.freeCells)} / ${fmt(item.totalCells)}</dd>${item.workingHours ? `<dt>Время работы</dt><dd>${escapeHtml(item.workingHours)}${item.isLocationClosedNow ? ' · закрыто' : ''}</dd>` : ''}<dt>Координаты</dt><dd>${escapeHtml(`${item.lat}, ${item.lon}`)}</dd></dl></div>`;
   }
   function option(label, value, selected = false) {
     return `<option value="${escapeHtml(value)}"${selected ? ' selected' : ''}>${escapeHtml(label)}</option>`;
@@ -46,9 +47,11 @@
   function renderStateOptions(layers = []) {
     const select = byId('publicPolygonMapState');
     if (!select) return;
-    const current = select.value || 'offline';
+    const current = select.value || 'nrp';
+    const hours = thresholdHours();
     const base = [
-      { label: 'Не в сети > 24ч без NRP', value: 'offline' },
+      { label: `НРП > ${hours}ч`, value: 'nrp' },
+      { label: `Не в сети > ${hours}ч без НРП в базе`, value: 'offline' },
       ...layers.map((layer) => ({ label: layer.label, value: layer.id })),
       { label: 'Полные', value: 'full' },
       { label: 'Пустые', value: 'empty' },
@@ -57,7 +60,27 @@
       { label: 'Все', value: 'all' },
     ];
     select.innerHTML = base.map((item) => option(item.label, item.value, item.value === current)).join('');
-    if (!base.some((item) => item.value === current)) select.value = 'offline';
+    if (!base.some((item) => item.value === current)) select.value = 'nrp';
+  }
+  function thresholdHours() {
+    return ['high', 'medium'].includes(byId('publicPolygonMapPriority')?.value) ? 3 : 24;
+  }
+  function updatePriorityControls() {
+    const selected = Boolean(byId('publicPolygonMapPriority')?.value);
+    const field = byId('publicPolygonMapStateField');
+    if (field) field.hidden = !selected;
+    const state = byId('publicPolygonMapState');
+    if (state) state.disabled = !selected;
+    const refresh = byId('publicPolygonMapRefresh');
+    if (refresh) refresh.disabled = !selected;
+    renderStateOptions(markerLayers);
+    const hours = thresholdHours();
+    const hint = byId('publicPolygonMapPriorityHint');
+    if (hint) hint.textContent = selected
+      ? `НРП: аппараты не в сети более ${hours} часов, включая НРП в базе. Выберите состояние.`
+      : 'Сначала выберите приоритет.';
+    const legend = byId('publicPolygonMapOfflineLegend');
+    if (legend) legend.textContent = `Не в сети > ${hours}ч`;
   }
   async function loadMarkerLayers() {
     const data = await apiJson('/api/polygon-stats/marker-layers').catch(() => ({ layers: [] }));
@@ -67,26 +90,29 @@
 
   function defaultCity(cities = []) {
     const cleanCities = (Array.isArray(cities) ? cities : []).map((city) => String(city || '').trim()).filter(Boolean);
-    return cleanCities.find((city) => city.toLowerCase() === 'москва') || cleanCities[0] || '76663cd1-710b-490f-aabc-997660fee3f7';
+    return cleanCities.find((city) => city === '76663cd1-710b-490f-aabc-997660fee3f7') || cleanCities[0] || '76663cd1-710b-490f-aabc-997660fee3f7';
   }
   function isDefaultPolygonForCity(polygon, city) {
     const name = String(polygon || '').toLowerCase();
-    return String(city || '').toLowerCase() === 'москва' ? /катки/i.test(name) : /корецкий/i.test(name);
+    return city === '76663cd1-710b-490f-aabc-997660fee3f7' ? /катки/i.test(name) : /корецкий/i.test(name);
   }
   function renderPolygonOptions(polygons = [], city = '') {
-    const fallback = String(city || '').toLowerCase() === 'москва' ? 'Катки' : 'Корецкий';
+    const fallback = city === '76663cd1-710b-490f-aabc-997660fee3f7' ? 'Катки' : 'Корецкий';
     return polygons.map((polygon) => option(polygon.replace(/\.geojson$/i, ''), polygon, isDefaultPolygonForCity(polygon, city))).join('') || option(fallback, '');
   }
   async function loadFilters() {
-    if (filtersLoaded) return;
-    filtersLoaded = true;
+    if (filtersPromise) return filtersPromise;
+    filtersPromise = loadFilterOptions().catch((error) => { filtersPromise = null; throw error; });
+    return filtersPromise;
+  }
+  async function loadFilterOptions() {
     const citySelect = byId('publicPolygonMapCity');
     await loadMarkerLayers();
     const meta = await apiJson('/api/polygon-stats/polygons');
     const cities = Array.isArray(meta.cities) ? meta.cities.map((city) => String(city || '').trim()).filter(Boolean) : [];
     const selectedCity = defaultCity(cities);
     if (citySelect) {
-      citySelect.innerHTML = cities.map((city) => option(city, window.Franchisees.label(city), city === selectedCity)).join('') || option(selectedCity, window.Franchisees.label(selectedCity), true);
+      citySelect.innerHTML = cities.map((city) => option(window.Franchisees.label(city), city, city === selectedCity)).join('') || option(window.Franchisees.label(selectedCity), selectedCity, true);
       citySelect.value = selectedCity;
     }
     await refreshPolygonsForCity(selectedCity);
@@ -99,7 +125,7 @@
     const polygons = Array.isArray(meta.polygons) ? meta.polygons : [];
     polygonSelect.innerHTML = renderPolygonOptions(polygons, city);
   }
-  function renderMap(machines) {
+  function renderMap(machines, sequence = requestSequence) {
     const el = byId('publicPolygonMap');
     const count = byId('publicPolygonMapCount');
     if (count) count.textContent = `${fmt(machines.length)} аппаратов`;
@@ -109,6 +135,7 @@
       return;
     }
     ymaps.ready(() => {
+      if (sequence !== requestSequence) return;
       if (!publicMap) {
         publicMap = new ymaps.Map('publicPolygonMap', { center: [55.751244, 37.618423], zoom: 10, controls: ['zoomControl', 'fullscreenControl'] });
       }
@@ -121,25 +148,37 @@
     });
   }
   async function loadMap() {
+    const sequence = ++requestSequence;
     await loadFilters();
-    const state = byId('publicPolygonMapState')?.value || 'offline';
+    if (sequence !== requestSequence) return;
+    updatePriorityControls();
+    const priority = byId('publicPolygonMapPriority')?.value || '';
+    if (!priority) {
+      renderMap([], sequence);
+      setStatus('Выберите приоритет, затем состояние аппаратов.');
+      return;
+    }
+    const state = byId('publicPolygonMapState')?.value || 'nrp';
     const city = byId('publicPolygonMapCity')?.value || '';
     const polygon = byId('publicPolygonMapPolygon')?.value || '';
     setStatus('Загружаем аппараты...', 'loading');
-    const params = new URLSearchParams({ state });
+    const params = new URLSearchParams({ state, priority });
     if (city) params.set('city', city);
     if (polygon) params.set('polygon', polygon);
     const data = await apiJson(`/api/polygon-stats/public-map?${params.toString()}`);
-    renderMap(Array.isArray(data.machines) ? data.machines : []);
+    if (sequence !== requestSequence) return;
+    renderMap(Array.isArray(data.machines) ? data.machines : [], sequence);
     const cacheText = data.cache ? `, кэш: ${data.cache.hit ? 'да' : 'обновлён'} (${fmt(data.cache.ageSeconds || 0)} сек.)` : '';
     const selectedStateLabel = byId('publicPolygonMapState')?.selectedOptions?.[0]?.textContent || data.mapInfo?.layerLabel || '';
     const isMarkerState = Boolean(data.mapInfo?.layer || markerLayers.some((layer) => layer.id === state));
-    const filterText = state === 'offline' ? 'аппаратов >24ч без NRP' : (isMarkerState ? `точек «${selectedStateLabel}»` : 'аппаратов');
+    const filterText = state === 'nrp' ? `НРП >${thresholdHours()}ч` : state === 'offline' ? `аппаратов >${thresholdHours()}ч без НРП в базе` : (isMarkerState ? `точек «${selectedStateLabel}»` : 'аппаратов');
     const hiddenText = isMarkerState
       ? `исходных: ${fmt(data.mapInfo?.sourceRows ?? data.stats?.total ?? 0)}, после дублей: ${fmt(data.mapInfo?.afterDuplicates ?? 0)}, убрано по заявкам: ${fmt(data.mapInfo?.removedByReportForm || 0)}, дублей: ${fmt(data.mapInfo?.removedDuplicates || 0)}`
-      : `скрыто NRP: ${fmt(data.mapInfo?.hiddenInNrp ?? data.excludedNrpCount)}, <24ч: ${fmt(data.mapInfo?.offlineUnder24h || 0)}`;
+      : `скрыто НРП в базе: ${fmt(data.mapInfo?.hiddenInNrp || 0)}, не превышают ${thresholdHours()}ч: ${fmt(data.mapInfo?.offlineUnderThreshold || 0)}, без времени отключения: ${fmt(data.mapInfo?.offlineUnknownDuration || 0)}`;
     setStatus(`Готово: ${fmt(data.count)} ${filterText}, франшиза: ${window.Franchisees.label(data.city || city) || '—'}, полигон: ${data.selectedPolygon || 'Корецкий'}, файл: ${data.vendingsFile || 'vendings.csv'}, ${hiddenText}${cacheText}`, 'success');
   }
+  updatePriorityControls();
+  byId('publicPolygonMapPriority')?.addEventListener('change', () => loadMap().catch((error) => setStatus(error.message, 'error')));
   byId('publicPolygonMapState')?.addEventListener('change', () => loadMap().catch((error) => setStatus(error.message, 'error')));
   byId('publicPolygonMapPolygon')?.addEventListener('change', () => loadMap().catch((error) => setStatus(error.message, 'error')));
   byId('publicPolygonMapCity')?.addEventListener('change', () => refreshPolygonsForCity().then(loadMap).catch((error) => setStatus(error.message, 'error')));
