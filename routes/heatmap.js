@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const { buildOperationsHeatmap, listOperationsFiles, parseOperationsFileMeta, listPolygonFiles, readPolygon } = require('../services/heatmapService');
-const { describeVendingsSource, pickLatestVendingsFile } = require('../services/vendingsFileService');
+const { describeVendingsSource, pickLatestVendingsFile, vendingsSourceDir } = require('../services/vendingsFileService');
 const authService = require('../services/authService');
 const canAccessCity = authService.canAccessCity || (() => true);
 const cityScopeForQuery = authService.cityScopeForQuery || (() => []);
@@ -79,6 +79,7 @@ router.post('/upload', upload.fields([{ name: 'operations', maxCount: 1 }, { nam
     fs.mkdirSync(opts.dataDir, { recursive: true });
     const operationsFile = req.files?.operations?.[0];
     const vendingsFile = req.files?.vendings?.[0];
+    if (vendingsFile && !authService.canManageUsers(req.authUser)) return res.status(403).json({ error: 'Общий vending может загружать только администратор' });
     if (!operationsFile && !vendingsFile) return res.status(400).json({ error: 'Нужно приложить operations и/или vendings файл' });
     const ts = new Date().toISOString().replace(/[-:]/g, '_').replace(/\..+/, '').replace('T', 'T');
     const savedFiles = [];
@@ -91,7 +92,9 @@ router.post('/upload', upload.fields([{ name: 'operations', maxCount: 1 }, { nam
     if (vendingsFile) {
       const latestVendings = pickLatestVendingsFile(opts.dataDir);
       const targetName = latestVendings?.name || 'vendings.csv';
-      fs.writeFileSync(path.join(opts.dataDir, targetName), vendingsFile.buffer);
+      const sourceDir = vendingsSourceDir(opts.dataDir);
+      fs.mkdirSync(sourceDir, { recursive: true });
+      fs.writeFileSync(path.join(sourceDir, targetName), vendingsFile.buffer);
       savedFiles.push({ kind: 'vendings', originalName: vendingsFile.originalname || 'vendings.csv', targetName, bytes: vendingsFile.size || vendingsFile.buffer.length });
     }
     const files = listOperationsFiles(opts.dataDir);

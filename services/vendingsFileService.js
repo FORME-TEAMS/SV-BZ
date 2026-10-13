@@ -32,11 +32,12 @@ function compareNewestFirst(a, b) {
   return String(a.name || '').localeCompare(String(b.name || ''), 'ru', { numeric: true, sensitivity: 'base' });
 }
 
+function vendingsSourceDir(dataDir = DEFAULT_DATA_DIR) {
+  return franchiseeIdForDataDir(dataDir) ? path.dirname(dataDir) : dataDir;
+}
+
 function listVendingsCsvFiles(dataDir = DEFAULT_DATA_DIR) {
-  if (franchiseeIdForDataDir(dataDir)) {
-    const rootDir = path.dirname(dataDir);
-    if (fs.existsSync(rootDir) && fs.readdirSync(rootDir).some(isVendingsCsvName)) dataDir = rootDir;
-  }
+  dataDir = vendingsSourceDir(dataDir);
   if (!fs.existsSync(dataDir)) return [];
   return fs.readdirSync(dataDir)
     .filter(isVendingsCsvName)
@@ -63,7 +64,8 @@ function describeVendingsSource(dataDir = DEFAULT_DATA_DIR) {
   }));
   if (files[0]) files[0].isActive = true;
   return {
-    dataDir,
+    dataDir: vendingsSourceDir(dataDir),
+    requestedDataDir: dataDir,
     found: files.length > 0,
     active: files[0] || null,
     files,
@@ -79,6 +81,7 @@ module.exports = {
   listVendingsCsvFiles,
   listVendingsFileNames,
   pickLatestVendingsFile,
+  vendingsSourceDir,
   vendingsSequence
 };
 

@@ -61,7 +61,7 @@ function franchiseeFolderCode(value) {
   return cachedDirectory().byId.get(id)?.folderCode || id;
 }
 function franchiseeIdForDataDir(dataDir) {
-  const code = path.basename(dataDir || '');
+  const code = path.basename(dataDir || '').toLowerCase();
   return cachedDirectory().byFolder.get(code) || (cachedDirectory().byId.has(code) ? code : '');
 }
 function normalizeFranchiseeScope(values, role = 'viewer') {

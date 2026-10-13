@@ -9,6 +9,7 @@ const { initDb, hasConfig } = require('./services/db');
 const { logAudit } = require('./services/auditService');
 const { prewarmPolygonStatsVendingsCache, recordPolygonStatsMonthlyAverageAsync, recordPolygonStatsSnapshotAsync } = require('./services/polygonStatsService');
 const { listCities } = require('./services/cityDirectory');
+const { vendingsSourceDir } = require('./services/vendingsFileService');
 const { requestIdMiddleware, recordLoginFailure: recordFailedLoginMetric, recordLoginRateLimited } = require('./services/observability');
 const { sendHealth, sendReady } = require('./services/healthService');
 const { findActiveUser, verifyCredentials, seedAuthUsersFromConfig, changeOwnPassword, canManageUsers, canMutateData, canAccessModule, canExportCsv, canDeleteRecords } = require('./services/authService');
@@ -389,10 +390,11 @@ function startPolygonStatsVendingsWatcher(targetApp = app) {
     targetApp.locals.polygonStatsVendingsPrewarmQueue = queue;
     const prewarm = () => queue.run();
     prewarm();
-    if (!fs.existsSync(dataDir)) return null;
+    const sourceDir = vendingsSourceDir(dataDir);
+    if (!fs.existsSync(sourceDir)) return null;
     let timer = null;
     try {
-        const watcher = fs.watch(dataDir, (_eventType, fileName) => {
+        const watcher = fs.watch(sourceDir, (_eventType, fileName) => {
             if (!/^vendings(?: \(\d+\))?\.csv$/i.test(String(fileName || ''))) return;
             clearTimeout(timer);
             timer = setTimeout(prewarm, 1500);
@@ -668,3 +670,4 @@ if (require.main === module) {
 }
 
 module.exports = { app, startServer, signAuth, verifyAuthToken, moduleForPath, isTrustedRequestOrigin, MAX_SAFE_TIMEOUT_MS, setManagedTimeout, createVendingsPrewarmQueue, millisecondsUntilNextDailyRun, millisecondsUntilNextMonthlyRun, runScheduledForActiveCities, startPolygonStatsVendingsWatcher, scheduleDailyPolygonStatsCapture, scheduleMonthlyPolygonStatsAverage, capturePolygonStatsForApp, capturePolygonStatsForAllCities, capturePolygonStatsMonthlyAverageForApp, capturePolygonStatsMonthlyAverageForAllCities };
+

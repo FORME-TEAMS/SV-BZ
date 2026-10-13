@@ -16,6 +16,8 @@ const { migrateJson } = require('../scripts/migrate-franchisees');
 const A = '3aa113db-f4af-44d2-94e1-714de13e2d9d';
 const B = '4f8691e2-73e4-4a10-810b-aeb3b087479a';
 const M = directory.DEFAULT_FRANCHISEE_ID;
+const S = '77058ee0-dccc-4341-96bd-0d2f13951df4';
+const C = 'd6292266-0163-443d-ba68-ae5250b15fe2';
 const headers = 'park_id display_number vending_type cells_total serial_number imei status firmware server_properties has_wifi wifi_enabled wifi_properties has_display use_swallow_button mno iccid rssi rat apn_properties volume placement_status managed_by owned_by reward created_at updated_at deleted_at color id location_id tariff_id franchisee_id beacon_mac revision is_outdoor article contractor_id'.split(' ');
 const record = (number, franchiseeId, extra = {}) => ({
   display_number: number, franchisee_id: franchiseeId, vending_type: 'nas_rus',
@@ -71,6 +73,29 @@ test('shared file is isolated by ID across scopes/cache switches, deleted rows e
   assert.deepEqual(getVendingsIndex(root, { franchiseeId: B }).rows.map((row) => row.displayNumber), ['2']);
   assert.deepEqual(getVendingsIndex(path.join(root, 'msk')).rows.map((row) => row.displayNumber), ['3']);
   assert.deepEqual(getVendingsIndex(root, { franchiseeId: A }).rows.map((row) => row.displayNumber), ['1']);
+});
+test('MSK, SPB and SOCHI only use common vending despite newer local copies', (t) => {
+  const root = temporary(t);
+  const sharedFile = path.join(root, 'vendings.csv');
+  fs.writeFileSync(sharedFile, fixture([record('101', M), record('202', S), record('303', C)]));
+  const { pickLatestVendingsFile, describeVendingsSource } = require('../services/vendingsFileService');
+  for (const [folder, number, id] of [['msk', '101', M], ['spb', '202', S], ['sochi', '303', C]]) {
+    const scopedDir = path.join(root, folder);
+    fs.mkdirSync(scopedDir);
+    fs.writeFileSync(path.join(scopedDir, 'vendings (999).csv'), fixture([record('STALE', id)]));
+    assert.equal(pickLatestVendingsFile(scopedDir).fullPath, sharedFile);
+    assert.equal(describeVendingsSource(scopedDir).dataDir, root);
+    const index = getVendingsIndex(scopedDir);
+    assert.equal(index.source.fullPath, sharedFile);
+    assert.deepEqual(index.rows.map((row) => row.displayNumber), [number]);
+    assert.equal(index.metadata.franchiseeId, id);
+    assert.deepEqual(getVendingsIndex(path.join(root, folder.toUpperCase())).rows.map((row) => row.displayNumber), [number]);
+  }
+  fs.unlinkSync(sharedFile);
+  for (const folder of ['msk', 'spb', 'sochi']) {
+    assert.equal(pickLatestVendingsFile(path.join(root, folder)), null);
+    assert.deepEqual(getVendingsIndex(path.join(root, folder)).rows, []);
+  }
 });
 test('all vending parsers read the same schema; maps explicitly report missing coordinates', (t) => {
   const root = temporary(t), file = path.join(root, 'vendings.csv');

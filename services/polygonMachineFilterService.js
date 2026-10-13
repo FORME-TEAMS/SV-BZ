@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { parseCsvFileCached, decodeCsvBuffer, parseDelimitedLine, detectDelimiter } = require('./csvService');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
-const { pickLatestVendingsFile } = require('./vendingsFileService');
+const { pickLatestVendingsFile, vendingsSourceDir } = require('./vendingsFileService');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
@@ -24,7 +24,7 @@ function findHeaderIndex(headers, patterns, fallback = -1) {
 function pickVendingsFile(dataDir = DEFAULT_DATA_DIR) {
   const latestVendings = pickLatestVendingsFile(dataDir);
   if (latestVendings) return latestVendings;
-  const mapExport = path.join(dataDir, 'vendings_map_export_ru.csv');
+  const mapExport = path.join(vendingsSourceDir(dataDir), 'vendings_map_export_ru.csv');
   if (fs.existsSync(mapExport)) return { name: 'vendings_map_export_ru.csv', fullPath: mapExport };
   return null;
 }
