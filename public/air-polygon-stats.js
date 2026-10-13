@@ -17,17 +17,19 @@
     const filledCells = rows.reduce((sum, row) => sum + Number(row.filledCells || 0), 0);
     const emptyCells = rows.reduce((sum, row) => sum + Number(row.emptyCells || 0), 0);
     const totalCells = filledCells + emptyCells;
+    const hasCellData = rows.length > 0 && rows.every((row) => Number.isFinite(row.filledCells) && Number.isFinite(row.emptyCells));
     const offlineWeight = rows.reduce((sum, row) => sum + Number(row.offlineStations || 0), 0);
+    const hasOfflineData = rows.every((row) => !row.offlineStations || Number.isFinite(row.averageOfflineDays));
     const offlineDays = offlineWeight
-      ? rows.reduce((sum, row) => sum + Number(row.averageOfflineDays || 0) * Number(row.offlineStations || 0), 0) / offlineWeight
+      ? (hasOfflineData ? rows.reduce((sum, row) => sum + Number(row.averageOfflineDays || 0) * Number(row.offlineStations || 0), 0) / offlineWeight : null)
       : 0;
     return {
       polygons: rows.length,
       totalStations,
-      averageFillPercent: totalCells ? (filledCells / totalCells) * 100 : 0,
+      averageFillPercent: hasCellData ? (totalCells ? (filledCells / totalCells) * 100 : 0) : null,
       availabilityPercent: totalStations ? rows.reduce((sum, row) => sum + (Number(row.availabilityPercent || 0) / 100) * Number(row.totalStations || 0), 0) / totalStations * 100 : 0,
-      filledCells,
-      emptyCells,
+      filledCells: hasCellData ? filledCells : null,
+      emptyCells: hasCellData ? emptyCells : null,
       averageOfflineDays: offlineDays,
     };
   }

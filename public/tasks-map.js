@@ -48,7 +48,7 @@
     fitTaskBounds(bounds);
   }
   async function loadFilters() {
-    const meta = await apiJson('/api/polygon-stats/polygons?city=Москва');
+    const meta = await apiJson('/api/polygon-stats/polygons?franchiseeId=76663cd1-710b-490f-aabc-997660fee3f7');
     const citySelect = byId('tasksMapCity');
     if (citySelect && Array.isArray(meta.cities)) citySelect.innerHTML = meta.cities.map((city) => `<option value="${escapeHtml(city)}"${city === '76663cd1-710b-490f-aabc-997660fee3f7' ? ' selected' : ''}>${escapeHtml(window.Franchisees.label(city))}</option>`).join('');
     await refreshPolygons();

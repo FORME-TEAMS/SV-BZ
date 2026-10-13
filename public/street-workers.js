@@ -68,7 +68,7 @@
     const grid = byId('streetWorkersGrid');
     if (!grid) return;
     const machines = data.machines || [];
-    grid.innerHTML = machines.length ? machines.map(renderMachine).join('') : '<div class="street-workers-empty">В выбранном городе список уличников пуст.</div>';
+    grid.innerHTML = machines.length ? machines.map(renderMachine).join('') : '<div class="street-workers-empty">В выбранной франшизе список уличников пуст.</div>';
   }
   async function loadStreetWorkers() {
     const city = byId('streetWorkersCity')?.value || '76663cd1-710b-490f-aabc-997660fee3f7';

@@ -134,8 +134,8 @@ async function loadScheduleCities(){
 }
 
 function scheduleCityMetaLabel(source){
-  const label = source?.cityScopeLabel || (Array.isArray(source?.cityScope) && source.cityScope.length ? source.cityScope.join(', ') : 'Все доступные франшизы');
-  const filter = source?.cityFilter ? ` · фильтр: ${source.cityFilter}` : '';
+  const label = source?.cityScopeLabel || (Array.isArray(source?.cityScope) && source.cityScope.length ? source.cityScope.map(window.Franchisees.label).join(', ') : 'Все доступные франшизы');
+  const filter = source?.cityFilter ? ` · фильтр: ${window.Franchisees.label(source.cityFilter)}` : '';
   return ` · франшиза: ${label}${filter}`;
 }
 
@@ -295,7 +295,7 @@ function renderPolygonDayCell(row, date, overlaps){
 function buildScheduleTableHtml(data, polygonRows, overlaps){
   const head = `<tr><th>Полигон</th>${data.dates.map((date)=>`<th><span class="schedule-day-head"><span class="schedule-day-name">${escapeHtml(dayName(date))}</span><span class="schedule-day-date">${escapeHtml(formatDay(date))}</span></span></th>`).join('')}</tr>`;
   const rows = polygonRows.map((row)=>`<tr>
-    <td class="schedule-person schedule-zone-cell"><div class="schedule-person-name">${escapeHtml(row.name)}</div><div class="schedule-person-meta">${escapeHtml(row.city || roleLabel(data.roleType))} · ${row.totalSlots} слотов</div></td>
+    <td class="schedule-person schedule-zone-cell"><div class="schedule-person-name">${escapeHtml(row.name)}</div><div class="schedule-person-meta">${escapeHtml(window.Franchisees.label(row.city || roleLabel(data.roleType)))} · ${row.totalSlots} слотов</div></td>
     ${data.dates.map((date)=>renderPolygonDayCell(row, date, overlaps)).join('')}
   </tr>`).join('');
   return head + (rows || `<tr><td colspan="8" class="schedule-empty">По фильтру полигонов никого не найдено</td></tr>`);

@@ -151,7 +151,7 @@ function applyRedListMeta(ctx, meta = {}){
   ctx.els.specialization.innerHTML = '<option value="">Специализация</option>' + specs.map(x=>`<option>${escapeHtml(window.Franchisees.label(x))}</option>`).join('');
   ctx.els.indicator.innerHTML = '<option value="">Категория индикатора</option>' + optionList(indicators);
   const scopeLabel = meta.cityScopeLabel || (Array.isArray(meta.cityScope) && meta.cityScope.length ? meta.cityScope.join(', ') : 'Все франшизы');
-  const cityFilter = meta.cityFilter ? `; фильтр: ${meta.cityFilter}` : '';
+  const cityFilter = meta.cityFilter ? `; фильтр: ${window.Franchisees.label(meta.cityFilter)}` : '';
   if (ctx.els.cityScopeStatus) ctx.els.cityScopeStatus.innerHTML = cityScopeBadgeHtml(scopeLabel, meta.cityFilter || '') + (hasAvailableCities ? '' : ` ${cityScopeUnavailableHtml()}`);
   [ctx.els.filterCity, ctx.els.filterSpec, ctx.els.filterIndicator, ctx.els.q, ctx.els.city, ctx.els.specialization, ctx.els.indicator, ctx.els.reason, ctx.els.save, ctx.els.export, ctx.els.reset, ctx.host.querySelector('[data-open-modal]')].forEach((element) => {
     if (element) element.disabled = !hasAvailableCities;
@@ -221,7 +221,7 @@ function resetRedListFilters(ctx){
 function filteredRecords(ctx){
   const q = window.SharedSearch?.normalizeSearchText(ctx.els.q.value) || ctx.els.q.value.toLowerCase().trim();
   return ctx.records.filter(item => {
-    if(q && !(window.SharedSearch?.matchesAnyField(q, [item.fio, item.reason, item.specialization, item.indicator, item.city]) || `${item.fio} ${item.reason} ${item.specialization} ${item.indicator} ${item.city}`.toLowerCase().includes(q))) return false;
+    if(q && !(window.SharedSearch?.matchesAnyField(q, [item.fio, item.reason, item.specialization, item.indicator, item.city, window.Franchisees.label(item.city)]) || `${item.fio} ${item.reason} ${item.specialization} ${item.indicator} ${item.city}`.toLowerCase().includes(q))) return false;
     if(ctx.els.filterCity.value && item.city !== ctx.els.filterCity.value) return false;
     if(ctx.els.filterSpec.value && item.specialization !== ctx.els.filterSpec.value) return false;
     if(ctx.els.filterIndicator.value && item.indicator !== ctx.els.filterIndicator.value) return false;
@@ -242,7 +242,7 @@ function render(ctx){
     const meta = indicatorMeta(item.indicator);
     return `<tr data-row-id="${item.id}"><td data-label="Индикатор"><span class="indicator-dot ${meta.className}" title="${escapeHtml(meta.label)}"></span></td><td data-label="ФИО"><strong>${escapeHtml(item.fio)}</strong></td><td data-label="Франшиза">${escapeHtml(window.Franchisees.label(item.city || '76663cd1-710b-490f-aabc-997660fee3f7'))}</td><td data-label="Специализация">${escapeHtml(item.specialization)}</td><td data-label="Причина">${escapeHtml(item.reason)}</td><td data-label="Категория"><select class="indicator-select app-mobile-select" data-live-indicator="${item.id}">${optionList(INDICATORS, item.indicator)}</select></td><td data-label="Действия" data-actions><button class="edit-btn" data-edit="${item.id}" title="Редактировать">✎</button> <button class="delete-btn" data-delete="${item.id}" title="Удалить">🗑</button></td></tr>`;
   }).join('') : emptyRow) + '</tbody>';
-  setTableStatus(ctx, rows.length ? `Показано записей: ${rows.length}` : `Нет записей по выбранным фильтрам для франшизы: ${ctx.els.filterCity.value || 'все доступные франшизы'}`, 'success');
+  setTableStatus(ctx, rows.length ? `Показано записей: ${rows.length}` : `Нет записей по выбранным фильтрам для франшизы: ${window.Franchisees.label(ctx.els.filterCity.value) || 'все доступные франшизы'}`, 'success');
 }
 
 function openModal(ctx){

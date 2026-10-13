@@ -5,7 +5,7 @@ const path = require('path');
 const { getPool } = require('../services/db');
 const { resolveFranchiseeId } = require('../services/franchiseDirectory');
 const LEGACY = ['Москва', 'Санкт-Петербург', 'Сочи'];
-const TABLES = ['nrp_records', 'report_form_submissions', 'polygon_stats_snapshots', 'polygon_stats_monthly_averages', 'schedule_zones', 'street_worker_machines', 'compensations', 'red_list_performers', 'daily_check_machines'];
+const TABLES = ['nrp_records', 'polygon_stats_snapshots', 'polygon_stats_monthly_averages', 'schedule_zones', 'street_worker_machines', 'compensations', 'red_list_performers', 'daily_check_machines'];
 function migrateJson(value, field = '') {
   if (Array.isArray(value)) return value.map((entry) => migrateJson(entry, field));
   if (value && typeof value === 'object') {
@@ -19,7 +19,7 @@ function migrateJson(value, field = '') {
 async function migrate({ apply = false, dataDir = path.join(process.cwd(), 'data') } = {}) {
   const report = { apply, files: [], database: [] };
   // Only application-owned JSON; preserve originals before an explicit apply.
-  for (const name of ['nrp.json', 'nrp_base.json', 'report_form_config.json']) {
+  for (const name of ['nrp.json', 'nrp_base.json']) {
     const file = path.join(dataDir, name);
     if (!fs.existsSync(file)) continue;
     const original = fs.readFileSync(file, 'utf8');
@@ -46,7 +46,7 @@ async function migrate({ apply = false, dataDir = path.join(process.cwd(), 'data
         if (apply) await connection.query('UPDATE ' + table + ' SET city = ? WHERE city = ?', [resolveFranchiseeId(city), city]);
       }
     }
-    for (const [table, column] of [['app_users', 'city_scope_json'], ['report_form_config', 'fio_options_by_city_json']]) {
+    for (const [table, column] of [['app_users', 'city_scope_json']]) {
       if (!has(table, column)) continue;
       for (const city of LEGACY) {
         const from = JSON.stringify(city), to = JSON.stringify(resolveFranchiseeId(city));

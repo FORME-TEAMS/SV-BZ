@@ -65,10 +65,13 @@ function franchiseeIdForDataDir(dataDir) {
   return cachedDirectory().byFolder.get(code) || (cachedDirectory().byId.has(code) ? code : '');
 }
 function normalizeFranchiseeScope(values, role = 'viewer') {
+  const explicit = !(values === null || values === undefined || values === '');
+  if (!explicit) return role === 'admin' ? [] : [DEFAULT_FRANCHISEE_ID];
   if (typeof values === 'string') {
     try { values = JSON.parse(values); } catch (_) { values = values.split(','); }
   }
-  if (!Array.isArray(values) || values.length === 0) return role === 'admin' ? [] : [DEFAULT_FRANCHISEE_ID];
+  if (!Array.isArray(values)) return ['__no_franchisee_access__'];
+  if (!values.length) return [];
   const normalized = [...new Set(values.map(resolveFranchiseeId).filter(Boolean))];
   return normalized.length ? normalized : ['__no_franchisee_access__'];
 }

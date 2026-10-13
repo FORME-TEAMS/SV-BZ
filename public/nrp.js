@@ -446,7 +446,7 @@ async function renderTables() {
             <td class="nrp-status-cell"><span class="nrp-status-dot ${status.className}" title="${escapeHtml(status.label)}"></span></td>
             <td>${escapeHtml(r.displayNumber)}</td>
             <td>${escapeHtml(r.placeName)}</td>
-            <td>${escapeHtml(r.address)}<br><span class="menu-hint">${escapeHtml(r.city || '76663cd1-710b-490f-aabc-997660fee3f7')}</span></td>
+            <td>${escapeHtml(r.address)}<br><span class="menu-hint">${escapeHtml(window.Franchisees.label(r.city || '76663cd1-710b-490f-aabc-997660fee3f7'))}</span></td>
             <td>${escapeHtml(r.reason)}</td>
             <td>${trackerDisplay}</td>
             <td>${getUserBadge(r)}</td>
@@ -469,7 +469,7 @@ async function renderTables() {
       const empty = '<tr><td colspan="9">Нет записей</td></tr>';
       if (t1) t1.innerHTML = empty;
       if (t2) t2.innerHTML = empty;
-      setTableStatus(`По выбранным фильтрам записи не найдены для франшизы: ${nrpCityMeta.cityFilter || 'все доступные франшизы'}`);
+      setTableStatus(`По выбранным фильтрам записи не найдены для франшизы: ${window.Franchisees.label(nrpCityMeta.cityFilter) || 'все доступные франшизы'}`);
       updateNrpPaginationInfo();
       updateBulkDeleteButtonVisibility();
       attachActionHandlers();
@@ -501,14 +501,14 @@ async function renderTables() {
             <td class="nrp-status-cell"><span class="nrp-status-dot ${status.className}" title="${escapeHtml(status.label)}"></span></td>
             <td>
                 <div class="nrp-mobile-row-title">${escapeHtml(r.displayNumber)}<span>${escapeHtml(status.label)}</span></div>
-                <div class="nrp-mobile-row-place">${escapeHtml(r.placeName) || '—'} · ${escapeHtml(r.city || '76663cd1-710b-490f-aabc-997660fee3f7')}</div>
+                <div class="nrp-mobile-row-place">${escapeHtml(r.placeName) || '—'} · ${escapeHtml(window.Franchisees.label(r.city || '76663cd1-710b-490f-aabc-997660fee3f7'))}</div>
             </td>
             <td><div class="nrp-mobile-row-address">${escapeHtml(r.address) || 'Адрес не указан'}</div><span class="mobile-expand-icon">▾</span></td>
         </tr>
         <tr class="mobile-detail-row" id="${detailId}">
             <td colspan="3" class="mobile-detail-content">
                 <p><b>PlaceName:</b> ${escapeHtml(r.placeName) || '—'}</p>
-                <p><b>Франшиза:</b> ${escapeHtml(r.city || '76663cd1-710b-490f-aabc-997660fee3f7')}</p>
+                <p><b>Франшиза:</b> ${escapeHtml(window.Franchisees.label(r.city || '76663cd1-710b-490f-aabc-997660fee3f7'))}</p>
                 <p><b>Причина:</b> ${escapeHtml(r.reason) || '—'}</p>
                 <p><b>Трекер:</b> ${trackerDisplay}</p>
                 <p><b>Добавил:</b> ${getUserBadge(r)}</p>
@@ -730,8 +730,8 @@ async function previewNrpUpload(inputId) {
         const missing = (json.missingHeaders || []).map((item) => item.title).join(', ');
         const rowErrors = (json.missingRows || []).map((item) => `строка ${item.row}: ${item.missingFields.join(', ')}`).join('; ');
         const cityWarnings = json.cityWarnings || {};
-        const unknownRows = (cityWarnings.unknownRows || []).map((item) => `строка ${item.row}: ${item.city}`).join('; ');
-        const forbiddenRows = (cityWarnings.forbiddenRows || []).map((item) => `строка ${item.row}: ${item.city}`).join('; ');
+        const unknownRows = (cityWarnings.unknownRows || []).map((item) => `строка ${item.row}: ${window.Franchisees.label(item.city)}`).join('; ');
+        const forbiddenRows = (cityWarnings.forbiddenRows || []).map((item) => `строка ${item.row}: ${window.Franchisees.label(item.city)}`).join('; ');
         const cityWarningText = [
             Number(cityWarnings.unknownCity || 0) ? `Неизвестный франшиза: <b>${cityWarnings.unknownCity}</b>${unknownRows ? ` (${escapeHtml(unknownRows)})` : ''}` : '',
             Number(cityWarnings.forbiddenCity || 0) ? `Недоступная франшиза: <b>${cityWarnings.forbiddenCity}</b>${forbiddenRows ? ` (${escapeHtml(forbiddenRows)})` : ''}` : ''

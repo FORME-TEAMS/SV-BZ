@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 const fs = require('fs');
 const path = require('path');
-const { DEFAULT_CITY_SCOPE } = require('../services/cityDirectory');
-const { classifyCityValue, knownCityKeySet } = require('../services/cityDiagnostics');
+const { DEFAULT_CITY_SCOPE } = require('../services/reportFormCityDirectory');
+const { classifyCityValue, knownCityKeySet } = require('../services/reportFormCityDiagnostics');
 
 const args = new Set(process.argv.slice(2));
 const apply = args.has('--apply');
@@ -81,3 +81,4 @@ if (json) {
   console.log(`Normalized aliases: ${report.normalizedAliases}`);
   console.log(`Manual review required: ${report.manualReviewRequired}`);
 }
+

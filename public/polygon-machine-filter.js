@@ -111,7 +111,7 @@
     const result = await apiJson('/api/polygon-machine-filter/filter', { method: 'POST', body: form, timeout: 120000 });
     renderResult(result);
     exportCsv();
-    setStatus(`Готово: скачан CSV 1 в 1, город ${polygonMachineFilterCityMeta.cityScopeLabel}, оставлено строк: ${fmt(result.filteredRowsCount)}`, 'success');
+    setStatus(`Готово: скачан CSV 1 в 1, франшиза ${polygonMachineFilterCityMeta.cityScopeLabel}, оставлено строк: ${fmt(result.filteredRowsCount)}`, 'success');
   }
   function exportCsv() {
     const csv = currentResult.filteredCsv || '';

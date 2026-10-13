@@ -926,7 +926,7 @@
     renderMachineMap();
     applyMachineFilters();
     const stats = currentSummary.stats || {};
-    setStatus(`Готово: ${fmt(stats.total)} аппаратов, город ${currentSummary.cityLabel || currentSummary.city || currentCity || 'Все доступные франшизы'}, файл ${currentSummary.vendingsFile || '—'}, сохранённых срезов: ${fmt(currentHistory.length)}`, 'success');
+    setStatus(`Готово: ${fmt(stats.total)} аппаратов, франшиза ${window.Franchisees.label(currentSummary.cityLabel || currentSummary.city || currentCity) || 'Все доступные франшизы'}, файл ${currentSummary.vendingsFile || '—'}, сохранённых срезов: ${fmt(currentHistory.length)}`, 'success');
   }
 
   function cityQuery() {

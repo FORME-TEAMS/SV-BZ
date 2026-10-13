@@ -125,7 +125,6 @@ function buildOperationsHeatmap(fileName = '', options = {}) {
   const machineIdx = findColumnIndex(header, [/номер.*аппарат/, /аппарат/, /machine/], 6);
   const fioIdx = findColumnIndex(header, [/фио/, /оператор/, /инженер/, /сотрудник/, /employee/, /user/], 5);
   const dateIdx = findColumnIndex(header, [/дат/, /время/, /time/, /created/, /операци/], 0);
-  const cityIdx = findColumnIndex(header, [/регион/, /город/, /city/, /region/], 10);
   const availableCities = new Set();
   const cityStats = { filteredByCity: 0, unknownCity: 0 };
 
@@ -133,10 +132,6 @@ function buildOperationsHeatmap(fileName = '', options = {}) {
   operationsRows.forEach((cells) => {
     const machineNumber = String(cells[machineIdx] || '').trim();
     if (!machineNumber || /номер|аппарат/i.test(machineNumber)) return;
-
-    const city = String(cells[cityIdx] || '').trim();
-    if (city) availableCities.add(city);
-    else cityStats.unknownCity += 1;
 
     const fio = String(cells[fioIdx] || '').trim() || 'Не указано';
     const date = normalizeDate(cells[dateIdx]) || 'Не указана';
@@ -164,7 +159,15 @@ function buildOperationsHeatmap(fileName = '', options = {}) {
     throw error;
   }
   const allowedMachines = new Set(index.rows.map((row) => row.displayNumber));
-  for (const key of aggregated.keys()) if (!allowedMachines.has(key)) aggregated.delete(key);
+  const allVendings = getVendingsIndex(path.dirname(vendingsSelected.fullPath));
+  index.rows.forEach((row) => { if (row.franchiseeId) availableCities.add(row.franchiseeId); });
+  for (const key of aggregated.keys()) {
+    if (!allowedMachines.has(key)) {
+      cityStats.filteredByCity += aggregated.get(key).count;
+      if (!allVendings.byDisplayNumber.get(key.toLowerCase())?.franchiseeId) cityStats.unknownCity += aggregated.get(key).count;
+      aggregated.delete(key);
+    }
+  }
   coordinateRows.forEach((row) => {
     if (row.status === 'not_responding') return;
     const { displayNumber, lat, lon, totalCells, freeCells } = row;
@@ -207,7 +210,7 @@ function buildOperationsHeatmap(fileName = '', options = {}) {
   const totalOperations = Array.from(aggregated.values()).reduce((sum, item) => sum + item.count, 0);
   const totalAvailableOperations = allPoints.reduce((sum, item) => sum + item.count, 0);
   const visibleOperations = points.reduce((sum, item) => sum + item.count, 0);
-  const data = { city: options.city || '', operationsFile: selected.name, files: listOperationsFiles(dataDir), vendingsFile: vendingsSelected.name, selectedPolygon: polygon?.name || '', selectedPolygonGeometry: polygon?.geometry || null, polygons: listPolygonFiles(options.polygonsDir || DEFAULT_POLYGONS_DIR), cityScope: options.city ? [options.city] : [], cityStats, availableCities: Array.from(availableCities).sort((a, b) => a.localeCompare(b, 'ru')), totalOperations, totalAvailableOperations, visibleOperations, matchedPoints: points.length, totalAvailablePoints: allPoints.length, maxCount, points };
+  const data = { city: options.city || '', operationsFile: selected.name, files: listOperationsFiles(dataDir), vendingsFile: vendingsSelected.name, selectedPolygon: polygon?.name || '', selectedPolygonGeometry: polygon?.geometry || null, polygons: listPolygonFiles(options.polygonsDir || DEFAULT_POLYGONS_DIR), cityScope: options.city ? [options.city] : [], cityStats, availableFranchisees: Array.from(availableCities).sort(), availableCities: Array.from(availableCities).sort((a, b) => a.localeCompare(b, 'ru')), totalOperations, totalAvailableOperations, visibleOperations, matchedPoints: points.length, totalAvailablePoints: allPoints.length, maxCount, points };
   cache = { key: cacheKey, data, ts: Date.now() };
   return data;
 }

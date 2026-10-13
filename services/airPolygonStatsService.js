@@ -30,8 +30,9 @@ function stationStats(rows = []) {
   const filledCells = hasCellCounts ? Math.max(0, totalCells - emptyCells) : null;
   const okStations = rows.filter((row) => String(row.status || '').toLowerCase() === 'ok').length;
   const offlineRows = rows.filter((row) => String(row.status || '').toLowerCase() === 'not_responding');
+  const hasOfflineDurations = offlineRows.every((row) => Number.isFinite(row.offlineHours));
   const averageOfflineDays = offlineRows.length
-    ? round(offlineRows.reduce((sum, row) => sum + Math.max(0, Number(row.offlineHours || 0) / 24), 0) / offlineRows.length, 1)
+    ? (hasOfflineDurations ? round(offlineRows.reduce((sum, row) => sum + Math.max(0, Number(row.offlineHours) / 24), 0) / offlineRows.length, 1) : null)
     : 0;
   return {
     totalStations,

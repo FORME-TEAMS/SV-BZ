@@ -49,7 +49,13 @@
   }
   async function loadFilters() {
     const citySelect = byId('tasksMapCity');
-    if (citySelect) citySelect.innerHTML = '<option value="76663cd1-710b-490f-aabc-997660fee3f7" selected>Бери Заряд МСК!</option><option value="77058ee0-dccc-4341-96bd-0d2f13951df4">Бери Заряд СПБ!</option>';
+    if (citySelect) {
+      const meta = await apiJson('/api/polygon-stats/polygons');
+      const cities = Array.isArray(meta.cities) ? meta.cities : [];
+      const current = citySelect.value || '76663cd1-710b-490f-aabc-997660fee3f7';
+      citySelect.innerHTML = cities.map((city) => '<option value="' + escapeHtml(city) + '">' + escapeHtml(window.Franchisees.label(city)) + '</option>').join('');
+      if (cities.includes(current)) citySelect.value = current;
+    }
     await refreshPolygons();
   }
   async function refreshPolygons() {

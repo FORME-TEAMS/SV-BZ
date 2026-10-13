@@ -1,5 +1,5 @@
 const { getPool } = require('./db');
-const { DEFAULT_CITY_SCOPE, normalizeCityName, cityKey } = require('./cityDirectory');
+const { DEFAULT_CITY_SCOPE, normalizeCityName, cityKey } = require('./reportFormCityDirectory');
 
 function safeJsonParse(value, fallback) {
   if (value === null || value === undefined) return fallback;
@@ -296,3 +296,4 @@ module.exports = {
   SUBMISSION_STATUSES,
   normalizeReportFormCity,
 };
+

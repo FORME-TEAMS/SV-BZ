@@ -117,6 +117,19 @@ test('access scopes use IDs, reject a franchise name, unknown or empty explicit 
   assert.deepEqual(filterRowsByUserCity(user, [{ city: A }, { city: B }]), [{ city: A }]);
   assert.equal(directory.resolveFranchiseeId('Москва'), M);
 });
+test('explicit all-franchise scopes retain the original access policy', () => {
+  assert.deepEqual(directory.normalizeFranchiseeScope([], 'manager'), []);
+  assert.deepEqual(directory.normalizeFranchiseeScope(undefined, 'manager'), [M]);
+  assert.equal(canAccessCity({ role: 'manager', cityScope: [] }, A), true);
+});
+test('AIR statistics preserve unknown cell counts and offline durations', () => {
+  const { stationStats } = require('../services/airPolygonStatsService');
+  const result = stationStats([{ status: 'not_responding', totalCells: 16, freeCells: Number.NaN, offlineHours: null }]);
+  assert.equal(result.averageFillPercent, null);
+  assert.equal(result.filledCells, null);
+  assert.equal(result.emptyCells, null);
+  assert.equal(result.averageOfflineDays, null);
+});
 test('renaming a franchise does not change UUID, scope or folder', (t) => {
   const root = temporary(t), filePath = path.join(root, 'franchisees.json');
   directory.saveFranchisee(A, { name: 'Новое название' }, { filePath });
@@ -147,6 +160,26 @@ test('salary ownership comes from vending, even when task region contradicts it'
   const result = await calculateSalary(tasks, fs, 30, 'general', undefined, { allowedCities: [A], vendingsDataDir: root });
   assert.equal(result.employees.size, 1);
   assert.equal(result.cityStats.filteredByCity, 1);
+});
+test('heatmap ownership and metadata use vending UUIDs regardless of operation region', (t) => {
+  const root = temporary(t);
+  const columns = [...headers, 'location_latitude', 'location_longitude'];
+  fs.writeFileSync(path.join(root, 'vendings.csv'), fixture([
+    record('1', A, { location_latitude: '55.7', location_longitude: '37.6' }),
+    record('2', B, { location_latitude: '55.8', location_longitude: '37.7' })
+  ], columns));
+  fs.writeFileSync(path.join(root, 'operations_export_2026_10_13T12_00_00.csv'), buildCsv(
+    ['Номер аппарата', 'ФИО', 'Дата', 'Регион'],
+    [['1', 'Иван', '2026-10-13', 'Санкт-Петербург'], ['2', 'Пётр', '2026-10-13', 'Москва']],
+    { delimiter: ';' }
+  ));
+  const { buildOperationsHeatmap } = require('../services/heatmapService');
+  const result = buildOperationsHeatmap('', { dataDir: root, city: A });
+  assert.deepEqual(result.points.map((row) => row.displayNumber), ['1']);
+  assert.deepEqual(result.availableFranchisees, [A]);
+  assert.deepEqual(result.availableCities, [A]);
+  assert.equal(result.cityStats.filteredByCity, 1);
+  assert.equal(result.cityStats.unknownCity, 0);
 });
 test('selector labels preserve UUID values', () => {
   const context = { window: {}, document: { addEventListener() {} } };

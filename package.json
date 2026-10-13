@@ -23,6 +23,6 @@
     "status:city-roadmap": "node scripts/city-roadmap-status.js",
     "status:city-roadmap:json": "node scripts/city-roadmap-status.js --json",
     "migrate:franchisees": "node scripts/migrate-franchisees.js",
-    "test:franchisees": "node --test tests/franchisees.test.js"
+    "test:franchisees": "node --test tests/franchisees.test.js tests/reportFormCitiesPreserved.test.js"
   }
 }

@@ -1,4 +1,3 @@
-const { franchiseeName } = require('../services/franchiseDirectory');
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
@@ -7,10 +6,10 @@ const { buildCsv } = require('../services/csvService');
 const { timeAsyncOperation, recordCityScopeDenied, recordCsvUnknownCityRows } = require('../services/observability');
 const { logAudit } = require('../services/auditService');
 const reportFormDb = require('../services/reportFormDb');
-const { canAccessCity, cityScopeForQuery, filterRowsByUserCity } = require('../services/authService');
-const { DEFAULT_CITY_SCOPE, cityFolderCode, listCities, normalizeCityName, cityKey } = require('../services/cityDirectory');
+const { canAccessCity, cityScopeForQuery, filterRowsByUserCity } = require('../services/reportFormCityAccess');
+const { DEFAULT_CITY_SCOPE, cityFolderCode, listCities, normalizeCityName, cityKey } = require('../services/reportFormCityDirectory');
 const { getVendingsIndex } = require('../services/vendingsIndexService');
-const { buildCityValueDiagnostics } = require('../services/cityDiagnostics');
+const { buildCityValueDiagnostics } = require('../services/reportFormCityDiagnostics');
 const { sendReportFormAssigneeMention } = require('../services/telegramService');
 
 const router = express.Router();
@@ -133,7 +132,7 @@ function auditUser(req) {
 }
 
 function cityScopeLabel(scope = []) {
-  return Array.isArray(scope) && scope.length ? scope.map(franchiseeName).join(' | ') : 'Все франшизы';
+  return Array.isArray(scope) && scope.length ? scope.join(' | ') : 'Все города';
 }
 
 function reportFormCityMeta(filters = {}) {
@@ -232,7 +231,7 @@ async function listReportFormRows(req, options = {}) {
     const route = req.route?.path || req.path || req.originalUrl || 'unknown';
     recordCityScopeDenied({ module: 'report-form', route, city, user: auditUser(req) });
     await logAudit({ entityType: 'security', entityId: 'report_form_city_scope', action: 'city_scope_denied', createdBy: auditUser(req), after: { module: 'report-form', route, city, cityScope: filters.cityScope, cityScopeLabel: cityScopeLabel(filters.cityScope), operation: options.includePaging ? 'list_submissions' : 'export_csv' } });
-    return { error: 'Нет доступа к франшизе заявки', status: 403 };
+    return { error: 'Нет доступа к городу заявки', status: 403 };
   }
   if (await reportFormDb.isReady()) {
     return { rows: await reportFormDb.listSubmissions(filters), filters };
@@ -257,7 +256,7 @@ async function denyReportCity(req, res, city, submissionId = '') {
   const cityScope = cityScopeForQuery(req.authUser);
   recordCityScopeDenied({ module: 'report-form', route, city, user: auditUser(req) });
   await logAudit({ entityType: 'security', entityId: submissionId || 'report_form_city_scope', action: 'city_scope_denied', createdBy: auditUser(req), after: { module: 'report-form', route, city, submissionId, cityScope, cityScopeLabel: cityScopeLabel(cityScope) } });
-  return res.status(403).json({ error: 'Нет доступа к франшизе заявки' });
+  return res.status(403).json({ error: 'Нет доступа к городу заявки' });
 }
 
 
@@ -451,6 +450,10 @@ async function saveConfig(config) {
 }
 
 
+router.get('/report-form/cities', (req, res) => {
+  res.json({ cities: reportFormCityRecords().filter((city) => canAccessCity(req.authUser, city.name)), cityScope: cityScopeForQuery(req.authUser) });
+});
+
 function reportFormCityDataDir(city = '') {
   return path.join(dataDir, cityFolderCode(normalizeReportFormCity(city)) || cityFolderCode(DEFAULT_CITY_SCOPE[0]));
 }
@@ -576,7 +579,7 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   if (!fioOptionsForCity.includes(selectedFio)) {
     cleanupUploadedFiles(req.files || []);
     await auditPublicSubmit(req, 'validation_error', { reason: 'fio_city_mismatch', city: normalizedCity, fio: selectedFio });
-    return res.status(400).json({ error:'Выбранное ФИО не относится к выбранной франшизе' });
+    return res.status(400).json({ error:'Выбранное ФИО не относится к выбранному городу' });
   }
   if (categoryOptions.length && !categoryOptions.includes(categoryValue)) {
     cleanupUploadedFiles(req.files || []);

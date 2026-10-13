@@ -1,6 +1,6 @@
 function heatmapCityScopeBadgeHtml(scopeLabel, cityFilter = '') {
   const escape = (value) => String(value || '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char]));
-  return `<span class="finance-city-scope-badge">Применённые франшизы: ${escape(scopeLabel || 'Все франшизы')}${cityFilter ? ` · фильтр: ${escape(cityFilter)}` : ''}</span>`;
+  return `<span class="finance-city-scope-badge">Применённые франшизы: ${escape(scopeLabel || 'Все франшизы')}${cityFilter ? ` · фильтр: ${escape(window.Franchisees.label(cityFilter))}` : ''}</span>`;
 }
 
 function renderHeatmapCityScopeStatus(data = {}) {

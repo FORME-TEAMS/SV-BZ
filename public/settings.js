@@ -281,7 +281,7 @@ async function loadPolygonCities(selectedCity = '76663cd1-710b-490f-aabc-997660f
     }).join('');
     body.innerHTML = rows || '<tr><td colspan="5">Нет франшиз для полигонов</td></tr>';
     const unassigned = data.unassignedPolygons || [];
-    setPolygonCitiesMessage(unassigned.length ? `Не привязаны к франшизам: ${unassigned.join(', ')}` : 'Все общие полигоны привязаны или находятся в городских папках', unassigned.length ? '' : 'ok');
+    setPolygonCitiesMessage(unassigned.length ? `Не привязаны к франшизам: ${unassigned.join(', ')}` : 'Все общие полигоны привязаны или находятся в папках франшиз', unassigned.length ? '' : 'ok');
   } catch (error) {
     body.innerHTML = `<tr><td colspan="3">${escapeHtml(error.message)}</td></tr>`;
     setPolygonCitiesMessage(error.message, 'error');
@@ -298,8 +298,8 @@ byId('polygonCitiesBody')?.addEventListener('click', async (event) => {
       const warnings = diagnostics.warnings || [];
       const files = diagnostics.files || {};
       const message = warnings.length
-        ? `Диагностика ${diagnostics.city?.name || key}: ${warnings.join('; ')}`
-        : `Диагностика ${diagnostics.city?.name || key}: OK · полигонов ${files.polygonsCount || 0} · vendings ${files.vendingsExists ? 'найден' : 'не найден'}`;
+        ? `Диагностика ${window.Franchisees.label(diagnostics.city?.name || key)}: ${warnings.join('; ')}`
+        : `Диагностика ${window.Franchisees.label(diagnostics.city?.name || key)}: OK · полигонов ${files.polygonsCount || 0} · vendings ${files.vendingsExists ? 'найден' : 'не найден'}`;
       setPolygonCitiesDiagnosticsMessage(message, warnings.length ? '' : 'ok', diagnostics.city?.name || key);
     } catch (error) {
       setPolygonCitiesMessage(error.message, 'error');
@@ -379,7 +379,7 @@ byId('polygonCreateForm')?.addEventListener('submit', async (event) => {
     }), { button: event.submitter, loadingText: 'Добавляем...' });
     byId('polygonCreateName').value = '';
     byId('polygonCreateGeojson').value = '';
-    setPolygonCitiesMessage('Полигон добавлен в городскую папку', 'ok');
+    setPolygonCitiesMessage('Полигон добавлен в папку франшизы', 'ok');
     await loadPolygonCities(byId('polygonCreateCity')?.value || '76663cd1-710b-490f-aabc-997660fee3f7');
     await loadAudit();
   } catch (error) {
@@ -400,7 +400,7 @@ byId('polygonUploadForm')?.addEventListener('submit', async (event) => {
     await withApiAction(() => apiJson('/api/settings/polygon-cities/upload', { method: 'POST', body: form }), { button: event.submitter, loadingText: 'Загружаем...' });
     byId('polygonUploadFile').value = '';
     byId('polygonUploadName').value = '';
-    setPolygonCitiesMessage('GeoJSON загружен в городскую папку', 'ok');
+    setPolygonCitiesMessage('GeoJSON загружен в папку франшизы', 'ok');
     await loadPolygonCities(byId('polygonUploadCity')?.value || '76663cd1-710b-490f-aabc-997660fee3f7');
     await loadAudit();
   } catch (error) {
@@ -452,7 +452,7 @@ async function loadZones() {
       <tr data-zone-id="${zone.id}">
         <td><b>${escapeHtml(zone.name)}</b><br><span class="settings-subtitle">${escapeHtml(zone.shortName || zone.name)}</span></td>
         <td><span class="zone-role-pill">${ZONE_ROLE_LABELS[zone.roleType] || zone.roleType}</span></td>
-        <td>${escapeHtml(zone.city || '76663cd1-710b-490f-aabc-997660fee3f7')}</td>
+        <td>${escapeHtml(window.Franchisees.label(zone.city || '76663cd1-710b-490f-aabc-997660fee3f7'))}</td>
         <td>${Number.isInteger(Number(zone.id)) ? `<button class="settings-danger-btn" type="button" data-delete-zone>Удалить</button>` : '<span class="settings-subtitle">Базовая зона</span>'}</td>
       </tr>`).join('');
     document.getElementById('zonesBody').innerHTML = rows || '<tr><td colspan="4">Зон пока нет</td></tr>';
