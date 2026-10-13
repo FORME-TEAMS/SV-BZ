@@ -260,7 +260,7 @@ async function requestText(baseUrl, route, options = {}) {
     validSubmitForm.append('category', ' NRP ');
     validSubmitForm.append('online', 'Да');
     validSubmitForm.append('description', ' trim check ');
-    validSubmitForm.append('photos', new Blob(['fake jpeg without ext'], { type: 'image/jpeg' }), 'blob');
+    validSubmitForm.append('photos', new Blob([await require('sharp')({ create: { width: 64, height: 64, channels: 3, background: '#fff' } }).jpeg().toBuffer()], { type: 'image/jpeg' }), 'blob');
     res = await request(baseUrl, '/api/public/report-form/submit', { method: 'POST', body: validSubmitForm, headers: { 'x-forwarded-for': '198.51.100.4' } });
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.city, 'Москва');
@@ -279,7 +279,7 @@ async function requestText(baseUrl, route, options = {}) {
     validOfflineReasonForm.append('online', 'Нет');
     validOfflineReasonForm.append('offlineReason', 'Сломана розетка');
     validOfflineReasonForm.append('description', 'Нужна проверка электрики');
-    validOfflineReasonForm.append('photos', new Blob(['fake jpeg'], { type: 'image/jpeg' }), 'photo.jpg');
+    validOfflineReasonForm.append('photos', new Blob([await require('sharp')({ create: { width: 64, height: 64, channels: 3, background: '#fff' } }).jpeg().toBuffer()], { type: 'image/jpeg' }), 'photo.jpg');
     res = await request(baseUrl, '/api/public/report-form/submit', { method: 'POST', body: validOfflineReasonForm, headers: { 'x-forwarded-for': '198.51.100.31' } });
     assert.strictEqual(res.status, 200);
     assert.ok(submissions.some((item) => item.machineNumber === 'a-100' && item.online === 'Нет' && item.description.includes('Причина не в сети: Сломана розетка') && item.description.includes('Нужна проверка электрики')));

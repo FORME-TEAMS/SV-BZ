@@ -2,6 +2,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
+const { compressReportPhotos } = require('../services/reportPhotoService');
 const { buildCsv } = require('../services/csvService');
 const { timeAsyncOperation, recordCityScopeDenied, recordCsvUnknownCityRows } = require('../services/observability');
 const { logAudit } = require('../services/auditService');
@@ -548,7 +549,7 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   const offlineReasonOptions = config.offlineReasonOptions || DEFAULT_OFFLINE_REASON_OPTIONS;
   const offlineReasonValue = normalizeOfflineReason(body.offlineReason, offlineReasonOptions);
   const normalizedCity = normalizeReportFormCity(selectedCity);
-  const photos = (req.files || []).map(f => `/uploads/report-form/${path.basename(f.path)}`);
+  let photos = (req.files || []).map(f => `/uploads/report-form/${path.basename(f.path)}`);
   if (!selectedCity || !selectedFio || !machineNumberValue || !categoryValue || !onlineValue) {
     cleanupUploadedFiles(req.files || []);
     await auditPublicSubmit(req, 'validation_error', { reason: 'required_fields', city: normalizedCity });
@@ -604,13 +605,20 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   const storedDescription = descriptionWithOfflineReason(descriptionValue, offlineReasonValue, offlineReasonOptions);
 
   let submissionId = null;
-  if (await reportFormDb.isReady()) {
-    submissionId = await reportFormDb.insertSubmission({ city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, createdAt, status: 'new' });
-  } else {
-    const rows = getSubmissions();
-    submissionId = Date.now();
-    rows.unshift({ id: submissionId, city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, status: 'new', assignee: '', adminNote: '', statusHistory: [], createdAt });
-    writeJson(submissionsPath, rows);
+  try {
+    await compressReportPhotos(req.files || []);
+    photos = (req.files || []).map(f => `/uploads/report-form/${path.basename(f.path)}`);
+    if (await reportFormDb.isReady()) {
+      submissionId = await reportFormDb.insertSubmission({ city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, createdAt, status: 'new' });
+    } else {
+      const rows = getSubmissions();
+      submissionId = Date.now();
+      rows.unshift({ id: submissionId, city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, status: 'new', assignee: '', adminNote: '', statusHistory: [], createdAt });
+      writeJson(submissionsPath, rows);
+    }
+  } catch (error) {
+    cleanupUploadedFiles(req.files || []);
+    return res.status(error.status || 500).json({ error: error.status === 400 ? error.message : 'Не удалось сохранить заявку и фотографии. Попробуйте ещё раз.' });
   }
 
   await auditPublicSubmit(req, 'accepted', { city: normalizedCity, fio: selectedFio, category: categoryValue, machineNumber: machineNumberValue, photos: photos.length, submissionId });

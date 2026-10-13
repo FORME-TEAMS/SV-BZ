@@ -1,0 +1,71 @@
+const fs = require('fs/promises');
+const path = require('path');
+const sharp = require('sharp');
+
+const MAX_PHOTO_EDGE = 2560;
+const WEBP_QUALITY = 88;
+const MAX_INPUT_PIXELS = 100 * 1000 * 1000;
+function unsupportedHeifDecoder(error) {
+  return /(?:heif|heic).*unsupported|unsupported.*(?:hevc|heif|heic)|no decoding plugin|not compiled.*(?:heif|heic)/i.test(error.message);
+}
+
+async function compressReportPhoto(file) {
+  const originalPath = file.path;
+  const outputPath = path.join(path.dirname(originalPath), path.basename(originalPath, path.extname(originalPath)) + '.webp');
+  const temporaryPath = outputPath + '.tmp';
+  let metadata;
+  try {
+    metadata = await sharp(originalPath, { limitInputPixels: MAX_INPUT_PIXELS }).metadata();
+  } catch (error) {
+    // Some libvips builds cannot decode HEIC/HEIF. Keep the uploaded photo
+    // available in that case; do not substitute a failed or empty conversion.
+    const ext = path.extname(originalPath).toLowerCase();
+    if (['.heic', '.heif'].includes(ext) && unsupportedHeifDecoder(error)) {
+      return { compressed: false, reason: 'unsupported_heif', originalBytes: file.size, bytes: file.size };
+    }
+    const invalid = new Error('Не удалось прочитать фото. Загрузите корректное изображение JPG, PNG или WEBP.');
+    invalid.status = 400;
+    throw invalid;
+  }
+  // Preserve animated images in full rather than losing all but the first frame.
+  if ((metadata.pages || 1) > 1) {
+    return { compressed: false, reason: 'animated', originalBytes: file.size, bytes: file.size };
+  }
+  const originalBytes = (await fs.stat(originalPath)).size;
+  try {
+    const result = await sharp(originalPath, { limitInputPixels: MAX_INPUT_PIXELS })
+      .rotate()
+      .resize({ width: MAX_PHOTO_EDGE, height: MAX_PHOTO_EDGE, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: WEBP_QUALITY, effort: 4 })
+      .toFile(temporaryPath);
+    if (result.size >= originalBytes) {
+      await fs.rm(temporaryPath, { force: true });
+      return { compressed: false, reason: 'already_small', originalBytes, bytes: originalBytes };
+    }
+    // A WebP input can have the same output name. Rename atomically over it.
+    await fs.rename(temporaryPath, outputPath);
+    if (originalPath !== outputPath) await fs.unlink(originalPath);
+    file.path = outputPath;
+    file.filename = path.basename(outputPath);
+    file.mimetype = 'image/webp';
+    file.size = result.size;
+    return { compressed: true, originalBytes, bytes: result.size };
+  } catch (error) {
+    await fs.rm(temporaryPath, { force: true }).catch(() => {});
+    if (outputPath !== originalPath) await fs.rm(outputPath, { force: true }).catch(() => {});
+    // HEIC metadata can be readable even when its HEVC decoder is unavailable.
+    if (metadata.format === 'heif' && unsupportedHeifDecoder(error)) {
+      return { compressed: false, reason: 'unsupported_heif', originalBytes, bytes: originalBytes };
+    }
+    throw error;
+  }
+}
+
+async function compressReportPhotos(files = []) {
+  const results = [];
+  // Process serially to bound memory usage for five large phone photographs.
+  for (const file of files) results.push(await compressReportPhoto(file));
+  return results;
+}
+
+module.exports = { compressReportPhoto, compressReportPhotos, MAX_PHOTO_EDGE, WEBP_QUALITY };

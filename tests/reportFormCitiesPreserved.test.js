@@ -82,7 +82,7 @@ test('public config, common-vending lookup and submission retain city names end 
     }
     const form = new FormData();
     for (const [key, value] of Object.entries({ city: 'Москва', fio: 'Иван', machineNumber: '77', category: 'NRP', online: 'Да' })) form.append(key, value);
-    form.append('photos', new Blob(['fake png'], { type: 'image/png' }), 'photo.png');
+    form.append('photos', new Blob([await require('sharp')({ create: { width: 64, height: 64, channels: 3, background: '#fff' } }).png().toBuffer()], { type: 'image/png' }), 'photo.png');
     const response = await fetch(base + '/api/public/report-form/submit', { method: 'POST', body: form });
     const submission = await response.json();
     assert.equal(response.status, 200, JSON.stringify(submission));

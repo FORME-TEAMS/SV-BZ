@@ -4,7 +4,8 @@
     "express": "^5.2.1",
     "json2csv": "^6.0.0-alpha.2",
     "multer": "^2.1.1",
-    "mysql2": "^3.15.1"
+    "mysql2": "^3.15.1",
+    "sharp": "^0.34.5"
   },
   "scripts": {
     "migrate:nrp-json": "node scripts/migrate-nrp-json-to-mysql.js",
@@ -24,6 +25,7 @@
     "status:city-roadmap:json": "node scripts/city-roadmap-status.js --json",
     "migrate:franchisees": "node scripts/migrate-franchisees.js",
     "test:franchisees": "node --test tests/franchisees.test.js tests/reportFormCitiesPreserved.test.js",
-    "test:polygon-map-priority": "node --test tests/polygonMapPriority.test.js"
+    "test:polygon-map-priority": "node --test tests/polygonMapPriority.test.js",
+    "test:report-photos": "node --test tests/reportPhotoService.test.js"
   }
 }
