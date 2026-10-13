@@ -1,3 +1,4 @@
+const { getVendingsIndex } = require('../services/vendingsIndexService');
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
@@ -37,7 +38,7 @@ function sendNrpError(res, error, fileName = '') {
 
 function nrpCityMeta(req, cityScope = [], query = {}) {
     const cityFilter = String(query.city || '').trim();
-    return cityMeta({ scope: cityScope, cityFilter, allCitiesLabel: 'Все города' });
+    return cityMeta({ scope: cityScope, cityFilter, allCitiesLabel: 'Все франшизы' });
 }
 
 
@@ -179,13 +180,13 @@ function stripImportDiagnostics(records = []) {
 async function denyNrpCity(req, res, city, displayNumber = '') {
     recordCityScopeDenied({ module: 'nrp', route: req.route?.path || req.path || req.originalUrl || 'unknown', city, user: currentLogin(req) });
     await logAudit({ entityType: 'security', entityId: displayNumber || 'nrp_city_scope', action: 'city_scope_denied', createdBy: currentLogin(req), after: { module: 'nrp', city, displayNumber } });
-    return res.status(403).json({ error: 'Нет доступа к городу NRP' });
+    return res.status(403).json({ error: 'Нет доступа к франшизе NRP' });
 }
 
 function scopedCityFilter(req) {
     const requestedCity = String(req.query.city || '').trim();
     if (!requestedCity) return cityScopeForQuery(req.authUser);
-    if (canAccessCity(req.authUser, requestedCity)) return [requestedCity];
+    if (canAccessCity(req.authUser, requestedCity)) return [cityKey(requestedCity)];
     recordCityScopeDenied({ module: 'nrp', route: req.route?.path || req.path || req.originalUrl || 'unknown', city: requestedCity, user: currentLogin(req) });
     return null;
 }
@@ -194,25 +195,15 @@ function scopedCityFilter(req) {
 function readOnlineVendingStatuses() {
     const selected = pickLatestVendingsFile(path.join(process.cwd(), 'data'));
     if (!selected || !fs.existsSync(selected.fullPath)) return { statuses: new Map(), source: 'missing', fileName: 'data/vendings*.csv' };
-    const parsed = parseCsvFile(selected.fullPath, { headers: false });
-    const rows = parsed.rows || [];
-    const firstValues = rows[0]?.values || [];
-    const normalizedHeader = firstValues.map((value) => String(value || '').trim().toLowerCase());
-    const hasHeader = normalizedHeader.includes('displaynumber') || normalizedHeader.includes('status');
-    const displayIndex = normalizedHeader.indexOf('displaynumber') >= 0 ? normalizedHeader.indexOf('displaynumber') : 2;
-    const statusIndex = normalizedHeader.indexOf('status') >= 0 ? normalizedHeader.indexOf('status') : 8;
     const statuses = new Map();
-    rows.slice(hasHeader ? 1 : 0).forEach((row) => {
-        const values = row.values || [];
-        const displayNumber = String(values[displayIndex] || '').trim();
-        const status = String(values[statusIndex] || '').trim().toLowerCase();
-        if (displayNumber) statuses.set(displayNumber, status);
+    getVendingsIndex(path.join(process.cwd(), 'data')).rows.forEach((row) => {
+        if (row.displayNumber && row.franchiseeId) statuses.set(row.franchiseeId + ':' + row.displayNumber, row.status);
     });
     return { statuses, source: `data/${selected.name}`, fileName: selected.name };
 }
 
 function withOnlineStatus(records, onlineStatuses) {
-    return (records || []).map((record) => ({ ...record, onlineStatus: onlineStatuses.get(String(record.displayNumber || '').trim()) || '' }));
+    return (records || []).map((record) => ({ ...record, onlineStatus: onlineStatuses.get(cityKey(record.franchiseeId || record.city) + ':' + String(record.displayNumber || '').trim()) || '' }));
 }
 
 function onlineOnly(records, onlineStatuses) {
@@ -261,7 +252,7 @@ router.get('/', async (req, res) => {
     try {
         const storage = await nrpRepository.getStorageStatus();
         const cityScope = scopedCityFilter(req);
-        if (cityScope === null) return res.status(403).json({ error: 'Нет доступа к городу NRP' });
+        if (cityScope === null) return res.status(403).json({ error: 'Нет доступа к франшизе NRP' });
         const requestTab = String(req.query.tab || 'tracker').trim();
         if (requestTab === 'online') {
             const online = readOnlineVendingStatuses();
@@ -288,7 +279,7 @@ router.get('/', async (req, res) => {
 router.get('/creators', async (req, res) => {
     try {
         const cityScope = scopedCityFilter(req);
-        if (cityScope === null) return res.status(403).json({ error: 'Нет доступа к городу NRP' });
+        if (cityScope === null) return res.status(403).json({ error: 'Нет доступа к франшизе NRP' });
         const creators = await nrpRepository.listCreators({ cityScope });
         res.json({ creators });
     } catch (error) {
@@ -358,7 +349,7 @@ router.post('/', async (req, res) => {
             return res.status(400).json({ error: 'Некорректные данные', errors: mapValidationErrors(validation.errors) });
         }
         const normalizedBody = { ...(req.body || {}), ...(validation.payload || {}) };
-        if (!canAccessCity(req.authUser, normalizedBody.city || 'Москва')) return denyNrpCity(req, res, normalizedBody.city || 'Москва', normalizedBody.displayNumber || '');
+        if (!canAccessCity(req.authUser, normalizedBody.city || '76663cd1-710b-490f-aabc-997660fee3f7')) return denyNrpCity(req, res, normalizedBody.city || '76663cd1-710b-490f-aabc-997660fee3f7', normalizedBody.displayNumber || '');
         const record = await nrpRepository.createRecord({ ...normalizedBody, createdBy: currentLogin(req) });
         await logAudit({ entityType: 'nrp', entityId: record.displayNumber, action: 'create', createdBy: currentLogin(req), after: record });
         res.json({ success: true, record, version: record.version });
@@ -487,11 +478,11 @@ router.post('/upload', upload.single('file'), async (req, res) => timeAsyncOpera
         const parsedWithDiagnostics = annotateImportRecordsForCityScope(parseFlexibleBuffer(req.file.buffer), req);
         const cityWarnings = nrpCityWarnings(parsedWithDiagnostics);
         if (cityWarnings.unknownCity > 0) {
-            return res.status(400).json({ error: 'В файле есть строки с неизвестным городом', cityWarnings });
+            return res.status(400).json({ error: 'В файле есть строки с неизвестным франшизой', cityWarnings });
         }
         if (cityWarnings.forbiddenCity > 0) {
             recordCityScopeDenied({ module: 'nrp', route: '/upload', city: cityWarnings.forbiddenRows[0]?.city || 'unknown', user: login });
-            return res.status(403).json({ error: 'В файле есть строки с недоступным городом', cityWarnings });
+            return res.status(403).json({ error: 'В файле есть строки с недоступным франшизой', cityWarnings });
         }
         const parsed = stripImportDiagnostics(parsedWithDiagnostics);
         if (!parsed.length) {
@@ -532,7 +523,7 @@ router.get('/download', async (req, res) => {
     try {
         const requestTab = String(req.query.tab || 'all').trim();
         const cityScope = scopedCityFilter(req);
-        if (cityScope === null) return res.status(403).json({ error: 'Нет доступа к городу NRP' });
+        if (cityScope === null) return res.status(403).json({ error: 'Нет доступа к франшизе NRP' });
         let filtered = await nrpRepository.listForExport({ tab: requestTab === 'online' ? 'all' : requestTab, query: req.query.q || req.query.search, cityScope, createdBy: req.query.createdBy, category: req.query.category });
         if (requestTab === 'online') filtered = onlineOnly(filtered, readOnlineVendingStatuses().statuses);
         const cityMeta = nrpCityMeta(req, cityScope, req.query);
@@ -571,3 +562,4 @@ router.get('/check-db', async (req, res) => {
 });
 
 module.exports = router;
+

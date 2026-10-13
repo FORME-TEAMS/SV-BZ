@@ -1,4 +1,4 @@
-    const salaryState = { currentFile: null, currentReportData: null, expandedRows: new Set(), cityScopeLabel: 'Все города' };
+    const salaryState = { currentFile: null, currentReportData: null, expandedRows: new Set(), cityScopeLabel: 'Все франшизы' };
     // Общие функции
     function openTelegram() {
         window.open('https://t.me/llifegoldll', '_blank');
@@ -133,18 +133,18 @@
     }
 
     function cityScopeBadgeHtml(scopeLabel, details = '') {
-        return `<span class="finance-city-scope-badge">Применённый cityScope: ${escapeHtml(scopeLabel)}${details}</span>`;
+        return `<span class="finance-city-scope-badge">Применённые франшизы: ${escapeHtml(scopeLabel)}${details}</span>`;
     }
 
     function salaryCityLabel(city = '') {
-        return city ? city : 'все доступные города';
+        return city ? city : 'все доступные франшизы';
     }
 
     function renderSalaryCityPreviewHtml(city = '', fileType = '', file = salaryState.currentFile) {
         const fileText = file?.name ? ` · файл: ${escapeHtml(file.name)}` : ' · файл ещё не выбран';
         const typeText = fileType ? ` · тип: ${escapeHtml(fileType)}` : '';
         const cityText = ` · предварительный фильтр: ${escapeHtml(salaryCityLabel(city))}`;
-        return `<div class="salary-city-preview-note">${cityScopeBadgeHtml(salaryState.cityScopeLabel || 'Все города', cityText + typeText + fileText)}</div>`;
+        return `<div class="salary-city-preview-note">${cityScopeBadgeHtml(salaryState.cityScopeLabel || 'Все франшизы', cityText + typeText + fileText)}</div>`;
     }
 
     function renderSalaryCityPreview(targetId, citySelect, fileTypeSelect) {
@@ -163,9 +163,9 @@
             if (!window.apiClient?.json) return;
             const data = await window.apiClient.json('/api/me');
             const scope = Array.isArray(data?.user?.cityScope) ? data.user.cityScope.filter(Boolean) : [];
-            salaryState.cityScopeLabel = scope.length ? scope.join(', ') : 'Все города';
+            salaryState.cityScopeLabel = scope.length ? scope.join(', ') : 'Все франшизы';
         } catch (_) {
-            salaryState.cityScopeLabel = 'Все города';
+            salaryState.cityScopeLabel = 'Все франшизы';
         } finally {
             renderSalaryCityPreviewForAll();
         }
@@ -173,8 +173,8 @@
 
     function renderCityStats(data) {
         const cityStats = data?.cityStats || {};
-        const scope = data?.cityScopeLabel || (Array.isArray(data?.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : 'Все города');
-        const cityFilter = data?.cityFilter ? ` · фильтр: ${escapeHtml(data.cityFilter)}` : '';
+        const scope = data?.cityScopeLabel || (Array.isArray(data?.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : 'Все франшизы');
+        const cityFilter = data?.cityFilter ? ` · фильтр: ${escapeHtml(window.Franchisees.label(data.cityFilter))}` : '';
         const filtered = Number(cityStats.filteredByCity || 0);
         const unknown = Number(cityStats.unknownCity || 0);
         const duplicates = Number(cityStats.duplicateSkipped || 0);
@@ -183,7 +183,7 @@
         const fraudTotal = Number(fraud.total || 0);
         const fraudMachineCount = Number(fraud.machineCount || 0);
         const fraudDetails = fraudTotal ? ` · фрод < ${Number(fraud.windowMinutes || 5)} мин: ${fraudTotal} задач / ${fraudMachineCount} аппаратов` : '';
-        const details = `${cityFilter}${filtered ? ` · пропущено по другим городам: ${filtered}` : ''}${unknown ? ` · без города: ${unknown}` : ''}${duplicates ? ` · удалено по таймингу ≤ ${duplicateWindow} мин: ${duplicates}` : ''}${fraudDetails}`;
+        const details = `${cityFilter}${filtered ? ` · пропущено по другим франшизам: ${filtered}` : ''}${unknown ? ` · без франшизы: ${unknown}` : ''}${duplicates ? ` · удалено по таймингу ≤ ${duplicateWindow} мин: ${duplicates}` : ''}${fraudDetails}`;
         return `<div class="salary-source-info finance-city-scope-muted">${cityScopeBadgeHtml(scope, details)}</div>`;
     }
 
@@ -484,3 +484,4 @@
             if (mobileOverlay) mobileOverlay.classList.remove('open');
         }
     });
+

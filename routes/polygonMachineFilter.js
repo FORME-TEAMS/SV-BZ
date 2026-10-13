@@ -1,3 +1,4 @@
+const { franchiseeName } = require('../services/franchiseDirectory');
 const express = require('express');
 const multer = require('multer');
 const { buildPolygonMachineFilter, listPolygonFiles } = require('../services/polygonMachineFilterService');
@@ -14,10 +15,10 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 
 
 function requestedCity(req) {
   const scope = cityScopeForQuery(req.authUser);
-  const city = resolveCity(req.query.city || req.body?.city || scope[0] || 'Москва');
+  const city = resolveCity(req.query.city || req.body?.city || scope[0] || '76663cd1-710b-490f-aabc-997660fee3f7');
   if (!canAccessCity(req.authUser, city)) {
     recordCityScopeDenied({ module: 'polygon-machine-filter', route: req.route?.path || req.path || req.originalUrl || 'unknown', city, user: req.authUser?.login || req.authUser?.username || '' });
-    const error = new Error('Нет доступа к выбранному городу');
+    const error = new Error('Нет доступа к выбранной франшизе');
     error.status = 403;
     throw error;
   }
@@ -25,7 +26,7 @@ function requestedCity(req) {
 }
 
 function cityScopeLabel(scope = []) {
-  return Array.isArray(scope) && scope.length ? scope.join(', ') : 'Все города';
+  return Array.isArray(scope) && scope.length ? scope.map(franchiseeName).join(', ') : 'Все франшизы';
 }
 
 function polygonMachineFilterCityMeta(req, city = '') {
@@ -65,3 +66,4 @@ router.post('/filter', upload.single('file'), async (req, res) => {
 });
 
 module.exports = router;
+

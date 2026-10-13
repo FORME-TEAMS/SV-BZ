@@ -268,7 +268,7 @@ function recordValues(record) {
     r.displayNumber,
     r.placeName || '',
     r.address || '',
-    r.city || 'Москва',
+    r.city || '76663cd1-710b-490f-aabc-997660fee3f7',
     r.vendingType || '',
     r.cellsTotal || '',
     r.lastDisconnection || '',
@@ -473,3 +473,4 @@ module.exports = {
   MAX_NRP_PAGE_SIZE,
   getStorageStatus
 };
+

@@ -80,7 +80,7 @@ function cityScopeDeniedDiagnostics(cityName = '') {
 
 function cityDiagnostics(req, identifier = '') {
   const city = cityByIdentifier(req, identifier);
-  if (!city) throw new Error('Город не найден');
+  if (!city) throw new Error('Франшиза не найден');
   const dataRoot = req.app.locals.polygonStatsDataDir;
   const dataDir = path.join(dataRoot, city.folderCode);
   const polygonsDir = adminCityPolygonDir(dataRoot, req.app.locals.polygonStatsPolygonsDir, city.name);
@@ -91,8 +91,8 @@ function cityDiagnostics(req, identifier = '') {
     ? fs.readdirSync(polygonsDir).filter((name) => /\.geojson$/i.test(name)).sort((a, b) => a.localeCompare(b, 'ru'))
     : [];
   const warnings = [];
-  if (!fs.existsSync(dataDir)) warnings.push('Папка данных города ещё не создана');
-  if (!polygonFiles.length) warnings.push('Нет GeoJSON-полигонов для города');
+  if (!fs.existsSync(dataDir)) warnings.push('Папка данных франшизы ещё не создана');
+  if (!polygonFiles.length) warnings.push('Нет GeoJSON-полигонов для франшизы');
   if (!vendingsFiles.length) warnings.push('Единый vendings.csv не найден в data');
   return {
     city,
@@ -343,3 +343,4 @@ router.get('/audit', async (req, res) => {
 });
 
 module.exports = router;
+

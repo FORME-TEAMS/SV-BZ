@@ -67,7 +67,7 @@
 
   function defaultCity(cities = []) {
     const cleanCities = (Array.isArray(cities) ? cities : []).map((city) => String(city || '').trim()).filter(Boolean);
-    return cleanCities.find((city) => city.toLowerCase() === 'москва') || cleanCities[0] || 'Москва';
+    return cleanCities.find((city) => city.toLowerCase() === 'москва') || cleanCities[0] || '76663cd1-710b-490f-aabc-997660fee3f7';
   }
   function isDefaultPolygonForCity(polygon, city) {
     const name = String(polygon || '').toLowerCase();
@@ -86,7 +86,7 @@
     const cities = Array.isArray(meta.cities) ? meta.cities.map((city) => String(city || '').trim()).filter(Boolean) : [];
     const selectedCity = defaultCity(cities);
     if (citySelect) {
-      citySelect.innerHTML = cities.map((city) => option(city, city, city === selectedCity)).join('') || option(selectedCity, selectedCity, true);
+      citySelect.innerHTML = cities.map((city) => option(city, window.Franchisees.label(city), city === selectedCity)).join('') || option(selectedCity, window.Franchisees.label(selectedCity), true);
       citySelect.value = selectedCity;
     }
     await refreshPolygonsForCity(selectedCity);
@@ -138,7 +138,7 @@
     const hiddenText = isMarkerState
       ? `исходных: ${fmt(data.mapInfo?.sourceRows ?? data.stats?.total ?? 0)}, после дублей: ${fmt(data.mapInfo?.afterDuplicates ?? 0)}, убрано по заявкам: ${fmt(data.mapInfo?.removedByReportForm || 0)}, дублей: ${fmt(data.mapInfo?.removedDuplicates || 0)}`
       : `скрыто NRP: ${fmt(data.mapInfo?.hiddenInNrp ?? data.excludedNrpCount)}, <24ч: ${fmt(data.mapInfo?.offlineUnder24h || 0)}`;
-    setStatus(`Готово: ${fmt(data.count)} ${filterText}, город: ${data.city || city || '—'}, полигон: ${data.selectedPolygon || 'Корецкий'}, файл: ${data.vendingsFile || 'vendings.csv'}, ${hiddenText}${cacheText}`, 'success');
+    setStatus(`Готово: ${fmt(data.count)} ${filterText}, франшиза: ${data.city || city || '—'}, полигон: ${data.selectedPolygon || 'Корецкий'}, файл: ${data.vendingsFile || 'vendings.csv'}, ${hiddenText}${cacheText}`, 'success');
   }
   byId('publicPolygonMapState')?.addEventListener('change', () => loadMap().catch((error) => setStatus(error.message, 'error')));
   byId('publicPolygonMapPolygon')?.addEventListener('change', () => loadMap().catch((error) => setStatus(error.message, 'error')));
@@ -146,3 +146,4 @@
   byId('publicPolygonMapRefresh')?.addEventListener('click', () => loadMap().catch((error) => setStatus(error.message, 'error')));
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => loadMap().catch((error) => setStatus(error.message, 'error'))); else loadMap().catch((error) => setStatus(error.message, 'error'));
 })();
+

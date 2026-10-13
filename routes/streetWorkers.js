@@ -1,3 +1,4 @@
+const { franchiseeName } = require('../services/franchiseDirectory');
 const express = require('express');
 const { getPool } = require('../services/db');
 const { cityScopeForQuery, canAccessCity } = require('../services/authService');
@@ -8,7 +9,7 @@ const { recordCityScopeDenied } = require('../services/observability');
 
 const router = express.Router();
 
-function cityScopeLabel(scope = []) { return Array.isArray(scope) && scope.length ? scope.join(', ') : 'Все города'; }
+function cityScopeLabel(scope = []) { return Array.isArray(scope) && scope.length ? scope.map(franchiseeName).join(', ') : 'Все франшизы'; }
 function allowedCity(req, rawCity = req.query.city || req.body?.city || '') {
   const scope = cityScopeForQuery(req.authUser);
   const city = resolveCity(rawCity || scope[0] || DEFAULT_CITY);
@@ -19,7 +20,7 @@ function allowedCity(req, rawCity = req.query.city || req.body?.city || '') {
       city,
       user: req.authUser?.login || req.authUser?.username || ''
     });
-    const error = new Error('Нет доступа к выбранному городу');
+    const error = new Error('Нет доступа к выбранной франшизе');
     error.status = 403;
     throw error;
   }
@@ -98,3 +99,4 @@ router.delete('/machines/:displayNumber', async (req, res) => {
 });
 
 module.exports = router;
+

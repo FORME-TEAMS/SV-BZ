@@ -26,13 +26,13 @@
   let yandexPolygonStatsMap = null;
   let currentCity = '';
   let availableCities = [];
-  let polygonStatsCityMeta = { cityScopeLabel: 'Все доступные города', cityFilter: '' };
+  let polygonStatsCityMeta = { cityScopeLabel: 'Все доступные франшизы', cityFilter: '' };
   const normalize = (value) => String(value || '').trim().toLowerCase();
   const polygonLabel = (value) => String(value || '').replace(/\.geojson$/i, '');
   function updatePolygonStatsCityMeta(data = {}) {
     polygonStatsCityMeta = {
       cityScope: Array.isArray(data.cityScope) ? data.cityScope : (data.city ? [data.city] : []),
-      cityScopeLabel: data.cityScopeLabel || data.cityLabel || data.city || 'Все доступные города',
+      cityScopeLabel: data.cityScopeLabel || data.cityLabel || data.city || 'Все доступные франшизы',
       cityFilter: data.cityFilter || data.city || currentCity || ''
     };
   }
@@ -926,7 +926,7 @@
     renderMachineMap();
     applyMachineFilters();
     const stats = currentSummary.stats || {};
-    setStatus(`Готово: ${fmt(stats.total)} аппаратов, город ${currentSummary.cityLabel || currentSummary.city || currentCity || 'Все доступные города'}, файл ${currentSummary.vendingsFile || '—'}, сохранённых срезов: ${fmt(currentHistory.length)}`, 'success');
+    setStatus(`Готово: ${fmt(stats.total)} аппаратов, город ${currentSummary.cityLabel || currentSummary.city || currentCity || 'Все доступные франшизы'}, файл ${currentSummary.vendingsFile || '—'}, сохранённых срезов: ${fmt(currentHistory.length)}`, 'success');
   }
 
   function cityQuery() {
@@ -945,7 +945,7 @@
     const cityField = byId('polygonStatsCityField');
     if (citySelect && cityField) {
       cityField.hidden = availableCities.length <= 1;
-      citySelect.innerHTML = '<option value="">Все доступные города</option>' + availableCities.map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(city)}</option>`).join('');
+      citySelect.innerHTML = '<option value="">Все доступные франшизы</option>' + availableCities.map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(window.Franchisees.label(city))}</option>`).join('');
       citySelect.value = availableCities.includes(currentCity) ? currentCity : '';
       currentCity = citySelect.value;
     }
@@ -1063,3 +1063,4 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initPolygonStats); else initPolygonStats();
 })();
+

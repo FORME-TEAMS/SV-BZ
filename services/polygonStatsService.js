@@ -1,3 +1,4 @@
+const { franchiseeName, resolveFranchiseeId, franchiseeIdForDataDir } = require('./franchiseDirectory');
 const fs = require('fs');
 const path = require('path');
 const { parseCsvFile, csvEscape } = require('./csvService');
@@ -21,13 +22,13 @@ const EXCLUDED_VENDING_TYPES = ['ldx', 'nas_rus'];
 const EXCLUDED_TAXI_KEYWORDS = ['такси', 'taxi'];
 const EXCLUDED_AVAILABILITY_KEYWORDS = ['вэб арена', 'veb arena', 'web arena'];
 const EXCLUDED_STATS_LOCATION_KEYWORDS = ['ммнкц им с п боткина', 'московский многопрофильный научно клинический центр им с п боткина', 'семья мерман', 'синергия сокол', 'зарядная станция для курьеров'];
-const NRP_COMMERCE_FRANCHISEE = 'нрп коммерция';
+const NRP_COMMERCE_FRANCHISEE_IDS = new Set(String(process.env.NRP_COMMERCE_FRANCHISEE_IDS || '').split(',').map(resolveFranchiseeId).filter(Boolean));
 const VENDINGS_PARSE_CACHE_LIMIT = Number(process.env.POLYGON_STATS_VENDINGS_PARSE_CACHE_LIMIT || 6);
 const vendingsParseCache = new Map();
 
 
 function polygonStatsCityCode(city = '') {
-  return cityFolderCode(resolveCity(city || 'Москва'));
+  return cityFolderCode(resolveCity(city || '76663cd1-710b-490f-aabc-997660fee3f7'));
 }
 
 function resolveCityDataDir(dataDir = DEFAULT_DATA_DIR, city = '') {
@@ -51,7 +52,9 @@ function normalizeText(value) {
 }
 
 function normalizeNumber(value) {
-  const parsed = Number(String(value || '').trim().replace(',', '.'));
+  const raw = String(value ?? '').trim().replace(',', '.');
+  if (!raw) return Number.NaN;
+  const parsed = Number(raw);
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
@@ -137,7 +140,7 @@ function offlineInfo(status, disconnectionsValue, now = new Date()) {
 }
 
 function findHeaderIndex(headers, patterns, fallback = -1) {
-  const normalized = (headers || []).map((value) => normalizeText(value).toLowerCase());
+  const normalized = (headers || []).map((value) => normalizeText(value).toLowerCase().replace(/_/g, ''));
   const idx = normalized.findIndex((value) => patterns.some((pattern) => pattern.test(value)));
   return idx >= 0 ? idx : fallback;
 }
@@ -330,7 +333,7 @@ function isStatsExcludedLocation(machine) {
 }
 
 function isNrpCommerceMachine(row = {}) {
-  return String(row.franchiseeName || '').trim().toLowerCase() === NRP_COMMERCE_FRANCHISEE;
+  return NRP_COMMERCE_FRANCHISEE_IDS.has(resolveFranchiseeId(row.franchiseeId));
 }
 
 function isExcludedMachine(machine) {
@@ -363,8 +366,8 @@ function rememberVendingsParseCache(key, rows) {
   return rows;
 }
 
-function parseVendingsForPolygonStats(filePath, { now = new Date(), includeRawValues = false, cache = true } = {}) {
-  const cacheKey = vendingsParseCacheKey(filePath, { includeRawValues });
+function parseVendingsForPolygonStats(filePath, { now = new Date(), includeRawValues = false, cache = true, franchiseeId = '' } = {}) {
+  const cacheKey = vendingsParseCacheKey(filePath, { includeRawValues }) + ':' + resolveFranchiseeId(franchiseeId);
   if (cache && vendingsParseCache.has(cacheKey)) {
     const cached = vendingsParseCache.get(cacheKey);
     vendingsParseCache.delete(cacheKey);
@@ -373,25 +376,28 @@ function parseVendingsForPolygonStats(filePath, { now = new Date(), includeRawVa
   }
   const parsed = parseCsvFile(filePath, { headers: true });
   const headers = parsed.headers || [];
+  const franchiseeIdIdx = findHeaderIndex(headers, [/^franchiseeid$/], -1);
+  const idIdx = findHeaderIndex(headers, [/^id$/], -1);
+  const locationIdIdx = findHeaderIndex(headers, [/^locationid$/], -1);
+  const deletedAtIdx = findHeaderIndex(headers, [/^deletedat$/], -1);
   const rows = parsed.rows || [];
-  const displayIdx = findHeaderIndex(headers, [/displaynumber/, /display_number/, /номер.*аппарат/, /^id.*вендинг/, /^machine/], 2);
-  const placeIdx = findHeaderIndex(headers, [/^placename$/, /place_name/, /location.*name/, /локац/, /назван/], 1);
+  const displayIdx = findHeaderIndex(headers, [/displaynumber/, /display_number/, /номер.*аппарат/, /^id.*вендинг/, /^machine/], -1);
+  const placeIdx = findHeaderIndex(headers, [/^placename$/, /place_name/, /location.*name/, /локац/, /назван/], -1);
   const addressIdx = findHeaderIndex(headers, [/^address$/, /адрес/, /location.*address/], -1);
   const nameIdx = findHeaderIndex(headers, [/^name$/, /^title$/, /display.*name/, /machine.*name/, /название/], -1);
   const vendingTypeIdx = findHeaderIndex(headers, [/^vendingtype$/, /vending_type/, /тип.*вендинг/, /тип.*аппарат/], -1);
-  const statusIdx = findHeaderIndex(headers, [/^status$/, /статус/], 8);
-  const latIdx = findHeaderIndex(headers, [/locationlatitude/, /latitude/, /широт/], 20);
-  const lonIdx = findHeaderIndex(headers, [/locationlongitude/, /longitude/, /долгот/], 21);
-  const totalIdx = findHeaderIndex(headers, [/cellstotal/, /cells total/, /всего.*ячеек/, /total.*cell/], 4);
-  const freeIdx = findHeaderIndex(headers, [/freecellscount/, /free cells count/, /пуст.*ячеек/, /свободн.*ячеек/, /free.*cell/], 5);
+  const statusIdx = findHeaderIndex(headers, [/^status$/, /статус/], -1);
+  const latIdx = findHeaderIndex(headers, [/locationlatitude/, /latitude/, /широт/], -1);
+  const lonIdx = findHeaderIndex(headers, [/locationlongitude/, /longitude/, /долгот/], -1);
+  const totalIdx = findHeaderIndex(headers, [/^cellstotal$/, /cells total/, /всего.*ячеек/, /total.*cell/], -1);
+  const freeIdx = findHeaderIndex(headers, [/freecellscount/, /free cells count/, /пуст.*ячеек/, /свободн.*ячеек/, /free.*cell/], -1);
   const dustIdx = findHeaderIndex(headers, [/запыл/, /dust/, /fill.*percent/, /filled.*percent/, /occupancy.*percent/, /процент.*заполн/], -1);
   const disconnectionsIdx = findHeaderIndex(headers, [/^disconnections$/, /отключ/, /disconnect/], -1);
   const openTimeIdx = findHeaderIndex(headers, [/locationopentime/, /open.*time/, /время.*откры/, /открыт.*с/], -1);
   const closeTimeIdx = findHeaderIndex(headers, [/locationclosetime/, /close.*time/, /время.*закры/, /закрыт.*в|до/], -1);
   const hiddenIdx = findHeaderIndex(headers, [/^hidden$/, /скрыт/], -1);
-  const franchiseeIdx = findHeaderIndex(headers, [/^franchiseename$/, /franchisee.*name/, /франчайз/, /партнер/], -1);
 
-  const mappedRows = rows.map((row) => {
+  const mappedRows = rows.filter((row) => !normalizeText(row.values?.[deletedAtIdx]) && (!franchiseeId || resolveFranchiseeId(row.values?.[franchiseeIdIdx]) === resolveFranchiseeId(franchiseeId))).map((row) => {
     const cells = row.values || [];
     const totalCells = normalizeNumber(cells[totalIdx]);
     const freeCells = normalizeNumber(cells[freeIdx]);
@@ -402,11 +408,15 @@ function parseVendingsForPolygonStats(filePath, { now = new Date(), includeRawVa
       rawText: [cells[displayIdx], cells[placeIdx], cells[addressIdx], cells[nameIdx], cells[vendingTypeIdx]].map(normalizeText).filter(Boolean).join(' '),
       rawValues: includeRawValues ? headers.map((_, index) => normalizeText(cells[index])) : undefined,
       displayNumber: normalizeText(cells[displayIdx]),
+      id: normalizeText(cells[idIdx]),
+      locationId: normalizeText(cells[locationIdIdx]),
+      franchiseeId: resolveFranchiseeId(cells[franchiseeIdIdx]),
+      deletedAt: normalizeText(cells[deletedAtIdx]),
       placeName: normalizeText(cells[placeIdx]),
       address: addressIdx >= 0 ? normalizeText(cells[addressIdx]) : '',
       name: nameIdx >= 0 && nameIdx !== placeIdx ? normalizeText(cells[nameIdx]) : '',
       vendingType: vendingTypeIdx >= 0 ? normalizeText(cells[vendingTypeIdx]) : '',
-      franchiseeName: franchiseeIdx >= 0 ? normalizeText(cells[franchiseeIdx]) : '',
+      franchiseeName: franchiseeName(cells[franchiseeIdIdx]),
       locationOpenTime: openTimeIdx >= 0 ? normalizeText(cells[openTimeIdx]) : '',
       locationCloseTime: closeTimeIdx >= 0 ? normalizeText(cells[closeTimeIdx]) : '',
       status,
@@ -446,7 +456,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   const sourceDataDir = dataDir;
   dataDir = resolveCityDataDir(dataDir, city);
   polygonsDir = resolveCityPolygonsDir(polygonsDir, dataDir, city);
-  const resolvedCity = resolveCity(city || 'Москва');
+  const resolvedCity = resolveCity(city || '76663cd1-710b-490f-aabc-997660fee3f7');
   const vendings = pickVendingsFile(dataDir);
   if (!vendings || !fs.existsSync(vendings.fullPath)) throw new Error('Файл vendings*.csv не найден в /data');
   const selectedPolygon = readPolygon(polygon, polygonsDir);
@@ -454,6 +464,11 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   const polygonNames = listPolygonFiles(polygonsDir);
   const allPolygons = polygonNames.map((name) => readPolygon(name, polygonsDir)).filter(Boolean);
   const rows = applyNrpNotRespondingScope(getVendingsIndex(resolveVendingsDataDir(dataDir), { now }).rows, nrpDisplayNumbers, now);
+  if (rows.length && !rows.some((row) => Number.isFinite(row.lat) && Number.isFinite(row.lon))) {
+    const error = new Error('В vending нет координат. Для статистики полигонов нужен источник координат по location_id.');
+    error.status = 422;
+    throw error;
+  }
   const rowInStatsScope = (row) => {
     if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) return false;
     if (selectedPolygon) return pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry);
@@ -644,13 +659,13 @@ function excludedMachineEntries({ rows = [], selectedPolygon = null } = {}) {
 function buildExcludedMachinesExport({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', now = new Date(), nrpDisplayNumbers = null } = {}) {
   dataDir = resolveCityDataDir(dataDir, city);
   polygonsDir = resolveCityPolygonsDir(polygonsDir, dataDir, city);
-  const resolvedCity = resolveCity(city || 'Москва');
+  const resolvedCity = resolveCity(city || '76663cd1-710b-490f-aabc-997660fee3f7');
   const vendings = pickVendingsFile(dataDir);
   if (!vendings || !fs.existsSync(vendings.fullPath)) throw new Error('Файл vendings*.csv не найден в /data');
   const selectedPolygon = readPolygon(polygon, polygonsDir);
   if (polygon && !selectedPolygon) throw new Error('Полигон не найден');
   const parsed = parseCsvFile(vendings.fullPath, { headers: true });
-  const sourceRows = applyNrpNotRespondingScope(parseVendingsForPolygonStats(vendings.fullPath, { now, includeRawValues: true, cache: false }), nrpDisplayNumbers, now);
+  const sourceRows = applyNrpNotRespondingScope(parseVendingsForPolygonStats(vendings.fullPath, { now, includeRawValues: true, cache: false, franchiseeId: resolvedCity }), nrpDisplayNumbers, now);
   const entries = excludedMachineEntries({ rows: sourceRows, selectedPolygon });
   const extraHeaders = ['nrpInDb', 'offlineDurationHours', 'availabilityImpact', 'publicMapVisibility'];
   const headers = ['applied_city_scope', 'applied_city_filter', 'excluded_reason', ...extraHeaders, ...parsed.headers];
@@ -780,7 +795,7 @@ function buildPolygonStatsMonthlyAverageFromJson({ month = '', historyPath = DEF
     (snapshot.polygons || []).forEach((item) => rows.push({ polygon: item.polygon || '', label: item.label || item.polygon || 'Все полигоны', stats: item.stats }));
   });
   const average = buildMonthlyAverageFromRows(rows, targetMonth, generatedAt);
-  average.city = resolveCity(city || 'Москва');
+  average.city = resolveCity(city || '76663cd1-710b-490f-aabc-997660fee3f7');
   average.cityCode = polygonStatsCityCode(average.city);
   return average;
 }
@@ -841,7 +856,7 @@ function cloneStatsOnly(stats) {
 function buildPolygonStatsSnapshot({ dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', capturedAt = new Date() } = {}) {
   dataDir = resolveCityDataDir(dataDir, city);
   polygonsDir = resolveCityPolygonsDir(polygonsDir, dataDir, city);
-  const resolvedCity = resolveCity(city || 'Москва');
+  const resolvedCity = resolveCity(city || '76663cd1-710b-490f-aabc-997660fee3f7');
   const captureDate = capturedAt instanceof Date ? capturedAt : new Date(capturedAt);
   const polygonFiles = listPolygonFiles(polygonsDir);
   const aggregate = buildPolygonStats({ dataDir, polygonsDir, city: resolvedCity, includeMachines: false });
@@ -926,12 +941,12 @@ async function ensurePolygonStatsSnapshotsTable(pool) {
     stats_json JSON NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    city VARCHAR(255) NOT NULL DEFAULT 'Москва',
+    city VARCHAR(255) NOT NULL DEFAULT '76663cd1-710b-490f-aabc-997660fee3f7',
     UNIQUE KEY uniq_polygon_stats_snapshot_city (city, snapshot_date, polygon),
     INDEX idx_polygon_stats_city_polygon_date (city, polygon, snapshot_date)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`);
   const [cityColumns] = await pool.query("SHOW COLUMNS FROM polygon_stats_snapshots LIKE 'city'");
-  if (!cityColumns.length) await pool.query("ALTER TABLE polygon_stats_snapshots ADD COLUMN city VARCHAR(255) NOT NULL DEFAULT 'Москва' AFTER id");
+  if (!cityColumns.length) await pool.query("ALTER TABLE polygon_stats_snapshots ADD COLUMN city VARCHAR(255) NOT NULL DEFAULT '76663cd1-710b-490f-aabc-997660fee3f7' AFTER id");
 }
 
 async function writePolygonStatsSnapshotToDb(snapshot) {
@@ -948,7 +963,7 @@ async function writePolygonStatsSnapshotToDb(snapshot) {
         captured_at = VALUES(captured_at),
         vendings_file = VALUES(vendings_file),
         stats_json = VALUES(stats_json)`, [
-      snapshot.city || 'Москва',
+      snapshot.city || '76663cd1-710b-490f-aabc-997660fee3f7',
       snapshot.snapshotDate,
       item.polygon || '',
       item.label || item.polygon || 'Все полигоны',
@@ -969,7 +984,7 @@ async function readPolygonStatsHistoryFromDb({ polygon = '', city = '', limit = 
     FROM polygon_stats_snapshots
     WHERE city = ? AND polygon = ?
     ORDER BY snapshot_date DESC
-    LIMIT ?`, [resolveCity(city || 'Москва'), String(polygon || ''), safeLimit]);
+    LIMIT ?`, [resolveCity(city || '76663cd1-710b-490f-aabc-997660fee3f7'), String(polygon || ''), safeLimit]);
   const history = rows.reverse().map((row) => ({
     snapshotDate: row.snapshot_date,
     capturedAt: row.captured_at,
@@ -1014,12 +1029,12 @@ async function ensurePolygonStatsMonthlyAveragesTable(pool) {
     stats_json JSON NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    city VARCHAR(255) NOT NULL DEFAULT 'Москва',
+    city VARCHAR(255) NOT NULL DEFAULT '76663cd1-710b-490f-aabc-997660fee3f7',
     UNIQUE KEY uniq_polygon_stats_monthly_average_city (city, month_key, polygon),
     INDEX idx_polygon_stats_monthly_city_polygon (city, polygon, month_key)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`);
   const [cityColumns] = await pool.query("SHOW COLUMNS FROM polygon_stats_monthly_averages LIKE 'city'");
-  if (!cityColumns.length) await pool.query("ALTER TABLE polygon_stats_monthly_averages ADD COLUMN city VARCHAR(255) NOT NULL DEFAULT 'Москва' AFTER id");
+  if (!cityColumns.length) await pool.query("ALTER TABLE polygon_stats_monthly_averages ADD COLUMN city VARCHAR(255) NOT NULL DEFAULT '76663cd1-710b-490f-aabc-997660fee3f7' AFTER id");
 }
 
 async function buildPolygonStatsMonthlyAverageFromDb({ month = '', city = '', generatedAt = new Date() } = {}) {
@@ -1031,14 +1046,14 @@ async function buildPolygonStatsMonthlyAverageFromDb({ month = '', city = '', ge
   const [rows] = await pool.query(`SELECT polygon, label, stats_json
     FROM polygon_stats_snapshots
     WHERE city = ? AND snapshot_date >= ? AND snapshot_date < ?
-    ORDER BY snapshot_date ASC, polygon ASC`, [resolveCity(city || 'Москва'), start, end]);
+    ORDER BY snapshot_date ASC, polygon ASC`, [resolveCity(city || '76663cd1-710b-490f-aabc-997660fee3f7'), start, end]);
   const normalizedRows = rows.map((row) => ({
     polygon: row.polygon || '',
     label: row.label || row.polygon || 'Все полигоны',
     stats: typeof row.stats_json === 'string' ? JSON.parse(row.stats_json) : row.stats_json
   }));
   const average = buildMonthlyAverageFromRows(normalizedRows, targetMonth, generatedAt);
-  average.city = resolveCity(city || 'Москва');
+  average.city = resolveCity(city || '76663cd1-710b-490f-aabc-997660fee3f7');
   average.cityCode = polygonStatsCityCode(average.city);
   return average;
 }
@@ -1057,7 +1072,7 @@ async function writePolygonStatsMonthlyAverageToDb(average) {
         generated_at = VALUES(generated_at),
         sample_count = VALUES(sample_count),
         stats_json = VALUES(stats_json)`, [
-      average.city || 'Москва',
+      average.city || '76663cd1-710b-490f-aabc-997660fee3f7',
       average.month,
       item.polygon || '',
       item.label || item.polygon || 'Все полигоны',
@@ -1073,7 +1088,7 @@ async function readPolygonStatsMonthlyAverageFromDb({ polygon = '', month = '', 
   const pool = await getPool();
   if (!pool) return null;
   await ensurePolygonStatsMonthlyAveragesTable(pool);
-  const params = [resolveCity(city || 'Москва'), String(polygon || '')];
+  const params = [resolveCity(city || '76663cd1-710b-490f-aabc-997660fee3f7'), String(polygon || '')];
   let where = 'city = ? AND polygon = ?';
   if (month) { where += ' AND month_key = ?'; params.push(month); }
   const [rows] = await pool.query(`SELECT month_key, polygon, label, generated_at, sample_count, stats_json
@@ -1159,3 +1174,4 @@ module.exports = {
   resolveCityPolygonsDir,
   listPolygonFiles: (polygonsDir = DEFAULT_POLYGONS_DIR, dataDir = DEFAULT_DATA_DIR, city = '') => listPolygonFiles(resolveCityPolygonsDir(polygonsDir, dataDir, city))
 };
+

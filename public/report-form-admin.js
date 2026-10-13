@@ -118,43 +118,43 @@ function renderCityStatsInfo(cityStats = {}) {
   const el = document.getElementById('cityStatsInfo');
   if (!el) return;
   const counts = cityStats.visibleRowsByCity || {};
-  const countItems = Object.entries(counts).map(([city, count]) => `<span class="adm-city-stat-chip">${esc(city)}: ${Number(count || 0)}</span>`).join('');
+  const countItems = Object.entries(counts).map(([city, count]) => `<span class="adm-city-stat-chip">${esc(window.Franchisees.label(city))}: ${Number(count || 0)}</span>`).join('');
   const emptyFio = Array.isArray(cityStats.emptyFioCities) && cityStats.emptyFioCities.length
     ? `<span class="adm-city-stat-warning">Пустые ФИО: ${esc(cityStats.emptyFioCities.join(', '))}</span>`
-    : '<span class="adm-city-stat-ok">ФИО заполнены по всем городам</span>';
+    : '<span class="adm-city-stat-ok">ФИО заполнены по всем франшизам</span>';
   const unknownFio = Array.isArray(cityStats.unknownFioCities) && cityStats.unknownFioCities.length
-    ? `<span class="adm-city-stat-warning">Неизвестные города ФИО: ${esc(cityStats.unknownFioCities.join(', '))}</span>`
-    : '<span class="adm-city-stat-ok">Неизвестных городов ФИО нет</span>';
+    ? `<span class="adm-city-stat-warning">Неизвестные франшизы ФИО: ${esc(cityStats.unknownFioCities.join(', '))}</span>`
+    : '<span class="adm-city-stat-ok">Неизвестных франшиз ФИО нет</span>';
   const missingRows = Number(cityStats.missingCityRows || 0);
   const missingCityRows = missingRows > 0
-    ? `<span class="adm-city-stat-warning">Заявки без города: ${missingRows}</span>`
-    : '<span class="adm-city-stat-ok">Заявок без города нет</span>';
-  el.innerHTML = `<div class="adm-city-stat-line"><strong>Города в текущей выдаче:</strong> ${countItems || '<span class="adm-city-stat-chip">нет строк</span>'}</div><div class="adm-city-stat-line">${emptyFio}</div><div class="adm-city-stat-line">${unknownFio}</div><div class="adm-city-stat-line">${missingCityRows}</div>`;
+    ? `<span class="adm-city-stat-warning">Заявки без франшизы: ${missingRows}</span>`
+    : '<span class="adm-city-stat-ok">Заявок без франшизы нет</span>';
+  el.innerHTML = `<div class="adm-city-stat-line"><strong>Франшизы в текущей выдаче:</strong> ${countItems || '<span class="adm-city-stat-chip">нет строк</span>'}</div><div class="adm-city-stat-line">${emptyFio}</div><div class="adm-city-stat-line">${unknownFio}</div><div class="adm-city-stat-line">${missingCityRows}</div>`;
 }
 
 function renderCityScopeInfo(data = {}) {
   const el = document.getElementById('cityScopeInfo');
   if (!el) return;
-  const scopeLabel = data.cityScopeLabel || (Array.isArray(data.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : 'Все города');
+  const scopeLabel = data.cityScopeLabel || (Array.isArray(data.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : 'Все франшизы');
   const cityFilter = data.cityFilter ? ` · фильтр: ${data.cityFilter}` : '';
-  el.textContent = `Применённый cityScope: ${scopeLabel}${cityFilter}`;
+  el.textContent = `Применённые франшизы: ${scopeLabel}${cityFilter}`;
 }
 
 function renderCityBadge(city) {
-  return `<span class="adm-city-badge" title="Город заявки">${esc(city || 'Город не указан')}</span>`;
+  return `<span class="adm-city-badge" title="Франшиза заявки">${esc(window.Franchisees.label(city) || 'Франшиза не указанаа')}</span>`;
 }
 
 function renderFioCityEditors(cityOptions = [], fioByCity = {}, legacyFio = []) {
   const host = document.getElementById('fioCityEditors');
   if (!host) return;
-  const cities = (Array.isArray(cityOptions) && cityOptions.length ? cityOptions : ['Москва', 'Санкт-Петербург'])
+  const cities = (Array.isArray(cityOptions) && cityOptions.length ? cityOptions : ['76663cd1-710b-490f-aabc-997660fee3f7', '77058ee0-dccc-4341-96bd-0d2f13951df4'])
     .map((city) => String(city || '').trim())
     .filter(Boolean);
   host.innerHTML = cities.map((city) => {
     const values = Array.isArray(fioByCity[city]) ? fioByCity[city] : [];
-    const seededValues = values.length ? values : (city === 'Москва' ? legacyFio : []);
-    const emptyWarning = seededValues.length ? '' : '<div class="adm-city-fio-warning">Список пуст: публичная форма не даст выбрать ФИО для этого города.</div>';
-    return `<label class="adm-city-fio-editor"><span class="adm-city-fio-title">${esc(city)}</span><textarea data-fio-city="${esc(city)}" rows="8" placeholder="ФИО ${esc(city)}, по одному в строке">${esc(seededValues.join('\n'))}</textarea>${emptyWarning}</label>`;
+    const seededValues = values.length ? values : (city === '76663cd1-710b-490f-aabc-997660fee3f7' ? legacyFio : []);
+    const emptyWarning = seededValues.length ? '' : '<div class="adm-city-fio-warning">Список пуст: публичная форма не даст выбрать ФИО для этого франшизы.</div>';
+    return `<label class="adm-city-fio-editor"><span class="adm-city-fio-title">${esc(window.Franchisees.label(city))}</span><textarea data-fio-city="${esc(city)}" rows="8" placeholder="ФИО ${esc(city)}, по одному в строке">${esc(seededValues.join('\n'))}</textarea>${emptyWarning}</label>`;
   }).join('');
 }
 
@@ -211,7 +211,7 @@ async function loadCfg(){
   const citySelect = document.getElementById('cityFilter');
   if (citySelect) {
     const [cityData, meData] = await Promise.all([
-      ReportFormApi.requestJson('/api/settings/cities'),
+      ReportFormApi.requestJson('/api/franchisees').then((result) => ({ ...result, data: { cities: (result.data.franchisees || []).map((row) => ({ ...row, name: row.id })) } })),
       ReportFormApi.requestJson('/api/me')
     ]);
     const allowedScope = Array.isArray(meData.data?.user?.cityScope) ? meData.data.user.cityScope : [];
@@ -220,9 +220,9 @@ async function loadCfg(){
     const options = cities
       .filter((city)=>city.isActive!==false)
       .filter((city)=>!allowedScope.length || allowedScope.includes(city.name))
-      .map((city)=>`<option value="${esc(city.name)}">${esc(city.name)}</option>`)
+      .map((city)=>`<option value="${esc(city.name)}">${esc(window.Franchisees.label(city.name))}</option>`)
       .join('');
-    citySelect.innerHTML = '<option value="">Все доступные города</option>' + options;
+    citySelect.innerHTML = '<option value="">Все доступные франшизы</option>' + options;
     if (current) citySelect.value = current;
   }
 }
@@ -262,8 +262,8 @@ async function loadRows(){
     setRowsLoadingState(false);
     return loadRows();
   }
-  t.innerHTML='<tr><th>Дата</th><th>Статус</th><th>Ответственный</th><th>Заметка</th><th>Город</th><th>ФИО</th><th>Аппарат</th><th>Категория</th><th>В сети</th><th>Описание</th><th>Фото</th><th></th></tr>'+(items.map(r=>`<tr><td>${esc(new Date(r.createdAt).toLocaleString('ru-RU'))}</td><td><select class="adm-select" data-status-id="${r.id}" data-previous-status="${r.status || 'new'}" aria-label="Статус заявки">${statusOptions(r.status || 'new')}</select></td><td>${esc(r.assignee || '—')}</td><td>${esc(r.adminNote || '')}</td><td>${renderCityBadge(r.city)}</td><td>${esc(r.fio)}</td><td>${esc(r.machineNumber)}</td><td>${esc(r.category)}</td><td>${esc(r.online)}</td><td>${esc(r.description)}</td><td class="adm-photos">${(r.photos||[]).map(p=>`<a href="#" class="photo-link" data-photo="${encodeURIComponent(p)}">Фото</a>`).join('')}</td><td><button class="adm-btn adm-btn-light" data-details="${r.id}" data-assignee="${esc(r.assignee || '')}" data-note="${esc(r.adminNote || '')}" type="button">Детали</button><button class="adm-btn adm-btn-danger" data-del="${r.id}" type="button">Удалить</button></td></tr>`).join(''));
-  if (!items.length) t.innerHTML += `<tr><td colspan="12"><div class="adm-empty">${cityFilter ? `Нет данных по городу ${esc(cityFilter)} и текущим фильтрам` : 'Нет данных по доступным городам и текущим фильтрам'}</div></td></tr>`;
+  t.innerHTML='<tr><th>Дата</th><th>Статус</th><th>Ответственный</th><th>Заметка</th><th>Франшиза</th><th>ФИО</th><th>Аппарат</th><th>Категория</th><th>В сети</th><th>Описание</th><th>Фото</th><th></th></tr>'+(items.map(r=>`<tr><td>${esc(new Date(r.createdAt).toLocaleString('ru-RU'))}</td><td><select class="adm-select" data-status-id="${r.id}" data-previous-status="${r.status || 'new'}" aria-label="Статус заявки">${statusOptions(r.status || 'new')}</select></td><td>${esc(r.assignee || '—')}</td><td>${esc(r.adminNote || '')}</td><td>${renderCityBadge(r.city)}</td><td>${esc(r.fio)}</td><td>${esc(r.machineNumber)}</td><td>${esc(r.category)}</td><td>${esc(r.online)}</td><td>${esc(r.description)}</td><td class="adm-photos">${(r.photos||[]).map(p=>`<a href="#" class="photo-link" data-photo="${encodeURIComponent(p)}">Фото</a>`).join('')}</td><td><button class="adm-btn adm-btn-light" data-details="${r.id}" data-assignee="${esc(r.assignee || '')}" data-note="${esc(r.adminNote || '')}" type="button">Детали</button><button class="adm-btn adm-btn-danger" data-del="${r.id}" type="button">Удалить</button></td></tr>`).join(''));
+  if (!items.length) t.innerHTML += `<tr><td colspan="12"><div class="adm-empty">${cityFilter ? `Нет данных по франшизе ${esc(cityFilter)} и текущим фильтрам` : 'Нет данных по доступным франшизам и текущим фильтрам'}</div></td></tr>`;
   renderCategoryStats(items);
   t.querySelectorAll('[data-del]').forEach(btn=>btn.addEventListener('click', ()=>deleteSubmission(btn.dataset.del)));
   t.querySelectorAll('[data-details]').forEach(btn=>btn.addEventListener('click', ()=>updateSubmissionDetails(btn.dataset.details, btn.dataset.assignee || '', btn.dataset.note || '')));
@@ -456,3 +456,4 @@ loadCfg().then(loadRows).catch((e)=>{
   const retryBtn = document.getElementById('retryLoad');
   if (retryBtn) retryBtn.hidden = false;
 });
+

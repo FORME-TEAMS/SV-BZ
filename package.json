@@ -21,6 +21,8 @@
     "validate:city-directory": "node scripts/city-directory-validate.js",
     "validate:city-directory:json": "node scripts/city-directory-validate.js --json",
     "status:city-roadmap": "node scripts/city-roadmap-status.js",
-    "status:city-roadmap:json": "node scripts/city-roadmap-status.js --json"
+    "status:city-roadmap:json": "node scripts/city-roadmap-status.js --json",
+    "migrate:franchisees": "node scripts/migrate-franchisees.js",
+    "test:franchisees": "node --test tests/franchisees.test.js"
   }
 }

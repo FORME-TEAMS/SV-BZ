@@ -26,7 +26,7 @@ router.get('/summary', (req, res) => {
     res.json(buildAirPolygonStats({
       dataDir: dataDir(req),
       polygonsDir: polygonsDir(req),
-      city: req.query.city || 'Москва',
+      city: req.query.city || '76663cd1-710b-490f-aabc-997660fee3f7',
       polygon: req.query.polygon || '',
     }));
   } catch (error) {
@@ -35,3 +35,4 @@ router.get('/summary', (req, res) => {
 });
 
 module.exports = router;
+

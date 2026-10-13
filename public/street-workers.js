@@ -2,25 +2,25 @@
   const api = (url, options = {}) => window.apiClient.json(url, options);
   const byId = (id) => document.getElementById(id);
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
-  let streetWorkersCityMeta = { cityScopeLabel: 'Москва', cityFilter: 'Москва' };
+  let streetWorkersCityMeta = { cityScopeLabel: '76663cd1-710b-490f-aabc-997660fee3f7', cityFilter: '76663cd1-710b-490f-aabc-997660fee3f7' };
 
-  function cityLabel(data = streetWorkersCityMeta) { return data.cityScopeLabel || data.cityFilter || 'Москва'; }
+  function cityLabel(data = streetWorkersCityMeta) { return data.cityScopeLabel || data.cityFilter || '76663cd1-710b-490f-aabc-997660fee3f7'; }
   async function loadStreetWorkerCities() {
     const select = byId('streetWorkersCity');
     if (!select) return;
-    let cities = ['Москва'];
+    let cities = ['76663cd1-710b-490f-aabc-997660fee3f7'];
     try {
       const me = await api('/api/me');
       const user = me?.user || {};
       cities = Array.isArray(user.cityScope) && user.cityScope.length ? user.cityScope : cities;
       if (user.role === 'admin' && !(Array.isArray(user.cityScope) && user.cityScope.length)) {
-        const cityData = await api('/api/settings/cities');
+        const cityData = await api('/api/franchisees').then((data) => ({ cities: data.franchisees.map((row) => ({ ...row, name: row.id })) }));
         cities = (cityData.cities || []).filter((city) => city.isActive !== false).map((city) => city.name);
       }
     } catch (_) {}
-    const selected = select.value || 'Москва';
-    select.innerHTML = [...new Set(cities)].map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(city)}</option>`).join('');
-    select.value = cities.includes(selected) ? selected : (cities[0] || 'Москва');
+    const selected = select.value || '76663cd1-710b-490f-aabc-997660fee3f7';
+    select.innerHTML = [...new Set(cities)].map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(window.Franchisees.label(city))}</option>`).join('');
+    select.value = cities.includes(selected) ? selected : (cities[0] || '76663cd1-710b-490f-aabc-997660fee3f7');
   }
   function statusClass(kind) { return kind === 'online' ? 'is-online' : kind === 'offline' ? 'is-offline' : kind === 'missing' ? 'is-missing' : 'is-unknown'; }
   function setStatus(text, type = '') {
@@ -31,9 +31,9 @@
   }
   function updateCityMeta(data = {}) {
     streetWorkersCityMeta = {
-      cityScope: data.cityScope || streetWorkersCityMeta.cityScope || ['Москва'],
-      cityScopeLabel: data.cityScopeLabel || data.cityFilter || streetWorkersCityMeta.cityScopeLabel || 'Москва',
-      cityFilter: data.cityFilter || streetWorkersCityMeta.cityFilter || 'Москва'
+      cityScope: data.cityScope || streetWorkersCityMeta.cityScope || ['76663cd1-710b-490f-aabc-997660fee3f7'],
+      cityScopeLabel: data.cityScopeLabel || data.cityFilter || streetWorkersCityMeta.cityScopeLabel || '76663cd1-710b-490f-aabc-997660fee3f7',
+      cityFilter: data.cityFilter || streetWorkersCityMeta.cityFilter || '76663cd1-710b-490f-aabc-997660fee3f7'
     };
     const badge = byId('streetWorkersCityBadge');
     if (badge) badge.textContent = cityLabel();
@@ -71,30 +71,30 @@
     grid.innerHTML = machines.length ? machines.map(renderMachine).join('') : '<div class="street-workers-empty">В выбранном городе список уличников пуст.</div>';
   }
   async function loadStreetWorkers() {
-    const city = byId('streetWorkersCity')?.value || 'Москва';
+    const city = byId('streetWorkersCity')?.value || '76663cd1-710b-490f-aabc-997660fee3f7';
     setStatus('Загружаем список уличников...', 'loading');
     const data = await api(`/api/street-workers/machines?city=${encodeURIComponent(city)}`);
     updateCityMeta(data);
     renderStats(data);
     renderMachines(data);
-    setStatus(`Город: ${cityLabel(data)} · аппаратов: ${data.stats?.total || 0} · источник: ${data.vendingsFile || 'vendings не найден'}`, 'success');
+    setStatus(`Франшиза: ${cityLabel(data)} · аппаратов: ${data.stats?.total || 0} · источник: ${data.vendingsFile || 'vendings не найден'}`, 'success');
   }
   function exportStreetWorkersCsv() {
-    const city = byId('streetWorkersCity')?.value || 'Москва';
+    const city = byId('streetWorkersCity')?.value || '76663cd1-710b-490f-aabc-997660fee3f7';
     window.location.href = `/api/street-workers/machines/export.csv?city=${encodeURIComponent(city)}`;
   }
   async function removeMachine(displayNumber) {
-    const city = byId('streetWorkersCity')?.value || 'Москва';
+    const city = byId('streetWorkersCity')?.value || '76663cd1-710b-490f-aabc-997660fee3f7';
     if (!displayNumber) return;
     setStatus(`Удаляем аппарат #${displayNumber}...`, 'loading');
     const data = await api(`/api/street-workers/machines/${encodeURIComponent(displayNumber)}?city=${encodeURIComponent(city)}`, { method: 'DELETE' });
     updateCityMeta(data);
     renderStats(data);
     renderMachines(data);
-    setStatus(`Удалён аппарат #${displayNumber} · город: ${cityLabel(data)}`, 'success');
+    setStatus(`Удалён аппарат #${displayNumber} · франшиза: ${cityLabel(data)}`, 'success');
   }
   async function addMachine() {
-    const city = byId('streetWorkersCity')?.value || 'Москва';
+    const city = byId('streetWorkersCity')?.value || '76663cd1-710b-490f-aabc-997660fee3f7';
     const input = byId('streetWorkersDisplayNumber');
     const displayNumber = input?.value || '';
     if (!displayNumber.trim()) throw new Error('Укажите номер аппарата');
@@ -104,7 +104,7 @@
     updateCityMeta(data);
     renderStats(data);
     renderMachines(data);
-    setStatus(`Добавлен аппарат #${data.added} · город: ${cityLabel(data)}`, 'success');
+    setStatus(`Добавлен аппарат #${data.added} · франшиза: ${cityLabel(data)}`, 'success');
   }
 
   byId('streetWorkersRefresh')?.addEventListener('click', () => loadStreetWorkers().catch((error) => setStatus(error.message, 'error')));
@@ -121,3 +121,4 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => initStreetWorkers().catch((error) => setStatus(error.message, 'error'))); else initStreetWorkers().catch((error) => setStatus(error.message, 'error')); 
 })();
+

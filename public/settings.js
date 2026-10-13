@@ -4,7 +4,7 @@ const ZONE_ROLE_LABELS = { engineer: 'Муверы/инженеры', courier: '
 let roles = ['admin', 'manager', 'viewer'];
 let permissions = Object.keys(PERMISSION_LABELS);
 let rolePermissions = {};
-let cityOptions = [{ name: 'Москва' }];
+let cityOptions = [{ name: '76663cd1-710b-490f-aabc-997660fee3f7' }];
 const byId = (id) => document.getElementById(id);
 
 function roleOptions(selected) {
@@ -43,25 +43,25 @@ function cityOptionsHtml(selected = []) {
   const selectedList = Array.isArray(selected) ? selected.filter(Boolean) : [];
   const chosen = new Set(selectedList);
   const allSelected = selectedList.length === 0;
-  const allOption = `<option value="__all" ${allSelected ? 'selected' : ''}>Все города</option>`;
-  return allOption + cityOptions.map((city) => `<option value="${escapeHtml(city.name)}" ${!allSelected && chosen.has(city.name) ? 'selected' : ''}>${escapeHtml(city.name)}</option>`).join('');
+  const allOption = `<option value="__all" ${allSelected ? 'selected' : ''}>Все франшизы</option>`;
+  return allOption + cityOptions.map((city) => `<option value="${escapeHtml(city.name)}" ${!allSelected && chosen.has(city.name) ? 'selected' : ''}>${escapeHtml(window.Franchisees.label(city.name))}</option>`).join('');
 }
 
 function singleCityOptionsHtml(selected = '', includeAll = false) {
-  const allOption = includeAll ? '<option value="">Все города</option>' : '';
-  return allOption + cityOptions.map((city) => `<option value="${escapeHtml(city.name)}" ${city.name === selected ? 'selected' : ''}>${escapeHtml(city.name)}</option>`).join('');
+  const allOption = includeAll ? '<option value="">Все франшизы</option>' : '';
+  return allOption + cityOptions.map((city) => `<option value="${escapeHtml(city.name)}" ${city.name === selected ? 'selected' : ''}>${escapeHtml(window.Franchisees.label(city.name))}</option>`).join('');
 }
 
 
 function renderCityScopeChips(cities = [], role = '') {
   const values = Array.isArray(cities) ? cities.filter(Boolean) : [];
-  if (!values.length) return '<span class="settings-city-chip settings-city-chip-all">Все города</span>';
-  return values.map((city) => `<span class="settings-city-chip">${escapeHtml(city)}</span>`).join('');
+  if (!values.length) return '<span class="settings-city-chip settings-city-chip-all">Все франшизы</span>';
+  return values.map((city) => `<span class="settings-city-chip">${escapeHtml(window.Franchisees.label(city))}</span>`).join('');
 }
 
 function formatCityScope(cities = [], role = '') {
-  if (Array.isArray(cities) && cities.length) return cities.join(', ');
-  return 'Все города';
+  if (Array.isArray(cities) && cities.length) return cities.map(window.Franchisees.label).join(', ');
+  return 'Все франшизы';
 }
 
 function setMessage(text, type = '') {
@@ -91,7 +91,7 @@ async function loadUsers() {
     document.getElementById('newRole').innerHTML = roleOptions('manager');
     document.getElementById('newCityScope').innerHTML = cityOptionsHtml([]);
     const zoneCity = document.getElementById('zoneCity');
-    if (zoneCity) zoneCity.innerHTML = singleCityOptionsHtml('Москва');
+    if (zoneCity) zoneCity.innerHTML = singleCityOptionsHtml('76663cd1-710b-490f-aabc-997660fee3f7');
     const zoneFilterCity = document.getElementById('zoneFilterCity');
     if (zoneFilterCity) zoneFilterCity.innerHTML = singleCityOptionsHtml(zoneFilterCity.value || '', true);
     const rowRenderer = window.AppSettingsUsersRenderer?.renderUserRow || renderUserRowFallback;
@@ -124,7 +124,7 @@ function renderUserRowFallback(user, context = {}) {
       <tr data-user-id="${user.id}" data-current-role="${user.role}" data-current-active="${user.isActive ? '1' : '0'}">
         <td><b>${escapeHtmlLocal(user.login)}</b><br><span class="role-pill">${ROLE_LABELS_LOCAL[user.role] || user.role}</span></td>
         <td><select data-role>${roleOptionsLocal(user.role)}</select></td>
-        <td><select data-city-scope multiple size="3" aria-label="Города пользователя">${cityOptionsHtmlLocal(user.cityScope || [])}</select><div class="settings-city-chips" aria-label="Активный cityScope">${renderCityScopeChipsLocal(user.cityScope, user.role)}</div><span class="settings-subtitle">${escapeHtmlLocal(formatCityScopeLocal(user.cityScope, user.role))}</span></td>
+        <td><select data-city-scope multiple size="3" aria-label="Франшизы пользователя">${cityOptionsHtmlLocal(user.cityScope || [])}</select><div class="settings-city-chips" aria-label="Активный cityScope">${renderCityScopeChipsLocal(user.cityScope, user.role)}</div><span class="settings-subtitle">${escapeHtmlLocal(formatCityScopeLocal(user.cityScope, user.role))}</span></td>
         <td>${permissionCheckboxesLocal(user.permissions || {})}${permissionBulkActionsLocal()}</td>
         <td><select data-active><option value="1" ${user.isActive ? 'selected' : ''}>Активен</option><option value="0" ${!user.isActive ? 'selected' : ''}>Отключен</option></select></td>
         <td><input data-password type="password" placeholder="Оставить прежний" autocomplete="new-password"></td>
@@ -244,12 +244,12 @@ function setPolygonCitiesDiagnosticsMessage(text, type = '', cityName = '') {
   el.className = `settings-message ${type}`.trim();
 }
 
-function renderPolygonCityOptions(select, selected = 'Москва') {
+function renderPolygonCityOptions(select, selected = '76663cd1-710b-490f-aabc-997660fee3f7') {
   if (!select) return;
   select.innerHTML = singleCityOptionsHtml(selected);
 }
 
-async function loadPolygonCities(selectedCity = 'Москва') {
+async function loadPolygonCities(selectedCity = '76663cd1-710b-490f-aabc-997660fee3f7') {
   const body = byId('polygonCitiesBody');
   if (!body) return;
   try {
@@ -260,7 +260,7 @@ async function loadPolygonCities(selectedCity = 'Москва') {
     const assignSelect = byId('polygonAssignName');
     if (assignSelect) {
       const names = data.rootPolygons || [];
-      assignSelect.innerHTML = names.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+      assignSelect.innerHTML = names.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(window.Franchisees.label(name))}</option>`).join('');
       assignSelect.disabled = !names.length;
     }
     renderPolygonCityOptions(byId('polygonAssignCity'), selectedCity);
@@ -272,16 +272,16 @@ async function loadPolygonCities(selectedCity = 'Москва') {
       const isActive = city.isActive !== false;
       return `
       <tr>
-        <td><b>${escapeHtml(city.name)}</b><br><span class="settings-subtitle">${escapeHtml(city.folderCode || city.code || '')}</span></td>
+        <td><b>${escapeHtml(city.label || window.Franchisees.label(city.name))}</b><br><span class="settings-subtitle">${escapeHtml(city.folderCode || city.code || '')}</span></td>
         <td><span class="role-pill">${isActive ? 'Активен' : 'Отключён'}</span></td>
         <td><code>${escapeHtml(polygonInfo.polygonsDir || city.polygonsDir || '')}</code></td>
         <td>${(polygonInfo.polygons || []).length ? polygonInfo.polygons.map((name) => `<span class="role-pill">${escapeHtml(name)}</span>`).join(' ') : '<span class="settings-subtitle">Пока нет полигонов</span>'}</td>
         <td><button class="settings-btn secondary app-mobile-action" type="button" data-diagnose-city="${escapeHtml(city.folderCode || city.key || city.name)}">Диагностика</button> <button class="settings-btn secondary app-mobile-action" type="button" data-toggle-city="${escapeHtml(city.folderCode || city.key || city.name)}" data-active="${isActive ? 'false' : 'true'}">${isActive ? 'Отключить' : 'Включить'}</button></td>
       </tr>`;
     }).join('');
-    body.innerHTML = rows || '<tr><td colspan="5">Нет городов для полигонов</td></tr>';
+    body.innerHTML = rows || '<tr><td colspan="5">Нет франшиз для полигонов</td></tr>';
     const unassigned = data.unassignedPolygons || [];
-    setPolygonCitiesMessage(unassigned.length ? `Не привязаны к городам: ${unassigned.join(', ')}` : 'Все общие полигоны привязаны или находятся в городских папках', unassigned.length ? '' : 'ok');
+    setPolygonCitiesMessage(unassigned.length ? `Не привязаны к франшизам: ${unassigned.join(', ')}` : 'Все общие полигоны привязаны или находятся в городских папках', unassigned.length ? '' : 'ok');
   } catch (error) {
     body.innerHTML = `<tr><td colspan="3">${escapeHtml(error.message)}</td></tr>`;
     setPolygonCitiesMessage(error.message, 'error');
@@ -317,7 +317,7 @@ byId('polygonCitiesBody')?.addEventListener('click', async (event) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ isActive })
     }), { button, loadingText: isActive ? 'Включаем...' : 'Отключаем...' });
-    setPolygonCitiesMessage(isActive ? 'Город включён' : 'Город отключён', 'ok');
+    setPolygonCitiesMessage(isActive ? 'Франшиза включён' : 'Франшиза отключён', 'ok');
     await loadUsers();
     await loadPolygonCities();
     await loadAudit();
@@ -342,8 +342,8 @@ byId('cityCreateForm')?.addEventListener('submit', async (event) => {
     byId('cityCreateKey').value = '';
     byId('cityCreateAliases').value = '';
     byId('newCityScope').innerHTML = cityOptionsHtml([]);
-    setPolygonCitiesMessage('Город добавлен и доступен по всему сайту', 'ok');
-    await loadPolygonCities(result.city?.name || 'Москва');
+    setPolygonCitiesMessage('Франшиза добавлен и доступен по всему сайту', 'ok');
+    await loadPolygonCities(result.city?.name || '76663cd1-710b-490f-aabc-997660fee3f7');
     await loadZones();
     await loadAudit();
   } catch (error) {
@@ -360,8 +360,8 @@ byId('polygonAssignForm')?.addEventListener('submit', async (event) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ polygon: byId('polygonAssignName').value, city: byId('polygonAssignCity').value })
     }), { button: event.submitter, loadingText: 'Привязываем...' });
-    setPolygonCitiesMessage('Полигон привязан к городу', 'ok');
-    await loadPolygonCities(byId('polygonAssignCity')?.value || 'Москва');
+    setPolygonCitiesMessage('Полигон привязан к франшизе', 'ok');
+    await loadPolygonCities(byId('polygonAssignCity')?.value || '76663cd1-710b-490f-aabc-997660fee3f7');
     await loadAudit();
   } catch (error) {
     setPolygonCitiesMessage(error.message, 'error');
@@ -380,7 +380,7 @@ byId('polygonCreateForm')?.addEventListener('submit', async (event) => {
     byId('polygonCreateName').value = '';
     byId('polygonCreateGeojson').value = '';
     setPolygonCitiesMessage('Полигон добавлен в городскую папку', 'ok');
-    await loadPolygonCities(byId('polygonCreateCity')?.value || 'Москва');
+    await loadPolygonCities(byId('polygonCreateCity')?.value || '76663cd1-710b-490f-aabc-997660fee3f7');
     await loadAudit();
   } catch (error) {
     setPolygonCitiesMessage(error.message, 'error');
@@ -401,7 +401,7 @@ byId('polygonUploadForm')?.addEventListener('submit', async (event) => {
     byId('polygonUploadFile').value = '';
     byId('polygonUploadName').value = '';
     setPolygonCitiesMessage('GeoJSON загружен в городскую папку', 'ok');
-    await loadPolygonCities(byId('polygonUploadCity')?.value || 'Москва');
+    await loadPolygonCities(byId('polygonUploadCity')?.value || '76663cd1-710b-490f-aabc-997660fee3f7');
     await loadAudit();
   } catch (error) {
     setPolygonCitiesMessage(error.message, 'error');
@@ -452,7 +452,7 @@ async function loadZones() {
       <tr data-zone-id="${zone.id}">
         <td><b>${escapeHtml(zone.name)}</b><br><span class="settings-subtitle">${escapeHtml(zone.shortName || zone.name)}</span></td>
         <td><span class="zone-role-pill">${ZONE_ROLE_LABELS[zone.roleType] || zone.roleType}</span></td>
-        <td>${escapeHtml(zone.city || 'Москва')}</td>
+        <td>${escapeHtml(zone.city || '76663cd1-710b-490f-aabc-997660fee3f7')}</td>
         <td>${Number.isInteger(Number(zone.id)) ? `<button class="settings-danger-btn" type="button" data-delete-zone>Удалить</button>` : '<span class="settings-subtitle">Базовая зона</span>'}</td>
       </tr>`).join('');
     document.getElementById('zonesBody').innerHTML = rows || '<tr><td colspan="4">Зон пока нет</td></tr>';
@@ -730,3 +730,4 @@ async function initSettingsPage() {
 }
 
 initSettingsPage();
+

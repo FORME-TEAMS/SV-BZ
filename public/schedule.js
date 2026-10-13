@@ -1,5 +1,5 @@
 const app = document.getElementById('scheduleApp');
-const state = { data: null, loading: false, pendingStatus: null, csvSource: null, selectedDate: null, expandedWorkers: new Set(), cityOptions: ['Москва'] };
+const state = { data: null, loading: false, pendingStatus: null, csvSource: null, selectedDate: null, expandedWorkers: new Set(), cityOptions: ['76663cd1-710b-490f-aabc-997660fee3f7'] };
 
 async function apiJson(url, options = {}) {
   const method = options.method || 'GET';
@@ -42,7 +42,7 @@ function renderShell(){
     <section class="schedule-controls schedule-mobile-actions app-mobile-actions app-mobile-filter-grid app-mobile-sticky" aria-label="Фильтры и действия расписания">
       <div class="schedule-field"><label for="scheduleSearch">Поиск ФИО или полигона</label><input id="scheduleSearch" placeholder="Введите ФИО или название полигона"></div>
       <div class="schedule-field"><label for="scheduleRole">Тип слотов</label><select id="scheduleRole"><option value="engineer" ${initialState.role === 'engineer' ? 'selected' : ''}>Муверы/инженеры</option><option value="courier" ${initialState.role === 'courier' ? 'selected' : ''}>Курьеры</option></select></div>
-      <div class="schedule-field"><label for="scheduleCity">Город</label><select id="scheduleCity" data-initial-city="${escapeHtml(initialState.city)}"><option value="">Все доступные города</option></select></div>
+      <div class="schedule-field"><label for="scheduleCity">Франшиза</label><select id="scheduleCity" data-initial-city="${escapeHtml(initialState.city)}"><option value="">Все доступные франшизы</option></select></div>
       <div class="schedule-field"><label for="scheduleStart">Начало периода</label><input id="scheduleStart" type="date" value="${initialState.start}"></div>
       <button class="schedule-btn" id="scheduleRefresh" type="button">Обновить</button>
       <button class="schedule-btn" id="openWorkerModal" type="button">Добавить работника</button>
@@ -117,26 +117,26 @@ function setScheduleSkeletonVisible(visible){
 async function loadScheduleCities(){
   const select = document.getElementById('scheduleCity');
   if (!select) return;
-  let cities = ['Москва'];
+  let cities = ['76663cd1-710b-490f-aabc-997660fee3f7'];
   try {
     const me = await apiJson('/api/me');
     const user = me?.user || {};
     cities = Array.isArray(user.cityScope) && user.cityScope.length ? user.cityScope : cities;
     if (user.role === 'admin' && !(Array.isArray(user.cityScope) && user.cityScope.length)) {
-      const cityData = await apiJson('/api/settings/cities');
+      const cityData = await apiJson('/api/franchisees').then((data) => ({ cities: data.franchisees.map((row) => ({ ...row, name: row.id })) }));
       cities = (cityData.cities || []).filter((city)=>city.isActive !== false).map((city)=>city.name);
     }
   } catch (_) {}
   state.cityOptions = [...new Set(cities)];
   const initialCity = select.dataset.initialCity || select.value || '';
-  select.innerHTML = '<option value="">Все доступные города</option>' + state.cityOptions.map((city)=>`<option value="${escapeHtml(city)}">${escapeHtml(city)}</option>`).join('');
+  select.innerHTML = '<option value="">Все доступные франшизы</option>' + state.cityOptions.map((city)=>`<option value="${escapeHtml(city)}">${escapeHtml(window.Franchisees.label(city))}</option>`).join('');
   if (initialCity && state.cityOptions.includes(initialCity)) select.value = initialCity;
 }
 
 function scheduleCityMetaLabel(source){
-  const label = source?.cityScopeLabel || (Array.isArray(source?.cityScope) && source.cityScope.length ? source.cityScope.join(', ') : 'Все доступные города');
+  const label = source?.cityScopeLabel || (Array.isArray(source?.cityScope) && source.cityScope.length ? source.cityScope.join(', ') : 'Все доступные франшизы');
   const filter = source?.cityFilter ? ` · фильтр: ${source.cityFilter}` : '';
-  return ` · город: ${label}${filter}`;
+  return ` · франшиза: ${label}${filter}`;
 }
 
 function formatCsvSource(source){
@@ -560,3 +560,4 @@ async function saveDayStatus(source){
 
 renderShell();
 loadScheduleCities().finally(() => loadSchedule());
+

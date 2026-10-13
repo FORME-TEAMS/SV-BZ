@@ -1,3 +1,5 @@
+const { getVendingsIndex } = require('./vendingsIndexService');
+const { franchiseeName } = require('./franchiseDirectory');
 const fs = require('fs');
 const path = require('path');
 const { TextDecoder } = require('util');
@@ -21,7 +23,7 @@ const CSV_HEADERS = [
     ['displayNumber', 'Номер аппарата'],
     ['placeName', 'Название'],
     ['address', 'Адрес'],
-    ['city', 'Город'],
+    ['city', 'Франшиза'],
     ['reason', 'Причина'],
     ['tracker', 'Трекер'],
     ['status', 'Статус'],
@@ -147,7 +149,7 @@ async function saveNrpRecords(records) {
             r.displayNumber,
             r.placeName || '',
             r.address || '',
-            r.city || 'Москва',
+            r.city || '76663cd1-710b-490f-aabc-997660fee3f7',
             r.vendingType || '',
             r.cellsTotal || '',
             r.lastDisconnection || '',
@@ -226,13 +228,14 @@ function normalizeRecord(record) {
     return {
         placeName: (record.placeName || '').trim(),
         address: (record.address || '').trim(),
-        city: normalizeCityName(record.city || record.region || 'Москва'),
+        franchiseeId: normalizeCityName(record.franchiseeId || record.franchisee_id || record.city || record.region || '76663cd1-710b-490f-aabc-997660fee3f7'),
+        city: normalizeCityName(record.franchiseeId || record.franchisee_id || record.city || record.region || '76663cd1-710b-490f-aabc-997660fee3f7'),
         displayNumber: (record.displayNumber || '').toString().trim(),
         vendingType: (record.vendingType || '').trim(),
         cellsTotal: (record.cellsTotal || '').toString().trim(),
         lastDisconnection: (record.lastDisconnection || '').trim(),
         daysOffline: (record.daysOffline || '').toString().trim(),
-        franchiseeName: (record.franchiseeName || '').trim(),
+        franchiseeName: franchiseeName(record.franchiseeId || record.franchisee_id || record.city || record.region || '76663cd1-710b-490f-aabc-997660fee3f7'),
         b2b: (record.b2b || '').trim(),
         reason: (record.reason || '').trim(),
         tracker: (record.tracker || '').trim(),
@@ -296,7 +299,7 @@ function normalizeHeader(header) {
 const HEADER_ALIASES = {
     placeName: ['placename', 'place', 'name', 'название', 'место', 'заведение', 'точка'],
     address: ['address', 'адрес'],
-    city: ['city', 'город', 'регион', 'region'],
+    city: ['franchiseeid', 'франшиза', 'city', 'город', 'регион', 'region'],
     displayNumber: ['displaynumber', 'номер', 'номераппарата', 'аппарат', 'станция'],
     vendingType: ['vendingtype', 'типаппарата', 'тип'],
     cellsTotal: ['cellstotal', 'всегоячеек', 'ячейки'],
@@ -435,7 +438,7 @@ function toCsv(records, cityMeta = null) {
     const headers = [...appliedHeaders, ...CSV_HEADERS];
     const lines = [headers.map(([, title]) => csvEscape(title)).join(';')];
     records.map(normalizeRecord).forEach((record) => {
-        const appliedValues = cityMeta ? { appliedCityScope: cityMeta.cityScopeLabel || 'Все города', appliedCityFilter: cityMeta.cityFilter || '' } : {};
+        const appliedValues = cityMeta ? { appliedCityScope: cityMeta.cityScopeLabel || 'Все франшизы', appliedCityFilter: cityMeta.cityFilter || '' } : {};
         lines.push(headers.map(([field]) => {
             if (Object.prototype.hasOwnProperty.call(appliedValues, field)) return csvEscape(appliedValues[field]);
             const value = typeof record[field] === 'boolean' ? (record[field] ? 'Да' : 'Нет') : record[field];
@@ -449,7 +452,7 @@ function toCsv(records, cityMeta = null) {
 function buildNrpTemplate() {
     return csvService.csvTemplate(
         ['display_number', 'place_name', 'address', 'city', 'reason', 'tracker', 'processing_status'],
-        [{ display_number: '12345', place_name: 'Название точки', address: 'Москва, улица 1', city: 'Москва', reason: 'Сервис', tracker: 'https://tracker.example/task', processing_status: 'new' }]
+        [{ display_number: '12345', place_name: 'Название точки', address: 'Москва, улица 1', city: '76663cd1-710b-490f-aabc-997660fee3f7', reason: 'Сервис', tracker: 'https://tracker.example/task', processing_status: 'new' }]
     );
 }
 
@@ -515,7 +518,7 @@ function appendNewByDisplayNumber(existingRecords, incomingRecords, createdBy) {
 }
 
 function parseMasterFile() {
-    if (!fs.existsSync(MASTER_FILE)) return [];
+    if (!fs.existsSync(MASTER_FILE)) return getVendingsIndex(path.join(process.cwd(), 'data')).rows.map((row) => normalizeRecord({ ...row, city: row.franchiseeId, cellsTotal: row.totalCells }));
     const buffer = fs.readFileSync(MASTER_FILE);
     if (/\.json$/i.test(MASTER_FILE)) {
         const parsed = JSON.parse(decodeBuffer(buffer));
@@ -541,6 +544,8 @@ async function syncNrpFromMasterJson() {
         updated += 1;
         return normalizeRecord({
             ...record,
+            franchiseeId: master.franchiseeId,
+            city: master.city,
             placeName: master.placeName || record.placeName,
             address: master.address || record.address,
             vendingType: master.vendingType || record.vendingType,
@@ -578,3 +583,4 @@ module.exports = {
     syncNrpFromMasterJson,
     analyzeImportBuffer
 };
+

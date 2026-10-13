@@ -1,3 +1,4 @@
+const { franchiseeName, resolveFranchiseeId, franchiseeIdForDataDir } = require('./franchiseDirectory');
 const fs = require('fs');
 const path = require('path');
 const { parseCsvFileCached, decodeCsvBuffer, parseDelimitedLine, detectDelimiter } = require('./csvService');
@@ -10,11 +11,13 @@ const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
 function normalizeText(value) { return String(value || '').trim(); }
 function normalizeMachine(value) { return normalizeText(value).toLowerCase(); }
 function normalizeNumber(value) {
-  const parsed = Number(String(value || '').trim().replace(',', '.'));
+  const raw = String(value ?? '').trim().replace(',', '.');
+  if (!raw) return Number.NaN;
+  const parsed = Number(raw);
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 function findHeaderIndex(headers, patterns, fallback = -1) {
-  const normalized = (headers || []).map((value) => normalizeText(value).toLowerCase());
+  const normalized = (headers || []).map((value) => normalizeText(value).toLowerCase().replace(/_/g, ''));
   const idx = normalized.findIndex((value) => patterns.some((pattern) => pattern.test(value)));
   return idx >= 0 ? idx : fallback;
 }
@@ -123,14 +126,18 @@ function buildFilteredOriginalCsv(_upload, _matchedKeys, machines = []) {
 function parseVendings(filePath) {
   const parsed = parseCsvFileCached(filePath, { headers: true });
   const headers = parsed.headers || [];
-  const displayIdx = findHeaderIndex(headers, [/displaynumber/, /display_number/, /номер.*аппарат/, /^id.*вендинг/, /^machine/], 2);
+  const franchiseeIdIdx = findHeaderIndex(headers, [/^franchiseeid$/], -1);
+  const idIdx = findHeaderIndex(headers, [/^id$/], -1);
+  const locationIdIdx = findHeaderIndex(headers, [/^locationid$/], -1);
+  const deletedAtIdx = findHeaderIndex(headers, [/^deletedat$/], -1);
+  const displayIdx = findHeaderIndex(headers, [/displaynumber/, /display_number/, /номер.*аппарат/, /^id.*вендинг/, /^machine/], -1);
   const placeIdx = findHeaderIndex(headers, [/^placename$/, /place_name/, /location.*name/, /локац/, /назван/], -1);
   const addressIdx = findHeaderIndex(headers, [/^address$/, /адрес/, /location.*address/], -1);
   const nameIdx = findHeaderIndex(headers, [/^name$/, /^title$/, /display.*name/, /machine.*name/, /название/], -1);
-  const statusIdx = findHeaderIndex(headers, [/^status$/, /статус/], 8);
-  const latIdx = findHeaderIndex(headers, [/locationlatitude/, /latitude/, /широт/], 20);
-  const lonIdx = findHeaderIndex(headers, [/locationlongitude/, /longitude/, /долгот/], 21);
-  const totalIdx = findHeaderIndex(headers, [/cellstotal/, /cells total/, /всего.*ячеек/, /total.*cell/], -1);
+  const statusIdx = findHeaderIndex(headers, [/^status$/, /статус/], -1);
+  const latIdx = findHeaderIndex(headers, [/locationlatitude/, /latitude/, /широт/], -1);
+  const lonIdx = findHeaderIndex(headers, [/locationlongitude/, /longitude/, /долгот/], -1);
+  const totalIdx = findHeaderIndex(headers, [/^cellstotal$/, /cells total/, /всего.*ячеек/, /total.*cell/], -1);
   const freeIdx = findHeaderIndex(headers, [/freecellscount/, /free cells count/, /пуст.*ячеек/, /свободн.*ячеек/, /free.*cell/], -1);
   const updatedAtIdx = findHeaderIndex(headers, [/^updatedat$/, /^updated_at$/, /обновл/], -1);
   const disconnectionsIdx = findHeaderIndex(headers, [/^disconnections$/, /отключ/], -1);
@@ -142,6 +149,10 @@ function parseVendings(filePath) {
     if (!displayNumber) return;
     rows.push({
       displayNumber,
+      id: normalizeText(cells[idIdx]),
+      locationId: normalizeText(cells[locationIdIdx]),
+      franchiseeId: resolveFranchiseeId(cells[franchiseeIdIdx]),
+      deletedAt: normalizeText(cells[deletedAtIdx]),
       key: normalizeMachine(displayNumber),
       placeName: placeIdx >= 0 ? normalizeText(cells[placeIdx]) : '',
       address: addressIdx >= 0 ? normalizeText(cells[addressIdx]) : '',
@@ -170,7 +181,7 @@ function buildPolygonMachineFilter({ selectedPolygons = [], uploadBuffer, upload
   const uploadNumbers = upload.numbers;
   const uploadedKeys = new Set(uploadNumbers.map(normalizeMachine));
   const vendingsByNumber = new Map();
-  parseVendings(vendings.fullPath).forEach((row) => { if (uploadedKeys.has(row.key) && !vendingsByNumber.has(row.key)) vendingsByNumber.set(row.key, row); });
+  parseVendings(vendings.fullPath).filter((row) => !row.deletedAt && (!franchiseeIdForDataDir(dataDir) || row.franchiseeId === franchiseeIdForDataDir(dataDir))).forEach((row) => { if (uploadedKeys.has(row.key) && !vendingsByNumber.has(row.key)) vendingsByNumber.set(row.key, row); });
 
   const matched = [];
   const matchedKeys = new Set();
@@ -228,3 +239,4 @@ module.exports = {
   parseVendings,
   pickVendingsFile
 };
+

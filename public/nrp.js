@@ -20,7 +20,7 @@ function writeNrpStateToUrl(query){
 const nrpPageSize = 200;
 let nrpTotalPages = 1;
 let nrpUserContext = { login: '', role: '', editorsAndAdmins: [], cityScope: [] };
-let nrpCityMeta = { cityScopeLabel: 'Все города', cityFilter: '' };
+let nrpCityMeta = { cityScopeLabel: 'Все франшизы', cityFilter: '' };
 let nrpRecordsCache = [];
 const nrpSelectedForBulkDelete = new Set();
 let nrpDataSourceLabel = 'актуальные данные';
@@ -95,11 +95,11 @@ function escapeHtml(value) {
 }
 
 function cityScopeBadgeHtml(scopeLabel, cityFilter = '') {
-    return `<span class="finance-city-scope-badge">Применённый cityScope: ${escapeHtml(scopeLabel)}${cityFilter ? ` · фильтр: ${escapeHtml(cityFilter)}` : ''}</span>`;
+    return `<span class="finance-city-scope-badge">Применённые франшизы: ${escapeHtml(scopeLabel)}${cityFilter ? ` · фильтр: ${escapeHtml(window.Franchisees.label(cityFilter))}` : ''}</span>`;
 }
 
 function renderNrpCityScopeStatus() {
-    const html = cityScopeBadgeHtml(nrpCityMeta.cityScopeLabel || 'Все города', nrpCityMeta.cityFilter || '');
+    const html = cityScopeBadgeHtml(nrpCityMeta.cityScopeLabel || 'Все франшизы', nrpCityMeta.cityFilter || '');
     ['nrpCityScopeStatusDesktop', 'nrpCityScopeStatusMobile'].forEach((id) => {
         const element = document.getElementById(id);
         if (element) element.innerHTML = html;
@@ -107,10 +107,10 @@ function renderNrpCityScopeStatus() {
 }
 
 function renderNrpForbiddenCityMessage(city, error) {
-    const cityLabel = city || nrpCityMeta.cityFilter || 'запрошенному городу';
-    const text = `Нет доступа к городу NRP: ${cityLabel}. Выберите город из вашего cityScope или обратитесь к администратору.`;
+    const cityLabel = city || nrpCityMeta.cityFilter || 'запрошенной франшизе';
+    const text = `Нет доступа к франшизе NRP: ${cityLabel}. Выберите франшизу из вашего cityScope или обратитесь к администратору.`;
     const details = error?.message && !String(error.message).includes(cityLabel) ? ` (${escapeHtml(error.message)})` : '';
-    const html = `${cityScopeBadgeHtml(nrpCityMeta.cityScopeLabel || 'Все города', city || nrpCityMeta.cityFilter || '')} <span class="finance-empty-city-scope">${escapeHtml(text)}${details}</span>`;
+    const html = `${cityScopeBadgeHtml(nrpCityMeta.cityScopeLabel || 'Все франшизы', city || nrpCityMeta.cityFilter || '')} <span class="finance-empty-city-scope">${escapeHtml(text)}${details}</span>`;
     ['nrpCityScopeStatusDesktop', 'nrpCityScopeStatusMobile'].forEach((id) => {
         const element = document.getElementById(id);
         if (element) element.innerHTML = html;
@@ -202,7 +202,7 @@ function fillNrpSingleCitySelect(cities = []) {
     if (!select) return;
     const unique = [...new Set((cities || []).filter(Boolean))];
     const current = select.value;
-    select.innerHTML = '<option value="">Город (по умолчанию Москва)</option>' + unique.map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(city)}</option>`).join('');
+    select.innerHTML = '<option value="">Франшиза (по умолчанию Бери Заряд МСК!)</option>' + unique.map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(window.Franchisees.label(city))}</option>`).join('');
     if (current && unique.includes(current)) select.value = current;
 }
 
@@ -210,11 +210,11 @@ async function fillNrpCityFilters() {
     let cities = nrpUserContext.cityScope || [];
     if (nrpUserContext.role === 'admin') {
         try {
-            const data = await apiJson('/api/settings/cities');
+            const data = await apiJson('/api/franchisees').then((data) => ({ cities: data.franchisees.map((row) => ({ ...row, name: row.id })) }));
             cities = (data.cities || []).filter((city) => city.isActive !== false).map((city) => city.name);
         } catch (_) {}
     }
-    const options = '<option value="">Все доступные города</option>' + [...new Set(cities)].map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(city)}</option>`).join('');
+    const options = '<option value="">Все доступные франшизы</option>' + [...new Set(cities)].map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(window.Franchisees.label(city))}</option>`).join('');
     fillNrpSingleCitySelect([...new Set(cities)]);
     ['nrpCityFilterDesktop', 'nrpCityFilterMobile'].forEach((id) => {
         const select = document.getElementById(id);
@@ -407,7 +407,7 @@ async function renderTables() {
     if (categoryFilter) params.set('category', categoryFilter);
     const data = await apiJson(`/api/nrp?${params.toString()}`);
     nrpDataSourceLabel = data.source ? `источник: ${data.source}` : 'актуальные данные';
-    nrpCityMeta = { cityScope: Array.isArray(data.cityScope) ? data.cityScope : [], cityScopeLabel: data.cityScopeLabel || 'Все города', cityFilter: data.cityFilter || city };
+    nrpCityMeta = { cityScope: Array.isArray(data.cityScope) ? data.cityScope : [], cityScopeLabel: data.cityScopeLabel || 'Все франшизы', cityFilter: data.cityFilter || city };
     renderNrpCityScopeStatus();
     nrpRecordsCache = data.items || [];
     nrpPage = data.page || nrpPage;
@@ -446,7 +446,7 @@ async function renderTables() {
             <td class="nrp-status-cell"><span class="nrp-status-dot ${status.className}" title="${escapeHtml(status.label)}"></span></td>
             <td>${escapeHtml(r.displayNumber)}</td>
             <td>${escapeHtml(r.placeName)}</td>
-            <td>${escapeHtml(r.address)}<br><span class="menu-hint">${escapeHtml(r.city || 'Москва')}</span></td>
+            <td>${escapeHtml(r.address)}<br><span class="menu-hint">${escapeHtml(r.city || '76663cd1-710b-490f-aabc-997660fee3f7')}</span></td>
             <td>${escapeHtml(r.reason)}</td>
             <td>${trackerDisplay}</td>
             <td>${getUserBadge(r)}</td>
@@ -469,7 +469,7 @@ async function renderTables() {
       const empty = '<tr><td colspan="9">Нет записей</td></tr>';
       if (t1) t1.innerHTML = empty;
       if (t2) t2.innerHTML = empty;
-      setTableStatus(`По выбранным фильтрам записи не найдены для города: ${nrpCityMeta.cityFilter || 'все доступные города'}`);
+      setTableStatus(`По выбранным фильтрам записи не найдены для франшизы: ${nrpCityMeta.cityFilter || 'все доступные франшизы'}`);
       updateNrpPaginationInfo();
       updateBulkDeleteButtonVisibility();
       attachActionHandlers();
@@ -501,14 +501,14 @@ async function renderTables() {
             <td class="nrp-status-cell"><span class="nrp-status-dot ${status.className}" title="${escapeHtml(status.label)}"></span></td>
             <td>
                 <div class="nrp-mobile-row-title">${escapeHtml(r.displayNumber)}<span>${escapeHtml(status.label)}</span></div>
-                <div class="nrp-mobile-row-place">${escapeHtml(r.placeName) || '—'} · ${escapeHtml(r.city || 'Москва')}</div>
+                <div class="nrp-mobile-row-place">${escapeHtml(r.placeName) || '—'} · ${escapeHtml(r.city || '76663cd1-710b-490f-aabc-997660fee3f7')}</div>
             </td>
             <td><div class="nrp-mobile-row-address">${escapeHtml(r.address) || 'Адрес не указан'}</div><span class="mobile-expand-icon">▾</span></td>
         </tr>
         <tr class="mobile-detail-row" id="${detailId}">
             <td colspan="3" class="mobile-detail-content">
                 <p><b>PlaceName:</b> ${escapeHtml(r.placeName) || '—'}</p>
-                <p><b>Город:</b> ${escapeHtml(r.city || 'Москва')}</p>
+                <p><b>Франшиза:</b> ${escapeHtml(r.city || '76663cd1-710b-490f-aabc-997660fee3f7')}</p>
                 <p><b>Причина:</b> ${escapeHtml(r.reason) || '—'}</p>
                 <p><b>Трекер:</b> ${trackerDisplay}</p>
                 <p><b>Добавил:</b> ${getUserBadge(r)}</p>
@@ -733,8 +733,8 @@ async function previewNrpUpload(inputId) {
         const unknownRows = (cityWarnings.unknownRows || []).map((item) => `строка ${item.row}: ${item.city}`).join('; ');
         const forbiddenRows = (cityWarnings.forbiddenRows || []).map((item) => `строка ${item.row}: ${item.city}`).join('; ');
         const cityWarningText = [
-            Number(cityWarnings.unknownCity || 0) ? `Неизвестный город: <b>${cityWarnings.unknownCity}</b>${unknownRows ? ` (${escapeHtml(unknownRows)})` : ''}` : '',
-            Number(cityWarnings.forbiddenCity || 0) ? `Недоступный город: <b>${cityWarnings.forbiddenCity}</b>${forbiddenRows ? ` (${escapeHtml(forbiddenRows)})` : ''}` : ''
+            Number(cityWarnings.unknownCity || 0) ? `Неизвестный франшиза: <b>${cityWarnings.unknownCity}</b>${unknownRows ? ` (${escapeHtml(unknownRows)})` : ''}` : '',
+            Number(cityWarnings.forbiddenCity || 0) ? `Недоступная франшиза: <b>${cityWarnings.forbiddenCity}</b>${forbiddenRows ? ` (${escapeHtml(forbiddenRows)})` : ''}` : ''
         ].filter(Boolean).map((line) => `<br>Предупреждение: ${line}`).join('');
         previewEl.innerHTML = `<b>Preview импорта</b><br>Найденные колонки: ${escapeHtml(columns)}<br>Будет добавлено: <b>${json.added || 0}</b>, пропущено дублей: <b>${json.skippedDuplicates || 0}</b>, строк в файле: <b>${json.uploaded || 0}</b>${missing ? `<br>Не хватает колонок: ${escapeHtml(missing)}` : ''}${rowErrors ? `<br>Ошибки строк: ${escapeHtml(rowErrors)}` : ''}${cityWarningText}<br>${json.success ? 'Проверьте цифры и нажмите «Создать слоты» для подтверждения.' : 'Исправьте файл перед загрузкой.'}`;
         setHidden(previewEl, false);
@@ -1069,3 +1069,4 @@ document.getElementById('nrpCityFilterMobile')?.addEventListener('change', () =>
 document.getElementById('nrpUserFilterDesktop')?.addEventListener('change', () => { nrpPage = 1; renderTables(); });
 document.getElementById('nrpUserFilterMobile')?.addEventListener('change', () => { nrpPage = 1; renderTables(); });
 document.getElementById('nrpCategoryFilterDesktop')?.addEventListener('change', () => { nrpPage = 1; renderTables(); });
+

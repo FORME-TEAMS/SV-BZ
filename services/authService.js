@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const { getPool, isDevFallbackEnabled } = require('./db');
 const CONFIG_AUTH_USERS = require('../config/authUsers');
 const { MODULES } = require('../config/modules');
-const { normalizeCityScope, cityKey } = require('./cityDirectory');
+const { normalizeCityScope, cityKey, listCities } = require('./cityDirectory');
 
 const PBKDF2_ITERATIONS = 120000;
 const KEY_LENGTH = 64;
@@ -31,13 +31,14 @@ function normalizeRole(role) {
 }
 
 function canAccessCity(user, city) {
-  const scope = normalizeCityScope(user?.cityScope, user?.role);
+  if (!listCities().some((row) => row.isActive !== false && row.id === cityKey(city))) return false;
+  const scope = normalizeCityScope(user?.franchiseeScope ?? user?.cityScope, user?.role);
   if (!scope.length) return true;
   return scope.map(cityKey).includes(cityKey(city));
 }
 
 function cityScopeForQuery(user) {
-  return normalizeCityScope(user?.cityScope, user?.role);
+  return normalizeCityScope(user?.franchiseeScope ?? user?.cityScope, user?.role);
 }
 
 function filterRowsByUserCity(user, rows = [], cityGetter = (row) => row?.city) {
@@ -104,7 +105,8 @@ function configUserToSafeUser(user, index = 0) {
     login: normalizeLogin(user.login),
     role,
     permissions: normalizePermissions(role, user.permissions),
-    cityScope: normalizeCityScope(user.cityScope, role),
+    cityScope: normalizeCityScope(user.franchiseeScope ?? user.cityScope, role),
+    franchiseeScope: normalizeCityScope(user.franchiseeScope ?? user.cityScope, role),
     isActive: true
   };
 }
@@ -212,6 +214,7 @@ function rowToSafeUser(row) {
     role: normalizeRole(row.role),
     permissions: normalizePermissions(row.role, row.permissions_json),
     cityScope: normalizeCityScope(row.city_scope_json, row.role),
+    franchiseeScope: normalizeCityScope(row.city_scope_json, row.role),
     isActive: Boolean(row.is_active),
     sessionVersion: Number(row.session_version || 1)
   };
@@ -404,3 +407,4 @@ module.exports = {
   cityScopeForQuery,
   filterRowsByUserCity
 };
+

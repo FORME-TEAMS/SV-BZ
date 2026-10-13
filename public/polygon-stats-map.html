@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru">
-<head>
+<head><script src="/franchisees.js"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Публичная карта аппаратов</title>
@@ -12,13 +12,13 @@
       <div>
         <p class="public-map-kicker">Общедоступная карта</p>
         <h1>Карта аппаратов по состоянию</h1>
-        <p>Выберите город, полигон и состояние аппаратов. Для фильтра «Не в сети > 24ч без NRP» показываем аппараты, которые не в сети больше 24 часов и которых нет в базе NRP на сайте.</p>
+        <p>Выберите франшизу, полигон и состояние аппаратов. Для фильтра «Не в сети > 24ч без NRP» показываем аппараты, которые не в сети больше 24 часов и которых нет в базе NRP на сайте.</p>
       </div>
       <span id="publicPolygonMapStatus" class="nrp-table-status" role="status" aria-live="polite">Загружаем...</span>
     </section>
     <section class="public-polygon-map-card public-polygon-map-controls">
-      <label class="app-field">Город
-        <select id="publicPolygonMapCity" class="app-mobile-select"><option value="Москва">Москва</option></select>
+      <label class="app-field">Франшиза
+        <select id="publicPolygonMapCity" class="app-mobile-select"><option value="76663cd1-710b-490f-aabc-997660fee3f7">Бери Заряд МСК!</option></select>
       </label>
       <label class="app-field">Полигон
         <select id="publicPolygonMapPolygon" class="app-mobile-select"><option value="Катки">Катки</option></select>
@@ -48,3 +48,4 @@
 <script src="/polygon-stats-map.js"></script>
 </body>
 </html>
+

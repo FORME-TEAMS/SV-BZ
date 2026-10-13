@@ -50,11 +50,11 @@
   async function loadFilters() {
     const meta = await apiJson('/api/polygon-stats/polygons?city=Москва');
     const citySelect = byId('tasksMapCity');
-    if (citySelect && Array.isArray(meta.cities)) citySelect.innerHTML = meta.cities.map((city) => `<option value="${escapeHtml(city)}"${city === 'Москва' ? ' selected' : ''}>${escapeHtml(city)}</option>`).join('');
+    if (citySelect && Array.isArray(meta.cities)) citySelect.innerHTML = meta.cities.map((city) => `<option value="${escapeHtml(city)}"${city === '76663cd1-710b-490f-aabc-997660fee3f7' ? ' selected' : ''}>${escapeHtml(window.Franchisees.label(city))}</option>`).join('');
     await refreshPolygons();
   }
   async function refreshPolygons() {
-    const city = byId('tasksMapCity')?.value || 'Москва';
+    const city = byId('tasksMapCity')?.value || '76663cd1-710b-490f-aabc-997660fee3f7';
     const meta = await apiJson(`/api/polygon-stats/polygons?city=${encodeURIComponent(city)}`);
     const polygonSelect = byId('tasksMapPolygon');
     if (!polygonSelect) return;
@@ -63,7 +63,7 @@
     polygonSelect.innerHTML = polygons.map((name) => `<option value="${escapeHtml(name)}"${name === preferred ? ' selected' : ''}>${escapeHtml(name.replace(/\.geojson$/i, ''))}</option>`).join('');
   }
   async function loadTasks() {
-    const city = byId('tasksMapCity')?.value || 'Москва';
+    const city = byId('tasksMapCity')?.value || '76663cd1-710b-490f-aabc-997660fee3f7';
     const polygon = byId('tasksMapPolygon')?.value || '';
     const taskType = byId('tasksMapType')?.value || '';
     setStatus('Загружаем задачи...', 'loading');
@@ -80,3 +80,4 @@
   byId('tasksMapRefresh')?.addEventListener('click', () => loadTasks().catch((error) => setStatus(error.message, 'error')));
   if (window.ymaps) ymaps.ready(() => loadFilters().then(loadTasks).catch((error) => setStatus(error.message, 'error')));
 })();
+

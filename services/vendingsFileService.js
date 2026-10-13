@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { franchiseeIdForDataDir } = require('./franchiseDirectory');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const MAP_EXPORT_FILE = 'vendings_map_export_ru.csv';
@@ -32,6 +33,10 @@ function compareNewestFirst(a, b) {
 }
 
 function listVendingsCsvFiles(dataDir = DEFAULT_DATA_DIR) {
+  if (franchiseeIdForDataDir(dataDir)) {
+    const rootDir = path.dirname(dataDir);
+    if (fs.existsSync(rootDir) && fs.readdirSync(rootDir).some(isVendingsCsvName)) dataDir = rootDir;
+  }
   if (!fs.existsSync(dataDir)) return [];
   return fs.readdirSync(dataDir)
     .filter(isVendingsCsvName)
@@ -76,3 +81,4 @@ module.exports = {
   pickLatestVendingsFile,
   vendingsSequence
 };
+

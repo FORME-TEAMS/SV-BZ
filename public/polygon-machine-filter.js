@@ -5,7 +5,7 @@
   const fmt = (value) => Number(value || 0).toLocaleString('ru-RU');
   const polygonLabel = (value) => String(value || '').replace(/\.geojson$/i, '');
   let currentResult = { machines: [], polygons: [], filteredCsv: '' };
-  let polygonMachineFilterCityMeta = { cityScopeLabel: 'Все города', cityFilter: '' };
+  let polygonMachineFilterCityMeta = { cityScopeLabel: 'Все франшизы', cityFilter: '' };
 
   function setStatus(text, type = '') {
     const el = byId('polygonMachineFilterStatus');
@@ -17,7 +17,7 @@
   function updatePolygonMachineFilterCityMeta(data = {}) {
     polygonMachineFilterCityMeta = {
       cityScope: Array.isArray(data.cityScope) ? data.cityScope : (data.city ? [data.city] : []),
-      cityScopeLabel: data.cityScopeLabel || data.city || 'Все города',
+      cityScopeLabel: data.cityScopeLabel || data.city || 'Все франшизы',
       cityFilter: data.cityFilter || data.city || selectedCity() || ''
     };
   }
@@ -28,11 +28,11 @@
     try {
       const data = await apiJson('/api/polygon-stats/polygons');
       updatePolygonMachineFilterCityMeta(data);
-      const cities = Array.isArray(data.cities) && data.cities.length ? data.cities : [data.city || 'Москва'];
-      select.innerHTML = cities.map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(city)}</option>`).join('');
+      const cities = Array.isArray(data.cities) && data.cities.length ? data.cities : [data.city || '76663cd1-710b-490f-aabc-997660fee3f7'];
+      select.innerHTML = cities.map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(window.Franchisees.label(city))}</option>`).join('');
       select.value = data.city || cities[0] || '';
     } catch (_) {
-      select.innerHTML = '<option value="Москва">Москва</option>';
+      select.innerHTML = '<option value="76663cd1-710b-490f-aabc-997660fee3f7">Бери Заряд МСК!</option>';
     }
   }
 
@@ -130,3 +130,4 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   byId('polygonMachineFilterCity')?.addEventListener('change', () => loadPolygons().catch((error) => setStatus(error.message, 'error')));
 })();
+

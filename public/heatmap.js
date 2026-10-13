@@ -1,16 +1,16 @@
 function heatmapCityScopeBadgeHtml(scopeLabel, cityFilter = '') {
   const escape = (value) => String(value || '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char]));
-  return `<span class="finance-city-scope-badge">Применённый cityScope: ${escape(scopeLabel || 'Все города')}${cityFilter ? ` · фильтр: ${escape(cityFilter)}` : ''}</span>`;
+  return `<span class="finance-city-scope-badge">Применённые франшизы: ${escape(scopeLabel || 'Все франшизы')}${cityFilter ? ` · фильтр: ${escape(cityFilter)}` : ''}</span>`;
 }
 
 function renderHeatmapCityScopeStatus(data = {}) {
   const el = document.getElementById('heatmapCityScopeStatus');
   const exportEl = document.getElementById('heatmapExportCityScopeStatus');
   if (!el && !exportEl) return;
-  const scopeLabel = data.cityScopeLabel || (Array.isArray(data.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : (data.city || 'Все города'));
+  const scopeLabel = data.cityScopeLabel || (Array.isArray(data.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : (data.city || 'Все франшизы'));
   const filter = data.cityFilter || data.city || '';
-  const badge = heatmapCityScopeBadgeHtml(scopeLabel, filter ? `preview: ${filter}` : 'preview: все доступные города');
-  const exportBadge = heatmapCityScopeBadgeHtml(scopeLabel, filter ? `export: ${filter}` : 'export: все доступные города');
+  const badge = heatmapCityScopeBadgeHtml(scopeLabel, filter ? `preview: ${filter}` : 'preview: все доступные франшизы');
+  const exportBadge = heatmapCityScopeBadgeHtml(scopeLabel, filter ? `export: ${filter}` : 'export: все доступные франшизы');
   if (el) el.innerHTML = badge;
   if (exportEl) exportEl.innerHTML = exportBadge;
 }
@@ -142,8 +142,8 @@ function formatHeatmapStatus(data, hiddenByMinCount = 0, minCountValue = '0') {
   const operationsText = ` Операций в файле: ${data.totalOperations}.`;
   const sourceText = data.vendingsFile ? ` Файл аппаратов: ${data.vendingsFile}.` : '';
   const cityStats = data.cityStats || {};
-  const cityLabel = data.cityScopeLabel || (Array.isArray(data.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : (data.city || 'Все города'));
-  const cityText = ` Применённый cityScope: ${cityLabel}; без города: ${Number(cityStats.unknownCity || 0)}.`;
+  const cityLabel = data.cityScopeLabel || (Array.isArray(data.cityScope) && data.cityScope.length ? data.cityScope.join(', ') : (data.city || 'Все франшизы'));
+  const cityText = ` Применённые франшизы: ${cityLabel}; без франшизы: ${Number(cityStats.unknownCity || 0)}.`;
   return `Файл: ${data.operationsFile}.${sourceText}${polygonText}${coverageText}${actionsText}${minCountText}${operationsText}${cityText} Пик по точке: ${data.maxCount || 0}. Обновлено: ${formatDateTime()}.`;
 }
 
@@ -216,13 +216,13 @@ async function initHeatmap(){
     if (!citySel) return;
     try {
       const data = await apiJson('/api/polygon-stats/polygons');
-      const cities = Array.isArray(data.cities) && data.cities.length ? data.cities : [data.city || 'Москва'];
+      const cities = Array.isArray(data.cities) && data.cities.length ? data.cities : [data.city || '76663cd1-710b-490f-aabc-997660fee3f7'];
       const saved = window.AppStorage?.get('heatmap:city', null) ?? localStorage.getItem('heatmap:city') ?? data.city ?? '';
       citySel.replaceChildren();
-      cities.forEach((name) => { const option = document.createElement('option'); option.value = name; option.textContent = name; citySel.appendChild(option); });
+      cities.forEach((name) => { const option = document.createElement('option'); option.value = name; option.textContent = window.Franchisees.label(name); citySel.appendChild(option); });
       if (saved && cities.includes(saved)) citySel.value = saved;
     } catch (_) {
-      citySel.innerHTML = '<option value="Москва">Москва</option>';
+      citySel.innerHTML = '<option value="76663cd1-710b-490f-aabc-997660fee3f7">Бери Заряд МСК!</option>';
     }
   }
 
@@ -259,7 +259,7 @@ async function initHeatmap(){
         allOption.value = '';
         allOption.textContent = 'Все полигоны';
         polygonSel.appendChild(allOption);
-        polygons.forEach((name) => { const option = document.createElement('option'); option.value = name; option.textContent = name; polygonSel.appendChild(option); });
+        polygons.forEach((name) => { const option = document.createElement('option'); option.value = name; option.textContent = window.Franchisees.label(name); polygonSel.appendChild(option); });
         const savedPolygon = (window.AppStorage?.get('heatmap:polygon', null) ?? localStorage.getItem('heatmap:polygon'));
         if (savedPolygon && polygons.includes(savedPolygon)) polygonSel.value = savedPolygon;
       const savedMinCount = (window.AppStorage?.get('heatmap:minCount', null) ?? localStorage.getItem('heatmap:minCount'));
@@ -392,7 +392,7 @@ async function initHeatmap(){
 
 
   async function downloadGeoJson(){
-    renderHeatmapCityScopeStatus(lastSuccessData || { cityScopeLabel: 'Все города', city: citySel?.value || '' });
+    renderHeatmapCityScopeStatus(lastSuccessData || { cityScopeLabel: 'Все франшизы', city: citySel?.value || '' });
     if (!fileSel.value) return;
     await withApiAction(async () => {
     const mapData = (window.AppStorage?.get('heatmap:lastData', null) || safeParseJson(localStorage.getItem('heatmap:lastData') || 'null', null) || lastSuccessData);
@@ -484,7 +484,7 @@ async function initHeatmap(){
     notify('✅ Фильтры тепловой карты сброшены', 'success');
   });
   if (retryBtn) retryBtn.addEventListener('click', () => withApiAction(() => loadFiles(), { button: retryBtn, loadingText: 'Повторяем...' }));
-  renderHeatmapCityScopeStatus({ cityScopeLabel: 'Все города' });
+  renderHeatmapCityScopeStatus({ cityScopeLabel: 'Все франшизы' });
   await loadCities();
   await loadFiles();
 }
@@ -492,3 +492,4 @@ async function initHeatmap(){
 initHeatmap().catch((error)=>{
   setStatus(document.getElementById('meta'), error.message || 'Ошибка инициализации карты', 'error');
 });
+

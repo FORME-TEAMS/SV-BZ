@@ -5,7 +5,7 @@
   const logout = () => apiJson('/api/logout', { method: 'POST' }).catch(() => ({}));
   function cityScopeLabel(user){
     const cities = Array.isArray(user?.cityScope) ? user.cityScope.filter(Boolean) : [];
-    return cities.length ? cities.join(', ') : 'Все города';
+    return cities.length ? cities.map(window.Franchisees.label).join(', ') : 'Все франшизы';
   }
   function renderDesktopMenu(){
     const host = document.getElementById('sharedDesktopSidebar');
@@ -75,3 +75,4 @@
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', renderDesktopMenu); else renderDesktopMenu();
 })();
+

@@ -27,7 +27,7 @@ function auditUser(req) {
 
 function denyRedListCity(req, city) {
   recordCityScopeDenied({ module: 'red-list', route: req.route?.path || req.path || req.originalUrl || 'unknown', city, user: auditUser(req) });
-  const error = new Error('Нет доступа к городу красного списка');
+  const error = new Error('Нет доступа к франшизе красного списка');
   error.status = 403;
   return error;
 }
@@ -46,17 +46,17 @@ function allowedCities(req) {
 }
 
 function defaultCity(req) {
-  return allowedCities(req)[0] || 'Москва';
+  return allowedCities(req)[0] || '76663cd1-710b-490f-aabc-997660fee3f7';
 }
 
-function normalizeRedListCity(value, fallback = 'Москва') {
+function normalizeRedListCity(value, fallback = '76663cd1-710b-490f-aabc-997660fee3f7') {
   return normalizeCityName(value) || fallback;
 }
 
 function redListCityMeta(req, query = {}) {
   const scope = cityScopeForQuery(req.authUser);
   const cityFilter = normalizeText(query.city || '');
-  return buildCityMeta({ scope, cityFilter: cityFilter ? normalizeRedListCity(cityFilter) : '', allCitiesLabel: 'Все города' });
+  return buildCityMeta({ scope, cityFilter: cityFilter ? normalizeRedListCity(cityFilter) : '', allCitiesLabel: 'Все франшизы' });
 }
 
 function addCityScopeWhere(req, conditions, params, query = {}) {
@@ -88,7 +88,7 @@ async function ensureRedListTable() {
       reason TEXT NOT NULL,
       specialization VARCHAR(128) NOT NULL,
       indicator VARCHAR(32) NOT NULL,
-      city VARCHAR(128) NOT NULL DEFAULT 'Москва',
+      city VARCHAR(128) NOT NULL DEFAULT '76663cd1-710b-490f-aabc-997660fee3f7',
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       INDEX idx_red_list_indicator (indicator),
@@ -104,7 +104,7 @@ async function ensureRedListTable() {
   await redListTablePromise;
   const [cityColumns] = await pool.query("SHOW COLUMNS FROM red_list_performers LIKE 'city'");
   if (!cityColumns.length) {
-    await pool.query("ALTER TABLE red_list_performers ADD COLUMN city VARCHAR(128) NOT NULL DEFAULT 'Москва' AFTER indicator");
+    await pool.query("ALTER TABLE red_list_performers ADD COLUMN city VARCHAR(128) NOT NULL DEFAULT '76663cd1-710b-490f-aabc-997660fee3f7' AFTER indicator");
   }
   return pool;
 }
@@ -122,7 +122,7 @@ function mapRecord(row) {
   };
 }
 
-function validatePayload(payload, partial = false, fallbackCity = 'Москва') {
+function validatePayload(payload, partial = false, fallbackCity = '76663cd1-710b-490f-aabc-997660fee3f7') {
   const result = {};
 
   if (!partial || Object.prototype.hasOwnProperty.call(payload, 'fio')) {
@@ -228,7 +228,7 @@ router.get('/export.csv', async (req, res) => {
     const cityMeta = redListCityMeta(req, req.query);
     await logAudit({ entityType: 'red_list', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { filters: req.query, count: rows.length, ...cityMeta } });
     const csv = buildCsv(
-      ['applied_city_scope', 'applied_city_filter', 'ФИО', 'Город', 'Специализация', 'Причина', 'Категория'],
+      ['applied_city_scope', 'applied_city_filter', 'ФИО', 'Франшиза', 'Специализация', 'Причина', 'Категория'],
       rows.map((row) => [cityMeta.cityScopeLabel, cityMeta.cityFilter, row.fio, normalizeRedListCity(row.city), row.specialization, row.reason, row.indicator])
     );
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -347,3 +347,4 @@ router.delete('/:id', async (req, res) => {
 });
 
 module.exports = router;
+

@@ -8,7 +8,7 @@ const { readPolygon, pointInPolygonGeometry, listPolygonFiles } = require('../se
 const { resolveCity } = require('../services/cityDirectory');
 
 const router = express.Router();
-const DEFAULT_CITY = 'Москва';
+const DEFAULT_CITY = '76663cd1-710b-490f-aabc-997660fee3f7';
 const DEFAULT_POLYGON = 'Катки';
 const TASK_TYPE_LABELS = new Map([
   ['charging_search', 'Поиск зарядки'],
@@ -119,11 +119,17 @@ function vendingsByStation(req, city) {
   const dataDir = req.app.locals.polygonStatsDataDir || path.join(process.cwd(), 'data');
   const cityDataDir = resolveCityDataDir(dataDir, city);
   const selected = pickLatestVendingsFile(cityDataDir) || pickLatestVendingsFile(dataDir);
-  const rows = selected?.fullPath ? parseVendingsForPolygonStats(selected.fullPath, { includeRawValues: false, cache: true }) : [];
+  const rows = selected?.fullPath ? parseVendingsForPolygonStats(selected.fullPath, { includeRawValues: false, cache: true, franchiseeId: city }) : [];
+  if (rows.length && !rows.some((row) => Number.isFinite(row.lat) && Number.isFinite(row.lon))) {
+    const error = new Error('В vending нет координат. Для карты задач нужен источник координат по location_id.');
+    error.status = 422;
+    throw error;
+  }
   const map = new Map();
   for (const row of rows) {
     const key = normalizeNumberKey(row.displayNumber);
     if (key && !map.has(key)) map.set(key, row);
+    if (row.id) map.set(String(row.id).toLowerCase(), row);
   }
   return { map, vendingsFile: selected?.name || '' };
 }
@@ -187,3 +193,4 @@ router.get('/tasks', async (req, res) => {
 });
 
 module.exports = router;
+

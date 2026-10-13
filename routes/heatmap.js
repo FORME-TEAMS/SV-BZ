@@ -17,10 +17,10 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 120
 const DATA_DIR = path.join(process.cwd(), 'data');
 function requestedCity(req) {
   const scope = cityScopeForQuery(req.authUser);
-  const city = resolveCity(req.query.city || req.body?.city || scope[0] || 'Москва');
+  const city = resolveCity(req.query.city || req.body?.city || scope[0] || '76663cd1-710b-490f-aabc-997660fee3f7');
   if (!canAccessCity(req.authUser, city)) {
     recordCityScopeDenied({ module: 'heatmap', route: req.route?.path || req.path || req.originalUrl || 'unknown', city, user: req.authUser?.login || req.authUser?.username || '' });
-    const error = new Error('Нет доступа к выбранному городу');
+    const error = new Error('Нет доступа к выбранной франшизе');
     error.status = 403;
     throw error;
   }
@@ -28,7 +28,7 @@ function requestedCity(req) {
 }
 function heatmapCityMeta(req, city = '') {
   const scope = city ? [city] : cityScopeForQuery(req.authUser);
-  return buildCityMeta({ scope, cityFilter: city || '', allCitiesLabel: 'Все города' });
+  return buildCityMeta({ scope, cityFilter: city || '', allCitiesLabel: 'Все франшизы' });
 }
 
 function cityOptions(req) {
@@ -100,3 +100,4 @@ router.post('/upload', upload.fields([{ name: 'operations', maxCount: 1 }, { nam
   } catch (error) { return res.status(error.status || 500).json({ error: error.message }); }
 });
 module.exports = router;
+

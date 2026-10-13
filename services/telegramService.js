@@ -27,7 +27,7 @@ function reportFormMentionText(record = {}, { reason = '', by = '' } = {}) {
     `🚨 Призыв ответственного ${mention || 'не указан'}`,
     compactLine('Причина', reason),
     compactLine('Заявка', record.id ? `№${record.id}` : ''),
-    compactLine('Город', record.city),
+    compactLine('Франшиза', record.city),
     compactLine('Аппарат', record.machineNumber || record.machine_number),
     compactLine('Категория', record.category),
     compactLine('Статус', record.status),
@@ -84,3 +84,4 @@ module.exports = {
   reportFormMentionText,
   sendReportFormAssigneeMention,
 };
+

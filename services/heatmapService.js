@@ -1,3 +1,4 @@
+const { getVendingsIndex } = require('./vendingsIndexService');
 const fs = require('fs');
 const path = require('path');
 const { parseCsvFileCached } = require('./csvService');
@@ -115,7 +116,7 @@ function buildOperationsHeatmap(fileName = '', options = {}) {
   if (!vendingsSelected || !fs.existsSync(vendingsSelected.fullPath)) throw new Error('Файл vendings*.csv не найден в /data');
 
 
-  const cacheKey = `${selected.name}:${fs.statSync(selected.fullPath).mtimeMs}:${vendingsSelected.name}:${fs.statSync(vendingsSelected.fullPath).mtimeMs}:${polygon?.name || ''}`;
+  const cacheKey = `${selected.fullPath}:${options.franchiseeId || options.city || ''}:${fs.statSync(selected.fullPath).mtimeMs}:${vendingsSelected.name}:${fs.statSync(vendingsSelected.fullPath).mtimeMs}:${polygon?.name || ''}`;
   if (cache.data && cache.key === cacheKey && Date.now() - cache.ts < 60_000) return cache.data;
 
   const operationsRows = parseRows(selected.fullPath);
@@ -155,45 +156,23 @@ function buildOperationsHeatmap(fileName = '', options = {}) {
   });
 
   const coords = new Map();
-  const vendingsParsed = parseRowsWithHeaders(vendingsSelected.fullPath);
-  const displayNumberIdx = findHeaderIndex(vendingsParsed.headers, [/displaynumber/, /номер.*аппарат/, /^id.*вендинг/, /^machine/], -1);
-  const latitudeIdx = findHeaderIndex(vendingsParsed.headers, [/locationlatitude/, /широт/, /latitude/], -1);
-  const longitudeIdx = findHeaderIndex(vendingsParsed.headers, [/locationlongitude/, /долгот/, /longitude/], -1);
-  const cellsTotalIdx = findHeaderIndex(vendingsParsed.headers, [/cellstotal/, /cells total/, /всего.*ячеек/], -1);
-  const freeCellsIdx = findHeaderIndex(vendingsParsed.headers, [/freecellscount/, /free cells count/, /пуст.*ячеек/, /свободн.*ячеек/], -1);
-  const statusIdx = findHeaderIndex(vendingsParsed.headers, [/^status$/, /статус/], -1);
-  const canUseHeaderMode = vendingsParsed.rows.length && displayNumberIdx >= 0 && latitudeIdx >= 0 && longitudeIdx >= 0;
-  if (canUseHeaderMode) {
-    vendingsParsed.rows.forEach((row) => {
-      const cells = row.values || [];
-      const n = String(cells[displayNumberIdx] || '').trim();
-      const status = String(cells[statusIdx] || '').trim().toLowerCase();
-      if (status === 'not_responding') return;
-      const lat = toNumberOrNaN(cells[latitudeIdx]);
-      const lon = toNumberOrNaN(cells[longitudeIdx]);
-      if (!n || Number.isNaN(lat) || Number.isNaN(lon)) return;
-      const refillTouches = calculateRefillTouches(cells[cellsTotalIdx], cells[freeCellsIdx]);
-      const needsAttention = isNeedsAttention(cells[cellsTotalIdx], cells[freeCellsIdx]);
-      const totalCells = Number(cells[cellsTotalIdx]);
-      const freeCells = Number(cells[freeCellsIdx]);
-      coords.set(n, { lat, lon, refillTouches, needsAttention, needsUnload: isNeedsUnload(totalCells, freeCells), totalCells, freeCells });
-    });
-  } else {
-    const vendingRows = parseRows(vendingsSelected.fullPath);
-    vendingRows.forEach((cells) => {
-      const n = String(cells[2] || '').trim();
-      const status = String(cells[8] || '').trim().toLowerCase();
-      if (status === 'not_responding') return;
-      const lat = toNumberOrNaN(cells[20]);
-      const lon = toNumberOrNaN(cells[21]);
-      if (!n || Number.isNaN(lat) || Number.isNaN(lon)) return;
-      const refillTouches = calculateRefillTouches(cells[4], cells[5]);
-      const needsAttention = isNeedsAttention(cells[4], cells[5]);
-      const totalCells = Number(cells[4]);
-      const freeCells = Number(cells[5]);
-      coords.set(n, { lat, lon, refillTouches, needsAttention, needsUnload: isNeedsUnload(totalCells, freeCells), totalCells, freeCells });
-    });
+  const index = getVendingsIndex(dataDir, { franchiseeId: options.franchiseeId || options.city });
+  const coordinateRows = index.rows.filter((row) => Number.isFinite(row.lat) && Number.isFinite(row.lon));
+  if (index.rows.length && !coordinateRows.length) {
+    const error = new Error('В vending нет координат. Для карты нужен источник координат по location_id. Фильтрация франшизы по ID доступна.');
+    error.status = 422;
+    throw error;
   }
+  const allowedMachines = new Set(index.rows.map((row) => row.displayNumber));
+  for (const key of aggregated.keys()) if (!allowedMachines.has(key)) aggregated.delete(key);
+  coordinateRows.forEach((row) => {
+    if (row.status === 'not_responding') return;
+    const { displayNumber, lat, lon, totalCells, freeCells } = row;
+    coords.set(displayNumber, { lat, lon, totalCells, freeCells,
+      refillTouches: calculateRefillTouches(totalCells, freeCells),
+      needsAttention: isNeedsAttention(totalCells, freeCells),
+      needsUnload: isNeedsUnload(totalCells, freeCells) });
+  });
 
   const allPoints = [];
   coords.forEach((coord, displayNumber) => {
@@ -308,3 +287,4 @@ function pointInPolygonGeometry(lon, lat, geometry) {
 }
 
 module.exports = { buildOperationsHeatmap, listOperationsFiles, listVendingsFiles, parseOperationsFileMeta, listPolygonFiles, readPolygon, pointInPolygonGeometry };
+

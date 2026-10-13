@@ -51,7 +51,7 @@ assert.ok(!js.includes('AppApi.request'));
 assert.ok(js.includes("const me = await apiJson('/api/me');"));
 assert.ok(js.includes("const json = await apiJson('/api/nrp/upload/preview', { method: 'POST', body: form });"));
 assert.ok(js.includes('cityWarnings.forbiddenRows || []'));
-assert.ok(js.includes('Недоступный город'));
+assert.ok(js.includes('Недоступная франшиза'));
 assert.ok(js.includes('editCreatedBy'));
 assert.ok(js.includes('function canEditCreatedBy(role)'));
 assert.ok(js.includes("return role === 'admin'"));
@@ -103,3 +103,4 @@ assert.ok(js.includes("const data = await apiJson('/api/nrp/creators');"));
 assert.ok(js.includes("params.set('createdBy', userFilter)"));
 assert.ok(js.includes('fillNrpSingleCitySelect'));
 assert.ok(js.includes('city: cityValue || undefined'));
+

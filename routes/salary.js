@@ -16,7 +16,7 @@ const router = express.Router();
 const MAX_SALARY_UPLOAD_SIZE = 20 * 1024 * 1024;
 
 function salaryCityMeta(cityScope = [], requestedCity = '') {
-    return buildCityMeta({ scope: cityScope, cityFilter: requestedCity, allCitiesLabel: 'Все города' });
+    return buildCityMeta({ scope: cityScope, cityFilter: requestedCity, allCitiesLabel: 'Все франшизы' });
 }
 
 function currentLogin(req) {
@@ -25,7 +25,7 @@ function currentLogin(req) {
 
 function denySalaryCity(req, city) {
     recordCityScopeDenied({ module: 'salary', route: req.route?.path || req.path || req.originalUrl || 'unknown', city, user: currentLogin(req) });
-    const error = new Error(`Нет доступа к городу: ${city}`);
+    const error = new Error(`Нет доступа к франшизе: ${city}`);
     error.status = 403;
     return error;
 }
@@ -57,7 +57,7 @@ router.get('/template.csv', async (req, res) => {
             'Тип задачи': 'Инж',
             'План': '2026-05-06 10:00:00',
             'Факт': '2026-05-06 10:30:00',
-            'Регион': 'Москва',
+            'Регион': '76663cd1-710b-490f-aabc-997660fee3f7',
             'Дата создания': '2026-05-06 09:00:00',
             'Дата назначения': '2026-05-06 09:10:00',
             'Итоговый статус': 'Выполнено',
@@ -234,3 +234,4 @@ router.get('/download/:filename', async (req, res) => {
 
 module.exports = router;
 module.exports.MAX_SALARY_UPLOAD_SIZE = MAX_SALARY_UPLOAD_SIZE;
+

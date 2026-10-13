@@ -49,7 +49,7 @@
   }
   async function loadFilters() {
     const citySelect = byId('tasksMapCity');
-    if (citySelect) citySelect.innerHTML = '<option value="Москва" selected>Москва</option><option value="Санкт-Петербург">Санкт-Петербург</option>';
+    if (citySelect) citySelect.innerHTML = '<option value="76663cd1-710b-490f-aabc-997660fee3f7" selected>Бери Заряд МСК!</option><option value="77058ee0-dccc-4341-96bd-0d2f13951df4">Бери Заряд СПБ!</option>';
     await refreshPolygons();
   }
   async function refreshPolygons() {
@@ -61,7 +61,7 @@
     polygonSelect.innerHTML = polygons.map((name) => `<option value="${escapeHtml(name)}"${name === preferred ? ' selected' : ''}>${escapeHtml(name.replace(/\.geojson$/i, ''))}</option>`).join('');
   }
   async function loadTasks() {
-    const city = byId('tasksMapCity')?.value || 'Москва';
+    const city = byId('tasksMapCity')?.value || '76663cd1-710b-490f-aabc-997660fee3f7';
     const polygon = byId('tasksMapPolygon')?.value || '';
     const taskType = byId('tasksMapType')?.value || '';
     setStatus('Загружаем задачи...', 'loading');
@@ -78,3 +78,4 @@
   byId('tasksMapRefresh')?.addEventListener('click', () => loadTasks().catch((error) => setStatus(error.message, 'error')));
   if (window.ymaps) ymaps.ready(() => loadFilters().then(loadTasks).catch((error) => setStatus(error.message, 'error')));
 })();
+

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru">
-<head>
+<head><script src="/franchisees.js"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Компенсации - Слоты САО</title>
@@ -113,7 +113,7 @@
     </div>
     <form class="comp-modal-form" id="compForm">
       <div class="field"><label>Дата внесения</label><input type="date" id="date" required></div>
-      <div class="field"><label>Город</label><select id="city" required></select></div>
+      <div class="field"><label>Франшиза</label><select id="city" required></select></div>
       <div class="field"><label>ФИО</label><input type="text" id="fio" list="peopleList" placeholder="Иванов Иван" autocomplete="off" required><datalist id="peopleList"></datalist></div>
       <div class="field"><label>Сумма</label><input type="number" id="amount" step="0.01" placeholder="0" required></div>
       <div class="field"><label>Тип записи</label><select id="entryType" required><option value="compensation">Компенсация</option><option value="adjustment">Корректировка</option></select></div>
@@ -128,11 +128,11 @@
     </form>
   </div>
   <div class="comp-card app-mobile-card">
-    <div class="comp-card-title">📅 Статистика по дням</div><div class="helper finance-city-scope-muted" id="cityScopeSummary" role="status" aria-live="polite">Города: загружаем...</div>
+    <div class="comp-card-title">📅 Статистика по дням</div><div class="helper finance-city-scope-muted" id="cityScopeSummary" role="status" aria-live="polite">Франшизы: загружаем...</div>
     <form class="comp-form app-mobile-filter-grid" id="statsForm">
       <div class="field span-3"><label>С даты</label><input type="date" id="dateFrom" required></div>
       <div class="field span-3"><label>По дату</label><input type="date" id="dateTo" required></div>
-      <div class="field span-2"><label>Город</label><select id="cityFilter"></select></div>
+      <div class="field span-2"><label>Франшиза</label><select id="cityFilter"></select></div>
       <button class="btn-primary app-mobile-action span-2" id="statsBtn" type="submit">Получить статистику</button>
       <button class="btn-secondary app-mobile-action span-2" id="todayBtn" type="button">Сегодня</button>
       <button class="btn-secondary app-mobile-action span-2" id="downloadCsvBtn" type="button">Скачать CSV</button>
@@ -149,14 +149,14 @@
   const ENTRY_TYPES = { compensation: 'Компенсация', adjustment: 'Корректировка' };
   const ADJUSTMENT_REASONS = ['Перерасчёт', 'Доначисление', 'Списание', 'Ошибка начисления', 'Штраф/удержание'];
   const SPECIALIZATIONS = ['Мувер МСК', 'Инженер МСК', 'Инженер IOT', 'Супервайзер МСК', 'Курьер'];
-  const DEFAULT_CITIES = ['Москва'];
+  const DEFAULT_CITIES = ['76663cd1-710b-490f-aabc-997660fee3f7'];
   const today = new Date().toISOString().slice(0, 10);
 
   function money(value) { return Number(value || 0).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽'; }
   function formatDate(date) { return date ? date.split('-').reverse().join('.') : '—'; }
   function escapeHtml(str) { return String(str || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m])); }
-  function cityScopeBadgeHtml(scopeLabel, cityFilter = '') { return `<span class="finance-city-scope-badge">Применённый cityScope: ${escapeHtml(scopeLabel)}${cityFilter ? ` · фильтр: ${escapeHtml(cityFilter)}` : ''}</span>`; }
-  function cityScopeUnavailableHtml() { return '<span class="finance-empty-city-scope">Нет доступных городов для вашего cityScope. Обратитесь к администратору.</span>'; }
+  function cityScopeBadgeHtml(scopeLabel, cityFilter = '') { return `<span class="finance-city-scope-badge">Применённые франшизы: ${escapeHtml(scopeLabel)}${cityFilter ? ` · фильтр: ${escapeHtml(window.Franchisees.label(cityFilter))}` : ''}</span>`; }
+  function cityScopeUnavailableHtml() { return '<span class="finance-empty-city-scope">Нет доступных франшиз для вашего cityScope. Обратитесь к администратору.</span>'; }
   const apiJson = (url, options = {}) => AppRuntime.apiJson(url, options);
   const withApiAction = (action, options = {}) => AppRuntime.withApiAction(action, options);
 
@@ -231,7 +231,7 @@
     root.dataset.reasons = JSON.stringify(reasons);
     root.dataset.adjustmentReasons = JSON.stringify(adjustmentReasons);
     root.dataset.reasonOptions = JSON.stringify(allReasons);
-    const scopeLabel = meta.cityScopeLabel || (Array.isArray(meta.cityScope) && meta.cityScope.length ? meta.cityScope.join(', ') : 'Все города');
+    const scopeLabel = meta.cityScopeLabel || (Array.isArray(meta.cityScope) && meta.cityScope.length ? meta.cityScope.join(', ') : 'Все франшизы');
     const cityScopeSummary = root.querySelector('#cityScopeSummary');
     if (cityScopeSummary) cityScopeSummary.innerHTML = cityScopeBadgeHtml(scopeLabel, meta.cityFilter || '') + (hasAvailableCities ? '' : ` ${cityScopeUnavailableHtml()}`);
     const city = root.querySelector('#city');
@@ -239,11 +239,11 @@
     const currentCity = city?.value || '';
     const currentFilter = cityFilter?.value || '';
     if (city) {
-      city.innerHTML = cities.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
+      city.innerHTML = cities.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(window.Franchisees.label(item))}</option>`).join('');
       city.value = cities.includes(currentCity) ? currentCity : (cities[0] || '');
     }
     if (cityFilter) {
-      cityFilter.innerHTML = '<option value="">Все доступные города</option>' + cities.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
+      cityFilter.innerHTML = '<option value="">Все доступные франшизы</option>' + cities.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(window.Franchisees.label(item))}</option>`).join('');
       cityFilter.value = cities.includes(currentFilter) ? currentFilter : '';
     }
     ['#city', '#cityFilter', '#fio', '#amount', '#saveBtn', '#statsBtn', '#todayBtn', '#downloadCsvBtn'].forEach((selector) => {
@@ -254,7 +254,7 @@
     const entryTypeSelect = root.querySelector('#entryType');
     if (entryTypeSelect) entryTypeSelect.innerHTML = Object.entries(entryTypes).map(([value, label]) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`).join('');
     renderReasonOptions(root);
-    root.querySelector('#specialization').innerHTML = specs.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
+    root.querySelector('#specialization').innerHTML = specs.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(window.Franchisees.label(item))}</option>`).join('');
   }
 
   function parseDatasetList(root, key, fallback = []) {
@@ -278,7 +278,7 @@
     if (!select) return;
     const previous = select.value;
     const reasons = currentReasonList(root);
-    select.innerHTML = reasons.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
+    select.innerHTML = reasons.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(window.Franchisees.label(item))}</option>`).join('');
     select.value = reasons.includes(previous) ? previous : (reasons[0] || '');
   }
 
@@ -309,7 +309,7 @@
     const people = await apiJson(`/api/compensations/people?${peopleParams.toString()}`);
     datalist.innerHTML = people.map(p => `<option value="${escapeHtml(p.fio)}"></option>`).join('');
     if (!people.length) { box.classList.remove('show'); list.innerHTML = ''; return; }
-    list.innerHTML = people.map(p => `<div class="existing-item" data-fio="${escapeHtml(p.fio)}" data-spec="${escapeHtml(p.specialization)}" data-city="${escapeHtml(p.city || 'Москва')}"><span><strong>${escapeHtml(p.fio)}</strong><br><small>${escapeHtml(p.city || 'Москва')} · ${escapeHtml(p.specialization)}</small></span><span><strong>${money(p.totalAmount)}</strong><br><small>всего</small></span></div>`).join('');
+    list.innerHTML = people.map(p => `<div class="existing-item" data-fio="${escapeHtml(p.fio)}" data-spec="${escapeHtml(p.specialization)}" data-city="${escapeHtml(p.city || '76663cd1-710b-490f-aabc-997660fee3f7')}"><span><strong>${escapeHtml(p.fio)}</strong><br><small>${escapeHtml(p.city || '76663cd1-710b-490f-aabc-997660fee3f7')} · ${escapeHtml(p.specialization)}</small></span><span><strong>${money(p.totalAmount)}</strong><br><small>всего</small></span></div>`).join('');
     list.querySelectorAll('.existing-item').forEach(item => item.addEventListener('click', () => {
       root.querySelector('#fio').value = item.dataset.fio;
       root.querySelector('#specialization').value = item.dataset.spec;
@@ -387,21 +387,21 @@
       <div class="stat-salary-card app-mobile-card"><div class="stat-salary-value">${data.stats.totalRecords}</div><div class="stat-salary-label">Начислений</div></div>
       <div class="stat-salary-card app-mobile-card"><div class="stat-salary-value">${data.stats.totalEmployees}</div><div class="stat-salary-label">Сотрудников</div></div>
       <div class="stat-salary-card app-mobile-card"><div class="stat-salary-value">${data.stats.totalDays}</div><div class="stat-salary-label">Дней</div></div>
-      <div class="stat-salary-card app-mobile-card"><div class="stat-salary-value">${escapeHtml(data.cityScopeLabel || 'Все города')}</div><div class="stat-salary-label">Применённый cityScope${data.cityFilter ? ` · фильтр: ${escapeHtml(data.cityFilter)}` : ''}</div></div>
+      <div class="stat-salary-card app-mobile-card"><div class="stat-salary-value">${escapeHtml(data.cityScopeLabel || 'Все франшизы')}</div><div class="stat-salary-label">Применённые франшизы${data.cityFilter ? ` · фильтр: ${escapeHtml(window.Franchisees.label(data.cityFilter))}` : ''}</div></div>
     </div>`;
   }
 
   function renderResults(root, data) {
-    const dayCards = data.days.map(day => `<div class="daily-card"><div class="daily-date"><span>📅 ${formatDate(day.date)}</span><span>${money(day.totalAmount)}</span></div><div class="daily-stats">${day.records.map(item => `<div class="daily-stat ${item.entryType === 'adjustment' ? 'is-adjustment' : 'is-compensation'}"><span><strong>${escapeHtml(item.fio)}</strong><br>${escapeHtml(item.city || 'Москва')} · ${escapeHtml(item.specialization)} · ${escapeHtml(item.reason)}<br><span class="comp-type-badge ${item.entryType === 'adjustment' ? 'is-adjustment' : ''}">${escapeHtml(item.entryTypeLabel || 'Компенсация')}</span><br>Внес: ${escapeHtml(item.createdBy || '—')}</span><span>${money(item.amount)}</span></div>`).join('')}</div></div>`).join('');
+    const dayCards = data.days.map(day => `<div class="daily-card"><div class="daily-date"><span>📅 ${formatDate(day.date)}</span><span>${money(day.totalAmount)}</span></div><div class="daily-stats">${day.records.map(item => `<div class="daily-stat ${item.entryType === 'adjustment' ? 'is-adjustment' : 'is-compensation'}"><span><strong>${escapeHtml(item.fio)}</strong><br>${escapeHtml(window.Franchisees.label(item.city || '76663cd1-710b-490f-aabc-997660fee3f7'))} · ${escapeHtml(item.specialization)} · ${escapeHtml(item.reason)}<br><span class="comp-type-badge ${item.entryType === 'adjustment' ? 'is-adjustment' : ''}">${escapeHtml(item.entryTypeLabel || 'Компенсация')}</span><br>Внес: ${escapeHtml(item.createdBy || '—')}</span><span>${money(item.amount)}</span></div>`).join('')}</div></div>`).join('');
     const reasonOptions = Array.isArray(data.reasonOptions) && data.reasonOptions.length ? data.reasonOptions : parseDatasetList(root, 'reasonOptions', REASONS);
     const categoryHeaders = reasonOptions.map(reason => `<th>${escapeHtml(reason)}</th>`).join('');
     const employees = data.employees.map(item => {
       const categoryCells = reasonOptions.map(reason => `<td data-label="${escapeHtml(reason)}">${money((item.categories && item.categories[reason]) || 0)}</td>`).join('');
-      return `<tr><td data-label="ФИО"><strong>${escapeHtml(item.fio)}</strong></td><td data-label="Город">${escapeHtml(item.city || 'Москва')}</td><td data-label="Роль">${escapeHtml(item.specialization)}</td><td data-label="Тип">${escapeHtml(item.entryTypes || 'Компенсация')}</td>${categoryCells}<td data-label="Итого"><strong>${money(item.totalAmount)}</strong></td></tr>`;
+      return `<tr><td data-label="ФИО"><strong>${escapeHtml(item.fio)}</strong></td><td data-label="Франшиза">${escapeHtml(window.Franchisees.label(item.city || '76663cd1-710b-490f-aabc-997660fee3f7'))}</td><td data-label="Роль">${escapeHtml(item.specialization)}</td><td data-label="Тип">${escapeHtml(item.entryTypes || 'Компенсация')}</td>${categoryCells}<td data-label="Итого"><strong>${money(item.totalAmount)}</strong></td></tr>`;
     }).join('');
     const reasons = data.reasons.map(item => `<tr><td data-label="За что">${escapeHtml(item.reason)}</td><td data-label="Начислений">${item.count}</td><td data-label="Сумма"><strong>${money(item.totalAmount)}</strong></td></tr>`).join('');
-    root.querySelector('#resultsContainer').innerHTML = `<div class="table-salary-container"><div class="daily-details"><div class="daily-title">Детализация по дням</div><div class="daily-grid">${dayCards || `<div class="daily-card">Нет компенсаций за выбранный период для города: ${escapeHtml(data.cityFilter || 'все доступные города')}</div>`}</div></div></div>
-      <br><div class="table-salary-container"><div class="table-salary-wrapper"><table class="salary-table finance-mobile-table"><thead><tr><th>ФИО</th><th>Город</th><th>Роль</th><th>Тип</th>${categoryHeaders}<th>Итого</th></tr></thead><tbody>${employees || `<tr class="finance-empty-row"><td colspan="${reasonOptions.length + 5}">Нет данных</td></tr>`}</tbody></table></div></div>
+    root.querySelector('#resultsContainer').innerHTML = `<div class="table-salary-container"><div class="daily-details"><div class="daily-title">Детализация по дням</div><div class="daily-grid">${dayCards || `<div class="daily-card">Нет компенсаций за выбранный период для франшизы: ${escapeHtml(data.cityFilter || 'все доступные франшизы')}</div>`}</div></div></div>
+      <br><div class="table-salary-container"><div class="table-salary-wrapper"><table class="salary-table finance-mobile-table"><thead><tr><th>ФИО</th><th>Франшиза</th><th>Роль</th><th>Тип</th>${categoryHeaders}<th>Итого</th></tr></thead><tbody>${employees || `<tr class="finance-empty-row"><td colspan="${reasonOptions.length + 5}">Нет данных</td></tr>`}</tbody></table></div></div>
       <br><div class="table-salary-container"><div class="table-salary-wrapper"><table class="salary-table finance-mobile-table"><thead><tr><th>За что</th><th>Начислений</th><th>Сумма</th></tr></thead><tbody>${reasons || '<tr class="finance-empty-row"><td colspan="3">Нет данных</td></tr>'}</tbody></table></div></div>`;
   }
 
@@ -425,3 +425,4 @@
 <script src="/shared-mobile-menu.js"></script>
 </body>
 </html>
+

@@ -3,6 +3,7 @@ const PUBLIC_PAGE_ASSET_PATHS = new Set([
   '/report-form.html',
   '/report-form-api.js',
   '/apiClient.js',
+  '/franchisees.js',
   '/report-form.js',
   '/polygon-stats-map',
   '/polygon-stats-map.html',
@@ -124,3 +125,4 @@ module.exports = {
   moduleForPath,
   requestPath,
 };
+

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru">
-<head>
+<head><script src="/franchisees.js"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Настройки - Пользователи</title>
@@ -39,8 +39,8 @@
       .settings-table-wrap{overflow:visible}.settings-table,.settings-table thead,.settings-table tbody,.settings-table tr,.settings-table td{display:block;width:100%}.settings-table thead{display:none}.settings-table tr{background:#fff;border:1px solid var(--border-color);border-radius:14px;margin-bottom:10px;padding:10px}.settings-table td{border-bottom:0;padding:8px 0}.settings-table td::before{display:block;margin-bottom:4px;color:var(--text-secondary);font-size:11px;font-weight:800;text-transform:uppercase}.settings-table input,.settings-table select{width:100%;min-width:0}.permissions-grid{grid-template-columns:1fr;gap:6px}.permissions-grid label{padding:9px 10px;border-radius:12px}.permissions-grid input{width:20px;height:20px}.permissions-bulk-actions{display:grid;grid-template-columns:1fr 1fr}.permissions-bulk-actions .settings-btn{width:100%}.permissions-group-title{font-size:10px}
       .users-settings-table td:nth-child(1)::before{content:'Логин'}.users-settings-table td:nth-child(2)::before{content:'Роль'}.users-settings-table td:nth-child(3)::before{content:'Права'}.users-settings-table td:nth-child(4)::before{content:'Статус'}.users-settings-table td:nth-child(5)::before{content:'Новый пароль'}.users-settings-table td:nth-child(6)::before{content:'Действия'}
       .audit-settings-table td:nth-child(1)::before{content:'Дата'}.audit-settings-table td:nth-child(2)::before{content:'Пользователь'}.audit-settings-table td:nth-child(3)::before{content:'Сущность'}.audit-settings-table td:nth-child(4)::before{content:'Действие'}.audit-settings-table td:nth-child(5)::before{content:'ID'}.audit-settings-table td:nth-child(6)::before{content:'Изменения'}
-      .zones-settings-table td:nth-child(1)::before{content:'Зона'}.zones-settings-table td:nth-child(2)::before{content:'Тип'}.zones-settings-table td:nth-child(3)::before{content:'Город'}.zones-settings-table td:nth-child(4)::before{content:'Действия'}
-      .polygon-cities-settings-table td:nth-child(1)::before{content:'Город'}.polygon-cities-settings-table td:nth-child(2)::before{content:'Статус'}.polygon-cities-settings-table td:nth-child(3)::before{content:'Папка'}.polygon-cities-settings-table td:nth-child(4)::before{content:'Полигоны'}.polygon-cities-settings-table td:nth-child(5)::before{content:'Действия'}
+      .zones-settings-table td:nth-child(1)::before{content:'Зона'}.zones-settings-table td:nth-child(2)::before{content:'Тип'}.zones-settings-table td:nth-child(3)::before{content:'Франшиза'}.zones-settings-table td:nth-child(4)::before{content:'Действия'}
+      .polygon-cities-settings-table td:nth-child(1)::before{content:'Франшиза'}.polygon-cities-settings-table td:nth-child(2)::before{content:'Статус'}.polygon-cities-settings-table td:nth-child(3)::before{content:'Папка'}.polygon-cities-settings-table td:nth-child(4)::before{content:'Полигоны'}.polygon-cities-settings-table td:nth-child(5)::before{content:'Действия'}
       .marker-layers-settings-table td:nth-child(1)::before{content:'Вкл.'}.marker-layers-settings-table td:nth-child(2)::before{content:'Название'}.marker-layers-settings-table td:nth-child(3)::before{content:'Файл'}.marker-layers-settings-table td:nth-child(4)::before{content:'Категория'}.marker-layers-settings-table td:nth-child(5)::before{content:'Выполнено'}.marker-layers-settings-table td:nth-child(6)::before{content:'Цвет'}.marker-layers-settings-table td:nth-child(7)::before{content:'Действия'}
     }
   </style>
@@ -74,7 +74,7 @@
             <div class="settings-field"><label>Логин</label><input id="newLogin" required autocomplete="off"></div>
             <div class="settings-field"><label>Пароль</label><input id="newPassword" type="password" required autocomplete="new-password"></div>
             <div class="settings-field"><label>Роль</label><select id="newRole"></select></div>
-            <div class="settings-field"><label>Города</label><select id="newCityScope" multiple size="3"></select><small>Для администратора пустой список = все города</small></div>
+            <div class="settings-field"><label>Франшизы</label><select id="newCityScope" multiple size="3"></select><small>Для администратора пустой список = все франшизы</small></div>
             <button class="settings-btn app-mobile-action" type="submit">Добавить</button>
           </form>
           <div class="settings-message" id="settingsMessage" role="status" aria-live="polite"></div>
@@ -84,7 +84,7 @@
           <h2>Пользователи</h2>
           <div class="settings-table-wrap">
             <table class="settings-table users-settings-table">
-              <thead><tr><th>Логин</th><th>Роль</th><th>Города</th><th>Права</th><th>Статус</th><th>Новый пароль</th><th>Действия</th></tr></thead>
+              <thead><tr><th>Логин</th><th>Роль</th><th>Франшизы</th><th>Права</th><th>Статус</th><th>Новый пароль</th><th>Действия</th></tr></thead>
               <tbody id="usersBody"><tr><td colspan="7">Загрузка...</td></tr></tbody>
             </table>
           </div>
@@ -94,37 +94,37 @@
         <section class="settings-card app-mobile-card" data-admin-only>
           <div class="settings-card-head">
             <div>
-              <h2>Полигоны по городам</h2>
-              <div class="settings-subtitle">Добавляйте города и загружайте GeoJSON-полигоны. После сохранения город сразу появляется в фильтрах и правах по всему сайту.</div>
+              <h2>Полигоны по франшизам</h2>
+              <div class="settings-subtitle">Добавляйте франшизы и загружайте GeoJSON-полигоны. После сохранения город сразу появляется в фильтрах и правах по всему сайту.</div>
             </div>
           </div>
           <form class="settings-grid app-mobile-filter-grid" id="cityCreateForm">
             <div class="settings-field"><label>Новый город</label><input id="cityCreateName" placeholder="Например: Казань"></div>
-            <div class="settings-field"><label>Код папки</label><input id="cityCreateKey" placeholder="kazan"></div>
+            <div class="settings-field"><label>ID франшизы</label><input id="cityCreateKey" placeholder="UUID из vending.franchisee_id" required></div>
             <div class="settings-field"><label>Алиасы</label><input id="cityCreateAliases" placeholder="казань, kazan"></div>
             <button class="settings-btn app-mobile-action" type="submit">Добавить город</button>
           </form>
           <form class="settings-grid app-mobile-filter-grid" id="polygonAssignForm" style="margin-top:12px">
             <div class="settings-field"><label>Полигон из общего списка</label><select id="polygonAssignName"></select></div>
-            <div class="settings-field"><label>Город</label><select id="polygonAssignCity"></select></div>
-            <button class="settings-btn app-mobile-action" type="submit">Привязать к городу</button>
+            <div class="settings-field"><label>Франшиза</label><select id="polygonAssignCity"></select></div>
+            <button class="settings-btn app-mobile-action" type="submit">Привязать к франшизе</button>
           </form>
           <form class="settings-grid app-mobile-filter-grid" id="polygonCreateForm" style="margin-top:12px;grid-template-columns:1fr 1fr 2fr auto">
             <div class="settings-field"><label>Название файла</label><input id="polygonCreateName" placeholder="new-zone.geojson"></div>
-            <div class="settings-field"><label>Город</label><select id="polygonCreateCity"></select></div>
+            <div class="settings-field"><label>Франшиза</label><select id="polygonCreateCity"></select></div>
             <div class="settings-field"><label>GeoJSON</label><textarea id="polygonCreateGeojson" placeholder='{ "type": "Feature", "geometry": { "type": "Polygon", "coordinates": [] } }'></textarea></div>
             <button class="settings-btn app-mobile-action" type="submit">Добавить полигон</button>
           </form>
           <form class="settings-grid app-mobile-filter-grid" id="polygonUploadForm" enctype="multipart/form-data" style="margin-top:12px">
             <div class="settings-field"><label>GeoJSON файл</label><input id="polygonUploadFile" type="file" accept=".geojson,application/geo+json,application/json"></div>
             <div class="settings-field"><label>Название файла</label><input id="polygonUploadName" placeholder="оставьте пустым = имя файла"></div>
-            <div class="settings-field"><label>Город</label><select id="polygonUploadCity"></select></div>
+            <div class="settings-field"><label>Франшиза</label><select id="polygonUploadCity"></select></div>
             <button class="settings-btn app-mobile-action" type="submit">Загрузить GeoJSON</button>
           </form>
           <div class="settings-message" id="polygonCitiesMessage" role="status" aria-live="polite"></div>
           <div class="settings-table-wrap">
             <table class="settings-table polygon-cities-settings-table">
-              <thead><tr><th>Город</th><th>Статус</th><th>Папка</th><th>Полигоны</th><th>Действия</th></tr></thead>
+              <thead><tr><th>Франшиза</th><th>Статус</th><th>Папка</th><th>Полигоны</th><th>Действия</th></tr></thead>
               <tbody id="polygonCitiesBody"><tr><td colspan="5">Загрузка...</td></tr></tbody>
             </table>
           </div>
@@ -192,15 +192,15 @@
           <form class="settings-grid app-mobile-filter-grid" id="zoneForm">
             <div class="settings-field"><label>Название зоны</label><input id="zoneName" placeholder="Например: МУВ_МСК Новая зона" required></div>
             <div class="settings-field"><label>Тип зоны (добавление)</label><select id="zoneRole"><option value="engineer">Муверы/инженеры</option><option value="courier">Курьеры</option></select></div>
-            <div class="settings-field"><label>Город зоны</label><select id="zoneCity"></select></div>
+            <div class="settings-field"><label>Франшиза зоны</label><select id="zoneCity"></select></div>
             <div class="settings-field"><label>Показать зоны</label><select id="zoneFilterRole"><option value="all">Все зоны</option><option value="courier">Только курьерские</option><option value="engineer">Только муверы/инженеры</option></select></div>
-            <div class="settings-field"><label>Город в списке</label><select id="zoneFilterCity"><option value="">Все города</option></select></div>
+            <div class="settings-field"><label>Франшиза в списке</label><select id="zoneFilterCity"><option value="">Все франшизы</option></select></div>
             <button class="settings-btn app-mobile-action" type="submit">Добавить зону</button>
           </form>
           <div class="settings-message" id="zonesMessage" role="status" aria-live="polite"></div>
           <div class="settings-table-wrap">
             <table class="settings-table zones-settings-table">
-              <thead><tr><th>Зона</th><th>Тип</th><th>Город</th><th>Действия</th></tr></thead>
+              <thead><tr><th>Зона</th><th>Тип</th><th>Франшиза</th><th>Действия</th></tr></thead>
               <tbody id="zonesBody"><tr><td colspan="4">Загрузка...</td></tr></tbody>
             </table>
           </div>
@@ -229,3 +229,4 @@
 <script src="/shared-mobile-menu.js"></script>
 </body>
 </html>
+

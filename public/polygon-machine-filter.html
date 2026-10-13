@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru">
-<head>
+<head><script src="/franchisees.js"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Фильтр аппаратов по полигонам</title>
@@ -20,7 +20,7 @@
     </div>
 
     <div class="polygon-machine-filter-card polygon-machine-filter-controls">
-      <label class="app-field">Город<select id="polygonMachineFilterCity" class="app-mobile-select"></select></label>
+      <label class="app-field">Франшиза<select id="polygonMachineFilterCity" class="app-mobile-select"></select></label>
       <label class="app-field">Полигоны<select id="polygonMachineFilterPolygons" class="app-mobile-select" multiple size="8"></select></label>
       <label class="app-field">Исходный CSV со station_id<input id="polygonMachineFilterFile" class="app-mobile-input" type="file" accept=".csv,.txt,text/csv,text/plain"></label>
       <button id="polygonMachineFilterRunBtn" class="nrp-btn" type="button">Отфильтровать и скачать CSV</button>
@@ -49,3 +49,4 @@
 <script src="/polygon-machine-filter.js"></script>
 </body>
 </html>
+

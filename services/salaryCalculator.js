@@ -1,3 +1,5 @@
+const path = require('path');
+const { getVendingsIndex } = require('./vendingsIndexService');
 const { findVendor } = require('./vendorMap');
 const { DEFAULT_SALARY_SETTINGS, normalizeSalarySettings } = require('./salarySettings');
 const { parseCsvFile } = require('./csvService');
@@ -203,6 +205,11 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
     const rates = buildRates(normalizedSalarySettings);
     const allowedCities = Array.isArray(options.allowedCities) ? options.allowedCities.map((city) => String(city || '').trim()).filter(Boolean) : [];
     const allowedCitySet = allowedCities.length ? new Set(allowedCities.map(cityKey)) : null;
+    const vendings = getVendingsIndex(options.vendingsDataDir || path.join(process.cwd(), 'data'));
+    const machineFranchisees = new Map();
+    vendings.rows.forEach((row) => {
+      [row.displayNumber, row.id].filter(Boolean).forEach((key) => machineFranchisees.set(key, row.franchiseeId));
+    });
     const rows = await readCSVAsArray(filePath);
     
     if (rows.length === 0) throw new Error('Файл пуст');
@@ -236,7 +243,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         idxDateStatus = findHeaderColumn(header, ['Дата итогового статуса', 'Дата статуса'], fileType === 'courier' ? 14 : 13);
         idxDateAssign = findHeaderColumn(header, ['Дата назначения'], fileType === 'courier' ? 12 : 11);
         idxDateCreate = findHeaderColumn(header, ['Дата создания'], fileType === 'courier' ? 11 : 10);
-        idxCity = findHeaderColumn(header, ['Название региона', 'Регион', 'Город'], fileType === 'courier' ? 10 : 9);
+        idxCity = findHeaderColumn(header, ['Название региона', 'Регион', 'Франшиза'], fileType === 'courier' ? 10 : 9);
         console.log(`📋 Заголовки файла распознаны: статус в [${idxStatus}], дата статуса в [${idxDateStatus}], регион в [${idxCity}]`);
     } else if (fileType === 'courier') {
         // Курьерский файл без заголовка: 15/16 колонок без резолюции.
@@ -319,7 +326,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
         const finalDateStr = row[idxDateStatus];    // Дата итогового статуса
         const assignedDateStr = row[idxDateAssign]; // Дата назначения
         const createdDateStr = row[idxDateCreate];   // Дата создания
-        const city = String(row[idxCity] || '').trim();
+        const city = machineFranchisees.get(vendingId) || ''; // vending.franchisee_id is authoritative
 
         if (!city) stats.unknownCity++;
         if (allowedCitySet && !allowedCitySet.has(cityKey(city))) {
@@ -463,13 +470,13 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
     console.log(`   Без задачи: ${stats.noTask}`);
     console.log(`   Не выполнено: ${stats.notCompleted}`);
     console.log(`   Неверный тип задачи: ${stats.wrongTaskType}`);
-    if (allowedCitySet) console.log(`   Не из города пользователя: ${stats.wrongCity}`);
+    if (allowedCitySet) console.log(`   Не из франшизы пользователя: ${stats.wrongCity}`);
     console.log(`   Удалено по таймингу в интервале ${groupIntervalMinutes} мин: ${stats.duplicateSkipped}`);
     console.log(`   Без даты: ${stats.noDate}`);
     console.log(`   ✅ Добавлено операций: ${stats.added}`);
     
     if (operations.length === 0) {
-        const cityHint = allowedCitySet ? ` для городов: ${allowedCities.join(', ')}` : '';
+        const cityHint = allowedCitySet ? ` для франшиз: ${allowedCities.join(', ')}` : '';
         throw new Error(`Нет выполненных операций${cityHint}. Статусы в файле: ${Array.from(stats.statusCounts.keys()).slice(0, 5).join(', ')}`);
     }
 

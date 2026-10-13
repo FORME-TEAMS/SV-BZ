@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru">
-<head>
+<head><script src="/franchisees.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Зарплата - Слоты САО</title>
@@ -129,17 +129,17 @@
                 <input type="number" id="intervalMobile" value="30" min="1" max="120" class="app-mobile-input">
                 </div>
                 <div class="app-field">
-                <label>Город:</label>
+                <label>Франшиза:</label>
                 <select id="cityMobile" class="app-mobile-select salary-city-select">
                     <option value="">Все доступные</option>
-                    <option value="Москва">Москва</option>
-                    <option value="Санкт-Петербург">Санкт-Петербург</option>
-                    <option value="Сочи">Сочи</option>
+                    <option value="76663cd1-710b-490f-aabc-997660fee3f7">Бери Заряд МСК!</option>
+                    <option value="77058ee0-dccc-4341-96bd-0d2f13951df4">Бери Заряд СПБ!</option>
+                    <option value="d6292266-0163-443d-ba68-ae5250b15fe2">Бери Заряд Сочи!</option>
                 </select>
                 </div>
                 <button class="btn-calculate app-mobile-action" id="calculateBtnMobile" disabled>Рассчитать</button>
             </div>
-            <div class="salary-city-preview finance-city-scope-muted" id="salaryCityPreviewMobile" role="status" aria-live="polite">Город расчёта: загрузите файл и выберите фильтр.</div>
+            <div class="salary-city-preview finance-city-scope-muted" id="salaryCityPreviewMobile" role="status" aria-live="polite">Франшиза расчёта: загрузите файл и выберите фильтр.</div>
             <div class="rate-info app-mobile-chip-rail">
                 <div class="rate-item"><div class="rate-dot engineering"></div><span>ИНЖ: 600₽</span></div>
                 <div class="rate-item"><div class="rate-dot mover"></div><span>МУВ (полевые): 200₽</span></div>
@@ -206,17 +206,17 @@
                         <input type="number" id="intervalDesktop" value="30" min="1" max="120" class="app-mobile-input">
                         </div>
                         <div class="app-field">
-                        <label>Город:</label>
+                        <label>Франшиза:</label>
                         <select id="cityDesktop" class="app-mobile-select salary-city-select">
                             <option value="">Все доступные</option>
-                            <option value="Москва">Москва</option>
-                            <option value="Санкт-Петербург">Санкт-Петербург</option>
-                            <option value="Сочи">Сочи</option>
+                            <option value="76663cd1-710b-490f-aabc-997660fee3f7">Бери Заряд МСК!</option>
+                            <option value="77058ee0-dccc-4341-96bd-0d2f13951df4">Бери Заряд СПБ!</option>
+                            <option value="d6292266-0163-443d-ba68-ae5250b15fe2">Бери Заряд Сочи!</option>
                         </select>
                         </div>
                         <button class="btn-calculate app-mobile-action" id="calculateBtnDesktop" disabled>Рассчитать</button>
                     </div>
-                    <div class="salary-city-preview finance-city-scope-muted" id="salaryCityPreviewDesktop" role="status" aria-live="polite">Город расчёта: загрузите файл и выберите фильтр.</div>
+                    <div class="salary-city-preview finance-city-scope-muted" id="salaryCityPreviewDesktop" role="status" aria-live="polite">Франшиза расчёта: загрузите файл и выберите фильтр.</div>
                     <div class="rate-info app-mobile-chip-rail">
                         <div class="rate-item"><div class="rate-dot engineering"></div><span>ИНЖ: 600₽</span></div>
                         <div class="rate-item"><div class="rate-dot mover"></div><span>МУВ (полевые): 200₽</span></div>
@@ -243,3 +243,4 @@
 <script src="/shared-mobile-menu.js"></script>
 </body>
 </html>
+

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru">
-<head>
+<head><script src="/franchisees.js"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Тепловая карта операций</title>
@@ -14,7 +14,7 @@
   <div class="heatmap-card">
     <h2 class="heatmap-title">Тепловая карта по операциям аппаратов</h2>
     <div class="heatmap-toolbar">
-      <select id="heatmapCitySelect" class="heatmap-control" aria-label="Город"></select>
+      <select id="heatmapCitySelect" class="heatmap-control" aria-label="Франшиза"></select>
       <select id="fileSelect" class="heatmap-control" aria-label="Файл операций"></select>
       <select id="modeSelect" class="heatmap-control" aria-label="Режим карты"><option value="points">Точки</option><option value="heat">Heat</option></select>
       <select id="polygonSelect" class="heatmap-control" aria-label="Полигон"><option value="">Все полигоны</option></select>
@@ -38,7 +38,7 @@
       <label class="heatmap-control">vendings CSV<input id="vendingsUploadInput" type="file" accept=".csv,text/csv"></label>
       <button id="uploadHeatmapFilesBtn" class="nrp-btn heatmap-btn" type="button">Загрузить свежие файлы</button>
     </div>
-    <div id="heatmapCityScopeStatus" class="heatmap-status finance-city-scope-muted" role="status" aria-live="polite">Города: загружаем...</div>
+    <div id="heatmapCityScopeStatus" class="heatmap-status finance-city-scope-muted" role="status" aria-live="polite">Франшизы: загружаем...</div>
     <div id="meta" class="heatmap-status" role="status" aria-live="polite">Загрузка...</div>
     <div class="heatmap-explainer">
       <strong>Как читать сводку:</strong>
@@ -69,3 +69,4 @@
 
 <script src="/shared-menu.js"></script><script src="/shared-mobile-menu.js"></script>
 </body></html>
+

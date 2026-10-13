@@ -10,7 +10,7 @@ function knownCityDirCodes() {
 }
 
 function polygonCityCode(city = '') {
-  return cityFolderCode(resolveCity(city || 'Москва'));
+  return cityFolderCode(resolveCity(city || '76663cd1-710b-490f-aabc-997660fee3f7'));
 }
 
 function normalizePolygonFileName(name = '') {
@@ -156,7 +156,7 @@ function listPolygonCityAdmin({ dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAUL
 
 function assignPolygonToCity({ polygon = '', city = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR } = {}) {
   const resolvedCity = resolveCity(city);
-  if (!resolvedCity) throw new Error('Выберите город полигона');
+  if (!resolvedCity) throw new Error('Выберите франшизу полигона');
   const fileName = normalizePolygonFileName(polygon);
   const sourceCandidates = [
     path.join(polygonsDir, fileName),
@@ -172,7 +172,7 @@ function assignPolygonToCity({ polygon = '', city = '', dataDir = DEFAULT_DATA_D
 
 function savePolygonForCity({ name = '', city = '', geojson = '', dataDir = DEFAULT_DATA_DIR } = {}) {
   const resolvedCity = resolveCity(city);
-  if (!resolvedCity) throw new Error('Выберите город полигона');
+  if (!resolvedCity) throw new Error('Выберите франшизу полигона');
   const fileName = normalizePolygonFileName(name);
   const analysis = analyzeGeoJson(geojson);
   if (!analysis.valid) throw new Error(`GeoJSON не прошёл проверку: ${analysis.errors.join('; ')}`);
@@ -186,7 +186,7 @@ function savePolygonForCity({ name = '', city = '', geojson = '', dataDir = DEFA
 
 function rollbackPolygonForCity({ name = '', city = '', archivePath = '', dataDir = DEFAULT_DATA_DIR } = {}) {
   const resolvedCity = resolveCity(city);
-  if (!resolvedCity) throw new Error('Выберите город полигона');
+  if (!resolvedCity) throw new Error('Выберите франшизу полигона');
   const fileName = normalizePolygonFileName(name);
   const targetDir = ensureCityPolygonDir(dataDir, resolvedCity);
   const source = path.resolve(String(archivePath || ''));
@@ -212,3 +212,4 @@ module.exports = {
   rollbackPolygonForCity,
   savePolygonForCity
 };
+

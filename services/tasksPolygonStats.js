@@ -7,7 +7,7 @@ const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./hea
 
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const DEFAULT_POLYGONS_DIR = path.join(DEFAULT_DATA_DIR, 'polygons');
-const DEFAULT_CITY = 'Москва';
+const DEFAULT_CITY = '76663cd1-710b-490f-aabc-997660fee3f7';
 
 function normalizeText(value = '') {
   const text = String(value ?? '').trim();
@@ -69,6 +69,7 @@ function cityPolygonsDir(polygonsDir = DEFAULT_POLYGONS_DIR, dataDir = DEFAULT_D
 function buildVendingsLookup(vendings) {
   const lookup = new Map();
   (vendings.rows || []).forEach((row) => {
+    if (row.id) map.set(String(row.id).trim().toLowerCase(), row);
     const rawKey = String(row.displayNumber || '').trim().toLowerCase();
     const numberKey = normalizeNumberKey(row.displayNumber);
     if (rawKey && !lookup.has(rawKey)) lookup.set(rawKey, row);
@@ -152,3 +153,4 @@ function buildTasksPolygonStats({ dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFA
 }
 
 module.exports = { buildTasksPolygonStats, parseOpenTasks, taskAgeDays, taskCsvPath };
+

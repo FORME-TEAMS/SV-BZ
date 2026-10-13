@@ -26,7 +26,8 @@ function stationStats(rows = []) {
   const totalStations = rows.length;
   const totalCells = rows.reduce((sum, row) => sum + Math.max(0, Number(row.totalCells || 0)), 0);
   const emptyCells = rows.reduce((sum, row) => sum + Math.max(0, Number(row.freeCells || 0)), 0);
-  const filledCells = Math.max(0, totalCells - emptyCells);
+  const hasCellCounts = rows.length > 0 && rows.every((row) => Number.isFinite(row.totalCells) && Number.isFinite(row.freeCells));
+  const filledCells = hasCellCounts ? Math.max(0, totalCells - emptyCells) : null;
   const okStations = rows.filter((row) => String(row.status || '').toLowerCase() === 'ok').length;
   const offlineRows = rows.filter((row) => String(row.status || '').toLowerCase() === 'not_responding');
   const averageOfflineDays = offlineRows.length
@@ -34,33 +35,33 @@ function stationStats(rows = []) {
     : 0;
   return {
     totalStations,
-    averageFillPercent: percent(filledCells, totalCells),
+    averageFillPercent: hasCellCounts ? percent(filledCells, totalCells) : null,
     availabilityPercent: percent(okStations, totalStations),
     filledCells,
-    emptyCells,
+    emptyCells: hasCellCounts ? emptyCells : null,
     averageOfflineDays,
     offlineStations: offlineRows.length,
   };
 }
 
-function airPolygonSourceCity(fileName = '', fallbackCity = 'Москва') {
+function airPolygonSourceCity(fileName = '', fallbackCity = '76663cd1-710b-490f-aabc-997660fee3f7') {
   const name = path.basename(String(fileName || '')).toLowerCase();
-  if (['внуково.geojson', 'домодедово.geojson', 'шереметьево.geojson'].includes(name)) return 'Москва';
-  if (name === 'пулково.geojson') return 'Санкт-Петербург';
-  if (name === 'адлер.geojson') return 'Сочи';
-  return resolveCity(fallbackCity || 'Москва');
+  if (['внуково.geojson', 'домодедово.geojson', 'шереметьево.geojson'].includes(name)) return '76663cd1-710b-490f-aabc-997660fee3f7';
+  if (name === 'пулково.geojson') return '77058ee0-dccc-4341-96bd-0d2f13951df4';
+  if (name === 'адлер.geojson') return 'd6292266-0163-443d-ba68-ae5250b15fe2';
+  return resolveCity(fallbackCity || '76663cd1-710b-490f-aabc-997660fee3f7');
 }
 
 function vendingsForCity(dataDir, city) {
-  const resolvedCity = resolveCity(city || 'Москва');
+  const resolvedCity = resolveCity(city || '76663cd1-710b-490f-aabc-997660fee3f7');
   const cityDataDir = resolveCityDataDir(dataDir, resolvedCity);
   const vendings = pickLatestVendingsFile(cityDataDir) || pickLatestVendingsFile(dataDir);
-  if (!vendings?.fullPath || !fs.existsSync(vendings.fullPath)) throw new Error(`Файл vendings*.csv не найден для города ${resolvedCity}`);
-  return { city: resolvedCity, vendings, rows: parseVendingsForPolygonStats(vendings.fullPath, { includeRawValues: false, cache: true }) };
+  if (!vendings?.fullPath || !fs.existsSync(vendings.fullPath)) throw new Error(`Файл vendings*.csv не найден для франшизы ${resolvedCity}`);
+  return { city: resolvedCity, vendings, rows: parseVendingsForPolygonStats(vendings.fullPath, { includeRawValues: false, cache: true, franchiseeId: resolvedCity }) };
 }
 
-function buildAirPolygonStats({ dataDir = path.join(process.cwd(), 'data'), polygonsDir = '', city = 'Москва', polygon = '' } = {}) {
-  const fallbackCity = resolveCity(city || 'Москва');
+function buildAirPolygonStats({ dataDir = path.join(process.cwd(), 'data'), polygonsDir = '', city = '76663cd1-710b-490f-aabc-997660fee3f7', polygon = '' } = {}) {
+  const fallbackCity = resolveCity(city || '76663cd1-710b-490f-aabc-997660fee3f7');
   const airDir = airPolygonsDir(dataDir, polygonsDir);
   const polygonFiles = listPolygonFiles(airDir);
   const selected = String(polygon || '').trim();
@@ -73,6 +74,11 @@ function buildAirPolygonStats({ dataDir = path.join(process.cwd(), 'data'), poly
     const sourceCity = airPolygonSourceCity(item.name, fallbackCity);
     if (!vendingsCache.has(sourceCity)) vendingsCache.set(sourceCity, vendingsForCity(dataDir, sourceCity));
     const source = vendingsCache.get(sourceCity);
+    if (source.rows.length && !source.rows.some((row) => Number.isFinite(row.lat) && Number.isFinite(row.lon))) {
+      const error = new Error('В vending нет координат. Для AIR-полигонов нужен источник координат по location_id.');
+      error.status = 422;
+      throw error;
+    }
     const stations = source.rows.filter((row) => stationInPolygon(row, item));
     return { polygon: item.name, sourceCity: source.city, vendingsFile: source.vendings.name, ...stationStats(stations) };
   }).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru'));
@@ -89,3 +95,4 @@ function buildAirPolygonStats({ dataDir = path.join(process.cwd(), 'data'), poly
 }
 
 module.exports = { airPolygonsDir, airPolygonSourceCity, buildAirPolygonStats, stationStats };
+

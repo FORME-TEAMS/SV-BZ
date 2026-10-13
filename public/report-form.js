@@ -83,7 +83,7 @@ function fillSelect(select, placeholder, options) {
     options.forEach((item) => {
         const option = document.createElement('option');
         option.value = item;
-        option.textContent = item;
+        option.textContent = window.Franchisees.label(item);
         select.appendChild(option);
     });
 }
@@ -157,7 +157,7 @@ function categoryHintForMachine(item = {}) {
     const dust = Number(item.dustPercent);
     if (status === 'not_responding') {
         const value = findCategoryByPatterns([/\bnrp\b/, /нрп/, /не\s*в\s*сети/, /offline/]);
-        if (value) return { category: value, reason: 'аппарат не отвечает по данным vendings выбранного города' };
+        if (value) return { category: value, reason: 'аппарат не отвечает по данным vendings выбранной франшизы' };
     }
     if (Number.isFinite(dust) && dust >= 100) {
         const value = findCategoryByPatterns([/заполн/, /полный/, /full/]);
@@ -249,7 +249,7 @@ function updateCategorySlaInfo() {
 
 function setListsLoading() {
     setMaintenanceMode(false);
-    fillSelect(citySelect, 'Загрузка городов...', []);
+    fillSelect(citySelect, 'Загрузка франшиз...', []);
     fillSelect(fioSelect, 'Загрузка списка ФИО...', []);
     fillSelect(category, 'Загрузка категорий...', []);
     fillOfflineReasons([]);
@@ -276,7 +276,7 @@ function setListsReady(configData) {
         return;
     }
     setMaintenanceMode(false);
-    const cityOptions = (configData.cityOptions && configData.cityOptions.length) ? configData.cityOptions : ['Москва', 'Санкт-Петербург'];
+    const cityOptions = (configData.cityOptions && configData.cityOptions.length) ? configData.cityOptions : ['76663cd1-710b-490f-aabc-997660fee3f7', '77058ee0-dccc-4341-96bd-0d2f13951df4'];
     const fioOptionsByCity = configData.fioOptionsByCity && typeof configData.fioOptionsByCity === 'object' ? configData.fioOptionsByCity : {};
     const rawCategoryOptions = (configData.categoryOptions && configData.categoryOptions.length) ? configData.categoryOptions : ['NRP', 'Другое'];
     const categoryOptions = ensureVoblerCategory(rawCategoryOptions);
@@ -285,7 +285,7 @@ function setListsReady(configData) {
     maintenanceSettings = configData.maintenance && typeof configData.maintenance === 'object' ? configData.maintenance : maintenanceSettings;
     categoryRules._fioOptionsByCity = fioOptionsByCity;
 
-    fillSelect(citySelect, 'Выберите город', cityOptions);
+    fillSelect(citySelect, 'Выберите франшизу', cityOptions);
     citySelect.value = cityOptions.includes(citySelect.value) ? citySelect.value : cityOptions[0] || '';
     updateFioOptionsForCity(fioOptionsByCity);
     fillSelect(category, 'Выберите категорию', categoryOptions);
@@ -305,13 +305,13 @@ function setListsReady(configData) {
 function updateFioOptionsForCity(fioOptionsByCity) {
     const city = citySelect.value || '';
     const options = Array.isArray(fioOptionsByCity?.[city]) ? fioOptionsByCity[city] : [];
-    fillSelect(fioSelect, options.length ? `Выберите ФИО (${city || 'город не выбран'})` : `Список ФИО для города ${city || 'не выбран'} пуст`, options);
+    fillSelect(fioSelect, options.length ? `Выберите ФИО (${city || 'город не выбран'})` : `Список ФИО для франшизы ${city || 'не выбран'} пуст`, options);
 }
 
 function setListsFallback(error) {
     setMaintenanceMode(false);
     console.error('Ошибка загрузки конфигурации:', error);
-    fillSelect(citySelect, 'Выберите город', ['Москва', 'Санкт-Петербург']);
+    fillSelect(citySelect, 'Выберите франшизу', ['76663cd1-710b-490f-aabc-997660fee3f7', '77058ee0-dccc-4341-96bd-0d2f13951df4']);
     fillSelect(fioSelect, 'Список ФИО недоступен', []);
     fillSelect(category, 'Выберите категорию', ensureVoblerCategory(['NRP', 'Другое']));
     fillOfflineReasons(offlineReasonOptions);
@@ -686,7 +686,7 @@ async function lookupMachine() {
         const { ok, data } = await ReportFormApi.requestJson(`${MACHINE_LOOKUP_ENDPOINT}?${params.toString()}`);
         if (!ok) { currentMachineLookupItem = null; hideCategoryHint(); return setMachineLookup('Не удалось проверить аппарат', 'error'); }
         const item = (data.items || [])[0];
-        if (!item) { currentMachineLookupItem = null; hideCategoryHint(); return setMachineLookup(`Аппарат не найден в vendings выбранного города (${city})`, 'warning'); }
+        if (!item) { currentMachineLookupItem = null; hideCategoryHint(); return setMachineLookup(`Аппарат не найден в vendings выбранной франшизы (${city})`, 'warning'); }
         currentMachineLookupItem = item;
         setMachineLookup(`Найдено: ${item.displayNumber} · ${item.placeName || 'без названия'}${item.address ? ` · ${item.address}` : ''}${item.status ? ` · статус ${item.status}` : ''}${Number.isFinite(Number(item.dustPercent)) ? ` · заполненность ${item.dustPercent}%` : ''}`, 'success');
         renderCategoryHint(item);
@@ -746,7 +746,7 @@ async function submitReportForm(e) {
     const offlineReasonValue = offlineReasonOptions.includes(selectedOfflineReason) ? selectedOfflineReason : '';
 
     if (!selectedCity) {
-        showError(citySelect, '✗ Выберите город');
+        showError(citySelect, '✗ Выберите франшизу');
         return;
     }
 
@@ -849,3 +849,4 @@ if (statusCheckId) statusCheckId.addEventListener('keydown', (event) => { if (ev
 updateCommentCounter();
 updateProgress();
 init();
+

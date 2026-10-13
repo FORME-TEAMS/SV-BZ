@@ -51,10 +51,10 @@ function allowedCities(req) {
 
 function requestedCity(req) {
   const raw = req.query.city || req.body?.city || '';
-  const fallback = cityScopeForQuery(req.authUser)[0] || allowedCities(req)[0] || 'Москва';
+  const fallback = cityScopeForQuery(req.authUser)[0] || allowedCities(req)[0] || '76663cd1-710b-490f-aabc-997660fee3f7';
   const requested = resolveCity(raw || fallback);
   if (!isPublicPolygonStatsRequest(req) && !canAccessCity(req.authUser, requested)) {
-    const error = new Error('Нет доступа к статистике полигонов выбранного города');
+    const error = new Error('Нет доступа к статистике полигонов выбранной франшизы');
     error.status = 403;
     throw error;
   }
@@ -64,7 +64,7 @@ function requestedCity(req) {
 function polygonStatsCityMeta(req) {
   const scope = requestedCities(req);
   const cityFilter = req.query.city || req.body?.city ? requestedCity(req) : '';
-  return cityMeta({ scope, cityFilter, allCitiesLabel: 'Все доступные города' });
+  return cityMeta({ scope, cityFilter, allCitiesLabel: 'Все доступные франшизы' });
 }
 
 function requestedCities(req) {
@@ -404,7 +404,7 @@ async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
 }
 
 function preferredPublicMapPolygon(city = '') {
-  return resolveCity(city || 'Москва') === 'Москва' ? PUBLIC_MAP_MOSCOW_POLYGON : PUBLIC_MAP_POLYGON;
+  return resolveCity(city || '76663cd1-710b-490f-aabc-997660fee3f7') === '76663cd1-710b-490f-aabc-997660fee3f7' ? PUBLIC_MAP_MOSCOW_POLYGON : PUBLIC_MAP_POLYGON;
 }
 
 function findPolygonByName(polygons, requestedPolygon = '') {
@@ -696,7 +696,7 @@ function combinePolygonStats(results) {
   return {
     city: '',
     cities: results.map((item) => item.city),
-    cityLabel: 'Все доступные города',
+    cityLabel: 'Все доступные франшизы',
     vendingsFile: results.map((item) => `${item.city}: ${item.vendingsFile || '—'}`).join('; '),
     selectedPolygon: results[0]?.selectedPolygon || '',
     polygons: Array.from(new Set(results.flatMap((item) => item.polygons || []))).sort((a, b) => a.localeCompare(b, 'ru')),
@@ -803,7 +803,7 @@ async function buildExcludedExportsForRequest(req, builder) {
     }
   })).then((items) => items.filter(Boolean));
   if (!exports.length) {
-    const error = new Error('Файл vendings*.csv не найден для доступных городов');
+    const error = new Error('Файл vendings*.csv не найден для доступных франшиз');
     error.status = 404;
     throw error;
   }
@@ -915,3 +915,4 @@ router.post('/snapshot', async (req, res) => {
 });
 
 module.exports = router;
+

@@ -1,7 +1,7 @@
 (() => {
   const byId = (id) => document.getElementById(id);
   const apiJson = (url, options = {}) => window.apiClient?.json ? window.apiClient.json(url, options) : fetch(url, options).then(async (res) => { const json = await res.json(); if (!res.ok) throw new Error(json.error || 'Ошибка запроса'); return json; });
-  const fmt = (value, digits = 0) => Number(value || 0).toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const fmt = (value, digits = 0) => (value === null || value === undefined ? '—' : Number(value).toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits }));
   const escapeHtml = (value = '') => String(value ?? '').replace(/[&<>'"]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;' }[c]));
 
   function setStatus(text, type = '') {
@@ -54,7 +54,7 @@
     body.innerHTML = rows.map((row) => `
       <tr>
         <td><b>${escapeHtml(row.polygon)}</b></td>
-        <td>${escapeHtml(row.sourceCity || '—')} · ${escapeHtml(row.vendingsFile || '—')}</td>
+        <td>${escapeHtml(window.Franchisees.label(row.sourceCity) || '—')} · ${escapeHtml(row.vendingsFile || '—')}</td>
         <td>${fmt(row.totalStations)}</td>
         <td>${fmt(row.averageFillPercent, 2)}%</td>
         <td>${fmt(row.availabilityPercent, 2)}%</td>
@@ -73,7 +73,7 @@
   }
 
   async function loadStats() {
-    const city = byId('airPolygonStatsCity')?.value || 'Москва';
+    const city = byId('airPolygonStatsCity')?.value || '76663cd1-710b-490f-aabc-997660fee3f7';
     const polygon = byId('airPolygonStatsPolygon')?.value || '';
     const params = new URLSearchParams({ city });
     if (polygon) params.set('polygon', polygon);
@@ -90,3 +90,4 @@
   byId('airPolygonStatsPolygon')?.addEventListener('change', () => loadStats().catch((error) => setStatus(error.message, 'error')));
   document.addEventListener('DOMContentLoaded', () => loadPolygons().then(loadStats).catch((error) => setStatus(error.message, 'error')));
 })();
+
