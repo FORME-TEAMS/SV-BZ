@@ -88,7 +88,7 @@ function rowToZone(row) {
         name: row.name,
         shortName: getShortZoneName(row.name),
         roleType: row.role_type,
-        city: row.city || '76663cd1-710b-490f-aabc-997660fee3f7',
+        city: cityKey(row.city || '76663cd1-710b-490f-aabc-997660fee3f7'),
         isActive: Boolean(row.is_active),
         source: 'db'
     };
@@ -157,8 +157,19 @@ function zoneCityAllowed(zone, cityScope = []) {
 
 function addCityScopeWhere(where, params, cityScope = []) {
     if (!Array.isArray(cityScope) || !cityScope.length) return;
-    where.push(`city IN (${cityScope.map(() => '?').join(', ')})`);
-    params.push(...cityScope);
+    // Read the three explicit historical city values until installation data
+    // has been migrated. API identities and permission checks remain UUIDs.
+    const historical = new Map([
+        ['76663cd1-710b-490f-aabc-997660fee3f7', 'Москва'],
+        ['77058ee0-dccc-4341-96bd-0d2f13951df4', 'Санкт-Петербург'],
+        ['d6292266-0163-443d-ba68-ae5250b15fe2', 'Сочи']
+    ]);
+    const values = [...new Set(cityScope.flatMap(value => {
+        const id = cityKey(value);
+        return [id, historical.get(id)].filter(Boolean);
+    }))];
+    where.push(`city IN (${values.map(() => '?').join(', ')})`);
+    params.push(...values);
 }
 
 async function ensureScheduleZoneTable(pool) {

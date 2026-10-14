@@ -2,6 +2,7 @@ const fs = require('fs');
 const { normalizeZone, isAllowedZone, getShortZoneName } = require('../config/zones');
 const {
   parseCsvFile,
+  parseCsvFileCached,
   parseCsvBuffer,
   decodeCsvBuffer,
   parseDelimitedLine,
@@ -13,48 +14,58 @@ const {
   validateRequiredColumns
 } = require('./csvService');
 
-// Чтение CSV/TSV файла с бронированиями через общий CSV-сервис.
+function bookingDate(value) {
+  const text = String(value || '').trim();
+  const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[ T])/);
+  const ru = text.match(/^(\d{2})\.(\d{2})\.(\d{4})(?:$|\s)/);
+  if (!iso && !ru) return '';
+  const [year, month, day] = iso ? iso.slice(1).map(Number) : [Number(ru[3]), Number(ru[2]), Number(ru[1])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return '';
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+// Detect CSV/TSV delimiters and named columns; old positional exports still work.
 async function readBookings(csvPath, options = {}) {
   if (!fs.existsSync(csvPath)) {
     console.log('❌ CSV файл не найден:', csvPath);
     return [];
   }
-
-  const rows = decodeCsvBuffer(fs.readFileSync(csvPath))
-    .replace(/^\uFEFF/, '')
-    .split(/\r?\n/);
+  const parsed = parseCsvFileCached(csvPath, { headers: false });
+  const first = (parsed.rows[0]?.values || []).map(value => String(value).toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]/g, ''));
+  const column = pattern => first.findIndex(header => pattern.test(header));
+  const named = {
+    fullname: column(/^(fullname|workername|performername|name|фио|фиоисполнителя|фиосотрудника|фиоработника|имяисполнителя|сотрудник|исполнитель)$/),
+    zone: column(/^(zone|zonename|polygon|polygonname|зона|полигон|локация|названиезоны|наименованиезоны)$/),
+    date: column(/^(date|workdate|shiftdate|startdate|дата|датасмены|датаначала|датаначаласмены|датабронирования)$/),
+    status: column(/^(status|статус|статусслота|статусбронирования)$/),
+    startTime: column(/^(starttime|timestart|времяначала|началосмены|времяначаласмены)$/),
+    endDate: column(/^(enddate|датаокончания|датаконца|датаокончаниясмены)$/),
+    endTime: column(/^(endtime|timeend|времяокончания|времяконца|конецсмены|времяокончаниясмены)$/),
+    role: column(/^(role|roletype|роль|типслота|типсмены|специализация)$/)
+  };
+  const hasHeaders = named.fullname >= 0 && named.zone >= 0 && named.date >= 0;
+  const indices = hasHeaders ? named : { fullname: 2, status: 3, zone: 5, role: 6, date: 10, startTime: 11, endDate: 12, endTime: 13 };
+  const rows = hasHeaders ? parsed.rows.slice(1) : parsed.rows;
   const allowedZones = Array.isArray(options.allowedZones) ? new Set(options.allowedZones.map(normalizeZone)) : null;
-  const selectedDates = options.dates ? new Set(Array.from(options.dates).map((date) => String(date || '').trim()).filter(Boolean)) : null;
-  const isZoneAllowed = (zone) => allowedZones ? allowedZones.has(normalizeZone(zone)) : isAllowedZone(zone);
+  const selectedDates = options.dates ? new Set(Array.from(options.dates).map(date => String(date || '').trim()).filter(Boolean)) : null;
+  const isZoneAllowed = zone => allowedZones ? allowedZones.has(normalizeZone(zone)) : isAllowedZone(zone);
   const bookings = [];
-
-  for (const line of rows) {
-    if (!line.trim()) continue;
-    const values = parseDelimitedLine(line, '\t');
-    if (values.length < 11) continue;
-
-    const date = values[10] ? values[10].trim() : '';
+  for (const row of rows) {
+    const get = key => String(row.values[indices[key]] || '').trim();
+    const date = bookingDate(get('date'));
     if (!date || (selectedDates && !selectedDates.has(date))) continue;
-
-    const status = values[3] ? values[3].trim() : '';
-    if (status === 'Отменён') continue;
-
-    const zone = values[5] ? values[5].trim() : '';
-    if (!zone || !isZoneAllowed(zone)) continue;
-
-    const fullname = values[2] ? values[2].trim() : '';
-    if (!fullname) continue;
-
-    const startTime = values[11] ? values[11].trim() : '';
-    const endDate = values[12] ? values[12].trim() : '';
-    const endTime = values[13] ? values[13].trim() : '';
-    const role = values[6] ? values[6].trim() : '';
-
+    const status = get('status');
+    if (/^отмен[её]н(?:а|о)?$/i.test(status) || /^cancelled$|^canceled$/i.test(status)) continue;
+    const zone = get('zone'), fullname = get('fullname');
+    if (!zone || !isZoneAllowed(zone) || !fullname) continue;
     const normalizedZone = normalizeZone(zone);
-    const shortZone = getShortZoneName(normalizedZone);
-    bookings.push({ fullname, zone: shortZone, zoneFull: normalizedZone, date, startTime, endDate, endTime, status, role });
+    bookings.push({
+      fullname, zone: getShortZoneName(normalizedZone), zoneFull: normalizedZone, date,
+      startTime: get('startTime'), endDate: get('endDate'), endTime: get('endTime'),
+      status, role: get('role')
+    });
   }
-
   console.log(`📊 Загружено ${bookings.length} активных бронирований`);
   return bookings;
 }
@@ -72,3 +83,4 @@ module.exports = {
   createImportError,
   validateRequiredColumns
 };
+

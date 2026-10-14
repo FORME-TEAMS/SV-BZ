@@ -127,8 +127,8 @@ async function loadScheduleCities(){
       cities = (cityData.cities || []).filter((city)=>city.isActive !== false).map((city)=>city.name);
     }
   } catch (_) {}
-  state.cityOptions = [...new Set(cities)];
-  const initialCity = select.dataset.initialCity || select.value || '';
+  state.cityOptions = [...new Set(cities.map(city => window.Franchisees.id(city)))];
+  const initialCity = window.Franchisees.id(select.dataset.initialCity || select.value || '');
   select.innerHTML = '<option value="">Все доступные франшизы</option>' + state.cityOptions.map((city)=>`<option value="${escapeHtml(city)}">${escapeHtml(window.Franchisees.label(city))}</option>`).join('');
   if (initialCity && state.cityOptions.includes(initialCity)) select.value = initialCity;
 }
@@ -182,6 +182,7 @@ async function loadSchedule(){
     const params = new URLSearchParams({ roleType: role, start, days: '7', zonesStart: zoneStart, zonesDays: String(zoneDays) });
     if (city) params.set('city', city);
     const data = await apiJson(`/api/bookings/schedule/range?${params.toString()}`);
+    if (!Array.isArray(data.dates) || !Array.isArray(data.performers) || !data.stats) throw new Error('Сервер не вернул график. Обновите страницу и проверьте вход в систему.');
     state.data = data;
     state.selectedDate = data.dates.includes(state.selectedDate) ? state.selectedDate : data.dates[0];
     updateSourceStatus({ ...(data.csvSource || {}), cityScope: data.cityScope, cityScopeLabel: data.cityScopeLabel, cityFilter: data.cityFilter });
