@@ -1,3 +1,4 @@
+const { ensurePreparedVendings, vendingSourceVersion } = require('../services/vendingsPreparedService');
 const { readPriorityFilter, normalizePriority, priorityLabel, offlineThresholdHours, matchesPriority, offlineDurationHours, exceedsOfflineThreshold } = require('../services/vendingPriority');
 const { getVendingsIndex } = require('../services/vendingsIndexService');
 const express = require('express');
@@ -36,6 +37,7 @@ const PUBLIC_MAP_MOSCOW_POLYGON = 'Катки';
 const PUBLIC_MAP_CACHE_TTL_MS = Number(process.env.POLYGON_STATS_PUBLIC_MAP_CACHE_TTL_MS || 60 * 1000);
 const VOBLER_REFRESH_INTERVAL_MS = Number(process.env.POLYGON_STATS_VOBLER_REFRESH_INTERVAL_MS || 5 * 60 * 1000);
 const publicMapCache = new Map();
+const publicMapFlights = new Map();
 const markerLayerCaches = new Map();
 
 
@@ -314,9 +316,10 @@ async function buildSimPublicMapPayload(req, now = Date.now()) {
 }
 
 async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
+  const prepared = await ensurePreparedVendings(polygonMapLayersDataDir(req));
   const priority = readPriorityFilter(req.query.priority);
   const vendingIndex = getVendingsIndex(polygonMapLayersDataDir(req));
-  const vendingSignature = JSON.stringify(vendingIndex.source || {});
+  const vendingSignature = JSON.stringify({ source: vendingIndex.source || {}, version: prepared.version });
   const filePath = markerFilePath(req, layer);
   const cache = markerCacheFor(layer.id);
   const stat = fs.existsSync(filePath) ? fs.statSync(filePath) : null;
@@ -390,6 +393,7 @@ async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
     priority,
     priorityLabel: priorityLabel(priority),
     offlineThresholdHours: offlineThresholdHours(priority),
+    sourceVersion: prepared.version,
     vendingsFile: path.basename(filePath),
     selectedPolygon: selectedPolygon?.name || polygonName || '',
     excludedNrpCount: 0,
@@ -596,6 +600,7 @@ function normalizePublicMapState(state) {
 function publicMapCacheKey(req, state) {
   const cityConfig = cityOptions(req);
   return JSON.stringify({
+    sourceVersion: vendingSourceVersion(polygonMapLayersDataDir(req))?.version || '',
     state: normalizePublicMapState(state),
     priority: readPriorityFilter(req.query.priority),
     polygonFiles: listPublicMapPolygonFiles(cityConfig.polygonsDir),
@@ -631,6 +636,7 @@ function writePublicMapCache(key, payload, now = Date.now()) {
   const response = { ...payload, cache: publicMapCacheMeta(false, generatedAt, now) };
   if (PUBLIC_MAP_CACHE_TTL_MS > 0) {
     publicMapCache.set(key, { payload, generatedAt, expiresAt: now + PUBLIC_MAP_CACHE_TTL_MS });
+    while (publicMapCache.size > 64) publicMapCache.delete(publicMapCache.keys().next().value);
   }
   return response;
 }
@@ -638,6 +644,7 @@ function writePublicMapCache(key, payload, now = Date.now()) {
 async function buildPublicMapPayload(req, state) {
   const layer = markerLayerById(req, state);
   if (layer) return buildMarkerPublicMapPayload(req, layer);
+  const prepared = await ensurePreparedVendings(polygonMapLayersDataDir(req));
   const normalizedState = normalizePublicMapState(state);
   const priority = readPriorityFilter(req.query.priority);
   const now = req.app.locals.polygonStatsNow || new Date();
@@ -653,6 +660,7 @@ async function buildPublicMapPayload(req, state) {
     includeMachines: true,
     machinesLimit: 0,
     includeTransientMachines: true,
+    publicMapOnly: true,
     now,
     nrpDisplayNumbers: nrpNumbers
   });
@@ -680,6 +688,8 @@ async function buildPublicMapPayload(req, state) {
     selectedPolygon: data.selectedPolygon,
     excludedNrpCount: hiddenInNrp,
     stats: data.stats,
+    sourceVersion: prepared.version,
+    preparedCache: { hit: prepared.cacheHit },
     mapInfo: {
       state: normalizedState,
       priority,
@@ -828,7 +838,13 @@ router.get('/public-map', async (req, res) => {
     const cacheKey = publicMapCacheKey(req, state);
     const cached = readPublicMapCache(cacheKey);
     if (cached) return res.json(cached);
-    return res.json(writePublicMapCache(cacheKey, await buildPublicMapPayload(req, state)));
+    let pending = publicMapFlights.get(cacheKey);
+    if (!pending) {
+      pending = buildPublicMapPayload(req, state).then(payload => writePublicMapCache(cacheKey, payload));
+      publicMapFlights.set(cacheKey, pending);
+    }
+    try { return res.json(await pending); }
+    finally { if (publicMapFlights.get(cacheKey) === pending) publicMapFlights.delete(cacheKey); }
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message });
   }

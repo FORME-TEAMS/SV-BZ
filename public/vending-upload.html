@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Обновление vending</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="rf-page">
+<main class="rf-modern-wrap" style="max-width:760px">
+  <section class="rf-section-card">
+    <h1>Обновление аппаратов</h1>
+    <p>Загрузите CSV с аппаратами. Он заменит общий файл <b>vending.csv</b>, и карты будут использовать новые данные.</p>
+    <p>Нужны номера аппаратов, ID франшиз, статус и координаты. Поддерживаются новые поля location_name, latitude, longitude, offline_since и offline_hours.</p>
+    <p id="vendingCurrent" role="status">Проверяем текущий файл…</p>
+    <form id="vendingUploadForm">
+      <label class="rf-field"><span class="rf-label">CSV, до 120 МБ</span><input id="vendingFile" class="rf-input" type="file" accept=".csv,text/csv" required></label>
+      <button id="vendingUploadButton" class="rf-submit" type="submit">Загрузить и заменить</button>
+      <p id="vendingUploadStatus" class="rf-msg" role="status" aria-live="polite"></p>
+    </form>
+    <p><a href="/polygon-stats-map">Открыть карту аппаратов</a></p>
+  </section>
+</main>
+<script src="/vending-upload.js"></script>
+</body>
+</html>

@@ -17,7 +17,7 @@ const { isPublicPageAsset, isPublicApiPath, isActionAuthBypassPath, moduleForPat
 
 const app = express();
 // Compress form assets and its small configuration response on slow networks.
-app.use(['/report-form', '/report-form.js', '/report-form-api.js', '/apiClient.js', '/style.css', '/api/public/report-form/config'],
+app.use(['/polygon-stats-map.js', '/api/polygon-stats/public-map', '/vending-upload', '/vending-upload.js', '/report-form', '/report-form.js', '/report-form-api.js', '/apiClient.js', '/style.css', '/api/public/report-form/config'],
   require('compression')({ threshold: 1024 }));
 const PORT = parseInt(process.env.PORT || '443', 10);
 const DOMAIN = process.env.DOMAIN || 'sv-bz.ru';
@@ -387,7 +387,7 @@ function startPolygonStatsVendingsWatcher(targetApp = app) {
     if (!dataDir || targetApp.locals.polygonStatsVendingsWatcherStarted) return null;
     targetApp.locals.polygonStatsVendingsWatcherStarted = true;
     const queue = createVendingsPrewarmQueue(async () => {
-        const result = prewarmPolygonStatsVendingsCache(dataDir);
+        const result = await require('./services/vendingsPreparedService').ensurePreparedVendings(dataDir);
         if (result) console.log(`📦 Vendings cache warmed: ${result.vendingsFile}, rows: ${result.rows}`);
     });
     targetApp.locals.polygonStatsVendingsPrewarmQueue = queue;
@@ -398,7 +398,7 @@ function startPolygonStatsVendingsWatcher(targetApp = app) {
     let timer = null;
     try {
         const watcher = fs.watch(sourceDir, (_eventType, fileName) => {
-            if (!/^vendings(?: \(\d+\))?\.csv$/i.test(String(fileName || ''))) return;
+            if (!/^vendings?(?: \(\d+\))?\.csv$/i.test(String(fileName || ''))) return;
             clearTimeout(timer);
             timer = setTimeout(prewarm, 1500);
         });
@@ -599,6 +599,7 @@ app.get('/polygon-machine-filter', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'polygon-machine-filter.html'));
 });
 
+app.get('/vending-upload', (req, res) => res.sendFile(path.join(__dirname, 'public', 'vending-upload.html')));
 app.get('/report-form', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'report-form.html'));
 });

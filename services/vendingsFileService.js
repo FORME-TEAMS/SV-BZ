@@ -4,13 +4,13 @@ const { franchiseeIdForDataDir } = require('./franchiseDirectory');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, '../data');
 const MAP_EXPORT_FILE = 'vendings_map_export_ru.csv';
-const BASE_VENDINGS_FILE = 'vendings.csv';
+const BASE_VENDINGS_FILE = 'vending.csv';
 
 function vendingsSequence(name = '') {
   const fileName = path.basename(String(name || ''));
   if (!/\.csv$/i.test(fileName)) return null;
   if (fileName.toLowerCase() === MAP_EXPORT_FILE) return null;
-  if (/^vendings\.csv$/i.test(fileName)) return 0;
+  if (/^vendings?\.csv$/i.test(fileName)) return 0;
   const match = fileName.match(/^vendings \((\d+)\)\.csv$/i);
   if (!match) return null;
   return Number(match[1]);
@@ -27,6 +27,8 @@ function fileMeta(dataDir, name) {
 }
 
 function compareNewestFirst(a, b) {
+  if (a.name === BASE_VENDINGS_FILE) return -1;
+  if (b.name === BASE_VENDINGS_FILE) return 1;
   const sequenceDiff = Number(b.sequence || 0) - Number(a.sequence || 0);
   if (sequenceDiff) return sequenceDiff;
   return String(a.name || '').localeCompare(String(b.name || ''), 'ru', { numeric: true, sensitivity: 'base' });
@@ -69,7 +71,7 @@ function describeVendingsSource(dataDir = DEFAULT_DATA_DIR) {
     found: files.length > 0,
     active: files[0] || null,
     files,
-    naming: 'vendings.csv = 0, vendings (N).csv = N; самый большой N считается самым свежим',
+    naming: 'vending.csv — основной файл; если его нет, используется vendings.csv или наибольший vendings (N).csv',
   };
 }
 

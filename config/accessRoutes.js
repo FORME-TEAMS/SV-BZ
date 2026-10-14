@@ -1,4 +1,7 @@
 const PUBLIC_PAGE_ASSET_PATHS = new Set([
+  '/vending-upload',
+  '/vending-upload.html',
+  '/vending-upload.js',
   '/report-form',
   '/report-form.html',
   '/report-form-api.js',
@@ -21,6 +24,7 @@ const PUBLIC_PAGE_ASSET_PATHS = new Set([
 ]);
 
 const PUBLIC_API_PREFIXES = [
+  '/api/public/vending',
   '/api/public/report-form',
 ];
 
@@ -36,6 +40,7 @@ const PUBLIC_API_PATHS = new Set([
 ]);
 
 const ACTION_AUTH_BYPASS_PREFIXES = [
+  '/public/vending',
   '/public/report-form',
   ...PUBLIC_API_PREFIXES,
 ];

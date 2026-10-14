@@ -48,7 +48,7 @@ function isTruthyHidden(value) {
 
 function sourceCacheKey(filePath) {
   const stat = fs.statSync(filePath);
-  return JSON.stringify({ filePath: path.resolve(filePath), size: stat.size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs });
+  return JSON.stringify({ filePath: path.resolve(filePath), ino: stat.ino, size: stat.size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs });
 }
 
 function mapVendingsRows(parsed, { now = new Date() } = {}) {
@@ -148,6 +148,20 @@ function buildVendingsIndexFromFile(filePath, options = {}) {
   };
 }
 
+function installPreparedVendingsIndex(filePath, payload) {
+  const stat = fs.statSync(filePath);
+  const source = {
+    ...payload,
+    source: { file: path.basename(filePath), fullPath: filePath, mtimeMs: stat.mtimeMs, size: stat.size },
+    metadata: { ...payload.metadata, sourceFile: path.basename(filePath), sourcePath: filePath, mtimeMs: stat.mtimeMs, size: stat.size },
+    byDisplayNumber: new Map(payload.rows.filter(row => row.key).map(row => [row.key, row]))
+  };
+  const sourceKey = sourceCacheKey(filePath);
+  sourceIndexes.set(sourceKey, source);
+  while (sourceIndexes.size > 2) sourceIndexes.delete(sourceIndexes.keys().next().value);
+  return source;
+}
+
 function getVendingsIndex(dataDir, options = {}) {
   const selected = pickLatestVendingsFile(dataDir);
   if (!selected || !fs.existsSync(selected.fullPath)) return { source: null, rows: [], byDisplayNumber: new Map(), metadata: { rows: 0, indexedRows: 0, error: 'Файл vendings.csv не найден' } };
@@ -199,6 +213,8 @@ function vendingsIndexDiagnostics(dataDir) {
 
 module.exports = {
   buildVendingsIndexFromFile,
+  installPreparedVendingsIndex,
+  hasVendingsSourceIndex: filePath => sourceIndexes.has(sourceCacheKey(filePath)),
   getVendingsIndex,
   rebuildVendingsIndex,
   vendingsIndexDiagnostics,

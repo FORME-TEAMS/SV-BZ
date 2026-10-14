@@ -55,6 +55,7 @@ router.use('/api/tasks-map', requireModule('heatmap'), tasksMapRouter);
 router.use('/api/air-tasks-map', requireModule('heatmap'), airTasksMapRouter);
 router.use('/api/air-polygon-stats', requireModule('heatmap'), airPolygonStatsRouter);
 router.use('/api/street-workers', requireModule('heatmap'), streetWorkersRouter);
+router.use('/api/public/vending', require('./vendingUpload'));
 router.use('/api', reportFormRouter);
 
 router._private = { isPublicApiRoute: isPublicApiRequest };

@@ -8,6 +8,8 @@
   let filtersPromise = null;
   let requestSequence = 0;
   let markerLayers = [];
+  let loadedSourceVersion = '';
+  let checkingSourceVersion = false;
 
   function setStatus(text, type = '') {
     const el = byId('publicPolygonMapStatus');
@@ -140,19 +142,36 @@
       el.innerHTML = '<div class="polygon-stats-map-empty">Яндекс.Карты не загрузились</div>';
       return;
     }
-    ymaps.ready(() => {
-      if (sequence !== requestSequence) return;
-      if (!publicMap) {
-        publicMap = new ymaps.Map('publicPolygonMap', { center: [55.751244, 37.618423], zoom: 10, controls: ['zoomControl', 'fullscreenControl'] });
-      }
-      if (publicClusterer) publicMap.geoObjects.remove(publicClusterer);
-      const marks = machines.map((item) => new ymaps.Placemark([Number(item.lat), Number(item.lon)], { balloonContent: balloon(item), hintContent: `${item.displayNumber} · ${stateText(item)}` }, { preset: 'islands#circleDotIcon', iconColor: mapTone(item) }));
-      publicClusterer = new ymaps.Clusterer({ preset: 'islands#blueClusterIcons', groupByCoordinates: false, clusterDisableClickZoom: false });
-      publicClusterer.add(marks);
-      publicMap.geoObjects.add(publicClusterer);
-      if (marks.length) publicMap.setBounds(ymaps.util.bounds.fromPoints(machines.map((item) => [Number(item.lat), Number(item.lon)])), { checkZoomRange: true, zoomMargin: 42 });
-    });
+    return new Promise((resolve, reject) => ymaps.ready(async () => {
+      try {
+        if (sequence !== requestSequence) return resolve();
+        if (!publicMap) {
+          publicMap = new ymaps.Map('publicPolygonMap', { center: [55.751244, 37.618423], zoom: 10, controls: ['zoomControl', 'fullscreenControl'] });
+        }
+        if (publicClusterer) publicMap.geoObjects.remove(publicClusterer);
+        const marks = [];
+        for (let offset = 0; offset < machines.length; offset += 250) {
+          if (sequence !== requestSequence) return resolve();
+          const batch = machines.slice(offset, offset + 250);
+          batch.forEach(item => {
+            const mark = new ymaps.Placemark([Number(item.lat), Number(item.lon)], { balloonContent: '', hintContent: `${item.displayNumber} · ${stateText(item)}` }, { preset: 'islands#circleDotIcon', iconColor: mapTone(item) });
+            mark.events.add('balloonopen', () => mark.properties.set('balloonContent', balloon(item)));
+            marks.push(mark);
+          });
+          if (count) count.textContent = `Готовим точки: ${fmt(marks.length)} из ${fmt(machines.length)}`;
+          await new Promise(next => setTimeout(next, 0));
+        }
+        if (sequence !== requestSequence) return resolve();
+        publicClusterer = new ymaps.Clusterer({ preset: 'islands#blueClusterIcons', groupByCoordinates: false, clusterDisableClickZoom: false });
+        publicClusterer.add(marks);
+        publicMap.geoObjects.add(publicClusterer);
+        if (marks.length) publicMap.setBounds(ymaps.util.bounds.fromPoints(machines.map(item => [Number(item.lat), Number(item.lon)])), { checkZoomRange: true, zoomMargin: 42 });
+        if (count) count.textContent = `${fmt(machines.length)} аппаратов`;
+        resolve();
+      } catch (error) { reject(error); }
+    }));
   }
+
   async function loadMap() {
     const sequence = ++requestSequence;
     await loadFilters();
@@ -167,13 +186,16 @@
     const state = byId('publicPolygonMapState')?.value || 'nrp';
     const city = byId('publicPolygonMapCity')?.value || '';
     const polygon = byId('publicPolygonMapPolygon')?.value || '';
-    setStatus('Загружаем аппараты...', 'loading');
+    setStatus('Загружаем аппараты. Новый файл подготавливается один раз...', 'loading');
     const params = new URLSearchParams({ state, priority });
     if (city) params.set('city', city);
     if (polygon) params.set('polygon', polygon);
-    const data = await apiJson(`/api/polygon-stats/public-map?${params.toString()}`);
+    const data = await apiJson(`/api/polygon-stats/public-map?${params.toString()}`, { timeout: 180000 });
     if (sequence !== requestSequence) return;
-    renderMap(Array.isArray(data.machines) ? data.machines : [], sequence);
+    loadedSourceVersion = data.sourceVersion || '';
+    setStatus('Готовим точки карты...', 'loading');
+    await renderMap(Array.isArray(data.machines) ? data.machines : [], sequence);
+    if (sequence !== requestSequence) return;
     const cacheText = data.cache ? `, кэш: ${data.cache.hit ? 'да' : 'обновлён'} (${fmt(data.cache.ageSeconds || 0)} сек.)` : '';
     const selectedStateLabel = byId('publicPolygonMapState')?.selectedOptions?.[0]?.textContent || data.mapInfo?.layerLabel || '';
     const isMarkerState = Boolean(data.mapInfo?.layer || markerLayers.some((layer) => layer.id === state));
@@ -183,6 +205,18 @@
       : `скрыто НРП в базе: ${fmt(data.mapInfo?.hiddenInNrp || 0)}, не превышают ${thresholdHours()}ч: ${fmt(data.mapInfo?.offlineUnderThreshold || 0)}, без времени отключения: ${fmt(data.mapInfo?.offlineUnknownDuration || 0)}`;
     setStatus(`Готово: ${fmt(data.count)} ${filterText}, франшиза: ${window.Franchisees.label(data.city || city) || '—'}, полигон: ${data.selectedPolygon || 'вся франшиза'}, файл: ${data.vendingsFile || 'vendings.csv'}, ${hiddenText}${cacheText}`, 'success');
   }
+  async function checkVendingVersion() {
+    if (checkingSourceVersion || !loadedSourceVersion || document.hidden || !byId('publicPolygonMapPriority')?.value) return;
+    checkingSourceVersion = true;
+    try {
+      const source = await apiJson('/api/public/vending/status', { timeout: 5000, cache: 'no-store' });
+      if (source.version && source.version !== loadedSourceVersion) await loadMap();
+    } catch (_) { /* keep the current map if the version check is unavailable */ }
+    finally { checkingSourceVersion = false; }
+  }
+  if (typeof setInterval === 'function') setInterval(checkVendingVersion, 30000);
+  document.addEventListener?.('visibilitychange', checkVendingVersion);
+  window.addEventListener?.('focus', checkVendingVersion);
   updatePriorityControls();
   byId('publicPolygonMapPriority')?.addEventListener('change', () => loadMap().catch((error) => setStatus(error.message, 'error')));
   byId('publicPolygonMapState')?.addEventListener('change', () => loadMap().catch((error) => setStatus(error.message, 'error')));
