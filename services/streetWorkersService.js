@@ -1,3 +1,4 @@
+const { offlineInfo: vendingOfflineInfo } = require('./vendingOffline');
 const { franchiseeIdForDataDir } = require('./franchiseDirectory');
 const fs = require('fs');
 const path = require('path');
@@ -79,10 +80,9 @@ function formatDuration(ms) {
 
 function offlineInfo(vending, statusKind, now = Date.now()) {
   if (statusKind !== 'offline' || !vending) return { offlineSince: '', offlineDurationMs: null, offlineDurationLabel: '' };
-  const offlineSince = latestDisconnectionStart(vending.disconnections) || '';
-  const sinceMs = parseDateMs(offlineSince);
-  const offlineDurationMs = sinceMs ? Math.max(0, Number(now) - sinceMs) : null;
-  return { offlineSince, offlineDurationMs, offlineDurationLabel: formatDuration(offlineDurationMs) };
+  const info = vendingOfflineInfo('not_responding', vending.disconnections, now, vending.offlineSince, vending.offlineHoursReported ?? vending.offlineHours);
+  const offlineDurationMs = info.offlineHours === null ? null : info.offlineHours * 3600000;
+  return { offlineSince: info.offlineSince, offlineHours: info.offlineHours, offlineDurationMs, offlineDurationLabel: formatDuration(offlineDurationMs) };
 }
 
 function buildVendingsIndex(dataDir) {

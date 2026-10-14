@@ -1,3 +1,4 @@
+const { offlineInfo, parseOfflineHours, refreshOfflineRows } = require('./vendingOffline');
 const { normalizePriority, priorityLabel } = require('./vendingPriority');
 const { franchiseeName, resolveFranchiseeId, franchiseeIdForDataDir } = require('./franchiseDirectory');
 const fs = require('fs');
@@ -95,51 +96,6 @@ function prewarmPolygonStatsVendingsCache(dataDir = DEFAULT_DATA_DIR, options = 
   return { vendingsFile: vendings.name, fullPath: vendings.fullPath, rows: index.rows.length, index: index.metadata };
 }
 
-function parseDateMs(value) {
-  const text = normalizeText(value);
-  if (!text) return Number.NaN;
-  const parsed = Date.parse(text);
-  return Number.isFinite(parsed) ? parsed : Number.NaN;
-}
-
-function parseDisconnections(value) {
-  const text = normalizeText(value);
-  if (!text) return [];
-  try {
-    const parsed = JSON.parse(text);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (error) {
-    return [];
-  }
-}
-
-function currentDisconnectionMs(value) {
-  const disconnections = parseDisconnections(value);
-  const openEvents = disconnections
-    .filter((item) => item && item.disconnection_time && !item.connection_time)
-    .map((item) => parseDateMs(item.disconnection_time))
-    .filter(Number.isFinite);
-  if (!openEvents.length) return Number.NaN;
-  return Math.max(...openEvents);
-}
-
-function offlineInfo(status, disconnectionsValue, now = new Date(), explicitOfflineSince = '') {
-  if (normalizeText(status).toLowerCase() !== 'not_responding') {
-    return { offlineSince: '', offlineHours: null, isOfflineOver24h: false };
-  }
-  const explicitMs = parseDateMs(explicitOfflineSince);
-  const sinceMs = Number.isFinite(explicitMs) ? explicitMs : currentDisconnectionMs(disconnectionsValue);
-  const nowMs = now instanceof Date ? now.getTime() : Date.now();
-  if (!Number.isFinite(sinceMs) || !Number.isFinite(nowMs) || nowMs < sinceMs) {
-    return { offlineSince: '', offlineHours: null, isOfflineOver24h: false };
-  }
-  const offlineHours = Math.round(((nowMs - sinceMs) / (60 * 60 * 1000)) * 10) / 10;
-  return {
-    offlineSince: new Date(sinceMs).toISOString(),
-    offlineHours,
-    isOfflineOver24h: offlineHours > 24
-  };
-}
 
 function findHeaderIndex(headers, patterns, fallback = -1) {
   const normalized = (headers || []).map((value) => normalizeText(value).toLowerCase().replace(/_/g, ''));
@@ -374,7 +330,7 @@ function parseVendingsForPolygonStats(filePath, { now = new Date(), includeRawVa
     const cached = vendingsParseCache.get(cacheKey);
     vendingsParseCache.delete(cacheKey);
     vendingsParseCache.set(cacheKey, cached);
-    return cached;
+    return refreshOfflineRows(cached, now);
   }
   const parsed = parseCsvFile(filePath, { headers: true });
   const headers = parsed.headers || [];
@@ -383,16 +339,20 @@ function parseVendingsForPolygonStats(filePath, { now = new Date(), includeRawVa
   const locationIdIdx = findHeaderIndex(headers, [/^locationid$/], -1);
   const deletedAtIdx = findHeaderIndex(headers, [/^deletedat$/], -1);
   const priorityIdx = findHeaderIndex(headers, [/^(?:priority|priorities|priorityname|vendingpriority|locationpriority)$/, /приоритет/], -1);
+  const offlineHoursIdx = findHeaderIndex(headers, [/^offlinehours$/], -1);
   const offlineSinceIdx = findHeaderIndex(headers, [/^offlinesince$/, /^disconnectedat$/, /^lastdisconnection(?:time|at)?$/, /^disconnectiontime$/], -1);
   const rows = parsed.rows || [];
   const displayIdx = findHeaderIndex(headers, [/displaynumber/, /display_number/, /номер.*аппарат/, /^id.*вендинг/, /^machine/], -1);
-  const placeIdx = findHeaderIndex(headers, [/^placename$/, /place_name/, /location.*name/, /локац/, /назван/], -1);
+  const placeIdx = findHeaderIndex(headers, [/^locationname$/], -1) >= 0
+    ? findHeaderIndex(headers, [/^locationname$/], -1) : findHeaderIndex(headers, [/^placename$/, /place_name/, /location.*name/, /локац/, /назван/], -1);
   const addressIdx = findHeaderIndex(headers, [/^address$/, /адрес/, /location.*address/], -1);
   const nameIdx = findHeaderIndex(headers, [/^name$/, /^title$/, /display.*name/, /machine.*name/, /название/], -1);
   const vendingTypeIdx = findHeaderIndex(headers, [/^vendingtype$/, /vending_type/, /тип.*вендинг/, /тип.*аппарат/], -1);
   const statusIdx = findHeaderIndex(headers, [/^status$/, /статус/], -1);
-  const latIdx = findHeaderIndex(headers, [/locationlatitude/, /latitude/, /широт/], -1);
-  const lonIdx = findHeaderIndex(headers, [/locationlongitude/, /longitude/, /долгот/], -1);
+  const latIdx = findHeaderIndex(headers, [/^latitude$/], -1) >= 0
+    ? findHeaderIndex(headers, [/^latitude$/], -1) : findHeaderIndex(headers, [/locationlatitude/, /latitude/, /широт/], -1);
+  const lonIdx = findHeaderIndex(headers, [/^longitude$/], -1) >= 0
+    ? findHeaderIndex(headers, [/^longitude$/], -1) : findHeaderIndex(headers, [/locationlongitude/, /longitude/, /долгот/], -1);
   const totalIdx = findHeaderIndex(headers, [/^cellstotal$/, /cells total/, /всего.*ячеек/, /total.*cell/], -1);
   const freeIdx = findHeaderIndex(headers, [/freecellscount/, /free cells count/, /пуст.*ячеек/, /свободн.*ячеек/, /free.*cell/], -1);
   const dustIdx = findHeaderIndex(headers, [/запыл/, /dust/, /fill.*percent/, /filled.*percent/, /occupancy.*percent/, /процент.*заполн/], -1);
@@ -406,7 +366,7 @@ function parseVendingsForPolygonStats(filePath, { now = new Date(), includeRawVa
     const totalCells = normalizeNumber(cells[totalIdx]);
     const freeCells = normalizeNumber(cells[freeIdx]);
     const status = normalizeText(cells[statusIdx]).toLowerCase();
-    const offline = offlineInfo(status, disconnectionsIdx >= 0 ? cells[disconnectionsIdx] : '', now, cells[offlineSinceIdx]);
+    const offline = offlineInfo(status, disconnectionsIdx >= 0 ? cells[disconnectionsIdx] : '', now, cells[offlineSinceIdx], cells[offlineHoursIdx]);
     const dustPercent = calculateDustPercent(totalCells, freeCells, dustIdx >= 0 ? cells[dustIdx] : '');
     return {
       rawText: [cells[displayIdx], cells[placeIdx], cells[addressIdx], cells[nameIdx], cells[vendingTypeIdx]].map(normalizeText).filter(Boolean).join(' '),
@@ -434,6 +394,7 @@ function parseVendingsForPolygonStats(filePath, { now = new Date(), includeRawVa
       dustPercent: Number.isFinite(dustPercent) ? dustPercent : null,
       isEmpty: Number.isFinite(dustPercent) && dustPercent === 0,
       isFull: Number.isFinite(dustPercent) && dustPercent === 100,
+      offlineHoursReported: parseOfflineHours(cells[offlineHoursIdx]),
       offlineSince: offline.offlineSince,
       offlineHours: offline.offlineHours,
       isOfflineOver24h: offline.isOfflineOver24h,

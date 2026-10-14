@@ -26,6 +26,7 @@
     "migrate:franchisees": "node scripts/migrate-franchisees.js",
     "test:franchisees": "node --test tests/franchisees.test.js tests/reportFormCitiesPreserved.test.js",
     "test:polygon-map-priority": "node --test tests/polygonMapPriority.test.js",
-    "test:report-photos": "node --test tests/reportPhotoService.test.js"
+    "test:report-photos": "node --test tests/reportPhotoService.test.js",
+    "test:vending-fields": "node --test tests/vendingExtendedFields.test.js"
   }
 }

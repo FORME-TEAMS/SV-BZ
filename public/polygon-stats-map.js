@@ -29,7 +29,7 @@
     if (item.stateLabel) return item.stateLabel;
     if (item.state === 'vobler') return 'Воблер';
     if (item.state === 'sim') return 'Замена СИМ';
-    if (item.state === 'offline') return `Не в сети${typeof item.offlineHours === 'number' && Number.isFinite(item.offlineHours) ? ` ${Number(item.offlineHours).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ч` : ''}${item.isLocationClosedNow ? ' · заведение закрыто' : ''}`;
+    if (item.state === 'offline') return `Не в сети${typeof item.offlineHours === 'number' && Number.isFinite(item.offlineHours) ? ` ${Number(item.offlineHours).toLocaleString('ru-RU', { maximumFractionDigits: 2 })} ч` : ''}${item.isLocationClosedNow ? ' · заведение закрыто' : ''}`;
     if (item.state === 'full') return 'Полный';
     if (item.state === 'empty') return 'Пустой';
     return item.status || '—';
@@ -37,8 +37,14 @@
   function locationText(item) {
     return [item.placeName, item.address && !String(item.placeName || '').includes(item.address) ? item.address : ''].filter(Boolean).join(' · ');
   }
+  function offlineSinceText(item) {
+    const time = Date.parse(item.offlineSince || '');
+    return item.status === 'not_responding' && Number.isFinite(time)
+      ? new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', dateStyle: 'short', timeStyle: 'short' }).format(time)
+      : '';
+  }
   function balloon(item) {
-    return `<div class="polygon-stats-map-balloon"><b>${escapeHtml(item.displayNumber || 'Аппарат')}</b><span>${escapeHtml(locationText(item) || 'Адрес не указан')}</span><dl><dt>Состояние</dt><dd>${escapeHtml(stateText(item))}</dd><dt>Приоритет</dt><dd>${escapeHtml(item.priorityLabel || 'Не указан')}</dd><dt>Ячейки</dt><dd>${fmt(item.freeCells)} / ${fmt(item.totalCells)}</dd>${item.workingHours ? `<dt>Время работы</dt><dd>${escapeHtml(item.workingHours)}${item.isLocationClosedNow ? ' · закрыто' : ''}</dd>` : ''}<dt>Координаты</dt><dd>${escapeHtml(`${item.lat}, ${item.lon}`)}</dd></dl></div>`;
+    return `<div class="polygon-stats-map-balloon"><b>${escapeHtml(item.displayNumber || 'Аппарат')}</b><span>${escapeHtml(locationText(item) || 'Адрес не указан')}</span><dl><dt>Состояние</dt><dd>${escapeHtml(stateText(item))}</dd>${offlineSinceText(item) ? `<dt>Нет связи с (МСК)</dt><dd>${escapeHtml(offlineSinceText(item))}</dd>` : ''}<dt>Приоритет</dt><dd>${escapeHtml(item.priorityLabel || 'Не указан')}</dd><dt>Ячейки</dt><dd>${fmt(item.freeCells)} / ${fmt(item.totalCells)}</dd>${item.workingHours ? `<dt>Время работы</dt><dd>${escapeHtml(item.workingHours)}${item.isLocationClosedNow ? ' · закрыто' : ''}</dd>` : ''}<dt>Координаты</dt><dd>${escapeHtml(`${item.lat}, ${item.lon}`)}</dd></dl></div>`;
   }
   function option(label, value, selected = false) {
     return `<option value="${escapeHtml(value)}"${selected ? ' selected' : ''}>${escapeHtml(label)}</option>`;

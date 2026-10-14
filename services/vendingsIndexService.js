@@ -1,3 +1,4 @@
+const { offlineInfo, parseOfflineHours, refreshOfflineRows } = require('./vendingOffline');
 const { normalizePriority, priorityLabel } = require('./vendingPriority');
 const { franchiseeName, resolveFranchiseeId, franchiseeIdForDataDir } = require('./franchiseDirectory');
 const fs = require('fs');
@@ -40,41 +41,6 @@ function findHeaderIndex(headers, patterns, fallback = -1) {
   return idx >= 0 ? idx : fallback;
 }
 
-function parseDateMs(value) {
-  const text = normalizeText(value);
-  if (!text) return Number.NaN;
-  const parsed = Date.parse(text);
-  return Number.isFinite(parsed) ? parsed : Number.NaN;
-}
-
-function parseDisconnections(value) {
-  const text = normalizeText(value);
-  if (!text) return [];
-  try {
-    const parsed = JSON.parse(text);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (_error) {
-    return [];
-  }
-}
-
-function currentDisconnectionMs(value) {
-  const openEvents = parseDisconnections(value)
-    .filter((item) => item && item.disconnection_time && !item.connection_time)
-    .map((item) => parseDateMs(item.disconnection_time))
-    .filter(Number.isFinite);
-  return openEvents.length ? Math.max(...openEvents) : Number.NaN;
-}
-
-function offlineInfo(status, disconnectionsValue, now = new Date(), explicitOfflineSince = '') {
-  if (normalizeText(status).toLowerCase() !== 'not_responding') return { offlineSince: '', offlineHours: null, isOfflineOver24h: false };
-  const explicitMs = parseDateMs(explicitOfflineSince);
-  const sinceMs = Number.isFinite(explicitMs) ? explicitMs : currentDisconnectionMs(disconnectionsValue);
-  const nowMs = now instanceof Date ? now.getTime() : Date.now();
-  if (!Number.isFinite(sinceMs) || !Number.isFinite(nowMs) || nowMs < sinceMs) return { offlineSince: '', offlineHours: null, isOfflineOver24h: false };
-  const offlineHours = Math.round(((nowMs - sinceMs) / (60 * 60 * 1000)) * 10) / 10;
-  return { offlineSince: new Date(sinceMs).toISOString(), offlineHours, isOfflineOver24h: offlineHours > 24 };
-}
 
 function isTruthyHidden(value) {
   return /^(true|1|yes|да)$/i.test(normalizeText(value));
@@ -92,16 +58,20 @@ function mapVendingsRows(parsed, { now = new Date() } = {}) {
   const locationIdIdx = findHeaderIndex(headers, [/^locationid$/], -1);
   const deletedAtIdx = findHeaderIndex(headers, [/^deletedat$/], -1);
   const priorityIdx = findHeaderIndex(headers, [/^(?:priority|priorities|priorityname|vendingpriority|locationpriority)$/, /приоритет/], -1);
+  const offlineHoursIdx = findHeaderIndex(headers, [/^offlinehours$/], -1);
   const offlineSinceIdx = findHeaderIndex(headers, [/^offlinesince$/, /^disconnectedat$/, /^lastdisconnection(?:time|at)?$/, /^disconnectiontime$/], -1);
   const rows = parsed.rows || [];
   const displayIdx = findHeaderIndex(headers, [/displaynumber/, /display_number/, /номер.*аппарат/, /^id.*вендинг/, /^machine/], -1);
-  const placeIdx = findHeaderIndex(headers, [/^placename$/, /place_name/, /location.*name/, /локац/, /назван/], -1);
+  const placeIdx = findHeaderIndex(headers, [/^locationname$/], -1) >= 0
+    ? findHeaderIndex(headers, [/^locationname$/], -1) : findHeaderIndex(headers, [/^placename$/, /place_name/, /location.*name/, /локац/, /назван/], -1);
   const addressIdx = findHeaderIndex(headers, [/^address$/, /адрес/, /location.*address/], -1);
   const nameIdx = findHeaderIndex(headers, [/^name$/, /^title$/, /display.*name/, /machine.*name/, /название/], -1);
   const vendingTypeIdx = findHeaderIndex(headers, [/^vendingtype$/, /vending_type/, /тип.*вендинг/, /тип.*аппарат/], -1);
   const statusIdx = findHeaderIndex(headers, [/^status$/, /статус/], -1);
-  const latIdx = findHeaderIndex(headers, [/locationlatitude/, /latitude/, /широт/], -1);
-  const lonIdx = findHeaderIndex(headers, [/locationlongitude/, /longitude/, /долгот/], -1);
+  const latIdx = findHeaderIndex(headers, [/^latitude$/], -1) >= 0
+    ? findHeaderIndex(headers, [/^latitude$/], -1) : findHeaderIndex(headers, [/locationlatitude/, /latitude/, /широт/], -1);
+  const lonIdx = findHeaderIndex(headers, [/^longitude$/], -1) >= 0
+    ? findHeaderIndex(headers, [/^longitude$/], -1) : findHeaderIndex(headers, [/locationlongitude/, /longitude/, /долгот/], -1);
   const totalIdx = findHeaderIndex(headers, [/^cellstotal$/, /cells total/, /всего.*ячеек/, /total.*cell/], -1);
   const freeIdx = findHeaderIndex(headers, [/freecellscount/, /free cells count/, /пуст.*ячеек/, /свободн.*ячеек/, /free.*cell/], -1);
   const dustIdx = findHeaderIndex(headers, [/запыл/, /dust/, /fill.*percent/, /filled.*percent/, /occupancy.*percent/, /процент.*заполн/], -1);
@@ -115,7 +85,7 @@ function mapVendingsRows(parsed, { now = new Date() } = {}) {
     const totalCells = normalizeNumber(cells[totalIdx]);
     const freeCells = normalizeNumber(cells[freeIdx]);
     const status = normalizeText(cells[statusIdx]).toLowerCase();
-    const offline = offlineInfo(status, disconnectionsIdx >= 0 ? cells[disconnectionsIdx] : '', now, cells[offlineSinceIdx]);
+    const offline = offlineInfo(status, disconnectionsIdx >= 0 ? cells[disconnectionsIdx] : '', now, cells[offlineSinceIdx], cells[offlineHoursIdx]);
     const dustPercent = calculateDustPercent(totalCells, freeCells, dustIdx >= 0 ? cells[dustIdx] : '');
     const displayNumber = normalizeText(cells[displayIdx]);
     return {
@@ -144,6 +114,7 @@ function mapVendingsRows(parsed, { now = new Date() } = {}) {
       dustPercent: Number.isFinite(dustPercent) ? dustPercent : null,
       isEmpty: Number.isFinite(dustPercent) && dustPercent === 0,
       isFull: Number.isFinite(dustPercent) && dustPercent === 100,
+      offlineHoursReported: parseOfflineHours(cells[offlineHoursIdx]),
       offlineSince: offline.offlineSince,
       offlineHours: offline.offlineHours,
       isOfflineOver24h: offline.isOfflineOver24h,
@@ -183,7 +154,11 @@ function getVendingsIndex(dataDir, options = {}) {
   const franchiseeId = resolveFranchiseeId(options.franchiseeId || franchiseeIdForDataDir(dataDir));
   const sourceKey = sourceCacheKey(selected.fullPath);
   const key = sourceKey + ':' + franchiseeId;
-  if (!options.force && indexCache.has(key)) return indexCache.get(key);
+  if (!options.force && indexCache.has(key)) {
+    const cached = indexCache.get(key);
+    refreshOfflineRows(cached.rows, options.now);
+    return cached;
+  }
   let source = sourceIndexes.get(sourceKey);
   if (!source || options.force) {
     source = buildVendingsIndexFromFile(selected.fullPath, options);
@@ -198,6 +173,7 @@ function getVendingsIndex(dataDir, options = {}) {
   }
   const index = { ...source, rows: source.rows, metadata: { ...source.metadata } };
   index.rows = index.rows.filter((row) => !row.deletedAt && (!franchiseeId || row.franchiseeId === franchiseeId));
+  refreshOfflineRows(index.rows, options.now);
   index.byDisplayNumber = new Map(index.rows.filter((row) => row.key).map((row) => [row.key, row]));
   index.metadata.rows = index.rows.length;
   index.metadata.indexedRows = index.byDisplayNumber.size;
