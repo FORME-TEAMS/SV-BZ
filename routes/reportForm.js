@@ -1,3 +1,4 @@
+const { PLACEMENT_SURVEY, readPlacementSurvey } = require('../services/reportFormSurvey');
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
@@ -332,6 +333,7 @@ function publicReportFormConfig(config = {}) {
   const fioOptionsByCity = Object.fromEntries(activeCities.map((city) => [city, Array.isArray(byCity[city]) ? byCity[city] : []]));
   return {
     ...config,
+    placementSurvey: PLACEMENT_SURVEY,
     isDisabled: isReportFormDisabled(config),
     fioOptionsByCity,
     fioOptions: flattenFioOptionsByCity(fioOptionsByCity),
@@ -611,7 +613,14 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
     await auditPublicSubmit(req, 'validation_error', { reason: 'invalid_category', city: normalizedCity, category: categoryValue });
     return res.status(400).json({ error:'Некорректная категория' });
   }
+  let placementSurvey;
+  try { placementSurvey = readPlacementSurvey(body.surveyAnswers, body.surveyVersion); }
+  catch (error) {
+    cleanupUploadedFiles(req.files || []);
+    return res.status(400).json({ error: error.message });
+  }
   const formListsSnapshot = {
+    ...(placementSurvey ? { placementSurvey } : {}),
     selectedCity: normalizedCity,
     selectedFio,
     selectedCategory: categoryValue,
@@ -826,7 +835,7 @@ router.get('/report-form/export.csv', async (req,res)=>{
   const appliedCityDirectory = Array.isArray(config.cityDirectory) ? config.cityDirectory.map((city) => city.name).join(' | ') : '';
   await logAudit({ entityType: 'report_form_submission', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { includeDeleted: filters.includeDeleted, status: filters.status, city: filters.city, cityScope: cityMeta.cityScope, cityScopeLabel: cityMeta.cityScopeLabel, cityStats, cityValueDiagnostics, category: filters.category, from: filters.from, to: filters.to, q: filters.q, count: rows.length } });
   const csv = buildCsv(
-    ['date','status','assignee','admin_note','status_history','city','applied_city_scope','applied_city_filter','visible_city_counts','missing_city_rows','unknown_city_rows','unknown_fio_cities','applied_city_directory','fio','machine_number','category','online','description','photos','fio_options_snapshot','city_options_snapshot','category_options_snapshot'],
+    ['date','status','assignee','admin_note','status_history','city','applied_city_scope','applied_city_filter','visible_city_counts','missing_city_rows','unknown_city_rows','unknown_fio_cities','applied_city_directory','fio','machine_number','category','online','description','photos','fio_options_snapshot','city_options_snapshot','category_options_snapshot', ...PLACEMENT_SURVEY.questions.map(question => 'survey_' + question.id)],
     rows.map(r=>[
       r.createdAt,
       statusLabel(r.status),
@@ -850,6 +859,7 @@ router.get('/report-form/export.csv', async (req,res)=>{
       ((r.formListsSnapshot||{}).fioOptions||[]).join(' | '),
       ((r.formListsSnapshot||{}).cityOptions||[]).join(' | '),
       ((r.formListsSnapshot||{}).categoryOptions||[]).join(' | '),
+      ...PLACEMENT_SURVEY.questions.map(question => r.formListsSnapshot?.placementSurvey?.responses?.find(answer => answer.id === question.id)?.answerLabel || ''),
     ])
   );
   res.setHeader('Content-Type','text/csv; charset=utf-8');

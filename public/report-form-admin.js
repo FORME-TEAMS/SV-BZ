@@ -74,6 +74,11 @@ function confirmAction(text){
   });
 }
 
+function renderPlacementSurvey(row) {
+  const survey = row.formListsSnapshot?.placementSurvey;
+  if (!Array.isArray(survey?.responses) || !survey.responses.length) return '';
+  return `<details class="adm-placement-survey"><summary>Оценка размещения</summary><dl>${survey.responses.map(answer => `<dt>${esc(answer.label)}</dt><dd>${esc(answer.answerLabel)}</dd>`).join('')}</dl></details>`;
+}
 function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]))}
 
 function bindEscClose(isOpen, onClose){
@@ -262,7 +267,7 @@ async function loadRows(){
     setRowsLoadingState(false);
     return loadRows();
   }
-  t.innerHTML='<tr><th>Дата</th><th>Статус</th><th>Ответственный</th><th>Заметка</th><th>Город</th><th>ФИО</th><th>Аппарат</th><th>Категория</th><th>В сети</th><th>Описание</th><th>Фото</th><th></th></tr>'+(items.map(r=>`<tr><td>${esc(new Date(r.createdAt).toLocaleString('ru-RU'))}</td><td><select class="adm-select" data-status-id="${r.id}" data-previous-status="${r.status || 'new'}" aria-label="Статус заявки">${statusOptions(r.status || 'new')}</select></td><td>${esc(r.assignee || '—')}</td><td>${esc(r.adminNote || '')}</td><td>${renderCityBadge(r.city)}</td><td>${esc(r.fio)}</td><td>${esc(r.machineNumber)}</td><td>${esc(r.category)}</td><td>${esc(r.online)}</td><td>${esc(r.description)}</td><td class="adm-photos">${(r.photos||[]).map(p=>`<a href="#" class="photo-link" data-photo="${encodeURIComponent(p)}">Фото</a>`).join('')}</td><td><button class="adm-btn adm-btn-light" data-details="${r.id}" data-assignee="${esc(r.assignee || '')}" data-note="${esc(r.adminNote || '')}" type="button">Детали</button><button class="adm-btn adm-btn-danger" data-del="${r.id}" type="button">Удалить</button></td></tr>`).join(''));
+  t.innerHTML='<tr><th>Дата</th><th>Статус</th><th>Ответственный</th><th>Заметка</th><th>Город</th><th>ФИО</th><th>Аппарат</th><th>Категория</th><th>В сети</th><th>Описание</th><th>Фото</th><th></th></tr>'+(items.map(r=>`<tr><td>${esc(new Date(r.createdAt).toLocaleString('ru-RU'))}</td><td><select class="adm-select" data-status-id="${r.id}" data-previous-status="${r.status || 'new'}" aria-label="Статус заявки">${statusOptions(r.status || 'new')}</select></td><td>${esc(r.assignee || '—')}</td><td>${esc(r.adminNote || '')}</td><td>${renderCityBadge(r.city)}</td><td>${esc(r.fio)}</td><td>${esc(r.machineNumber)}</td><td>${esc(r.category)}</td><td>${esc(r.online)}</td><td>${esc(r.description)}${renderPlacementSurvey(r)}</td><td class="adm-photos">${(r.photos||[]).map(p=>`<a href="#" class="photo-link" data-photo="${encodeURIComponent(p)}">Фото</a>`).join('')}</td><td><button class="adm-btn adm-btn-light" data-details="${r.id}" data-assignee="${esc(r.assignee || '')}" data-note="${esc(r.adminNote || '')}" type="button">Детали</button><button class="adm-btn adm-btn-danger" data-del="${r.id}" type="button">Удалить</button></td></tr>`).join(''));
   if (!items.length) t.innerHTML += `<tr><td colspan="12"><div class="adm-empty">${cityFilter ? `Нет данных по городу ${esc(cityFilter)} и текущим фильтрам` : 'Нет данных по доступным городам и текущим фильтрам'}</div></td></tr>`;
   renderCategoryStats(items);
   t.querySelectorAll('[data-del]').forEach(btn=>btn.addEventListener('click', ()=>deleteSubmission(btn.dataset.del)));

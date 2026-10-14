@@ -29,6 +29,7 @@
     "test:polygon-map-priority": "node --test tests/polygonMapPriority.test.js tests/polygonMapNoPolygons.test.js",
     "test:report-photos": "node --test tests/reportPhotoService.test.js",
     "test:vending-fields": "node --test tests/vendingExtendedFields.test.js",
-    "test:report-form-performance": "node --test tests/reportFormPerformance.test.js"
+    "test:report-form-performance": "node --test tests/reportFormPerformance.test.js",
+    "test:report-form-survey": "node --test tests/reportFormSurvey.test.js"
   }
 }

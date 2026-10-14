@@ -2777,3 +2777,6 @@ body.rf-page{background:radial-gradient(circle at 10% 0%,rgba(37,99,235,.08),tra
 
 
 .public-polygon-map-controls [hidden]{display:none!important}.public-map-priority-hint{grid-column:1/-1;font-size:13px;color:#64748b;line-height:1.5}
+
+/* Placement survey uses native fieldsets and full-width touch targets. */
+.rf-survey{display:grid;gap:24px}.rf-survey-question{margin:0;padding:0;border:0;min-width:0}.rf-survey-question legend{font-weight:800;color:#334155;line-height:1.5;margin-bottom:12px;padding:0}.rf-survey-choice{display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border:1px solid #dbe3ef;border-radius:12px;margin:8px 0;line-height:1.5;cursor:pointer;color:#334155}.rf-survey-choice input[type=radio]{width:18px;height:18px;flex:0 0 18px;margin:3px 0 0;accent-color:#2563eb}.rf-survey-choice:has(input:checked){border-color:#2563eb;background:#eff6ff}.rf-survey-choice:focus-within{outline:2px solid #93c5fd;outline-offset:2px}.adm-placement-survey{margin-top:8px;max-width:440px}.adm-placement-survey summary{cursor:pointer;color:#1d4ed8}.adm-placement-survey dt{font-weight:700;margin-top:8px}.adm-placement-survey dd{margin:2px 0 8px;white-space:normal}

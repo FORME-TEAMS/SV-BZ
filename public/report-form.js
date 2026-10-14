@@ -20,6 +20,7 @@ let maintenanceSettings = { title: 'Форма отключена', message: 'Н
 let duplicateOverrideKey = '';
 let currentMachineLookupItem = null;
 let reportSubmitting = false;
+let placementSurveyQuestions = [];
 const previewPhotoUrls = [];
 
 const rf = document.getElementById('rf');
@@ -271,6 +272,55 @@ function setMaintenanceMode(disabled) {
     if (rf) rf.classList.toggle('is-hidden', Boolean(disabled));
 }
 
+function placementSurveyAnswers() {
+    return Object.fromEntries(placementSurveyQuestions.map(question => [
+        question.id, document.querySelector(`input[name="survey_${question.id}"]:checked`)?.value || ''
+    ]));
+}
+function restorePlacementSurvey(answers = {}) {
+    placementSurveyQuestions.forEach(question => {
+        document.querySelectorAll(`input[name="survey_${question.id}"]`).forEach(input => { input.checked = input.value === answers[question.id]; });
+    });
+}
+function renderPlacementSurvey(survey) {
+    const container = document.getElementById('placementSurveyQuestions');
+    const section = document.getElementById('placementSurveySection');
+    if (!container || !section) return;
+    const previous = placementSurveyAnswers();
+    placementSurveyQuestions = Array.isArray(survey?.questions) ? survey.questions : [];
+    container.replaceChildren();
+    placementSurveyQuestions.forEach((question, index) => {
+        const field = document.createElement('fieldset');
+        field.className = 'rf-survey-question';
+        const legend = document.createElement('legend');
+        legend.textContent = `${index + 1}. ${question.title} (${question.label}) *`;
+        field.appendChild(legend);
+        question.options.forEach(option => {
+            const label = document.createElement('label');
+            label.className = 'rf-survey-choice';
+            const input = document.createElement('input');
+            input.type = 'radio'; input.name = `survey_${question.id}`; input.value = option.id; input.required = true;
+            input.addEventListener('change', () => { saveDraft(); updateProgress(); });
+            const text = document.createElement('span'); text.textContent = option.label;
+            label.append(input, text); field.appendChild(label);
+        });
+        container.appendChild(field);
+    });
+    restorePlacementSurvey(previous);
+    section.classList.toggle('is-hidden', !placementSurveyQuestions.length);
+}
+function validatePlacementSurvey() {
+    const answers = placementSurveyAnswers();
+    const missing = placementSurveyQuestions.find(question => !question.options.some(option => option.id === answers[question.id]));
+    if (missing) {
+        const input = document.querySelector(`input[name="survey_${missing.id}"]`);
+        input?.focus();
+        input?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        setMessage(`✗ Выберите ответ: ${missing.label}`, 'error');
+    }
+    return { valid: !missing, answers };
+}
+
 function setListsReady(configData) {
     if (configData.isDisabled) {
         setMaintenanceMode(true);
@@ -287,6 +337,7 @@ function setListsReady(configData) {
     maintenanceSettings = configData.maintenance && typeof configData.maintenance === 'object' ? configData.maintenance : maintenanceSettings;
     categoryRules._fioOptionsByCity = fioOptionsByCity;
 
+    renderPlacementSurvey(configData.placementSurvey);
     fillSelect(citySelect, 'Выберите город', cityOptions);
     citySelect.value = cityOptions.includes(citySelect.value) ? citySelect.value : cityOptions[0] || '';
     updateFioOptionsForCity(fioOptionsByCity);
@@ -383,19 +434,16 @@ function updateCommentCounter() {
 }
 
 function updateProgress() {
-    const total = 10;
-    const filled = [
-        citySelect?.value,
-        fioSelect?.value,
-        machine?.value,
-        category?.value,
-        currentCategoryRule().photoRequired !== false ? (selectedReportPhotos.length ? 'photos' : '') : 'photos-optional',
-        currentOnlineValue(),
-        isOfflineReasonRequired() ? offlineReason?.value : '',
-        comment?.value,
-    ].filter((value) => String(value || '').trim()).length;
-    const displayFilled = Math.min(total, filled + 3);
-    const percent = Math.round((displayFilled / total) * 100);
+    const values = [
+        citySelect?.value, fioSelect?.value, machine?.value, category?.value, currentOnlineValue(),
+        ...(currentCategoryRule().photoRequired !== false ? [selectedReportPhotos.length ? 'photos' : ''] : []),
+        ...(isOfflineReasonRequired() ? [offlineReason?.value] : []),
+        ...(currentCategoryRule().commentRequiredWhenNegative && currentOnlineValue() === currentCategoryRule().negativeAnswer ? [comment?.value] : []),
+        ...Object.values(placementSurveyAnswers())
+    ];
+    const total = values.length;
+    const displayFilled = values.filter(value => String(value || '').trim()).length;
+    const percent = Math.round(displayFilled / total * 100);
     if (progressPercent) progressPercent.textContent = `${percent}%`;
     if (progressText) progressText.textContent = `${displayFilled} из ${total} полей`;
     document.documentElement.style.setProperty('--rf-progress', `${percent}%`);
@@ -537,7 +585,7 @@ function showToast(text){
 
 
 function draftPayload() {
-    return { city: citySelect?.value || '', fio: fioSelect?.value || '', machineNumber: machine?.value || '', category: category?.value || '', online: currentOnlineValue(), offlineReason: offlineReason?.value || '', comment: comment?.value || '' };
+    return { city: citySelect?.value || '', fio: fioSelect?.value || '', machineNumber: machine?.value || '', category: category?.value || '', online: currentOnlineValue(), offlineReason: offlineReason?.value || '', comment: comment?.value || '', surveyAnswers: placementSurveyAnswers() };
 }
 
 function saveDraft() {
@@ -592,6 +640,7 @@ function restoreDraftOnce() {
     updateOfflineReasonVisibility();
     if (draft.offlineReason && [...offlineReason.options].some((option) => option.value === draft.offlineReason)) offlineReason.value = draft.offlineReason;
     if (draft.comment) comment.value = draft.comment;
+    restorePlacementSurvey(draft.surveyAnswers || {});
     updateCommentCounter();
     updateProgress();
     showDraftNotice();
@@ -798,6 +847,8 @@ async function submitReportForm(e) {
         return;
     }
 
+    const survey = validatePlacementSurvey();
+    if (!survey.valid) return;
     reportSubmitting = true;
     const submitButton = rf.querySelector('[type="submit"]');
     if (submitButton) submitButton.disabled = true;
@@ -814,6 +865,10 @@ async function submitReportForm(e) {
         formData.append('description', description);
         formData.append('online', online.value);
         formData.append('offlineReason', offlineReasonValue);
+        if (placementSurveyQuestions.length) {
+            formData.append('surveyVersion', '1');
+            formData.append('surveyAnswers', JSON.stringify(survey.answers));
+        }
 
         for (const file of uploadFiles) {
             formData.append('photos', file);

@@ -12,11 +12,12 @@ const S = '77058ee0-dccc-4341-96bd-0d2f13951df4';
 const A = '3aa113db-f4af-44d2-94e1-714de13e2d9d';
 const root = path.resolve(__dirname, '..');
 
-test('public report-form layout is unchanged and optimized JavaScript retains city fields', () => {
+test('public city form is unchanged outside the added placement survey', () => {
   for (const [file, expected] of [
     ['public/report-form.html', '0c6fa208b8153d285001cf17b5cae893f95826dafda2b930186ba51f213f2473']
   ]) {
-    const actual = crypto.createHash('sha256').update(fs.readFileSync(path.join(root, file))).digest('hex');
+    const content = fs.readFileSync(path.join(root, file), 'utf8').replace(/        <section id="placementSurveySection"[\s\S]*?        <\/section>\n\n/, '');
+    const actual = crypto.createHash('sha256').update(content).digest('hex');
     assert.equal(actual, expected, file);
   }
   const js = fs.readFileSync(path.join(root, 'public/report-form.js'), 'utf8');

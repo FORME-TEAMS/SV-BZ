@@ -87,6 +87,14 @@
             <label class="rf-field is-textarea"><span id="commentLabel" class="rf-label">Комментарий</span><textarea id="comment" class="rf-text" maxlength="500" placeholder="Опишите вашу ситуацию как можно подробнее..."></textarea><em id="commentCounter">0 / 500</em></label><div id="commentTemplates" class="rf-comment-templates is-hidden" aria-live="polite"></div>
         </section>
 
+        <section id="placementSurveySection" class="rf-section-card app-mobile-card is-hidden" aria-labelledby="placementSurveyTitle">
+            <header class="rf-section-head">
+                <span class="rf-section-icon">📍</span>
+                <span><b id="placementSurveyTitle">Оценка размещения станции</b><small>Выберите по одному ответу на каждый из пяти вопросов</small></span>
+            </header>
+            <div id="placementSurveyQuestions" class="rf-survey"></div>
+        </section>
+
         <button class="rf-submit app-mobile-action" type="submit">✈️ Отправить обращение</button>
         <div id="msg" class="rf-msg" role="status" aria-live="polite"></div>
         <div id="draftRestoredNotice" class="rf-draft-notice is-hidden" role="status" aria-live="polite"><span>Черновик восстановлен из этого браузера.</span><button id="clearDraftNotice" type="button">Очистить черновик</button></div>
