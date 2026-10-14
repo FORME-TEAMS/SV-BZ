@@ -98,7 +98,7 @@ test('anonymous upload replaces only the canonical file and invalidates map resp
   assert.equal(access.isActionAuthBypassPath('/api/public/vending/upload'), true);
 });
 
-test('map rendering yields between batches and builds balloon HTML only when opened', async () => {
+test('map renders clickable balloons on first click while still yielding between batches', async () => {
   const vm = require('vm');
   const source = fs.readFileSync(path.join(__dirname, '../public/polygon-stats-map.js'), 'utf8');
   const counter = { textContent: '' }, element = {};
@@ -115,7 +115,10 @@ test('map rendering yields between batches and builds balloon HTML only when ope
       Map: class { constructor() { this.geoObjects = { add: () => additions++, remove() {} }; } setBounds() {} },
       Placemark: class {
         constructor(_coords, properties) {
-          this.properties = { set: (key, value) => { properties[key] = value; } };
+          this.properties = { get: key => properties[key], set: (key, value) => { properties[key] = value; } };
+          // Yandex does not open a contentless balloon, so balloonopen cannot
+          // be used to provide its first content.
+          this.click = () => { if (properties.balloonContent) this.openedContent = properties.balloonContent; };
           this.events = { add: (_event, fn) => { this.open = fn; } }; allMarks.push(this);
         }
       },
@@ -128,7 +131,11 @@ test('map rendering yields between batches and builds balloon HTML only when ope
   const machines = Array.from({ length: 601 }, (_, i) => ({ displayNumber: String(i), lat: 55.5, lon: 37.5 }));
   await context.renderMap(machines, 1);
   assert.equal(allMarks.length, 601); assert.equal(yields, 3); assert.equal(additions, 1);
-  assert.equal(balloons, 0); allMarks[0].open(); assert.equal(balloons, 1);
+  assert.equal(balloons, 601);
+  assert.equal(allMarks[0].properties.get('balloonContent'), 'details');
+  allMarks[0].click(); assert.equal(allMarks[0].openedContent, 'details');
+  allMarks[0].click(); assert.equal(allMarks[0].openedContent, 'details');
+  assert.ok(allMarks.every(mark => mark.properties.get('balloonContent')));
   const oldRequest = context.renderMap(machines, 1);
   context.requestSequence = 2;
   await oldRequest;

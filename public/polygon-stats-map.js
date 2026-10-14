@@ -154,8 +154,7 @@
           if (sequence !== requestSequence) return resolve();
           const batch = machines.slice(offset, offset + 250);
           batch.forEach(item => {
-            const mark = new ymaps.Placemark([Number(item.lat), Number(item.lon)], { balloonContent: '', hintContent: `${item.displayNumber} · ${stateText(item)}` }, { preset: 'islands#circleDotIcon', iconColor: mapTone(item) });
-            mark.events.add('balloonopen', () => mark.properties.set('balloonContent', balloon(item)));
+            const mark = new ymaps.Placemark([Number(item.lat), Number(item.lon)], { balloonContent: balloon(item), hintContent: `${item.displayNumber} · ${stateText(item)}` }, { preset: 'islands#circleDotIcon', iconColor: mapTone(item) });
             marks.push(mark);
           });
           if (count) count.textContent = `Готовим точки: ${fmt(marks.length)} из ${fmt(machines.length)}`;
