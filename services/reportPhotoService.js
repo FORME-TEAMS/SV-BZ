@@ -32,6 +32,12 @@ async function compressReportPhoto(file) {
     return { compressed: false, reason: 'animated', originalBytes: file.size, bytes: file.size };
   }
   const originalBytes = (await fs.stat(originalPath)).size;
+  // Canvas output from the form is already bounded and encoded. Avoid another
+  // lossy pass and unnecessary CPU for small, correctly oriented WebP uploads.
+  if (metadata.format === 'webp' && metadata.width <= MAX_PHOTO_EDGE && metadata.height <= MAX_PHOTO_EDGE
+    && !metadata.orientation && originalBytes <= 1024 * 1024) {
+    return { compressed: false, reason: 'optimized_webp', originalBytes, bytes: originalBytes };
+  }
   try {
     const result = await sharp(originalPath, { limitInputPixels: MAX_INPUT_PIXELS })
       .rotate()

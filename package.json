@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "compression": "^1.8.2",
     "csv-parser": "^3.2.0",
     "express": "^5.2.1",
     "json2csv": "^6.0.0-alpha.2",
@@ -27,6 +28,7 @@
     "test:franchisees": "node --test tests/franchisees.test.js tests/reportFormCitiesPreserved.test.js",
     "test:polygon-map-priority": "node --test tests/polygonMapPriority.test.js tests/polygonMapNoPolygons.test.js",
     "test:report-photos": "node --test tests/reportPhotoService.test.js",
-    "test:vending-fields": "node --test tests/vendingExtendedFields.test.js"
+    "test:vending-fields": "node --test tests/vendingExtendedFields.test.js",
+    "test:report-form-performance": "node --test tests/reportFormPerformance.test.js"
   }
 }

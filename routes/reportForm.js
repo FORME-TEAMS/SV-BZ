@@ -440,13 +440,36 @@ async function loadConfig() {
   return normalizeConfig(readJson(legacyConfigPath, { fioOptions: [], categoryOptions: ['NRP', 'Другое', 'Воблеры'] }));
 }
 
+let publicConfigCached = null;
+let publicConfigFlight = null;
+let publicConfigGeneration = 0;
+function invalidatePublicConfig() {
+  publicConfigGeneration += 1;
+  publicConfigCached = null;
+  publicConfigFlight = null;
+}
+async function loadPublicConfig() {
+  if (publicConfigCached && publicConfigCached.expires > Date.now()) return publicConfigCached.value;
+  if (publicConfigFlight) return publicConfigFlight;
+  const generation = publicConfigGeneration;
+  const flight = loadConfig().then(config => {
+    const value = publicReportFormConfig(config);
+    if (generation === publicConfigGeneration) publicConfigCached = { value, expires: Date.now() + 15000 };
+    return value;
+  });
+  publicConfigFlight = flight;
+  try { return await flight; }
+  finally { if (publicConfigFlight === flight) publicConfigFlight = null; }
+}
 async function saveConfig(config) {
   const normalized = normalizeConfig(config);
   if (await reportFormDb.isReady()) {
     await reportFormDb.saveConfig(normalized);
+    invalidatePublicConfig();
     return normalized;
   }
   writeJson(legacyConfigPath, normalized);
+  invalidatePublicConfig();
   return normalized;
 }
 
@@ -518,7 +541,8 @@ router.get('/public/report-form/duplicates', async (req, res) => {
 
 router.get('/public/report-form/config', async (_req,res)=>{
   try {
-    res.json(publicReportFormConfig(await loadConfig()));
+    res.set('Cache-Control', 'no-store');
+    res.json(await loadPublicConfig());
   } catch (error) {
     res.status(500).json({ error: 'Ошибка загрузки конфигурации' });
   }

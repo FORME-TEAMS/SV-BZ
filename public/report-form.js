@@ -19,6 +19,8 @@ let draftRestored = false;
 let maintenanceSettings = { title: 'Форма отключена', message: 'На техническое обслуживание, скоро мы вернемся.', until: '' };
 let duplicateOverrideKey = '';
 let currentMachineLookupItem = null;
+let reportSubmitting = false;
+const previewPhotoUrls = [];
 
 const rf = document.getElementById('rf');
 const rfMaintenance = document.getElementById('rfMaintenance');
@@ -424,7 +426,11 @@ async function init() {
     setListsLoading();
 
     try {
-        const { ok, data } = await ReportFormApi.requestJsonWithFallback(CONFIG_ENDPOINTS, { cache: 'no-store' });
+        let response = await ReportFormApi.requestJsonWithFallback(CONFIG_ENDPOINTS, { cache: 'no-store', timeout: 12000 });
+        if (!response.ok && (!response.status || response.status >= 500)) {
+            response = await ReportFormApi.requestJsonWithFallback(CONFIG_ENDPOINTS, { cache: 'no-store', timeout: 12000 });
+        }
+        const { ok, data } = response;
         if (!ok) throw new Error(data.error || 'Не удалось загрузить конфигурацию');
         setListsReady(data || {});
         console.log('Загружена конфигурация:', data);
@@ -469,6 +475,7 @@ function renderSelectedPhotos(files = selectedReportPhotos) {
     } else {
         fileName.textContent = 'Файлы не выбраны';
     }
+    previewPhotoUrls.splice(0).forEach(url => URL.revokeObjectURL(url));
     if (!photoPreviewList) return;
     photoPreviewList.replaceChildren();
     files.forEach((file, index) => {
@@ -476,7 +483,7 @@ function renderSelectedPhotos(files = selectedReportPhotos) {
         card.className = 'rf-photo-preview';
         const img = document.createElement('img');
         img.alt = file.name || `Фото ${index + 1}`;
-        if (file.type && file.type.startsWith('image/') && !REPORT_IPHONE_PHOTO_EXTENSIONS.includes(fileExtension(file.name))) img.src = URL.createObjectURL(file);
+        if (file.type && file.type.startsWith('image/') && !REPORT_IPHONE_PHOTO_EXTENSIONS.includes(fileExtension(file.name))) { const url = URL.createObjectURL(file); previewPhotoUrls.push(url); img.src = url; }
         const caption = document.createElement('span');
         caption.textContent = file.name || `Фото ${index + 1}`;
         const remove = document.createElement('button');
@@ -683,7 +690,7 @@ async function lookupMachine() {
     if (q.length < 2 || !city) { currentMachineLookupItem = null; setMachineLookup(''); hideCategoryHint(); return; }
     try {
         const params = new URLSearchParams({ city, q });
-        const { ok, data } = await ReportFormApi.requestJson(`${MACHINE_LOOKUP_ENDPOINT}?${params.toString()}`);
+        const { ok, data } = await ReportFormApi.requestJson(`${MACHINE_LOOKUP_ENDPOINT}?${params.toString()}`, { timeout: 4000 });
         if (!ok) { currentMachineLookupItem = null; hideCategoryHint(); return setMachineLookup('Не удалось проверить аппарат', 'error'); }
         const item = (data.items || [])[0];
         if (!item) { currentMachineLookupItem = null; hideCategoryHint(); return setMachineLookup(`Аппарат не найден в vendings выбранного города (${city})`, 'warning'); }
@@ -713,7 +720,7 @@ async function checkDuplicatesBeforeSubmit(city, machineNumber, categoryValue) {
     hideDuplicateWarning();
     try {
         const params = new URLSearchParams({ city, machineNumber, category: categoryValue });
-        const { ok, data } = await ReportFormApi.requestJson(`${DUPLICATE_CHECK_ENDPOINT}?${params.toString()}`);
+        const { ok, data } = await ReportFormApi.requestJson(`${DUPLICATE_CHECK_ENDPOINT}?${params.toString()}`, { timeout: 3000 });
         if (!ok || !data.count) return true;
         showDuplicateWarning(data.count, key);
         return false;
@@ -732,6 +739,7 @@ function showError(element, message) {
 
 async function submitReportForm(e) {
     e.preventDefault();
+    if (reportSubmitting) return;
     setMessage('', '');
 
     const selectedFio = fioSelect.value.trim();
@@ -790,25 +798,32 @@ async function submitReportForm(e) {
         return;
     }
 
-    if (!(await checkDuplicatesBeforeSubmit(selectedCity, machineNumber, categoryValue))) return;
-
-    const formData = new FormData();
-    formData.append('city', selectedCity);
-    formData.append('fio', selectedFio);
-    formData.append('machineNumber', machineNumber);
-    formData.append('category', categoryValue);
-    formData.append('description', comment.value.trim());
-    formData.append('online', online.value);
-    formData.append('offlineReason', offlineReasonValue);
-
-    for (const file of files) {
-        formData.append('photos', file);
-    }
-
-    setMessage('⏳ Отправляем...', 'loading');
-
+    reportSubmitting = true;
+    const submitButton = rf.querySelector('[type="submit"]');
+    if (submitButton) submitButton.disabled = true;
+    const description = comment.value.trim();
     try {
-        const submitResult = await ReportFormApi.requestJsonWithFallback(SUBMIT_ENDPOINTS, { method: 'POST', body: formData, timeout: REPORT_FORM_SUBMIT_TIMEOUT_MS });
+        setMessage('⏳ Проверяем заявку...', 'loading');
+        if (!(await checkDuplicatesBeforeSubmit(selectedCity, machineNumber, categoryValue))) return;
+        const uploadFiles = await ReportFormApi.preparePhotos(files, (done, total) => setMessage(`⏳ Подготавливаем фото: ${done} из ${total}`, 'loading'));
+        const formData = new FormData();
+        formData.append('city', selectedCity);
+        formData.append('fio', selectedFio);
+        formData.append('machineNumber', machineNumber);
+        formData.append('category', categoryValue);
+        formData.append('description', description);
+        formData.append('online', online.value);
+        formData.append('offlineReason', offlineReasonValue);
+
+        for (const file of uploadFiles) {
+            formData.append('photos', file);
+        }
+
+        setMessage('⏳ Отправляем...', 'loading');
+
+        const submitResult = await ReportFormApi.upload(SUBMIT_ENDPOINTS[0], { body: formData, timeout: REPORT_FORM_SUBMIT_TIMEOUT_MS,
+            onProgress: percent => setMessage(percent === 100 ? '⏳ Фото переданы. Сервер сохраняет отчёт...' : `⏳ Передаём отчёт${percent === null ? '' : ': ' + percent + '%'}`, 'loading')
+        });
         const result = submitResult.data || {};
 
         if (submitResult.ok && result.success) {
@@ -830,6 +845,9 @@ async function submitReportForm(e) {
     } catch (error) {
         console.error('Ошибка отправки:', error);
         setMessage(error?.message ? `✗ ${error.message}` : '✗ Ошибка соединения с сервером', 'error');
+    } finally {
+        reportSubmitting = false;
+        if (submitButton) submitButton.disabled = false;
     }
 }
 

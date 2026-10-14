@@ -16,6 +16,9 @@ const { findActiveUser, verifyCredentials, seedAuthUsersFromConfig, changeOwnPas
 const { isPublicPageAsset, isPublicApiPath, isActionAuthBypassPath, moduleForPath } = require('./config/accessRoutes');
 
 const app = express();
+// Compress form assets and its small configuration response on slow networks.
+app.use(['/report-form', '/report-form.js', '/report-form-api.js', '/apiClient.js', '/style.css', '/api/public/report-form/config'],
+  require('compression')({ threshold: 1024 }));
 const PORT = parseInt(process.env.PORT || '443', 10);
 const DOMAIN = process.env.DOMAIN || 'sv-bz.ru';
 const HOST = process.env.HOST || '0.0.0.0';

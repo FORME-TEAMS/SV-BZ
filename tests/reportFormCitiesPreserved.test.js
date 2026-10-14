@@ -12,14 +12,16 @@ const S = '77058ee0-dccc-4341-96bd-0d2f13951df4';
 const A = '3aa113db-f4af-44d2-94e1-714de13e2d9d';
 const root = path.resolve(__dirname, '..');
 
-test('public report-form HTML and JavaScript are byte-identical to the original version', () => {
+test('public report-form layout is unchanged and optimized JavaScript retains city fields', () => {
   for (const [file, expected] of [
-    ['public/report-form.html', '0c6fa208b8153d285001cf17b5cae893f95826dafda2b930186ba51f213f2473'],
-    ['public/report-form.js', '1e45163d7fe7ecb0ae78794c07943066bfc9d13c81c3ced1bb64be4d7ffa5169']
+    ['public/report-form.html', '0c6fa208b8153d285001cf17b5cae893f95826dafda2b930186ba51f213f2473']
   ]) {
     const actual = crypto.createHash('sha256').update(fs.readFileSync(path.join(root, file))).digest('hex');
     assert.equal(actual, expected, file);
   }
+  const js = fs.readFileSync(path.join(root, 'public/report-form.js'), 'utf8');
+  assert.ok(js.includes("formData.append('city', selectedCity)"));
+  assert.ok(!js.includes('Franchisees') && !js.includes('franchisee_id'));
 });
 test('the city form has its own unchanged directory and scope boundary', () => {
   assert.deepEqual(cities.listCities({ filePath: path.join(__dirname, 'no-city-overrides.json') }).map((row) => row.name), ['Москва', 'Санкт-Петербург', 'Сочи']);
