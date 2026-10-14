@@ -148,13 +148,14 @@ test('frontend waits for priority, reveals states, sends franchise UUID and chan
   const elements = Object.fromEntries(ids.map((id) => ['publicPolygonMap' + id, new Element()]));
   elements.publicPolygonMapState.value = 'nrp';
   const calls = [];
+  let noPolygons = false;
   const sandbox = {
     URLSearchParams, console, document: { readyState: 'complete', getElementById: (id) => elements[id] },
     window: { Franchisees: { label: (id) => id === M ? 'Бери Заряд МСК!' : 'Франшиза' },
       apiClient: { json: async (url) => {
         calls.push(url);
         if (url.includes('marker-layers')) return { layers: [] };
-        if (url.includes('/polygons')) return { cities: [S, M], polygons: ['Катки.geojson'] };
+        if (url.includes('/polygons')) return { cities: [S, M], polygons: noPolygons ? [] : ['Катки.geojson'] };
         return { count: 0, machines: [], mapInfo: {}, city: M };
       } } }
   };
@@ -182,4 +183,13 @@ test('frontend waits for priority, reveals states, sends franchise UUID and chan
   assert.ok(elements.publicPolygonMapState.innerHTML.includes('НРП &gt; 24ч'));
   query = new URL(calls.findLast((url) => url.includes('/public-map?')), 'http://local').searchParams;
   assert.equal(query.get('priority'), 'all');
+  noPolygons = true;
+  await elements.publicPolygonMapCity.listeners.change();
+  await settle();
+  assert.equal(elements.publicPolygonMapPolygon.disabled, true);
+  assert.equal(elements.publicPolygonMapPolygon.value, '');
+  assert.ok(elements.publicPolygonMapPolygon.innerHTML.includes('Все аппараты франшизы'));
+  query = new URL(calls.findLast((url) => url.includes('/public-map?')), 'http://local').searchParams;
+  assert.equal(query.has('polygon'), false);
+
 });

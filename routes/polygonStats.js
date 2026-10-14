@@ -287,7 +287,7 @@ function publicMapSelectedPolygon(req) {
   const requestedPolygon = String(req.query.polygon || '');
   const polygonName = publicMapPolygon(cityConfig.polygonsDir, requestedPolygon, cityConfig.city);
   const selectedPolygon = readPolygon(polygonName, cityConfig.polygonsDir);
-  if (requestedPolygon && !selectedPolygon) {
+  if (polygonName && !selectedPolygon) {
     const error = new Error('Полигон не найден');
     error.status = 404;
     throw error;
@@ -391,7 +391,7 @@ async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
     priorityLabel: priorityLabel(priority),
     offlineThresholdHours: offlineThresholdHours(priority),
     vendingsFile: path.basename(filePath),
-    selectedPolygon: selectedPolygon?.name || polygonName || layer.label,
+    selectedPolygon: selectedPolygon?.name || polygonName || '',
     excludedNrpCount: 0,
     stats: { total: sourceRowsCount, [layer.id]: machines.length, excluded: { [`${layer.id}ReportForm`]: reportFormRemovedCount, [`${layer.id}Duplicate`]: duplicateRemovedCount, outsidePolygon: outsidePolygonCount } },
     mapInfo: {
@@ -443,10 +443,19 @@ function findPolygonByName(polygons, requestedPolygon = '') {
 
 function publicMapPolygon(polygonsDir, requestedPolygon = '', city = '') {
   const polygons = listPublicMapPolygonFiles(polygonsDir);
+  if (!polygons.length) return '';
   const requested = String(requestedPolygon || '').trim();
-  if (requested) return findPolygonByName(polygons, requested) || requested;
+  if (requested) {
+    const match = findPolygonByName(polygons, requested);
+    if (!match) {
+      const error = new Error('Полигон не найден');
+      error.status = 404;
+      throw error;
+    }
+    return match;
+  }
   const preferred = preferredPublicMapPolygon(city);
-  return findPolygonByName(polygons, preferred) || findPolygonByName(polygons, PUBLIC_MAP_POLYGON) || preferred;
+  return findPolygonByName(polygons, preferred) || findPolygonByName(polygons, PUBLIC_MAP_POLYGON) || polygons[0];
 }
 
 
@@ -585,9 +594,11 @@ function normalizePublicMapState(state) {
 }
 
 function publicMapCacheKey(req, state) {
+  const cityConfig = cityOptions(req);
   return JSON.stringify({
     state: normalizePublicMapState(state),
     priority: readPriorityFilter(req.query.priority),
+    polygonFiles: listPublicMapPolygonFiles(cityConfig.polygonsDir),
     city: requestedCity(req),
     dataDir: req.app.locals.polygonStatsDataDir || '',
     polygonsDir: req.app.locals.polygonStatsPolygonsDir || '',

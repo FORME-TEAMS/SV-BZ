@@ -103,8 +103,7 @@
     return city === '76663cd1-710b-490f-aabc-997660fee3f7' ? /катки/i.test(name) : /корецкий/i.test(name);
   }
   function renderPolygonOptions(polygons = [], city = '') {
-    const fallback = city === '76663cd1-710b-490f-aabc-997660fee3f7' ? 'Катки' : 'Корецкий';
-    return polygons.map((polygon) => option(polygon.replace(/\.geojson$/i, ''), polygon, isDefaultPolygonForCity(polygon, city))).join('') || option(fallback, '');
+    return polygons.map((polygon) => option(polygon.replace(/\.geojson$/i, ''), polygon, isDefaultPolygonForCity(polygon, city))).join('') || option('Все аппараты франшизы', '');
   }
   async function loadFilters() {
     if (filtersPromise) return filtersPromise;
@@ -130,6 +129,7 @@
     const meta = await apiJson(`/api/polygon-stats/polygons?city=${encodeURIComponent(city)}`);
     const polygons = Array.isArray(meta.polygons) ? meta.polygons : [];
     polygonSelect.innerHTML = renderPolygonOptions(polygons, city);
+    polygonSelect.disabled = polygons.length === 0;
   }
   function renderMap(machines, sequence = requestSequence) {
     const el = byId('publicPolygonMap');
@@ -181,7 +181,7 @@
     const hiddenText = isMarkerState
       ? `исходных: ${fmt(data.mapInfo?.sourceRows ?? data.stats?.total ?? 0)}, после дублей: ${fmt(data.mapInfo?.afterDuplicates ?? 0)}, убрано по заявкам: ${fmt(data.mapInfo?.removedByReportForm || 0)}, дублей: ${fmt(data.mapInfo?.removedDuplicates || 0)}`
       : `скрыто НРП в базе: ${fmt(data.mapInfo?.hiddenInNrp || 0)}, не превышают ${thresholdHours()}ч: ${fmt(data.mapInfo?.offlineUnderThreshold || 0)}, без времени отключения: ${fmt(data.mapInfo?.offlineUnknownDuration || 0)}`;
-    setStatus(`Готово: ${fmt(data.count)} ${filterText}, франшиза: ${window.Franchisees.label(data.city || city) || '—'}, полигон: ${data.selectedPolygon || 'Корецкий'}, файл: ${data.vendingsFile || 'vendings.csv'}, ${hiddenText}${cacheText}`, 'success');
+    setStatus(`Готово: ${fmt(data.count)} ${filterText}, франшиза: ${window.Franchisees.label(data.city || city) || '—'}, полигон: ${data.selectedPolygon || 'вся франшиза'}, файл: ${data.vendingsFile || 'vendings.csv'}, ${hiddenText}${cacheText}`, 'success');
   }
   updatePriorityControls();
   byId('publicPolygonMapPriority')?.addEventListener('change', () => loadMap().catch((error) => setStatus(error.message, 'error')));
