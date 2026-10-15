@@ -47,7 +47,8 @@
         ['navStreetWorkersDesktop', 'street-workers', 'Уличники', '/street-workers', 'availability', false]
       ]},
       { title: 'Администрирование', items: [
-        ['navFormAdminDesktop', 'form-admin', 'Формы', '/report-form-admin', 'forms', false]
+        ['navFormAdminDesktop', 'form-admin', 'Формы', '/report-form-admin', 'forms', false],
+        ['navUpdatesDesktop', 'updates', 'Обновления', '/updates', 'schedule', false]
       ]}
     ];
     const navItem = ([id, key, label, path, iconName, compact]) => `

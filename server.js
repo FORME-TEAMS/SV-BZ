@@ -613,6 +613,11 @@ app.get('/report-form-admin', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'report-form-admin.html'));
 });
 
+app.get('/updates', (req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    res.sendFile(path.join(__dirname, 'public', 'updates.html'));
+});
+
 async function startServer() {
     if (hasConfig()) {
         try {

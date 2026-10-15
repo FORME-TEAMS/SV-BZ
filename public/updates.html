@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Обновления проекта</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    body[data-page="updates"] .desktop-container{display:block!important}
+    .updates-wrap{width:100%;max-width:1060px;margin:0 auto;padding:32px;box-sizing:border-box}
+    .updates-hero{background:linear-gradient(125deg,#fff 12%,#fff6bb);border:1px solid var(--border-color,#e5e5ea);border-radius:24px;padding:28px;margin-bottom:20px}
+    .updates-kicker{margin:0 0 10px;color:var(--text-secondary,#666);font-size:13px;font-weight:700}
+    .updates-hero h1{margin:0 0 12px;font-size:36px;line-height:1.15;letter-spacing:-.025em}
+    .updates-intro{margin:0;max-width:640px;color:var(--text-secondary,#666);line-height:1.6}
+    .updates-dates{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+    .updates-dates a{display:inline-block;padding:9px 13px;border:1px solid var(--border-color,#e5e5ea);border-radius:12px;background:#fff;color:var(--text-primary,#222);text-decoration:none;font-size:14px;font-weight:700}
+    .updates-dates a:hover{background:#fffbe4;border-color:#b59a00}
+    .updates-day{background:#fff;border:1px solid var(--border-color,#e5e5ea);border-radius:22px;padding:26px;margin:0 0 18px;scroll-margin-top:84px}
+    .updates-day h2{margin:0;font-size:24px;line-height:1.25;letter-spacing:-.02em}
+    .updates-day-summary{margin:8px 0 22px;color:var(--text-secondary,#666);line-height:1.5}
+    .updates-group+.updates-group{border-top:1px solid var(--border-color,#e5e5ea);margin-top:20px;padding-top:20px}
+    .updates-group h3{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:16px}
+    .updates-group h3:before{content:"";width:7px;height:7px;border-radius:50%;background:#c5a000;flex-shrink:0}
+    .updates-group ul{margin:0;padding-left:21px;line-height:1.65;color:var(--text-primary,#222)}
+    .updates-group li{padding-left:3px;overflow-wrap:anywhere}
+    .updates-group li+li{margin-top:10px}
+    .updates-wrap a:focus-visible{outline:3px solid #b59a00;outline-offset:3px}
+    @media(max-width:768px){
+      body[data-page="updates"] .desktop-wrapper{display:block;min-height:0}
+      body[data-page="updates"] .desktop-sidebar{display:none}
+      body[data-page="updates"] .desktop-main,body[data-page="updates"] .desktop-sidebar.is-shared-desktop-menu + .desktop-main{margin-left:0!important;width:100%;max-width:100%;min-height:0;padding:0}
+      .updates-wrap{padding:16px 12px}
+      .updates-hero{padding:22px 18px;border-radius:18px}
+      .updates-hero h1{font-size:29px}
+      .updates-day{padding:20px 18px;border-radius:18px}
+      .updates-day h2{font-size:22px}
+    }
+  </style>
+</head>
+<body data-page="updates">
+  <div class="desktop-container">
+    <div class="desktop-wrapper">
+      <aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside>
+      <main class="desktop-main">
+        <div class="updates-wrap">
+          <header class="updates-hero">
+            <p class="updates-kicker">История изменений проекта</p>
+            <h1>Обновления</h1>
+            <p class="updates-intro">Что добавлено, исправлено и ускорено. Новые записи расположены сверху. Даты указаны по московскому времени.</p>
+            <nav class="updates-dates" aria-label="Перейти к дате">
+              <a href="#day-2026-10-15">15 октября</a>
+              <a href="#day-2026-10-14">14 октября</a>
+              <a href="#day-2026-10-13">13 октября</a>
+            </nav>
+          </header>
+
+          <!-- Новые изменения добавляются отдельным блоком дня выше предыдущих. -->
+          <article class="updates-day" id="day-2026-10-15" aria-labelledby="title-2026-10-15">
+            <h2 id="title-2026-10-15"><time datetime="2026-10-15">15 октября 2026</time></h2>
+            <p class="updates-day-summary">Надёжность формы, удаление дублей, ускорение отправки и исправления карты и графика.</p>
+            <section class="updates-group" aria-labelledby="form-2026-10-15">
+              <h3 id="form-2026-10-15">Форма отчёта</h3>
+              <ul>
+                <li>Под опросом добавлены отдельные фото размещения: вид от входа и наша станция обязательны. Фото конкурента требуется при ответе о его наличии, если он ещё не попал на фото нашей станции. Основная загрузка фото остаётся отдельной.</li>
+                <li>Добавлены подробные инструкции к снимкам: откуда фотографировать, какое расстояние выбрать и какую камеру использовать.</li>
+                <li>Сокращено ожидание на этапе «Проверяем заявку». Подготовка фото и проверка похожих заявок ограничены по времени; форма показывает текущий этап отправки и прогресс передачи файлов.</li>
+                <li>Улучшена работа в разных браузерах: предусмотрена отправка без некоторых современных функций, при запрещённом локальном хранилище и недоступном предпросмотре фото. Поддержаны снимки с пустым или общим типом файла, при этом содержимое изображения проверяется.</li>
+                <li>Фото начинают подготавливаться сразу после выбора, по одному в общей очереди. При отправке используется уже готовый результат; заменённые снимки исключаются из очереди.</li>
+                <li>Ускорено подтверждение заявки: убраны повторные проверки таблицы аудита. Поиск похожих отчётов выполняется отдельным запросом по городу, номеру аппарата и категории, без загрузки фото и полных данных заявок.</li>
+                <li>Добавлено автоматическое исключение дублей за 5 минут. Для одного аппарата в одном городе сохраняется первый отчёт независимо от ФИО и категории; повторная отправка возвращает его номер. Отчёты вне этого интервала сохраняются отдельно.</li>
+                <li>Лишние отчёты удаляются вместе с основными фото и фото опроса. Защищены одновременные отправки и общие с сохранённой заявкой файлы; при временной ошибке удаление фото повторяется автоматически.</li>
+                <li>Новые заявки сохраняют компактный снимок выбранных настроек вместо полных справочников ФИО, городов и категорий. Опрос, фото и действующие правила категории сохраняются; старые заявки остаются доступны. В выгрузку добавлена версия снимка настроек.</li>
+                <li>Добавлен дополнительный режим серверной обработки по два фото с общим ограничением на процесс. Проведены замеры времени и памяти; качество изображений не меняется. По умолчанию сохраняется последовательная обработка.</li>
+              </ul>
+            </section>
+            <section class="updates-group" aria-labelledby="fixes-2026-10-15">
+              <h3 id="fixes-2026-10-15">Карта и график</h3>
+              <ul>
+                <li>Восстановлено открытие карточки аппарата при первом нажатии на точку карты. Постепенная отрисовка большого числа аппаратов сохранена.</li>
+                <li>Восстановлена загрузка графика при ранее сохранённых настройках городов и франшиз. Улучшено чтение разных форматов файлов расписания и восстановление после ошибки источника.</li>
+              </ul>
+            </section>
+            <section class="updates-group" aria-labelledby="navigation-2026-10-15">
+              <h3 id="navigation-2026-10-15">Навигация</h3>
+              <ul>
+                <li>Добавлена страница «Обновления» с историей изменений по дням. Ссылка размещена сразу под «Формы» в меню компьютера и телефона.</li>
+              </ul>
+            </section>
+          </article>
+
+          <article class="updates-day" id="day-2026-10-14" aria-labelledby="title-2026-10-14">
+            <h2 id="title-2026-10-14"><time datetime="2026-10-14">14 октября 2026</time></h2>
+            <p class="updates-day-summary">Опрос размещения, новые данные аппаратов и ускоренная загрузка карты.</p>
+            <section class="updates-group" aria-labelledby="form-2026-10-14">
+              <h3 id="form-2026-10-14">Форма отчёта</h3>
+              <ul>
+                <li>В действующую форму добавлен опрос о заметности станции, расположении относительно потока гостей, доступности, конкуренции и физическом состоянии.</li>
+                <li>Упрощены варианты оценки расположения: проходное место, рядом бывает часть гостей, людей рядом почти нет. Ответы опроса доступны в отчётах и выгрузке.</li>
+                <li>Ускорена загрузка формы и её настроек за счёт сжатия ответов и кеширования. Добавлены сжатие фото перед передачей, прогресс загрузки и защита от повторного нажатия на отправку.</li>
+              </ul>
+            </section>
+            <section class="updates-group" aria-labelledby="map-2026-10-14">
+              <h3 id="map-2026-10-14">Данные аппаратов и карта</h3>
+              <ul>
+                <li>Карта использует новые поля общего файла аппаратов: название локации, широту, долготу, время начала отсутствия связи и количество часов вне сети. Поддержан формат даты и времени новой выгрузки.</li>
+                <li>Если у выбранной франшизы нет полигонов, на карте показываются все её аппараты с координатами. Принадлежность определяется по ID франшизы.</li>
+                <li>Добавлены фоновая подготовка данных и сохраняемый кеш. При повторных открытиях неизменённый файл не требует полной обработки заново; точки выводятся постепенно.</li>
+                <li>Добавлена общедоступная страница загрузки файла аппаратов. Новый CSV после проверки заменяет стандартный vending.csv в папке data; некорректный файл не заменяет рабочие данные.</li>
+                <li>При замене файла кеш карты обновляется. Уже открытая карта отслеживает изменение источника и загружает новые данные без одновременного запуска нескольких обновлений.</li>
+              </ul>
+            </section>
+          </article>
+
+          <article class="updates-day" id="day-2026-10-13" aria-labelledby="title-2026-10-13">
+            <h2 id="title-2026-10-13"><time datetime="2026-10-13">13 октября 2026</time></h2>
+            <p class="updates-day-summary">Переход на франшизы, фильтры приоритетов и сжатие фотографий.</p>
+            <section class="updates-group" aria-labelledby="franchises-2026-10-13">
+              <h3 id="franchises-2026-10-13">Франшизы</h3>
+              <ul>
+                <li>В разделах проекта города заменены франшизами: в фильтрах показываются названия, а выборка данных выполняется по ID франшизы, независимо от изменения её названия.</li>
+                <li>Добавлен справочник названий и ID франшиз. Обновлено чтение нового формата vending: номер аппарата берётся из display_number, принадлежность — из franchisee_id.</li>
+                <li>Москва, Санкт-Петербург и Сочи переведены на общий файл vending вместо отдельных городских источников. Подготовлен перенос ранее сохранённых данных на ID франшиз.</li>
+                <li>Общая форма отчёта сохранена с прежними городами: Москва, Санкт-Петербург и Сочи. Городские списки ФИО и ограничения доступа формы продолжают работать отдельно.</li>
+              </ul>
+            </section>
+            <section class="updates-group" aria-labelledby="priorities-2026-10-13">
+              <h3 id="priorities-2026-10-13">Приоритеты на карте</h3>
+              <ul>
+                <li>Добавлен фильтр приоритетов: «Все», «Высокий», «Средний», «Низкий» и «Незначительный». Фильтр типов аппаратов, включая НРП и пустые, появляется после выбора приоритета.</li>
+                <li>Для высокого и среднего приоритета применён порог отсутствия связи более 3 часов, для остальных — более 24 часов. При выборе всех приоритетов показываются все НРП за 24 часа.</li>
+              </ul>
+            </section>
+            <section class="updates-group" aria-labelledby="photos-2026-10-13">
+              <h3 id="photos-2026-10-13">Фотографии</h3>
+              <ul>
+                <li>Добавлено серверное сжатие фото отчёта в WebP с ограничением длинной стороны до 2560 пикселей. После успешного уменьшения лишний оригинал удаляется, чтобы экономить место.</li>
+                <li>Сохраняются ориентация снимка, прозрачность и анимация. Маленькие изображения не увеличиваются; HEIC и HEIF сохраняются в исходном виде, если сервер не поддерживает их преобразование.</li>
+              </ul>
+            </section>
+          </article>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="/franchisees.js"></script>
+  <script src="/apiClient.js"></script>
+  <script src="/shared-menu.js"></script>
+  <script src="/shared-mobile-menu.js"></script>
+</body>
+</html>
