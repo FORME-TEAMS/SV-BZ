@@ -16,7 +16,11 @@ test('public city form is unchanged outside the added placement survey', () => {
   for (const [file, expected] of [
     ['public/report-form.html', '0c6fa208b8153d285001cf17b5cae893f95826dafda2b930186ba51f213f2473']
   ]) {
-    const content = fs.readFileSync(path.join(root, file), 'utf8').replace(/        <section id="placementSurveySection"[\s\S]*?        <\/section>\n\n/, '');
+    const content = fs.readFileSync(path.join(root, file), 'utf8')
+      .replace(/        <section id="placementSurveySection"[\s\S]*?        <\/section>\n\n/, '')
+      .replace(/        <noscript>[\s\S]*?<\/noscript>\n/, '')
+      .replace(/<script src="\/report-form-compat\.js[^\"]*"><\/script>\n/, '')
+      .replace(/\?v=20261015b/g, '');
     const actual = crypto.createHash('sha256').update(content).digest('hex');
     assert.equal(actual, expected, file);
   }

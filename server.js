@@ -17,7 +17,7 @@ const { isPublicPageAsset, isPublicApiPath, isActionAuthBypassPath, moduleForPat
 
 const app = express();
 // Compress form assets and its small configuration response on slow networks.
-app.use(['/polygon-stats-map.js', '/api/polygon-stats/public-map', '/vending-upload', '/vending-upload.js', '/report-form', '/report-form.js', '/report-form-api.js', '/apiClient.js', '/style.css', '/api/public/report-form/config'],
+app.use(['/polygon-stats-map.js', '/api/polygon-stats/public-map', '/vending-upload', '/vending-upload.js', '/report-form', '/report-form.js', '/report-form-api.js', '/report-form-compat.js', '/apiClient.js', '/style.css', '/api/public/report-form/config'],
   require('compression')({ threshold: 1024 }));
 const PORT = parseInt(process.env.PORT || '443', 10);
 const DOMAIN = process.env.DOMAIN || 'sv-bz.ru';

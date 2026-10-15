@@ -2,21 +2,41 @@
   function normalizeApiError(error) {
     return {
       ok: false,
-      status: Number(error?.status || 0),
-      data: error?.data || { error: error?.message || 'Ошибка запроса' }
+      status: Number((error && error.status) || 0),
+      data: (error && error.data) || { error: (error && error.message) || 'Ошибка запроса' }
     };
   }
 
+  function requestJsonViaXhr(url, options, timeout) {
+    return new Promise(resolve => {
+      const xhr = new global.XMLHttpRequest();
+      xhr.open(options.method || 'GET', url, true);
+      xhr.timeout = timeout;
+      Object.entries(options.headers || {}).forEach(([name, value]) => xhr.setRequestHeader(name, value));
+      let body = options.body;
+      if (body && typeof body !== 'string' && !(typeof global.FormData === 'function' && body instanceof global.FormData)) {
+        xhr.setRequestHeader('Content-Type', 'application/json'); body = JSON.stringify(body);
+      }
+      xhr.onload = () => {
+        let data;
+        try { data = JSON.parse(xhr.responseText); }
+        catch (_) { return resolve({ ok: false, status: xhr.status, data: { error: 'Сервер вернул некорректный ответ' } }); }
+        resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, data });
+      };
+      const failed = () => resolve({ ok: false, status: 0, data: { error: 'Не удалось получить ответ сервера. Проверьте соединение.' } });
+      xhr.onerror = xhr.ontimeout = xhr.onabort = failed;
+      xhr.send(body === undefined ? null : body);
+    });
+  }
   async function requestJson(url, options = {}) {
-    if (!global.apiClient?.json) {
-      return { ok: false, status: 0, data: { error: 'API client is not loaded' } };
-    }
     let timer;
     try {
       const timeout = Number(options.timeout) > 0 ? Number(options.timeout) : 60000;
       const deadline = new Promise((_resolve, reject) => {
         timer = setTimeout(() => reject(new Error('Превышено время ожидания ответа сервера')), timeout);
       });
+      const canFetch = global.apiClient && typeof global.apiClient.json === 'function' && typeof global.fetch === 'function' && typeof global.AbortController === 'function';
+      if (!canFetch) return await Promise.race([requestJsonViaXhr(url, options, timeout), deadline]);
       const data = await Promise.race([global.apiClient.json(url, options), deadline]);
       return { ok: true, status: 200, data };
     } catch (error) {
@@ -59,7 +79,7 @@
         const bytes = new Uint8Array(await photoStep((resolve, reject) => file.slice(0, 32).arrayBuffer().then(resolve, reject), deadline));
         if (bytes[12] === 86 && bytes[13] === 80 && bytes[14] === 56 && bytes[15] === 88 && (bytes[20] & 2)) return file;
       }
-      if (typeof global.Image !== 'function' || !global.URL?.createObjectURL) return file;
+      if (typeof global.Image !== 'function' || !global.URL || typeof global.URL.createObjectURL !== 'function') return file;
       url = global.URL.createObjectURL(file);
       image = new global.Image();
       await photoStep((resolve, reject) => {
@@ -82,7 +102,7 @@
     } catch (_) {
       return file;
     } finally {
-      if (image) { image.onload = image.onerror = null; image.src = ''; }
+      if (image) { image.onload = image.onerror = null; try { image.src = ''; } catch (_) {} }
       if (canvas) canvas.width = canvas.height = 0;
       if (url) global.URL.revokeObjectURL(url);
     }
@@ -108,8 +128,10 @@
       const xhr = new global.XMLHttpRequest();
       xhr.open('POST', url);
       xhr.timeout = timeout;
-      xhr.upload.onprogress = (event) => onProgress(event.lengthComputable ? Math.min(100, Math.round(event.loaded / event.total * 100)) : null);
-      xhr.upload.onload = () => onProgress(100);
+      if (xhr.upload) {
+        xhr.upload.onprogress = (event) => onProgress(event.lengthComputable ? Math.min(100, Math.round(event.loaded / event.total * 100)) : null);
+        xhr.upload.onload = () => onProgress(100);
+      }
       xhr.onload = () => {
         let data;
         try { data = JSON.parse(xhr.responseText); } catch (_) {

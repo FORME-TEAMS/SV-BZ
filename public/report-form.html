@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Форма обращения</title>
-    <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/style.css?v=20261015b">
 </head>
 <body class="rf-page">
 <main class="rf-wrap rf-modern-wrap">
@@ -27,6 +27,7 @@
     </section>
 
     <form id="rf" class="rf-modern-form" novalidate>
+        <noscript><p class="rf-msg is-error">Для заполнения и отправки формы включите JavaScript в настройках браузера и обновите страницу.</p></noscript>
         <section class="rf-section-card app-mobile-card">
             <header class="rf-section-head">
                 <span class="rf-section-icon">📍</span>
@@ -132,9 +133,10 @@
 </main>
 <div id="rfToast" class="rf-toast" role="status" aria-live="polite"></div>
 
-<script src="/apiClient.js"></script>
-<script src="/report-form-api.js"></script>
-<script src="/report-form.js"></script>
+<script src="/report-form-compat.js?v=20261015b"></script>
+<script src="/apiClient.js?v=20261015b"></script>
+<script src="/report-form-api.js?v=20261015b"></script>
+<script src="/report-form.js?v=20261015b"></script>
 </body>
 </html>
 

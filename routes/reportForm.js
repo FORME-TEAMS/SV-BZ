@@ -27,6 +27,8 @@ const IPHONE_PHOTO_EXTENSIONS = new Set(['.heic', '.heif']);
 const PHOTO_MIME_EXTENSIONS = {
   'image/jpeg': '.jpg',
   'image/jpg': '.jpg',
+  'image/pjpeg': '.jpg',
+  'image/x-png': '.png',
   'image/png': '.png',
   'image/webp': '.webp',
   'image/gif': '.gif',
@@ -395,7 +397,8 @@ const upload = multer({
     const hasAllowedExtension = ALLOWED_PHOTO_EXTENSIONS.has(ext);
     const hasAllowedMime = Boolean(PHOTO_MIME_EXTENSIONS[mime]);
     const isIphonePhoto = IPHONE_PHOTO_EXTENSIONS.has(ext);
-    if ((!hasAllowedExtension && !hasAllowedMime) || (!hasAllowedMime && !isIphonePhoto)) {
+    const browserOmittedMime = !mime || ['application/octet-stream', 'binary/octet-stream'].includes(mime);
+    if ((!hasAllowedExtension && !hasAllowedMime) || (!hasAllowedMime && !isIphonePhoto && !(hasAllowedExtension && browserOmittedMime))) {
       return cb(new Error('Можно загружать только изображения JPG, PNG, WEBP, GIF или HEIC/HEIF'));
     }
     cb(null, true);

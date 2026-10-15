@@ -7,7 +7,7 @@ const vm = require('vm');
 const express = require('express');
 
 function browserApi(extra = {}, runtime = {}) {
-  const window = { ...extra };
+  const window = { fetch() {}, AbortController: function () {}, ...extra };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/report-form-api.js'), 'utf8'),
     { window, setTimeout, clearTimeout, Uint8Array, ...runtime });
   return window.ReportFormApi;

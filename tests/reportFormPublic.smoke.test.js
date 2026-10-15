@@ -1,5 +1,6 @@
 const assert = require('assert');
 const fs = require('fs');
+const vm = require('vm');
 
 const server = fs.readFileSync('server.js', 'utf8');
 const accessRoutes = fs.readFileSync('config/accessRoutes.js', 'utf8');
@@ -128,7 +129,13 @@ assert.ok(js.includes('ReportFormApi.requestJsonWithFallback(CONFIG_ENDPOINTS'))
 assert.ok(js.includes('Номер заявки'));
 assert.ok(js.includes('result.submissionId'));
 assert.ok(js.includes('updateFioOptionsForCity'));
-assert.ok(js.includes('const options = Array.isArray(fioOptionsByCity?.[city]) ? fioOptionsByCity[city] : []'));
+let visibleNames;
+const cityContext = { citySelect: { value: 'Санкт-Петербург' }, fioSelect: {}, fillSelect: (_select, _label, names) => { visibleNames = Array.from(names); } };
+vm.runInNewContext(js.slice(js.indexOf('function updateFioOptionsForCity('), js.indexOf('function setListsFallback(')), cityContext);
+cityContext.updateFioOptionsForCity({ Москва: ['Иван'] });
+assert.deepStrictEqual(visibleNames, [], 'names from another city must not appear');
+cityContext.citySelect.value = 'Москва'; cityContext.updateFioOptionsForCity({ Москва: ['Иван'] });
+assert.deepStrictEqual(visibleNames, ['Иван']);
 assert.ok(!js.includes('fallbackOptions'));
 assert.ok(js.includes("formData.append('city', selectedCity)"));
 assert.ok(js.includes("retryConfig.addEventListener('click', init)"));

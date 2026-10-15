@@ -110,7 +110,7 @@ test('browser toggles third slot, validates missing files, clears obsolete photo
   };
   vm.createContext(context);
   const source = fs.readFileSync(path.join(__dirname, '../public/report-form.js'), 'utf8');
-  vm.runInContext(source.slice(source.indexOf('const surveyPhotoSlots ='), source.indexOf('function setListsReady(')), context);
+  vm.runInContext(source.slice(source.indexOf('function focusReportField('), source.indexOf('function setListsReady(')), context);
   context.placementSurveyAnswers = () => ({ competition });
   context.updateSurveyPhotoRequirements();
   assert.equal(elements.get('surveyEntrancePhoto').required, true);
