@@ -9,9 +9,11 @@ const M = '76663cd1-710b-490f-aabc-997660fee3f7', S = '77058ee0-dccc-4341-96bd-0
 async function serve(t, app) { const server = app.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve)); t.after(() => new Promise(resolve => server.close(resolve))); return 'http://127.0.0.1:' + server.address().port; }
 test('every directory ID and the three short URLs serve an anonymous dedicated map, invalid IDs never fall back', async t => {
   const { app } = require('../server'), { listFranchisees } = require('../services/franchiseDirectory');
-  const base = await serve(t, app), rows = listFranchisees();
+  const base = await serve(t, app), rows = require('../services/franchiseMapSlugs').mapSlugs(listFranchisees());
   for (const row of rows) {
-    const response = await fetch(base + '/polygon-stats-map/' + row.id); assert.equal(response.status, 200, row.name);
+    const response = await fetch(base + '/polygon-stats-map/' + row.mapSlug); assert.equal(response.status, 200, row.name);
+    assert.ok(response.url.endsWith('/' + row.mapSlug));
+    const legacy = await fetch(base + '/polygon-stats-map/' + row.id + '?state=empty', { redirect: 'manual' }); assert.equal(legacy.status, 308); assert.equal(legacy.headers.get('location'), '/polygon-stats-map/' + row.mapSlug + '?state=empty'); await legacy.text();
     const html = await response.text(); assert.ok(html.includes('data-franchisee-id="' + row.id + '"'));
   }
   for (const [slug, id] of [['msk', M], ['spb', S], ['sochi', 'd6292266-0163-443d-ba68-ae5250b15fe2']]) {
@@ -20,10 +22,11 @@ test('every directory ID and the three short URLs serve an anonymous dedicated m
   assert.equal((await fetch(base + '/polygon-stats-map/unknown')).status, 404);
   assert.equal((await fetch(base + '/polygon-stats-map/11111111-1111-1111-1111-111111111111')).status, 404);
   const catalog = await fetch(base + '/polygon-stats-map/franchises'); assert.equal(catalog.status, 200); const html = await catalog.text();
-  for (const row of rows) assert.ok(html.includes('/polygon-stats-map/' + row.id));
-  const searched = await (await fetch(base + '/polygon-stats-map/franchises?q=' + S)).text(); assert.ok(searched.includes('/polygon-stats-map/' + S)); assert.ok(!searched.includes('/polygon-stats-map/' + M));
+  for (const row of rows) { assert.ok(html.includes('/polygon-stats-map/' + row.mapSlug)); assert.ok(!html.includes('/polygon-stats-map/' + row.id)); }
+  const searched = await (await fetch(base + '/polygon-stats-map/franchises?q=' + S)).text(); assert.ok(searched.includes('/polygon-stats-map/beri-zaryad-spb')); assert.ok(!searched.includes('/polygon-stats-map/beri-zaryad-msk'));
   const csv = await (await fetch(base + '/polygon-stats-map/addresses.csv')).text();
   const parsed = require('../services/csvService').parseCsvText(csv); assert.equal(parsed.rows.length, rows.length);
+  assert.ok(parsed.rows.every(row => !/\/[a-f0-9]{8}-[a-f0-9-]{27}/.test(row.values[2])));
 });
 
 test('fixed franchise bootstrap loads only its polygons, selects automatic filters and requests the entire franchise', async () => {
@@ -53,4 +56,17 @@ test('whole franchise scope includes stations outside configured polygons and re
   assert.deepEqual(whole.machines.map(row => row.displayNumber), ['77','78']); assert.equal(whole.selectedPolygon, '');
   const selected = await (await fetch(base + '/api/public-map?city=' + M + '&priority=all&state=nrp&scope=franchise&polygon=' + encodeURIComponent('Катки.geojson'))).json();
   assert.deepEqual(selected.machines.map(row => row.displayNumber), ['77']);
+});
+
+test('Latin map addresses are unique, reserve route names and keep saved URLs after renaming', () => {
+  const { latinName, mapSlugs } = require('../services/franchiseMapSlugs');
+  assert.equal(latinName('Казань, ИП Кабатова В.В.'), 'kazan-ip-kabatova-v-v');
+  assert.equal(latinName('Бери Заряд Сочи!'), 'beri-zaryad-sochi');
+  const rows = [{ id: 'a', name: 'ИП Иванов' }, { id: 'b', name: 'ИП Иванов' }, { id: 'c', name: 'Franchises' }, { id: 'd', name: 'МСК', aliases: ['msk'] }];
+  const mapped = mapSlugs(rows, {});
+  assert.deepEqual(mapped.map(row => row.mapSlug), ['ip-ivanov', 'ip-ivanov-2', 'franchises-2', 'msk-2']);
+  const saved = Object.fromEntries(mapped.map(row => [row.id, row.mapSlug]));
+  const renamed = mapSlugs([...rows].reverse().map(row => ({ ...row, name: 'Новое название' })), saved);
+  for (const row of renamed) assert.equal(row.mapSlug, saved[row.id]);
+  assert.throws(() => mapSlugs([], { a: 'duplicate', b: 'duplicate' }), /Повтор/);
 });
