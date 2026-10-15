@@ -16,6 +16,7 @@
       await new Promise(resolve => setTimeout(resolve, 1000));
     }
     if (!data) throw new Error('Расчёт ещё выполняется. Сохраните номер: ' + queued.jobId);
+    if (data.resultUrl) data = await window.apiClient.json(data.resultUrl, { timeout: 30000, cache: 'no-store' });
     if (data.success === false) {
       const error = new Error(data.error || 'Ошибка загрузки файла зарплаты');
       error.data = data;
@@ -26,6 +27,7 @@
 
   function downloadSalaryReport(reportData) {
     if (!reportData) return false;
+    if (reportData.downloadUrl) { window.location.href = reportData.downloadUrl; return true; }
     if (reportData.csvData) {
       const blob = new Blob([reportData.csvData], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);

@@ -118,24 +118,34 @@ test('map renders clickable balloons on first click while still yielding between
           this.properties = { get: key => properties[key], set: (key, value) => { properties[key] = value; } };
           // Yandex does not open a contentless balloon, so balloonopen cannot
           // be used to provide its first content.
-          this.click = () => { if (properties.balloonContent) this.openedContent = properties.balloonContent; };
-          this.events = { add: (_event, fn) => { this.open = fn; } }; allMarks.push(this);
+          this.balloon = { open: () => { this.openedContent = properties.balloonContent; }, isOpen: () => Boolean(this.openedContent) };
+          this.geometry = { getCoordinates: () => _coords, setCoordinates: value => { _coords = value; } };
+          this.options = { set() {} };
+          this.events = { add: (_event, fn) => { this.click = fn; } }; allMarks.push(this);
         }
       },
-      Clusterer: class { add(marks) { this.marks = marks; } },
+      Clusterer: class { add(marks) { this.marks = (this.marks || []).concat(marks); } remove(marks) { this.marks = this.marks.filter(mark => !marks.includes(mark)); } },
       util: { bounds: { fromPoints: points => points } }
     }
   };
   vm.createContext(context);
-  vm.runInContext(source.slice(source.indexOf('  function renderMap('), source.indexOf('  async function loadMap(')), context);
+  vm.runInContext(source.slice(source.indexOf('  const markerEntries ='), source.indexOf('  async function loadMap(')), context);
   const machines = Array.from({ length: 601 }, (_, i) => ({ displayNumber: String(i), lat: 55.5, lon: 37.5 }));
   await context.renderMap(machines, 1);
   assert.equal(allMarks.length, 601); assert.equal(yields, 3); assert.equal(additions, 1);
-  assert.equal(balloons, 601);
-  assert.equal(allMarks[0].properties.get('balloonContent'), 'details');
+  assert.equal(balloons, 0, 'balloon HTML is lazy');
+  assert.equal(allMarks[0].properties.get('balloonContent'), undefined);
   allMarks[0].click(); assert.equal(allMarks[0].openedContent, 'details');
   allMarks[0].click(); assert.equal(allMarks[0].openedContent, 'details');
-  assert.ok(allMarks.every(mark => mark.properties.get('balloonContent')));
+  assert.equal(balloons, 2);
+  await context.renderMap(machines.slice(0, 300), 1);
+  assert.equal(allMarks.length, 601, 'filter changes reuse existing marks');
+  await context.renderMap(machines, 1);
+  assert.equal(allMarks.length, 601);
+  const changed = { ...machines[0], lat: 56 };
+  await context.renderMap([changed], 1);
+  assert.equal(allMarks[0].geometry.getCoordinates()[0], 56);
+  allMarks[0].click(); assert.equal(allMarks[0].openedContent, 'details');
   const oldRequest = context.renderMap(machines, 1);
   context.requestSequence = 2;
   await oldRequest;
@@ -147,7 +157,7 @@ test('open map reloads on a source change and avoids overlapping/background chec
   const source = fs.readFileSync(path.join(__dirname, '../public/polygon-stats-map.js'), 'utf8');
   let reloads = 0, reads = 0;
   const context = {
-    loadedSourceVersion: 'old', checkingSourceVersion: false, document: { hidden: false },
+    loadedSourceVersion: 'old', checkingSourceVersion: false, lastMapLoadedAt: Date.now(), document: { hidden: false },
     byId: () => ({ value: 'all' }),
     apiJson: async () => { reads++; return { version: 'new' }; },
     loadMap: async () => { reloads++; context.loadedSourceVersion = 'new'; }
@@ -158,7 +168,9 @@ test('open map reloads on a source change and avoids overlapping/background chec
   assert.equal(reads, 1); assert.equal(reloads, 1);
   await context.checkVendingVersion();
   assert.equal(reloads, 1);
+  context.lastMapLoadedAt = Date.now() - 61000;
+  await context.checkVendingVersion(); assert.equal(reloads, 2, 'time and NRP changes refresh without replacing vending');
   context.document.hidden = true;
   await context.checkVendingVersion();
-  assert.equal(reads, 2, 'hidden tab must not poll the server');
+  assert.equal(reads, 3, 'hidden tab must not poll the server');
 });

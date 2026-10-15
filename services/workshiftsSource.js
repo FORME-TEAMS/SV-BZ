@@ -28,6 +28,7 @@ function isWorkshiftsFile(name = '') {
 
 function getLocalCandidateDirs(app = { locals: {} }) {
     const locals = app.locals || {};
+    if (Array.isArray(locals.workshiftsDirs) && locals.workshiftsDirs.length) return [...new Set(locals.workshiftsDirs.map(dir => path.resolve(dir)))];
     return Array.from(new Set([
         locals.workshiftsDir,
         process.env.WORKSHIFTS_DIR,

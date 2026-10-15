@@ -423,6 +423,7 @@ function machineVisibilityReason(row, nrpDisplayNumbers = null) {
 
 function polygonMachinePayload(row, nrpDisplayNumbers) {
   return {
+    id: row.id || '',
     displayNumber: row.displayNumber,
     placeName: row.placeName,
     address: row.address,

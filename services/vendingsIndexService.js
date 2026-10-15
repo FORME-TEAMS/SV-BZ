@@ -187,7 +187,15 @@ function getVendingsIndex(dataDir, options = {}) {
     throw error;
   }
   const index = { ...source, rows: source.rows, metadata: { ...source.metadata } };
-  index.rows = index.rows.filter((row) => !row.deletedAt && (!franchiseeId || row.franchiseeId === franchiseeId));
+  if (!source.byFranchisee) {
+    source.byFranchisee = new Map();
+    for (const row of source.rows) {
+      if (row.deletedAt) continue;
+      const group = source.byFranchisee.get(row.franchiseeId) || [];
+      group.push(row); source.byFranchisee.set(row.franchiseeId, group);
+    }
+  }
+  index.rows = franchiseeId ? (source.byFranchisee.get(franchiseeId) || []) : source.rows.filter(row => !row.deletedAt);
   refreshOfflineRows(index.rows, options.now);
   index.byDisplayNumber = new Map(index.rows.filter((row) => row.key).map((row) => [row.key, row]));
   index.metadata.rows = index.rows.length;

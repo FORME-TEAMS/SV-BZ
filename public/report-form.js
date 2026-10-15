@@ -711,6 +711,7 @@ function saveDraft() {
 }
 
 function clearDraft() {
+  if (window.ReportFormApi && typeof window.ReportFormApi.resetAttempt === 'function') window.ReportFormApi.resetAttempt();
     try { localStorage.removeItem(REPORT_FORM_DRAFT_KEY); } catch (_error) {}
 }
 
@@ -990,10 +991,6 @@ async function submitReportForm(e) {
     try {
         setMessage('⏳ Проверяем заявку...', 'loading');
         if (!(await checkDuplicatesBeforeSubmit(selectedCity, machineNumber, categoryValue))) return;
-        const allFiles = [...files, ...surveyFiles.map(slot => slot.file)];
-        if (allFiles.length) setMessage(`⏳ Подготавливаем фото: 1 из ${allFiles.length}`, 'loading');
-        const preparedFiles = await ReportFormApi.preparePhotos(allFiles, (done, total) => { if (total) setMessage(`⏳ Подготавливаем фото: ${Math.min(done + 1, total)} из ${total}`, 'loading'); });
-        const uploadFiles = preparedFiles.slice(0, files.length);
         const formData = new FormData();
         formData.append('city', selectedCity);
         formData.append('fio', selectedFio);
@@ -1006,18 +1003,21 @@ async function submitReportForm(e) {
             formData.append('surveyVersion', '1');
             formData.append('surveyAnswers', JSON.stringify(survey.answers));
             formData.append('surveyCompetitorInStationPhoto', String(surveyCompetitorIncluded));
-            surveyFiles.forEach((slot, index) => formData.append(slot.field, preparedFiles[files.length + index]));
         }
 
-        for (const file of uploadFiles) {
-            formData.append('photos', file);
-        }
-
-        setMessage('⏳ Отправляем...', 'loading');
-
-        const submitResult = await ReportFormApi.upload(SUBMIT_ENDPOINTS[0], { body: formData, timeout: REPORT_FORM_SUBMIT_TIMEOUT_MS,
+        let submitResult = ReportFormApi.checkAttempt ? await ReportFormApi.checkAttempt(formData) : null;
+        if (!submitResult) {
+        const allFiles = [...files, ...surveyFiles.map(slot => slot.file)];
+        if (allFiles.length) setMessage(`⏳ Подготавливаем фото: 1 из ${allFiles.length}`, 'loading');
+        const preparedFiles = await ReportFormApi.preparePhotos(allFiles, (done, total) => { if (total) setMessage(`⏳ Подготавливаем фото: ${Math.min(done + 1, total)} из ${total}`, 'loading'); });
+        const uploadFiles = preparedFiles.slice(0, files.length);
+          if (placementSurveyQuestions.length) surveyFiles.forEach((slot, index) => formData.append(slot.field, preparedFiles[files.length + index]));
+          for (const file of uploadFiles) formData.append('photos', file);
+          setMessage('⏳ Отправляем...', 'loading');
+          submitResult = await ReportFormApi.upload(SUBMIT_ENDPOINTS[0], { body: formData, timeout: REPORT_FORM_SUBMIT_TIMEOUT_MS,
             onProgress: percent => setMessage(percent === 100 ? '⏳ Фото переданы. Сервер сохраняет отчёт...' : `⏳ Передаём отчёт${percent === null ? '' : ': ' + percent + '%'}`, 'loading')
-        });
+          });
+        }
         const result = submitResult.data || {};
 
         if (submitResult.ok && result.success) {

@@ -553,6 +553,33 @@ router.get('/public/report-form/config', async (_req,res)=>{
     res.status(error.status || 500).json({ error: 'Ошибка загрузки конфигурации' });
   }
 });
+const attemptRateBuckets = new (require('../services/boundedRateMap').BoundedRateMap)();
+router.post('/public/report-form/attempt', async (req, res) => {
+  const now = Date.now(), ip = rateLimitKey(req);
+  let rate = attemptRateBuckets.get(ip);
+  if (!rate || rate.resetAt <= now) { rate = { count: 0, resetAt: now + 600000 }; attemptRateBuckets.set(ip, rate); }
+  if (++rate.count > 30) return res.set('Retry-After', String(Math.max(1, Math.ceil((rate.resetAt - now) / 1000)))).status(429).json({ error: 'Повторите проверку позже' });
+  try {
+    const body = req.body || {}, key = requestKey(body.requestKey);
+    if (!key) return res.status(400).json({ error: 'Нет ключа отправки' });
+    const config = await loadConfig();
+    const reason = normalizeOfflineReason(body.offlineReason, config.offlineReasonOptions || DEFAULT_OFFLINE_REASON_OPTIONS);
+    const survey = readPlacementSurvey(body.surveyAnswers, body.surveyVersion);
+    const payload = { city: normalizeReportFormCity(body.city), fio: String(body.fio || '').trim(), machineNumber: normalizeReportMachineNumber(body.machineNumber), category: String(body.category || '').trim(), online: String(body.online || '').trim(),
+      description: descriptionWithOfflineReason(String(body.description || '').trim(), reason, config.offlineReasonOptions || DEFAULT_OFFLINE_REASON_OPTIONS), formListsSnapshot: { placementSurvey: survey } };
+    let result = null;
+    if (await reportFormDb.isReady()) result = await reportFormDb.completedAttempt(key, require('../services/reportSubmissionAttempt').requestFingerprint(payload));
+    else {
+      const record = getSubmissions().find(row => row.requestKey === key || row.attemptAliases?.some(alias => alias.key === key));
+      if (record) {
+        const fingerprint = record.attemptAliases?.find(alias => alias.key === key)?.fingerprint || require('../services/reportSubmissionAttempt').requestFingerprint(record);
+        if (record.deletedAt || fingerprint !== require('../services/reportSubmissionAttempt').requestFingerprint(payload)) return res.status(409).json({ error: 'Ключ отправки уже использован или отчёт удалён' });
+        result = { success: true, submissionId: record.id, deduplicated: true, replayed: true };
+      }
+    }
+    res.set('Cache-Control', 'no-store').json(result || { completed: false });
+  } catch (error) { res.status(error.status || 500).json({ error: 'Не удалось проверить отправку' }); }
+});
 router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=>{
   upload.fields([{ name: 'photos', maxCount: MAX_REPORT_PHOTOS }, ...Object.values(SURVEY_PHOTO_FIELDS).map(name => ({ name, maxCount: 1 }))])(req,res,(err)=>{
     req.files = Object.values(req.files || {}).flat();
@@ -642,13 +669,16 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   let saveResult;
   let databaseStorage = false;
   try {
+    const earlyPayload = { requestKey: requestKey(body.requestKey), city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, formListsSnapshot };
+    const replay = earlyPayload.requestKey && reportFormDb.completedAttempt ? await reportFormDb.completedAttempt(earlyPayload.requestKey, require('../services/reportSubmissionAttempt').requestFingerprint(earlyPayload)) : null;
+    if (replay) { cleanupUploadedFiles(req.files || []); return res.json({ ...replay, city: normalizedCity }); }
     await compressReportPhotos(req.files || []);
     photos = mainPhotos().map(f => `/uploads/report-form/${path.basename(f.path)}`);
     if (surveyPhotos) placementSurvey.photos = {
       ...Object.fromEntries(Object.entries(surveyPhotos.files).filter(([, file]) => file).map(([key, file]) => [key, `/uploads/report-form/${path.basename(file.path)}`])),
       competitorInStationPhoto: surveyPhotos.competitorInStationPhoto
     };
-    const payload = { requestKey: requestKey(body.requestKey), city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, createdAt, status: 'new' };
+    const payload = { auditCreatedBy: auditUser(req), requestKey: requestKey(body.requestKey), city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, createdAt, status: 'new' };
     databaseStorage = await reportFormDb.isReady();
     if (databaseStorage) {
       saveResult = await reportFormDb.saveSubmissionDeduplicated(payload);
@@ -661,15 +691,13 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
     return res.status(error.status || 500).json({ error: error.status === 400 ? error.message : 'Не удалось сохранить заявку и фотографии. Попробуйте ещё раз.' });
   }
 
-  // Persistence has committed. Cleanup failure must never turn a saved report
-  // into a failed response or delete the retained report's photos in the catch.
-  if (saveResult.deduplicated) {
-    try {
-      if (databaseStorage) await reportFormDb.cleanupDuplicatePhotos(process.cwd());
-      else await drainDuplicatePhotoCleanup();
-    } catch (error) { console.error('Report duplicate cleanup queued for retry:', error.message); }
-  }
-  await auditPublicSubmit(req, saveResult.deduplicated ? 'duplicate_discarded' : 'accepted', { city: normalizedCity, fio: selectedFio, category: categoryValue, machineNumber: machineNumberValue, photos: photos.length, submissionId, removedCount: saveResult.removedCount });
+  // The DB transaction records the audit outbox and photo cleanup work. Only
+  // durable persistence belongs before confirmation; delivery runs afterwards.
+  if (!databaseStorage) await require('../services/reportFormBackground').queueJsonAudit(process.cwd(), {
+    city: normalizedCity, fio: selectedFio, category: categoryValue, machineNumber: machineNumberValue, photos, auditCreatedBy: auditUser(req)
+  }, saveResult).catch(error => console.error('JSON audit queue:', error.message));
+  const backgroundRoot = process.cwd();
+  res.once('finish', () => { void require('../services/db').getPool().then(pool => require('../services/reportFormBackground').scheduleReportBackground({ pool, root: backgroundRoot })).catch(error => console.error('Report background:', error.message)); });
   res.json({ success:true, city: normalizedCity, submissionId, deduplicated: saveResult.deduplicated, replayed: Boolean(saveResult.replayed) });
 }, { requestId: req.requestId, files: (req.files || []).length, bytes: (req.files || []).reduce((sum, file) => sum + Number(file.size || 0), 0) }));
 

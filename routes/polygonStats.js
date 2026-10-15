@@ -547,11 +547,16 @@ function parseWorkTimeMinutes(value = '') {
   return hours * 60 + minutes;
 }
 
+const moscowClockFormatter = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Moscow', hour: '2-digit', minute: '2-digit', hour12: false });
+let cachedClockMinute = -1, cachedMoscowMinutes = 0;
 function moscowMinutesNow(now = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Moscow', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(now);
+  const key = Math.floor(+now / 60000);
+  if (key === cachedClockMinute) return cachedMoscowMinutes;
+  const parts = moscowClockFormatter.formatToParts(now);
   const hour = Number(parts.find((part) => part.type === 'hour')?.value || 0);
   const minute = Number(parts.find((part) => part.type === 'minute')?.value || 0);
-  return hour * 60 + minute;
+  cachedClockMinute = key; cachedMoscowMinutes = hour * 60 + minute;
+  return cachedMoscowMinutes;
 }
 
 function locationOpenState(openTime = '', closeTime = '', now = new Date()) {
@@ -566,8 +571,10 @@ function locationOpenState(openTime = '', closeTime = '', now = new Date()) {
 
 function publicMachinePayload(item, now = Date.now()) {
   const hours = offlineDurationHours(item, now);
-  const openState = locationOpenState(item.locationOpenTime, item.locationCloseTime);
+  const openState = locationOpenState(item.locationOpenTime, item.locationCloseTime, new Date(now));
   return {
+    id: item.id || '',
+    franchiseeId: item.franchiseeId,
     displayNumber: item.displayNumber,
     placeName: item.placeName,
     address: item.address,
@@ -790,17 +797,15 @@ async function buildStatsForRequest(req, { includeMachines = false } = {}) {
   const polygon = String(req.query.polygon || '');
   const configs = requestedCityConfigs(req);
   const allNrp = await nrpRepository.listActiveRecords({ sorted: false, cityScope: configs.map(config => config.city), numbersOnly: true });
-  const preparedTasks = await require('../services/taskDataCache').taskStatsBatch(configs);
+  const prepared = await require('../services/taskDataCache').polygonStatsBatch(configs, { polygon, includeMachines, nrp: allNrp, now: req.app.locals.polygonStatsNow || new Date() });
   const results = [];
-  for (const config of configs) {
-    const nrpDisplayNumbers = new Set(allNrp.filter(row => !row.city || resolveCity(row.city) === config.city).flatMap(row => [String(row.displayNumber || ''), publicDisplayNumberKey(row.displayNumber)]));
-    try {
-      results.push(await timeAsyncOperation('polygon_stats.index_point_in_polygon', () => Promise.resolve(buildPolygonStats({ polygon, ...config, includeMachines, nrpDisplayNumbers, preparedTaskStats: preparedTasks[config.city] })), { city: config.city, route: req.path, includeMachines }));
-    } catch (error) {
-      if (!req.query.city && /Файл vendings\*\.csv не найден/i.test(error.message)) continue;
-      if (polygon && !req.query.city && /Полигон не найден/i.test(error.message)) continue;
-      throw error;
+  for (const result of prepared) {
+    if (result.error) {
+      if (!req.query.city && /Файл vendings\*\.csv не найден/i.test(result.error)) continue;
+      if (polygon && !req.query.city && /Полигон не найден/i.test(result.error)) continue;
+      throw Object.assign(new Error(result.error), { status: result.status });
     }
+    results.push(result);
   }
   if (!results.length) {
     const error = new Error('Полигон не найден');

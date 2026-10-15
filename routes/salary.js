@@ -92,7 +92,12 @@ async function handleSalaryUpload(req, res) { return timeAsyncOperation('salary.
         const salarySettings = await getSalarySettings();
         const cityScope = requestedCity ? [requestedCity] : cityScopeForQuery(req.authUser);
         const cityMeta = salaryCityMeta(cityScope, requestedCity);
-        const calculated = await calculateSalary(filePath, fs, groupIntervalMinutes, fileType, salarySettings, { allowedCities: cityScope, background: true, formatReport: true, cityMeta, onProgress: progress => { if (req.salaryJob) { req.salaryJob.progress = progress; void req.salaryJob.persist?.(); } } });
+        const calculated = await calculateSalary(filePath, fs, groupIntervalMinutes, fileType, salarySettings, { allowedCities: cityScope, background: true, formatReport: true, cityMeta, ...(req.salaryJob ? { resultFiles: { directory: path.resolve(jobDirectory(req)), id: req.salaryJob.id } } : {}), onProgress: progress => { if (req.salaryJob) { req.salaryJob.progress = progress; void req.salaryJob.persist?.(); } } });
+        if (calculated.storedResult) {
+            await fs.promises.rm(filePath, { force: true }); accepted = true;
+            await logAudit({ entityType: 'salary', entityId: req.salaryJob.id, action: 'calculate', createdBy: currentLogin(req), after: { fileType, ...cityMeta } });
+            return res.json({ success: true, resultUrl: '/api/salary/jobs/' + req.salaryJob.id + '/result' });
+        }
         const formatted = calculated.csv !== undefined ? calculated : require('../services/salaryReportResult').formatSalaryResult(calculated, cityMeta);
         const { csv, cityStats } = formatted;
         outputPath = `uploads/report_${require('crypto').randomUUID()}.csv`;
@@ -138,7 +143,7 @@ async function handleSalaryUpload(req, res) { return timeAsyncOperation('salary.
 router.post('/upload', upload.single('file'), handleSalaryUpload);
 
 const salaryJobs = new Map();
-const salaryJobDirectories = new Set();
+const salaryJobDirectories = new Set([path.join(process.cwd(), 'data', '.salary-jobs')]);
 function jobDirectory(req) { return req.app.locals.salaryJobsDir || path.join(process.cwd(), 'data', '.salary-jobs'); }
 function persistSalaryJob(job, file) {
   job.updatedAt = Date.now();
@@ -155,7 +160,7 @@ function persistSalaryJob(job, file) {
 function pruneSalaryJobs() {
   for (const directory of salaryJobDirectories) void fs.promises.readdir(directory, { withFileTypes: true }).then(async entries => {
     for (const entry of entries) {
-      if (!entry.isFile() || !/^[a-f0-9-]{36}\.json(?:\..*\.tmp)?$/.test(entry.name)) continue;
+      if (!entry.isFile() || !/^[a-f0-9-]{36}\.(?:json|result\.json|csv)(?:\..*)?(?:\.tmp)?$/.test(entry.name)) continue;
       const file = path.join(directory, entry.name);
       const stat = await fs.promises.stat(file).catch(() => null);
       if (stat && Date.now() - stat.mtimeMs > 15 * 60000) await fs.promises.rm(file, { force: true });
@@ -175,7 +180,7 @@ router.post('/jobs', (req, res, next) => {
     if (!completed) break; salaryJobs.delete(completed[0]);
   }
   const id = require('crypto').randomUUID();
-  const job = { owner: currentLogin(req), state: 'running', createdAt: Date.now(), progress: { stage: 'queued', percent: 0 } };
+  const job = { id, owner: currentLogin(req), state: 'running', createdAt: Date.now(), progress: { stage: 'queued', percent: 0 } };
   salaryJobDirectories.add(jobDirectory(req));
   const file = path.join(jobDirectory(req), id + '.json');
   job.persist = () => persistSalaryJob(job, file);
@@ -188,12 +193,26 @@ router.post('/jobs', (req, res, next) => {
   };
   void handleSalaryUpload(req, response).catch(error => { job.state = 'failed'; job.result = { success: false, error: error.message }; void job.persist(); });
 });
-router.get('/jobs/:id', async (req, res) => {
-  if (!/^[a-f0-9-]{36}$/.test(req.params.id)) return res.status(404).json({ error: 'Расчёт не найден' });
+async function authorizedJob(req, res) {
+  if (!/^[a-f0-9-]{36}$/.test(req.params.id)) { res.status(404).json({ error: 'Расчёт не найден' }); return null; }
   const job = salaryJobs.get(req.params.id) || await fs.promises.readFile(path.join(jobDirectory(req), req.params.id + '.json'), 'utf8').then(JSON.parse).catch(() => null);
-  if (job && Date.now() - (job.updatedAt || job.createdAt) > 10 * 60000) return res.status(410).json({ error: 'Срок хранения расчёта истёк' });
-  if (!job || job.owner !== currentLogin(req)) return res.status(404).json({ error: 'Расчёт не найден или срок хранения истёк' });
-  res.set('Cache-Control', 'no-store').json({ state: job.state, progress: job.progress, ...(job.result ? { result: job.result } : {}) });
+  if (!job || job.owner !== currentLogin(req)) { res.status(404).json({ error: 'Расчёт не найден' }); return null; }
+  if (Date.now() - (job.updatedAt || job.createdAt) > 10 * 60000) { res.status(410).json({ error: 'Срок хранения расчёта истёк' }); return null; }
+  res.set('Cache-Control', 'no-store'); return job;
+}
+router.get('/jobs/:id', async (req, res) => {
+  const job = await authorizedJob(req, res); if (!job) return;
+  res.json({ state: job.state, progress: job.progress, ...(job.result ? { result: job.result } : {}) });
+});
+router.get('/jobs/:id/result', async (req, res) => {
+  const job = await authorizedJob(req, res); if (!job) return;
+  if (job.state !== 'done') return res.status(409).json({ error: 'Расчёт ещё не готов' });
+  res.sendFile(path.resolve(jobDirectory(req), req.params.id + '.result.json'), { dotfiles: 'allow' });
+});
+router.get('/jobs/:id/csv', async (req, res) => {
+  const job = await authorizedJob(req, res); if (!job) return;
+  if (job.state !== 'done') return res.status(409).json({ error: 'Расчёт ещё не готов' });
+  res.download(path.resolve(jobDirectory(req), req.params.id + '.csv'), 'salary_report.csv', { dotfiles: 'allow' });
 });
 
 router.get('/download/:filename', async (req, res) => {

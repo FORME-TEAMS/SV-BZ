@@ -10,6 +10,7 @@
   let markerLayers = [];
   let loadedSourceVersion = '';
   let checkingSourceVersion = false;
+  let lastMapLoadedAt = 0;
 
   function setStatus(text, type = '') {
     const el = byId('publicPolygonMapStatus');
@@ -133,38 +134,58 @@
     polygonSelect.innerHTML = renderPolygonOptions(polygons, city);
     polygonSelect.disabled = polygons.length === 0;
   }
-  function renderMap(machines, sequence = requestSequence) {
+  const markerEntries = new Map();
+  let attachedMarkers = new Set();
+  let renderedScope = '';
+  function renderMap(machines = [], sequence = requestSequence, scope = '') {
     const el = byId('publicPolygonMap');
-    const count = byId('publicPolygonMapCount');
-    if (count) count.textContent = `${fmt(machines.length)} аппаратов`;
     if (!el) return;
-    if (typeof ymaps === 'undefined') {
-      el.innerHTML = '<div class="polygon-stats-map-empty">Яндекс.Карты не загрузились</div>';
-      return;
-    }
+    if (typeof ymaps === 'undefined') { el.innerHTML = '<div class="polygon-stats-map-empty">Яндекс.Карты не загрузились</div>'; return; }
     return new Promise((resolve, reject) => ymaps.ready(async () => {
       try {
         if (sequence !== requestSequence) return resolve();
-        if (!publicMap) {
-          publicMap = new ymaps.Map('publicPolygonMap', { center: [55.751244, 37.618423], zoom: 10, controls: ['zoomControl', 'fullscreenControl'] });
+        const count = byId('publicPolygonMapCount');
+        if (!publicMap) publicMap = new ymaps.Map('publicPolygonMap', { center: [55.76, 37.64], zoom: 10, controls: ['zoomControl', 'fullscreenControl'] });
+        if (!publicClusterer) {
+          publicClusterer = new ymaps.Clusterer({ preset: 'islands#blueClusterIcons', groupByCoordinates: false, clusterDisableClickZoom: false });
+          publicMap.geoObjects.add(publicClusterer);
         }
-        if (publicClusterer) publicMap.geoObjects.remove(publicClusterer);
-        const marks = [];
+        const desired = new Set(), additions = [];
         for (let offset = 0; offset < machines.length; offset += 250) {
           if (sequence !== requestSequence) return resolve();
-          const batch = machines.slice(offset, offset + 250);
-          batch.forEach(item => {
-            const mark = new ymaps.Placemark([Number(item.lat), Number(item.lon)], { balloonContent: balloon(item), hintContent: `${item.displayNumber} · ${stateText(item)}` }, { preset: 'islands#circleDotIcon', iconColor: mapTone(item) });
-            marks.push(mark);
+          machines.slice(offset, offset + 250).forEach(item => {
+            const key = String(item.franchiseeId || '') + ':' + String(item.id || item.displayNumber);
+            desired.add(key);
+            let entry = markerEntries.get(key);
+            const signature = JSON.stringify(item);
+            if (!entry) {
+              const mark = new ymaps.Placemark([Number(item.lat), Number(item.lon)], { hintContent: `${item.displayNumber} · ${stateText(item)}` }, { preset: 'islands#circleDotIcon', iconColor: mapTone(item), openBalloonOnClick: false });
+              entry = { mark, item, signature }; markerEntries.set(key, entry);
+              mark.events.add('click', () => {
+                mark.properties.set('balloonContent', balloon(entry.item));
+                mark.balloon.open();
+              });
+            } else if (entry.signature !== signature) {
+              const position = entry.mark.geometry.getCoordinates();
+              if (position[0] !== Number(item.lat) || position[1] !== Number(item.lon)) entry.mark.geometry.setCoordinates([Number(item.lat), Number(item.lon)]);
+              entry.item = item; entry.signature = signature;
+              entry.mark.properties.set('hintContent', `${item.displayNumber} · ${stateText(item)}`);
+              entry.mark.options.set('iconColor', mapTone(item));
+              if (entry.mark.balloon.isOpen()) entry.mark.properties.set('balloonContent', balloon(item));
+            }
+            if (!attachedMarkers.has(key)) additions.push(entry.mark);
           });
-          if (count) count.textContent = `Готовим точки: ${fmt(marks.length)} из ${fmt(machines.length)}`;
+          if (count) count.textContent = `Готовим точки: ${fmt(desired.size)} из ${fmt(machines.length)}`;
           await new Promise(next => setTimeout(next, 0));
         }
         if (sequence !== requestSequence) return resolve();
-        publicClusterer = new ymaps.Clusterer({ preset: 'islands#blueClusterIcons', groupByCoordinates: false, clusterDisableClickZoom: false });
-        publicClusterer.add(marks);
-        publicMap.geoObjects.add(publicClusterer);
-        if (marks.length) publicMap.setBounds(ymaps.util.bounds.fromPoints(machines.map(item => [Number(item.lat), Number(item.lon)])), { checkZoomRange: true, zoomMargin: 42 });
+        const removals = [...attachedMarkers].filter(key => !desired.has(key)).map(key => markerEntries.get(key).mark);
+        if (removals.length) publicClusterer.remove(removals);
+        if (additions.length) publicClusterer.add(additions);
+        attachedMarkers = desired;
+        for (const key of markerEntries.keys()) if (markerEntries.size > Math.max(20000, desired.size) && !desired.has(key)) markerEntries.delete(key);
+        if (machines.length && (!renderedScope || scope !== renderedScope)) publicMap.setBounds(ymaps.util.bounds.fromPoints(machines.map(item => [Number(item.lat), Number(item.lon)])), { checkZoomRange: true, zoomMargin: 42 });
+        renderedScope = scope || 'default';
         if (count) count.textContent = `${fmt(machines.length)} аппаратов`;
         resolve();
       } catch (error) { reject(error); }
@@ -198,8 +219,9 @@
     catch (error) { if (sequence !== requestSequence || error.name === 'AbortError') return; throw error; }
     if (sequence !== requestSequence) return;
     loadedSourceVersion = data.sourceVersion || '';
+    lastMapLoadedAt = Date.now();
     setStatus('Готовим точки карты...', 'loading');
-    await renderMap(Array.isArray(data.machines) ? data.machines : [], sequence);
+    await renderMap(Array.isArray(data.machines) ? data.machines : [], sequence, city + ':' + polygon);
     if (sequence !== requestSequence) return;
     const cacheText = data.cache ? `, кэш: ${data.cache.hit ? 'да' : 'обновлён'} (${fmt(data.cache.ageSeconds || 0)} сек.)` : '';
     const selectedStateLabel = byId('publicPolygonMapState')?.selectedOptions?.[0]?.textContent || data.mapInfo?.layerLabel || '';
@@ -215,7 +237,7 @@
     checkingSourceVersion = true;
     try {
       const source = await apiJson('/api/public/vending/status', { timeout: 5000, cache: 'no-store' });
-      if (source.version && source.version !== loadedSourceVersion) await loadMap();
+      if ((source.version && source.version !== loadedSourceVersion) || Date.now() - lastMapLoadedAt >= 60000) await loadMap();
     } catch (_) { /* keep the current map if the version check is unavailable */ }
     finally { checkingSourceVersion = false; }
   }

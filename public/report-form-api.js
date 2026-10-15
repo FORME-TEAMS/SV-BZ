@@ -175,12 +175,29 @@
     if (!body || typeof body.get !== 'function' || !body.get('machineNumber') || body.get('requestKey')) return;
     var signature = JSON.stringify(['city', 'fio', 'machineNumber', 'category', 'description', 'online', 'offlineReason', 'surveyVersion', 'surveyAnswers', 'surveyCompetitorInStationPhoto'].map(function(key) { return body.get(key); }));
     try { if (!activeAttempt) activeAttempt = JSON.parse(global.localStorage.getItem('report-form:attempt') || 'null'); } catch (_) {}
-    if (!activeAttempt || activeAttempt.signature !== signature) {
+    var reused = Boolean(activeAttempt && activeAttempt.signature === signature);
+    if (!reused) {
       var key = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) { var n = Math.floor(Math.random() * 16); return (c === 'x' ? n : (n & 3 | 8)).toString(16); });
       activeAttempt = { signature: signature, key: key };
       try { global.localStorage.setItem('report-form:attempt', JSON.stringify(activeAttempt)); } catch (_) {}
     }
     body.append('requestKey', activeAttempt.key);
+    return reused;
+  }
+  function clearAttempt() {
+    activeAttempt = null;
+    try { global.localStorage.removeItem('report-form:attempt'); } catch (_) {}
+  }
+  async function checkAttempt(body) {
+    if (!prepareAttempt(body)) return null;
+    var values = {};
+    ['requestKey', 'city', 'fio', 'machineNumber', 'category', 'description', 'online', 'offlineReason', 'surveyVersion', 'surveyAnswers'].forEach(function(key) {
+      var value = body.get(key); if (value !== null) values[key] = value;
+    });
+    var response = await requestJson('/api/public/report-form/attempt', { method: 'POST', body: values, timeout: 2500 });
+    if (response.ok && response.data && response.data.success) { clearAttempt(); return response; }
+    if (response.status === 409) return response;
+    return null; // unavailable checks never block the transactional upload path
   }
   function upload(url, { body, timeout = 300000, onProgress = () => {} } = {}) {
     prepareAttempt(body);
@@ -197,7 +214,7 @@
         try { data = JSON.parse(xhr.responseText); } catch (_) {
           data = { error: xhr.status === 413 ? 'Фото превышают лимит сервера. Уменьшите количество или размер фото.' : 'Сервер вернул некорректный ответ. Проверьте, появилась ли заявка, прежде чем отправлять повторно.' };
         }
-        if (xhr.status >= 200 && xhr.status < 300 && data && data.success) { activeAttempt = null; try { global.localStorage.removeItem('report-form:attempt'); } catch (_) {} }
+        if (xhr.status >= 200 && xhr.status < 300 && data && data.success) clearAttempt();
         resolve({ ok: xhr.status >= 200 && xhr.status < 300 && typeof data === 'object' && data !== null, status: xhr.status, data });
       };
       const uncertain = () => resolve({ ok: false, status: 0, data: { error: 'Не получено подтверждение отправки. Проверьте соединение и список заявок перед повторной отправкой; фото и поля сохранены.' } });
@@ -207,6 +224,8 @@
   }
 
   global.ReportFormApi = {
+    resetAttempt: clearAttempt,
+    checkAttempt,
     prewarmPhotos,
     preparePhotos,
     upload,

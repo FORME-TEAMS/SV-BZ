@@ -87,22 +87,30 @@ test('cleanup retries after disk errors/restart and protects shared and outside 
 // contract, including lock contention, commit and rollback. Not a live MySQL.
 function poolFixture(initial = []) {
   let rows = initial.map(row => ({ id: row.id, city: row.city, machine_number: row.machineNumber, photos_json: JSON.stringify(row.photos), form_lists_snapshot_json: JSON.stringify(row.formListsSnapshot), created_at: new Date(row.createdAt), deleted_at: row.deletedAt || null }));
-  let attempts = new Map(), clock = now;
+  let attempts = new Map(), clock = now, refs = new Map(), outbox = [];
+  let referenceState = { cursor_id: 0, completed: 0 };
   let queue = [], nextId = 100, lock = Promise.resolve(), failDelete = false;
   const statements = [];
   return {
-    rows: () => rows, queue: () => queue, advance: ms => { clock += ms; }, failDelete: () => { failDelete = true; }, statements,
+    rows: () => rows, queue: () => queue, outbox: () => outbox, advance: ms => { clock += ms; }, failDelete: () => { failDelete = true; }, statements,
     async getConnection() {
-      let releaseLock, ownRows, ownQueue, ownAttempts;
+      let releaseLock, ownRows, ownQueue, ownAttempts, ownRefs, ownOutbox, ownReferenceState;
       async function takeLock() {
         if (releaseLock) return;
         const previous = lock; lock = new Promise(resolve => { releaseLock = resolve; }); await previous;
-        ownRows = structuredClone(rows); ownQueue = [...queue]; ownAttempts = structuredClone(attempts);
+        ownRows = structuredClone(rows); ownQueue = [...queue]; ownAttempts = structuredClone(attempts); ownRefs = structuredClone(refs); ownOutbox = [...outbox]; ownReferenceState = { ...referenceState };
       }
       return {
         async beginTransaction() {},
         async query(sql, params = []) {
           statements.push({ sql, params });
+          if (sql.includes('SELECT cursor_id, completed')) { await takeLock(); return [[ownReferenceState]]; }
+          if (sql.includes('WHERE id > ? ORDER BY id')) return [ownRows.filter(row => row.id > params[0]).sort((a, b) => a.id - b.id).slice(0, params[1])];
+          if (sql.includes('UPDATE report_form_photo_reference_state')) { ownReferenceState = { cursor_id: params[0], completed: params[1] }; return [{}]; }
+          if (sql.startsWith('INSERT IGNORE INTO report_form_photo_references')) { for (let i = 0; i < params.length; i += 2) ownRefs.set(params[i] + ':' + params[i+1], { filename: params[i], submission_id: params[i+1] }); return [{}]; }
+          if (sql.startsWith('DELETE FROM report_form_photo_references')) { for (const [key, ref] of ownRefs) if (ref.submission_id === params[0]) ownRefs.delete(key); return [{}]; }
+          if (sql.startsWith('INSERT INTO report_form_audit_outbox')) { ownOutbox.push(JSON.parse(params[0])); return [{}]; }
+
           if (sql.includes('INSERT INTO report_form_submission_locks')) {
             await takeLock(); return [{}];
           }
@@ -137,13 +145,14 @@ function poolFixture(initial = []) {
           }
           throw new Error('Unexpected transaction query: ' + sql);
         },
-        async commit() { rows = ownRows; queue = ownQueue; attempts = ownAttempts; releaseLock(); releaseLock = null; },
+        async commit() { rows = ownRows; queue = ownQueue; attempts = ownAttempts; refs = ownRefs; outbox = ownOutbox; referenceState = ownReferenceState; releaseLock(); releaseLock = null; },
         async rollback() { if (releaseLock) releaseLock(); releaseLock = null; },
         release() { assert.equal(releaseLock, null); }
       };
     },
     async query(sql, params = []) {
       statements.push({ sql, params });
+      if (sql.startsWith('SELECT submission_id FROM report_form_photo_references')) return [[...refs.values()].filter(ref => ref.filename === params[0]).slice(0, 1)];
       if (sql.startsWith('SELECT filename')) return [queue.map(filename => ({ filename }))];
       if (sql.startsWith('SELECT id')) {
         assert.match(sql, /JSON_CONTAINS/); assert.match(sql, /JSON_SEARCH/);
@@ -170,6 +179,7 @@ test('DB concurrent first submissions serialize and return one ID, with durable 
   const results = await Promise.all(payloads.map(row => service.saveSubmissionDeduplicated(row)));
   assert.equal(new Set(results.map(result => result.submissionId)).size, 1);
   assert.equal(results.filter(result => !result.deduplicated).length, 1); assert.equal(pool.rows().length, 1);
+  assert.equal(pool.outbox().length, 3); assert.equal(pool.outbox().filter(record => record.action === "accepted").length, 1);
   assert.equal(pool.queue().length, 8);
   await service.cleanupDuplicatePhotos(root);
   assert.equal(pool.queue().length, 0);
@@ -234,7 +244,9 @@ test('HTTP multipart repetitions keep one report with survey photos and return i
   for (const result of repeats) { assert.equal(result.deduplicated, true); assert.equal(result.submissionId, first.submissionId); }
   const rows = read(path.join(root, 'data/report_form_submissions.json'));
   assert.equal(rows.length, 1); assert.equal(rows[0].fio, 'Иван'); assert.equal(rows[0].machineNumber, '77');
-  assert.equal(photoNames(rows[0]).length, 3); assert.equal(fs.readdirSync(path.join(root, 'uploads/report-form')).length, 3);
+  assert.equal(photoNames(rows[0]).length, 3);
+  for (let i = 0; i < 100 && fs.readdirSync(path.join(root, 'uploads/report-form')).length !== 3; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(fs.readdirSync(path.join(root, 'uploads/report-form')).length, 3);
   const status = await (await fetch(base + '/api/public/report-form/status/' + first.submissionId)).json();
   assert.equal(status.submission.id, first.submissionId);
 });

@@ -6,6 +6,7 @@ const { normalizeCityName, DEFAULT_CITY_SCOPE } = require('./reportFormCityDirec
 const DUPLICATE_WINDOW_MS = 5 * 60 * 1000;
 const URL_PREFIX = '/uploads/report-form/';
 const running = new Map();
+const backfillTimers = new Map();
 
 function parse(value, fallback) {
   if (typeof value !== 'string') return value || fallback;
@@ -76,15 +77,24 @@ async function drainDuplicatePhotoCleanup({ pool = null, rootDir = process.cwd()
   }
   const job = { again: false, promise: null };
   const batch = async () => {
+    const referencesComplete = pool ? await require("./reportPhotoReferences").backfillPhotoReferences(pool) : false;
+    if (pool && !referencesComplete && !backfillTimers.has(key)) {
+      const timer = setTimeout(() => { backfillTimers.delete(key); require('./reportFormBackground').scheduleReportBackground({ pool, root: rootDir }); }, 1000);
+      timer.unref(); backfillTimers.set(key, timer);
+    }
     const queuePath = path.join(rootDir, 'data/report_form_duplicate_photo_cleanup.json');
     const names = pool
       ? (await pool.query('SELECT filename FROM report_form_duplicate_photo_cleanup ORDER BY created_at LIMIT 100'))[0].map(row => row.filename)
       : readJson(queuePath, []).slice(0, 100);
+    let completedFiles = 0;
     for (const name of names) {
       if (typeof name !== 'string' || !name || name === '.' || name === '..' || /[\\/\x00]/.test(name)) continue;
       const url = URL_PREFIX + name;
       let referenced;
-      if (pool) {
+      if (pool && referencesComplete) {
+        const [rows] = await pool.query('SELECT submission_id FROM report_form_photo_references WHERE filename = ? LIMIT 1', [name]);
+        referenced = rows.length > 0;
+      } else if (pool) {
         // JSON_SEARCH patterns escape their wildcard characters explicitly.
         const escaped = url.replace(/[|%_]/g, char => '|' + char);
         const [rows] = await pool.query(
@@ -107,11 +117,13 @@ async function drainDuplicatePhotoCleanup({ pool = null, rootDir = process.cwd()
       }
       if (pool) await pool.query('DELETE FROM report_form_duplicate_photo_cleanup WHERE filename = ?', [name]);
       else writeJson(queuePath, readJson(queuePath, []).filter(value => value !== name));
+      completedFiles++;
     }
+    return names.length >= 100 && completedFiles > 0;
   };
   running.set(key, job);
   job.promise = (async () => {
-    do { job.again = false; await batch(); } while (job.again);
+    do { job.again = false; if (await batch()) job.again = true; } while (job.again);
   })();
   try { await job.promise; } finally { running.delete(key); }
 }
@@ -121,7 +133,7 @@ function startDuplicatePhotoCleanup() {
   const tick = async () => {
     try {
       const pool = await require('./db').getPool();
-      await drainDuplicatePhotoCleanup({ pool, rootDir });
+      require("./reportFormBackground").scheduleReportBackground({ pool, root: rootDir });
     } catch (error) { console.error('Report duplicate cleanup will retry:', error.message); }
   };
   void tick();

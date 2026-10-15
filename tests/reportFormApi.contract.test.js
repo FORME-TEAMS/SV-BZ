@@ -5,6 +5,7 @@ const express = require('express');
 const reportFormDbPath = path.resolve(__dirname, '../services/reportFormDb.js');
 const auditServicePath = path.resolve(__dirname, '../services/auditService.js');
 const auditLogs = [];
+const auditOutbox = [];
 const submissions = [{
   id: 1,
   createdAt: '2026-05-15T10:00:00.000Z',
@@ -54,7 +55,7 @@ require.cache[reportFormDbPath] = {
     isReady: async () => true,
     getConfig: async () => config,
     saveConfig: async () => true,
-    saveSubmissionDeduplicated: async (payload) => { submissions.push({ id: submissions.length + 1, status: 'new', ...payload }); return { submissionId: submissions.length, deduplicated: false, removedCount: 0 }; },
+    saveSubmissionDeduplicated: async (payload) => { submissions.push({ id: submissions.length + 1, status: 'new', ...payload }); const result = { submissionId: submissions.length, deduplicated: false, removedCount: 0 }; await require('../services/reportFormBackground').queueSubmissionAudit({ query: async (_sql, params) => { auditOutbox.push(JSON.parse(params[0])); return [{}]; } }, payload, result); return result; },
     listSubmissions: async (filters = {}) => submissions.filter((item) => {
       const city = reportCity(item.city);
       if (Array.isArray(filters.cityScope) && filters.cityScope.length && !filters.cityScope.includes(city)) return false;
@@ -266,7 +267,7 @@ async function requestText(baseUrl, route, options = {}) {
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.city, 'Москва');
     assert.strictEqual(res.data.submissionId, nextSubmissionId);
-    assert.ok(auditLogs.some((log) => log.entityType === 'report_form_public_submit' && log.action === 'accepted' && log.after.city === 'Москва' && log.after.machineNumber === 'a-099'));
+    assert.ok(auditOutbox.some((log) => log.entityType === 'report_form_public_submit' && log.action === 'accepted' && log.after.city === 'Москва' && log.after.machineNumber === 'a-099'));
     assert.ok(submissions.some((item) => item.machineNumber === 'a-099' && item.formListsSnapshot.selectedCity === 'Москва' && item.formListsSnapshot.selectedCategory === 'NRP'));
     res = await request(baseUrl, '/api/public/report-form/status/' + nextSubmissionId);
     assert.strictEqual(res.status, 200);

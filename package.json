@@ -39,6 +39,6 @@
     "benchmark:report-photos": "node scripts/benchmark-report-photos.js",
     "assets:version": "node scripts/version-assets.js",
     "assets:check": "node scripts/version-assets.js --check",
-    "test:audit": "node --test --test-concurrency=2 tests/performanceAudit.test.js tests/franchisees.test.js tests/reportFormCitiesPreserved.test.js tests/polygonMapPriority.test.js tests/polygonMapNoPolygons.test.js tests/vendingExtendedFields.test.js tests/vendingUploadCache.test.js tests/reportFormBrowserCompatibility.test.js tests/reportFormPerformance.test.js tests/reportFormServerSpeed.test.js tests/reportFormSnapshot.test.js tests/reportFormAutoDuplicates.test.js tests/reportPhotoQueue.test.js tests/reportPhotoService.test.js tests/reportFormSurvey.test.js tests/reportFormSurveyPhotos.test.js tests/scheduleRecovery.test.js"
+    "test:audit": "node --test --test-concurrency=2 tests/performanceAudit.test.js tests/improvementsPhase3.test.js tests/franchisees.test.js tests/reportFormCitiesPreserved.test.js tests/polygonMapPriority.test.js tests/polygonMapNoPolygons.test.js tests/vendingExtendedFields.test.js tests/vendingUploadCache.test.js tests/reportFormBrowserCompatibility.test.js tests/reportFormPerformance.test.js tests/reportFormServerSpeed.test.js tests/reportFormSnapshot.test.js tests/reportFormAutoDuplicates.test.js tests/reportPhotoQueue.test.js tests/reportPhotoService.test.js tests/reportFormSurvey.test.js tests/reportFormSurveyPhotos.test.js tests/scheduleRecovery.test.js"
   }
 }

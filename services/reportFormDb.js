@@ -79,6 +79,7 @@ async function insertSubmission(payload, executor) {
     ],
   );
 
+  await require("./reportPhotoReferences").rememberPhotoReferences(pool, result.insertId, payload);
   return result.insertId;
 }
 
@@ -112,8 +113,9 @@ async function saveSubmissionDeduplicatedAttempt(payload) {
         const [[existing]] = await connection.query('SELECT id FROM report_form_submissions WHERE id = ? AND deleted_at IS NULL', [attempt.submission_id]);
         if (!existing) throw Object.assign(new Error('Ранее принятый отчёт удалён. Начните новую отправку.'), { status: 409 });
         for (const filename of photoNames(payload)) await connection.query('INSERT IGNORE INTO report_form_duplicate_photo_cleanup (filename) VALUES (?)', [filename]);
-        await connection.commit();
-        return { submissionId: attempt.submission_id, deduplicated: true, replayed: true, removedCount: 0 };
+        const replay = { submissionId: attempt.submission_id, deduplicated: true, replayed: true, removedCount: 0 };
+        await require('./reportFormBackground').queueSubmissionAudit(connection, payload, replay);
+        await connection.commit(); return replay;
       }
     }
     const rememberAttempt = async id => {
@@ -138,8 +140,9 @@ async function saveSubmissionDeduplicatedAttempt(payload) {
       const [[clock]] = await connection.query('SELECT CURRENT_TIMESTAMP AS now');
       const submissionId = await insertSubmission({ ...payload, city, machineNumber: machine, createdAt: clock.now }, connection);
       await rememberAttempt(submissionId);
-      await connection.commit();
-      return { submissionId, deduplicated: false, removedCount: 0 };
+      const accepted = { submissionId, deduplicated: false, removedCount: 0 };
+      await require('./reportFormBackground').queueSubmissionAudit(connection, payload, accepted);
+      await connection.commit(); return accepted;
     }
     const extras = matches.slice(1);
     const files = new Set([payload, ...extras].flatMap(photoNames));
@@ -149,11 +152,13 @@ async function saveSubmissionDeduplicatedAttempt(payload) {
     for (const row of extras) {
       // Hard-delete duplicate snapshots, survey answers, status history and links.
       await connection.query('UPDATE report_form_submission_attempts SET submission_id = ? WHERE submission_id = ?', [matches[0].id, row.id]);
+      await connection.query('DELETE FROM report_form_photo_references WHERE submission_id = ?', [row.id]);
       await connection.query('DELETE FROM report_form_submissions WHERE id = ?', [row.id]);
     }
     await rememberAttempt(matches[0].id);
-    await connection.commit();
-    return { submissionId: matches[0].id, deduplicated: true, removedCount: extras.length };
+    const duplicate = { submissionId: matches[0].id, deduplicated: true, removedCount: extras.length };
+    await require('./reportFormBackground').queueSubmissionAudit(connection, payload, duplicate);
+    await connection.commit(); return duplicate;
   } catch (error) {
     await connection.rollback();
     throw error;
@@ -457,3 +462,13 @@ module.exports = {
   normalizeReportFormCity,
 };
 
+
+async function completedAttempt(key, fingerprint) {
+  const pool = await getPool(); if (!pool || !key) return null;
+  const [[row]] = await pool.query(`SELECT a.fingerprint, a.submission_id, s.id AS existing_id, s.deleted_at FROM report_form_submission_attempts a
+    LEFT JOIN report_form_submissions s ON s.id = a.submission_id WHERE a.request_key = ?`, [key]);
+  if (!row || !row.submission_id) return null;
+  if (row.fingerprint !== fingerprint || !row.existing_id || row.deleted_at) throw Object.assign(new Error('Ключ отправки уже использован или отчёт удалён'), { status: 409 });
+  return { success: true, submissionId: row.submission_id, deduplicated: true, replayed: true };
+}
+module.exports.completedAttempt = completedAttempt;

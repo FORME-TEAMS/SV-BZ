@@ -623,7 +623,7 @@ app.get('/report-form-admin', (req, res) => {
 app.get('/uploads/report-form/:filename/preview', requireUploadAccess, async (req, res) => {
     try {
         const file = await require('./services/reportPhotoPreview').reportPhotoPreview(path.join(process.cwd(), 'uploads/report-form'), req.params.filename);
-        res.set('Cache-Control', 'private, max-age=300').sendFile(file);
+        res.set('Cache-Control', 'private, max-age=300').sendFile(file, { dotfiles: 'allow' });
     } catch (error) { res.status(error.code === 'ENOENT' ? 404 : error.status || 415).end(); }
 });
 
