@@ -448,7 +448,7 @@ function polygonMachinePayload(row, nrpDisplayNumbers) {
   };
 }
 
-function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', includeMachines = true, now = new Date(), machinesLimit = 1000, nrpDisplayNumbers = null, includeTransientMachines = false, publicMapOnly = false, preparedTaskStats = null } = {}) {
+function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', includeMachines = true, now = new Date(), machinesLimit = 1000, nrpDisplayNumbers = null, includeTransientMachines = false, publicMapOnly = false, preparedTaskStats = null, wholeFranchise = false } = {}) {
   const sourceDataDir = dataDir;
   dataDir = resolveCityDataDir(dataDir, city);
   polygonsDir = resolveCityPolygonsDir(polygonsDir, dataDir, city);
@@ -458,7 +458,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   const selectedPolygon = readPolygon(polygon, polygonsDir);
   if (polygon && !selectedPolygon) throw new Error('Полигон не найден');
   const polygonNames = listPolygonFiles(polygonsDir);
-  const allPolygons = publicMapOnly && selectedPolygon ? [selectedPolygon] : polygonNames.map((name) => readPolygon(name, polygonsDir)).filter(Boolean);
+  const allPolygons = publicMapOnly && wholeFranchise ? [] : publicMapOnly && selectedPolygon ? [selectedPolygon] : polygonNames.map((name) => readPolygon(name, polygonsDir)).filter(Boolean);
   const rows = applyNrpNotRespondingScope(getVendingsIndex(resolveVendingsDataDir(dataDir), { now }).rows, nrpDisplayNumbers, now);
   if (rows.length && !rows.some((row) => Number.isFinite(row.lat) && Number.isFinite(row.lon))) {
     const error = new Error('В vending нет координат. Для статистики полигонов нужен источник координат по location_id.');

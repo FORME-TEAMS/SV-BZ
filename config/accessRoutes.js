@@ -92,7 +92,8 @@ function startsWithAny(pathname, prefixes = []) {
 }
 
 function isPublicPageAsset(pathname) {
-  return PUBLIC_PAGE_ASSET_PATHS.has(normalizePathname(pathname));
+  const normalized = normalizePathname(pathname);
+  return normalized.startsWith('/polygon-stats-map/') || PUBLIC_PAGE_ASSET_PATHS.has(normalized);
 }
 
 function isPublicApiPath(pathname) {

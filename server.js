@@ -588,6 +588,7 @@ app.get('/polygon-stats', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'polygon-stats.html'));
 });
 
+app.use('/polygon-stats-map', require('./routes/franchiseMaps'));
 app.get('/polygon-stats-map', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'polygon-stats-map.html'));
 });

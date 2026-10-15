@@ -288,7 +288,7 @@ async function activeMarkerReportNumbers(req, layer) {
 function publicMapSelectedPolygon(req) {
   const cityConfig = cityOptions(req);
   const requestedPolygon = String(req.query.polygon || '');
-  const polygonName = publicMapPolygon(cityConfig.polygonsDir, requestedPolygon, cityConfig.city);
+  const polygonName = req.query.scope === 'franchise' && !requestedPolygon ? '' : publicMapPolygon(cityConfig.polygonsDir, requestedPolygon, cityConfig.city);
   const selectedPolygon = readPolygon(polygonName, cityConfig.polygonsDir);
   if (polygonName && !selectedPolygon) {
     const error = new Error('Полигон не найден');
@@ -611,6 +611,7 @@ function normalizePublicMapState(state) {
 function publicMapCacheKey(req, state) {
   const cityConfig = cityOptions(req);
   return JSON.stringify({
+    scope: req.query.scope === 'franchise' && !req.query.polygon ? 'franchise' : 'polygon',
     sourceVersion: vendingSourceVersion(polygonMapLayersDataDir(req))?.version || '',
     state: normalizePublicMapState(state),
     priority: readPriorityFilter(req.query.priority),
@@ -664,7 +665,8 @@ async function buildPublicMapPayload(req, state) {
   const cityConfig = cityOptions(req);
   const nrpNumbers = await activeNrpDisplayNumbers([cityConfig.city]);
   const data = buildPolygonStats({
-    polygon: publicMapPolygon(cityConfig.polygonsDir, requestedPolygon, cityConfig.city),
+    polygon: req.query.scope === 'franchise' && !requestedPolygon ? '' : publicMapPolygon(cityConfig.polygonsDir, requestedPolygon, cityConfig.city),
+    wholeFranchise: req.query.scope === 'franchise' && !requestedPolygon,
     city: cityConfig.city,
     dataDir: cityConfig.dataDir,
     polygonsDir: cityConfig.polygonsDir,

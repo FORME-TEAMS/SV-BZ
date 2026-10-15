@@ -11,6 +11,9 @@
   let loadedSourceVersion = '';
   let checkingSourceVersion = false;
   let lastMapLoadedAt = 0;
+  const fixedFranchiseeId = document.body?.dataset?.franchiseeId || '';
+  const fixedFranchiseeName = document.body?.dataset?.franchiseeName || '';
+
 
   function setStatus(text, type = '') {
     const el = byId('publicPolygonMapStatus');
@@ -116,6 +119,20 @@
   async function loadFilterOptions() {
     const citySelect = byId('publicPolygonMapCity');
     await loadMarkerLayers();
+    if (fixedFranchiseeId) {
+      if (citySelect) {
+        citySelect.innerHTML = option(fixedFranchiseeName || window.Franchisees.label(fixedFranchiseeId), fixedFranchiseeId, true);
+        citySelect.value = fixedFranchiseeId; citySelect.disabled = true;
+      }
+      const priority = byId('publicPolygonMapPriority');
+      if (priority) priority.value = 'all';
+      const state = byId('publicPolygonMapState');
+      if (state) state.value = 'nrp';
+      const intro = byId('publicPolygonMapIntro');
+      if (intro) intro.textContent = 'Франшиза выбрана по адресу карты. Автоматически показаны НРП более 24 часов с приоритетом «Все». Выберите другой приоритет или состояние при необходимости.';
+      await refreshPolygonsForCity(fixedFranchiseeId);
+      return;
+    }
     const meta = await apiJson('/api/polygon-stats/polygons');
     const cities = Array.isArray(meta.cities) ? meta.cities.map((city) => String(city || '').trim()).filter(Boolean) : [];
     const selectedCity = defaultCity(cities);
@@ -131,7 +148,8 @@
     if (!polygonSelect) return;
     const meta = await apiJson(`/api/polygon-stats/polygons?city=${encodeURIComponent(city)}`);
     const polygons = Array.isArray(meta.polygons) ? meta.polygons : [];
-    polygonSelect.innerHTML = renderPolygonOptions(polygons, city);
+    polygonSelect.innerHTML = fixedFranchiseeId ? option('Все аппараты франшизы', '', true) + polygons.map(polygon => option(polygon.replace(/\.geojson$/i, ''), polygon)).join('') : renderPolygonOptions(polygons, city);
+    if (fixedFranchiseeId) polygonSelect.value = '';
     polygonSelect.disabled = polygons.length === 0;
   }
   const markerEntries = new Map();
@@ -214,6 +232,7 @@
     const params = new URLSearchParams({ state, priority });
     if (city) params.set('city', city);
     if (polygon) params.set('polygon', polygon);
+    else if (fixedFranchiseeId) params.set('scope', 'franchise');
     let data;
     try { data = await apiJson(`/api/polygon-stats/public-map?${params.toString()}`, { timeout: 180000, signal }); }
     catch (error) { if (sequence !== requestSequence || error.name === 'AbortError') return; throw error; }
