@@ -77,7 +77,11 @@ function confirmAction(text){
 function renderPlacementSurvey(row) {
   const survey = row.formListsSnapshot?.placementSurvey;
   if (!Array.isArray(survey?.responses) || !survey.responses.length) return '';
-  return `<details class="adm-placement-survey"><summary>Оценка размещения</summary><dl>${survey.responses.map(answer => `<dt>${esc(answer.label)}</dt><dd>${esc(answer.answerLabel)}</dd>`).join('')}</dl></details>`;
+  const photos = survey.photos || {};
+  const photoLinks = [['entrance', 'Фото 1: от входа'], ['station', 'Фото 2: наша станция'], ['competitor', 'Фото 3: конкурент']]
+    .filter(([key]) => typeof photos[key] === 'string' && /^\/uploads\/report-form\/[^/]+$/.test(photos[key]))
+    .map(([key, label]) => `<a href="#" class="photo-link" data-photo="${encodeURIComponent(photos[key])}">${label}</a>`).join(' · ');
+  return `<details class="adm-placement-survey"><summary>Оценка размещения</summary><dl>${survey.responses.map(answer => `<dt>${esc(answer.label)}</dt><dd>${esc(answer.answerLabel)}</dd>`).join('')}</dl>${photoLinks ? `<div class="adm-photos">${photoLinks}</div>` : ''}${photos.competitorInStationPhoto === true ? '<p>Конкурент виден на фото 2</p>' : ''}</details>`;
 }
 function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]))}
 

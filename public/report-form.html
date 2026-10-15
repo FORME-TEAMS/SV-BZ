@@ -93,6 +93,29 @@
                 <span><b id="placementSurveyTitle">Оценка размещения станции</b><small>Выберите по одному ответу на каждый из пяти вопросов</small></span>
             </header>
             <div id="placementSurveyQuestions" class="rf-survey"></div>
+            <div id="surveyPhotoSection" class="rf-survey-photos" aria-labelledby="surveyPhotoTitle">
+                <h3 id="surveyPhotoTitle">Станция в помещении: до 3 фото</h3>
+                <p class="rf-survey-photo-rules">Общие правила: без зума, не через стекло. Фото 1 и 2 обязательны. Эти снимки прикрепляются отдельно от основных фото обращения.</p>
+                <div class="rf-survey-photo-card">
+                    <label for="surveyEntrancePhoto"><b>Фото 1. Что видит гость, когда входит *</b></label>
+                    <p id="surveyEntranceHelp">Встань сразу за входной дверью и смотри туда, куда идут гости: в зал, к кассе или ресепшену. Включи широкоугольную камеру 0,5×, держи телефон горизонтально. Не поворачивайся к нашей станции, снимай по направлению движения людей. Если станцию не видно, всё равно снимай как есть.</p>
+                    <input id="surveyEntrancePhoto" type="file" accept="image/*,.heic,.heif" aria-describedby="surveyEntranceHelp" disabled>
+                    <div id="surveyEntrancePreview" class="rf-photo-preview-list" aria-live="polite"></div>
+                </div>
+                <div class="rf-survey-photo-card">
+                    <label for="surveyStationPhoto"><b>Фото 2. Наша станция *</b></label>
+                    <p id="surveyStationHelp">Отойди от станции на 5–6 шагов и сфотографируй обычной камерой 1×. Станция должна быть видна целиком вместе с тем, что вокруг: где она стоит и рядом с чем.</p>
+                    <input id="surveyStationPhoto" type="file" accept="image/*,.heic,.heif" aria-describedby="surveyStationHelp" disabled>
+                    <div id="surveyStationPreview" class="rf-photo-preview-list" aria-live="polite"></div>
+                </div>
+                <div id="surveyCompetitorSection" class="rf-survey-photo-card" hidden>
+                    <label for="surveyCompetitorPhoto"><b>Фото 3. Станция конкурента</b></label>
+                    <p id="surveyCompetitorHelp">Снимай, только если в заведении есть станция конкурента и она не попала на фото 2. Отойди на 5–6 шагов и сфотографируй обычной камерой 1×.</p>
+                    <label class="rf-survey-choice"><input id="surveyCompetitorInStationPhoto" type="checkbox" disabled><span>Станция конкурента уже попала на фото 2</span></label>
+                    <input id="surveyCompetitorPhoto" type="file" accept="image/*,.heic,.heif" aria-describedby="surveyCompetitorHelp" disabled>
+                    <div id="surveyCompetitorPreview" class="rf-photo-preview-list" aria-live="polite"></div>
+                </div>
+            </div>
         </section>
 
         <button class="rf-submit app-mobile-action" type="submit">✈️ Отправить обращение</button>

@@ -116,7 +116,7 @@ test('form blocks double taps across duplicate check and upload, then unlocks wi
   let finishDuplicate, finishUpload, sends = 0;
   const button = { disabled: false }, photo = { name: 'original.jpg' };
   const context = {
-    console, placementSurveyQuestions: [], validatePlacementSurvey: () => ({ valid: true, answers: {} }), reportSubmitting: false, selectedReportPhotos: [photo],
+    console, placementSurveyQuestions: [], validatePlacementSurvey: () => ({ valid: true, answers: {} }), validateSurveyPhotoSelection: () => true, surveyPhotosToUpload: () => [], competitorAlreadyPictured: () => false, reportSubmitting: false, selectedReportPhotos: [photo],
     rf: { querySelector: () => button },
     fioSelect: { value: 'Иван' }, citySelect: { value: 'Москва' }, category: { value: 'NRP' },
     document: { querySelector: () => ({ value: 'Да' }) }, comment: { value: '' },

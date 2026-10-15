@@ -30,7 +30,7 @@
     "test:report-photos": "node --test tests/reportPhotoService.test.js",
     "test:vending-fields": "node --test tests/vendingExtendedFields.test.js",
     "test:report-form-performance": "node --test tests/reportFormPerformance.test.js",
-    "test:report-form-survey": "node --test tests/reportFormSurvey.test.js",
+    "test:report-form-survey": "node --test tests/reportFormSurvey.test.js tests/reportFormSurveyPhotos.test.js",
     "test:vending-upload-cache": "node --test tests/vendingUploadCache.test.js",
     "test:schedule-recovery": "node --test tests/scheduleRecovery.test.js"
   }

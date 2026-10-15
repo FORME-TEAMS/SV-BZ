@@ -45,4 +45,19 @@ function readPlacementSurvey(raw, version) {
   });
   return { version: PLACEMENT_SURVEY.version, responses };
 }
-module.exports = { PLACEMENT_SURVEY, readPlacementSurvey };
+const SURVEY_PHOTO_FIELDS = { entrance: 'surveyEntrancePhoto', station: 'surveyStationPhoto', competitor: 'surveyCompetitorPhoto' };
+function validateSurveyPhotos(survey, files = [], competitorInStationPhoto = false) {
+  const grouped = Object.fromEntries(Object.entries(SURVEY_PHOTO_FIELDS).map(([key, field]) => [key, files.filter(file => file.fieldname === field)]));
+  const invalid = message => { const error = new Error(message); error.status = 400; throw error; };
+  if (!survey) {
+    if (Object.values(grouped).some(group => group.length) || competitorInStationPhoto) invalid('Ответьте на вопросы об оценке размещения перед загрузкой фото опроса.');
+    return null;
+  }
+  for (const key of ['entrance', 'station']) if (grouped[key].length !== 1) invalid(`Прикрепите фото ${key === 'entrance' ? '1: что видит гость от входа' : '2: наша станция'}.`);
+  const hasCompetitor = survey.responses.find(answer => answer.id === 'competition')?.answerId !== 'none';
+  if (!hasCompetitor && (grouped.competitor.length || competitorInStationPhoto)) invalid('Фото конкурента можно прикрепить только при ответе о наличии конкурента.');
+  if (hasCompetitor && !competitorInStationPhoto && grouped.competitor.length !== 1) invalid('Прикрепите фото 3: станция конкурента, или отметьте, что она уже видна на фото 2.');
+  if (grouped.competitor.length > 1) invalid('Можно прикрепить только одно фото конкурента.');
+  return { files: Object.fromEntries(Object.entries(grouped).map(([key, group]) => [key, group[0]])), competitorInStationPhoto: hasCompetitor && competitorInStationPhoto };
+}
+module.exports = { PLACEMENT_SURVEY, readPlacementSurvey, SURVEY_PHOTO_FIELDS, validateSurveyPhotos };

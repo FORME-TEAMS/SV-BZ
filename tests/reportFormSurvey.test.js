@@ -57,6 +57,10 @@ test('survey config, multipart submission, admin API and CSV preserve every answ
     const form = new FormData();
     for (const [key, value] of Object.entries({ city: 'Москва', fio: 'Иван', machineNumber: '77', category: 'NRP', online: 'Да' })) form.append(key, value);
     if (selected !== undefined) { form.append('surveyAnswers', JSON.stringify(selected)); form.append('surveyVersion', version); }
+    if (selected !== undefined) {
+      const image = await require('sharp')({ create: { width: 16, height: 16, channels: 3, background: '#456789' } }).png().toBuffer();
+      for (const name of ['surveyEntrancePhoto', 'surveyStationPhoto']) form.append(name, new Blob([image], { type: 'image/png' }), name + '.png');
+    }
     return fetch(base + '/api/public/report-form/submit', { method: 'POST', body: form });
   }
   let response = await submit(answers);
@@ -109,7 +113,7 @@ test('new form renders native radio groups, validates missing choices and restor
   const context = {
     placementSurveyQuestions: [], setMessage: text => { message = text; }, saveDraft() {}, updateProgress() {},
     document: {
-      getElementById: id => id === 'placementSurveyQuestions' ? container : section,
+      getElementById: id => id === 'placementSurveyQuestions' ? container : id === 'placementSurveySection' ? section : null,
       createElement: tag => new Element(tag),
       querySelectorAll: find, querySelector: selector => find(selector)[0]
     }

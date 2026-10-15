@@ -1,4 +1,4 @@
-const { PLACEMENT_SURVEY, readPlacementSurvey } = require('../services/reportFormSurvey');
+const { PLACEMENT_SURVEY, readPlacementSurvey, SURVEY_PHOTO_FIELDS, validateSurveyPhotos } = require('../services/reportFormSurvey');
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
@@ -388,7 +388,7 @@ function reportPhotoExtension(file = {}) {
 
 const upload = multer({
   storage: multer.diskStorage({ destination: (_r,_f,cb)=>cb(null,uploadsDir), filename: (_r,f,cb)=>cb(null, `${Date.now()}_${Math.random().toString(36).slice(2)}${reportPhotoExtension(f)}`) }),
-  limits: { fileSize: MAX_REPORT_PHOTO_SIZE, files: MAX_REPORT_PHOTOS },
+  limits: { fileSize: MAX_REPORT_PHOTO_SIZE, files: MAX_REPORT_PHOTOS + 3 },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase();
     const mime = String(file.mimetype || '').toLowerCase();
@@ -550,7 +550,8 @@ router.get('/public/report-form/config', async (_req,res)=>{
   }
 });
 router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=>{
-  upload.array('photos',5)(req,res,(err)=>{
+  upload.fields([{ name: 'photos', maxCount: MAX_REPORT_PHOTOS }, ...Object.values(SURVEY_PHOTO_FIELDS).map(name => ({ name, maxCount: 1 }))])(req,res,(err)=>{
+    req.files = Object.values(req.files || {}).flat();
     if (err) {
       cleanupUploadedFiles(req.files || []);
       return res.status(400).json({ error: err.message || 'Ошибка загрузки файлов' });
@@ -575,13 +576,15 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   const offlineReasonOptions = config.offlineReasonOptions || DEFAULT_OFFLINE_REASON_OPTIONS;
   const offlineReasonValue = normalizeOfflineReason(body.offlineReason, offlineReasonOptions);
   const normalizedCity = normalizeReportFormCity(selectedCity);
-  let photos = (req.files || []).map(f => `/uploads/report-form/${path.basename(f.path)}`);
+  const mainPhotos = () => (req.files || []).filter(f => f.fieldname === 'photos');
+  let photos = mainPhotos().map(f => `/uploads/report-form/${path.basename(f.path)}`);
   if (!selectedCity || !selectedFio || !machineNumberValue || !categoryValue || !onlineValue) {
     cleanupUploadedFiles(req.files || []);
     await auditPublicSubmit(req, 'validation_error', { reason: 'required_fields', city: normalizedCity });
     return res.status(400).json({ error:'Заполните обязательные поля' });
   }
   if (categoryRule.photoRequired !== false && !photos.length) {
+    cleanupUploadedFiles(req.files || []);
     await auditPublicSubmit(req, 'validation_error', { reason: 'missing_photo', city: normalizedCity });
     return res.status(400).json({ error:'Минимум 1 фото обязательно' });
   }
@@ -613,8 +616,13 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
     await auditPublicSubmit(req, 'validation_error', { reason: 'invalid_category', city: normalizedCity, category: categoryValue });
     return res.status(400).json({ error:'Некорректная категория' });
   }
-  let placementSurvey;
-  try { placementSurvey = readPlacementSurvey(body.surveyAnswers, body.surveyVersion); }
+  let placementSurvey, surveyPhotos;
+  try {
+    placementSurvey = readPlacementSurvey(body.surveyAnswers, body.surveyVersion);
+    const included = body.surveyCompetitorInStationPhoto;
+    if (included !== undefined && !['true', 'false'].includes(included)) throw new Error('Некорректная отметка о фото конкурента.');
+    surveyPhotos = validateSurveyPhotos(placementSurvey, req.files || [], included === 'true');
+  }
   catch (error) {
     cleanupUploadedFiles(req.files || []);
     return res.status(400).json({ error: error.message });
@@ -640,7 +648,11 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   let submissionId = null;
   try {
     await compressReportPhotos(req.files || []);
-    photos = (req.files || []).map(f => `/uploads/report-form/${path.basename(f.path)}`);
+    photos = mainPhotos().map(f => `/uploads/report-form/${path.basename(f.path)}`);
+    if (surveyPhotos) placementSurvey.photos = {
+      ...Object.fromEntries(Object.entries(surveyPhotos.files).filter(([, file]) => file).map(([key, file]) => [key, `/uploads/report-form/${path.basename(file.path)}`])),
+      competitorInStationPhoto: surveyPhotos.competitorInStationPhoto
+    };
     if (await reportFormDb.isReady()) {
       submissionId = await reportFormDb.insertSubmission({ city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, createdAt, status: 'new' });
     } else {
@@ -835,7 +847,7 @@ router.get('/report-form/export.csv', async (req,res)=>{
   const appliedCityDirectory = Array.isArray(config.cityDirectory) ? config.cityDirectory.map((city) => city.name).join(' | ') : '';
   await logAudit({ entityType: 'report_form_submission', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { includeDeleted: filters.includeDeleted, status: filters.status, city: filters.city, cityScope: cityMeta.cityScope, cityScopeLabel: cityMeta.cityScopeLabel, cityStats, cityValueDiagnostics, category: filters.category, from: filters.from, to: filters.to, q: filters.q, count: rows.length } });
   const csv = buildCsv(
-    ['date','status','assignee','admin_note','status_history','city','applied_city_scope','applied_city_filter','visible_city_counts','missing_city_rows','unknown_city_rows','unknown_fio_cities','applied_city_directory','fio','machine_number','category','online','description','photos','fio_options_snapshot','city_options_snapshot','category_options_snapshot', ...PLACEMENT_SURVEY.questions.map(question => 'survey_' + question.id)],
+    ['date','status','assignee','admin_note','status_history','city','applied_city_scope','applied_city_filter','visible_city_counts','missing_city_rows','unknown_city_rows','unknown_fio_cities','applied_city_directory','fio','machine_number','category','online','description','photos','fio_options_snapshot','city_options_snapshot','category_options_snapshot', ...PLACEMENT_SURVEY.questions.map(question => 'survey_' + question.id), 'survey_photo_entrance', 'survey_photo_station', 'survey_photo_competitor', 'survey_competitor_in_station_photo'],
     rows.map(r=>[
       r.createdAt,
       statusLabel(r.status),
@@ -860,6 +872,8 @@ router.get('/report-form/export.csv', async (req,res)=>{
       ((r.formListsSnapshot||{}).cityOptions||[]).join(' | '),
       ((r.formListsSnapshot||{}).categoryOptions||[]).join(' | '),
       ...PLACEMENT_SURVEY.questions.map(question => r.formListsSnapshot?.placementSurvey?.responses?.find(answer => answer.id === question.id)?.answerLabel || ''),
+      ...['entrance', 'station', 'competitor'].map(key => r.formListsSnapshot?.placementSurvey?.photos?.[key] || ''),
+      r.formListsSnapshot?.placementSurvey?.photos?.competitorInStationPhoto === true ? 'Да' : '',
     ])
   );
   res.setHeader('Content-Type','text/csv; charset=utf-8');

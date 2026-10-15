@@ -300,7 +300,7 @@ function renderPlacementSurvey(survey) {
             label.className = 'rf-survey-choice';
             const input = document.createElement('input');
             input.type = 'radio'; input.name = `survey_${question.id}`; input.value = option.id; input.required = true;
-            input.addEventListener('change', () => { saveDraft(); updateProgress(); });
+            input.addEventListener('change', () => { updateSurveyPhotoRequirements(); saveDraft(); updateProgress(); });
             const text = document.createElement('span'); text.textContent = option.label;
             label.append(input, text); field.appendChild(label);
         });
@@ -308,6 +308,7 @@ function renderPlacementSurvey(survey) {
     });
     restorePlacementSurvey(previous);
     section.classList.toggle('is-hidden', !placementSurveyQuestions.length);
+    updateSurveyPhotoRequirements();
 }
 function validatePlacementSurvey() {
     const answers = placementSurveyAnswers();
@@ -319,6 +320,87 @@ function validatePlacementSurvey() {
         setMessage(`✗ Выберите ответ: ${missing.label}`, 'error');
     }
     return { valid: !missing, answers };
+}
+
+const surveyPhotoSlots = [
+    { key: 'entrance', field: 'surveyEntrancePhoto', preview: 'surveyEntrancePreview', label: 'Фото 1. Что видит гость, когда входит' },
+    { key: 'station', field: 'surveyStationPhoto', preview: 'surveyStationPreview', label: 'Фото 2. Наша станция' },
+    { key: 'competitor', field: 'surveyCompetitorPhoto', preview: 'surveyCompetitorPreview', label: 'Фото 3. Станция конкурента' }
+];
+const selectedSurveyPhotos = {};
+const surveyPreviewUrls = {};
+function surveyHasCompetitor() {
+    return ['better', 'equal', 'worse'].includes(placementSurveyAnswers().competition);
+}
+function competitorAlreadyPictured() {
+    return surveyHasCompetitor() && Boolean(document.getElementById('surveyCompetitorInStationPhoto')?.checked);
+}
+function renderSurveyPhoto(slot) {
+    const container = document.getElementById(slot.preview);
+    if (surveyPreviewUrls[slot.key]) { URL.revokeObjectURL(surveyPreviewUrls[slot.key]); delete surveyPreviewUrls[slot.key]; }
+    if (!container) return;
+    container.replaceChildren();
+    const file = selectedSurveyPhotos[slot.key];
+    if (!file) return;
+    const card = document.createElement('div'); card.className = 'rf-photo-preview';
+    const caption = document.createElement('span'); caption.textContent = file.name || slot.label;
+    if (file.type?.startsWith('image/') && !REPORT_IPHONE_PHOTO_EXTENSIONS.includes(fileExtension(file.name))) {
+        const img = document.createElement('img'); img.alt = slot.label;
+        surveyPreviewUrls[slot.key] = URL.createObjectURL(file); img.src = surveyPreviewUrls[slot.key]; card.appendChild(img);
+    }
+    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'rf-photo-remove'; remove.textContent = '×';
+    remove.setAttribute('aria-label', `Удалить: ${slot.label}`);
+    remove.addEventListener('click', () => { clearSurveyPhoto(slot); updateProgress(); });
+    card.append(caption, remove); container.appendChild(card);
+}
+function clearSurveyPhoto(slot) {
+    delete selectedSurveyPhotos[slot.key];
+    const input = document.getElementById(slot.field); if (input) input.value = '';
+    renderSurveyPhoto(slot);
+}
+function resetSurveyPhotos() {
+    surveyPhotoSlots.forEach(clearSurveyPhoto);
+    const checkbox = document.getElementById('surveyCompetitorInStationPhoto'); if (checkbox) checkbox.checked = false;
+    updateSurveyPhotoRequirements();
+}
+function updateSurveyPhotoRequirements() {
+    const active = placementSurveyQuestions.length > 0;
+    const hasCompetitor = active && surveyHasCompetitor();
+    const section = document.getElementById('surveyCompetitorSection'); if (section) section.hidden = !hasCompetitor;
+    const checkbox = document.getElementById('surveyCompetitorInStationPhoto');
+    if (checkbox) { checkbox.disabled = !hasCompetitor; if (!hasCompetitor) checkbox.checked = false; }
+    const thirdRequired = hasCompetitor && !competitorAlreadyPictured();
+    surveyPhotoSlots.forEach(slot => {
+        const input = document.getElementById(slot.field); if (!input) return;
+        input.disabled = !active || (slot.key === 'competitor' && !thirdRequired);
+        input.required = active && (slot.key !== 'competitor' || thirdRequired);
+        if (slot.key === 'competitor' && !thirdRequired && selectedSurveyPhotos.competitor) clearSurveyPhoto(slot);
+    });
+}
+function surveyPhotosToUpload() {
+    if (!placementSurveyQuestions.length) return [];
+    return surveyPhotoSlots.filter(slot => slot.key !== 'competitor' || (surveyHasCompetitor() && !competitorAlreadyPictured()))
+        .map(slot => ({ ...slot, file: selectedSurveyPhotos[slot.key] }));
+}
+function validateSurveyPhotoSelection() {
+    for (const slot of surveyPhotosToUpload()) {
+        const result = slot.file ? validatePhotos([slot.file]) : { valid: false, message: `✗ Прикрепите: ${slot.label}` };
+        if (!result.valid) {
+            const input = document.getElementById(slot.field); input?.focus(); input?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+            setMessage(result.message, 'error'); return false;
+        }
+    }
+    return true;
+}
+function bindSurveyPhotoInputs() {
+    surveyPhotoSlots.forEach(slot => document.getElementById(slot.field)?.addEventListener('change', event => {
+        const file = event.target.files?.[0];
+        if (!file) { clearSurveyPhoto(slot); updateProgress(); return; }
+        const result = validatePhotos([file]);
+        if (!result.valid) { clearSurveyPhoto(slot); setMessage(result.message, 'error'); updateProgress(); return; }
+        selectedSurveyPhotos[slot.key] = file; renderSurveyPhoto(slot); updateProgress();
+    }));
+    document.getElementById('surveyCompetitorInStationPhoto')?.addEventListener('change', () => { updateSurveyPhotoRequirements(); updateProgress(); saveDraft(); });
 }
 
 function setListsReady(configData) {
@@ -439,7 +521,8 @@ function updateProgress() {
         ...(currentCategoryRule().photoRequired !== false ? [selectedReportPhotos.length ? 'photos' : ''] : []),
         ...(isOfflineReasonRequired() ? [offlineReason?.value] : []),
         ...(currentCategoryRule().commentRequiredWhenNegative && currentOnlineValue() === currentCategoryRule().negativeAnswer ? [comment?.value] : []),
-        ...Object.values(placementSurveyAnswers())
+        ...Object.values(placementSurveyAnswers()),
+        ...surveyPhotosToUpload().map(slot => slot.file ? slot.field : '')
     ];
     const total = values.length;
     const displayFilled = values.filter(value => String(value || '').trim()).length;
@@ -585,7 +668,7 @@ function showToast(text){
 
 
 function draftPayload() {
-    return { city: citySelect?.value || '', fio: fioSelect?.value || '', machineNumber: machine?.value || '', category: category?.value || '', online: currentOnlineValue(), offlineReason: offlineReason?.value || '', comment: comment?.value || '', surveyAnswers: placementSurveyAnswers() };
+    return { city: citySelect?.value || '', fio: fioSelect?.value || '', machineNumber: machine?.value || '', category: category?.value || '', online: currentOnlineValue(), offlineReason: offlineReason?.value || '', comment: comment?.value || '', surveyAnswers: placementSurveyAnswers(), surveyCompetitorInStationPhoto: competitorAlreadyPictured() };
 }
 
 function saveDraft() {
@@ -611,6 +694,7 @@ function clearRestoredDraftForm() {
     clearDraft();
     hideDraftNotice();
     rf?.reset();
+    resetSurveyPhotos();
     selectedReportPhotos = [];
     renderSelectedPhotos();
     renderMachineNumberHint();
@@ -641,6 +725,9 @@ function restoreDraftOnce() {
     if (draft.offlineReason && [...offlineReason.options].some((option) => option.value === draft.offlineReason)) offlineReason.value = draft.offlineReason;
     if (draft.comment) comment.value = draft.comment;
     restorePlacementSurvey(draft.surveyAnswers || {});
+    const competitorCheckbox = document.getElementById('surveyCompetitorInStationPhoto');
+    if (competitorCheckbox) competitorCheckbox.checked = draft.surveyCompetitorInStationPhoto === true;
+    updateSurveyPhotoRequirements();
     updateCommentCounter();
     updateProgress();
     showDraftNotice();
@@ -849,6 +936,9 @@ async function submitReportForm(e) {
 
     const survey = validatePlacementSurvey();
     if (!survey.valid) return;
+    if (!validateSurveyPhotoSelection()) return;
+    const surveyFiles = surveyPhotosToUpload();
+    const surveyCompetitorIncluded = competitorAlreadyPictured();
     reportSubmitting = true;
     const submitButton = rf.querySelector('[type="submit"]');
     if (submitButton) submitButton.disabled = true;
@@ -856,7 +946,8 @@ async function submitReportForm(e) {
     try {
         setMessage('⏳ Проверяем заявку...', 'loading');
         if (!(await checkDuplicatesBeforeSubmit(selectedCity, machineNumber, categoryValue))) return;
-        const uploadFiles = await ReportFormApi.preparePhotos(files, (done, total) => setMessage(`⏳ Подготавливаем фото: ${done} из ${total}`, 'loading'));
+        const preparedFiles = await ReportFormApi.preparePhotos([...files, ...surveyFiles.map(slot => slot.file)], (done, total) => setMessage(`⏳ Подготавливаем фото: ${done} из ${total}`, 'loading'));
+        const uploadFiles = preparedFiles.slice(0, files.length);
         const formData = new FormData();
         formData.append('city', selectedCity);
         formData.append('fio', selectedFio);
@@ -868,6 +959,8 @@ async function submitReportForm(e) {
         if (placementSurveyQuestions.length) {
             formData.append('surveyVersion', '1');
             formData.append('surveyAnswers', JSON.stringify(survey.answers));
+            formData.append('surveyCompetitorInStationPhoto', String(surveyCompetitorIncluded));
+            surveyFiles.forEach((slot, index) => formData.append(slot.field, preparedFiles[files.length + index]));
         }
 
         for (const file of uploadFiles) {
@@ -888,6 +981,7 @@ async function submitReportForm(e) {
             clearDraft();
             hideDraftNotice();
             rf.reset();
+            resetSurveyPhotos();
             selectedReportPhotos = [];
             photos.value = '';
             renderSelectedPhotos();
@@ -907,6 +1001,7 @@ async function submitReportForm(e) {
 }
 
 rf.addEventListener('submit', submitReportForm);
+bindSurveyPhotoInputs();
 category?.addEventListener('change', () => { resetDuplicateOverride(); updateVoblerMode(); renderCategoryHint(); saveDraft(); });
 comment?.addEventListener('input', () => { updateCommentCounter(); updateVoblerMode(); saveDraft(); });
 machine?.addEventListener('input', () => { resetDuplicateOverride(); hideDuplicateWarning(); renderMachineNumberHint(); updateProgress(); saveDraft(); lookupMachineDebounced(); });
