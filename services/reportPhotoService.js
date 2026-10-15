@@ -67,11 +67,48 @@ async function compressReportPhoto(file) {
   }
 }
 
-async function compressReportPhotos(files = []) {
-  const results = [];
-  // Process serially to bound memory usage for five large phone photographs.
-  for (const file of files) results.push(await compressReportPhoto(file));
-  return results;
+function photoConcurrency(value = process.env.REPORT_PHOTO_CONCURRENCY) {
+  // Explicit opt-in, capped at two. Unknown values keep the safe serial mode.
+  return String(value || '').trim() === '2' ? 2 : 1;
 }
 
-module.exports = { compressReportPhoto, compressReportPhotos, MAX_PHOTO_EDGE, WEBP_QUALITY };
+function createReportPhotoProcessor({ concurrency = 1, processPhoto = compressReportPhoto } = {}) {
+  const limit = photoConcurrency(concurrency);
+  const waiting = [];
+  let active = 0;
+  async function run(task) {
+    if (active >= limit) await new Promise(resolve => waiting.push(resolve));
+    else active++;
+    try { return await task(); }
+    finally {
+      const next = waiting.shift();
+      if (next) next(); else active--;
+    }
+  }
+  return async function processPhotos(files = []) {
+    const results = new Array(files.length);
+    let index = 0, failure;
+    async function worker() {
+      while (!failure && index < files.length) {
+        const current = index++;
+        await run(async () => {
+          if (failure) return;
+          try { results[current] = await processPhoto(files[current]); }
+          catch (error) { failure = failure || error; }
+        });
+      }
+    }
+    // Wait for all started conversions even on error. The route can then safely
+    // clean originals/outputs without racing a conversion that is still writing.
+    await Promise.all(Array.from({ length: Math.min(limit, files.length) }, worker));
+    if (failure) throw failure;
+    return results;
+  };
+}
+
+const REPORT_PHOTO_CONCURRENCY = photoConcurrency();
+// One shared limiter for all report requests in this process, not two per user.
+const compressReportPhotos = createReportPhotoProcessor({ concurrency: REPORT_PHOTO_CONCURRENCY });
+
+module.exports = { compressReportPhoto, compressReportPhotos, createReportPhotoProcessor, photoConcurrency,
+  REPORT_PHOTO_CONCURRENCY, MAX_PHOTO_EDGE, WEBP_QUALITY };

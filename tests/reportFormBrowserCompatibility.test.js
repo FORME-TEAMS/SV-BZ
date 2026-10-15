@@ -11,7 +11,7 @@ const root = path.join(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, 'public', name), 'utf8');
 
 function browserProfile() {
-  const nodes = new Map(), requests = [], globalListeners = {};
+  const nodes = new Map(), requests = [], globalListeners = {}, timers = new Set();
   const collection = items => Object.assign({ length: items.length }, items);
   class Element {
     constructor(tag = 'div') {
@@ -20,7 +20,7 @@ function browserProfile() {
       this.classList = { add: (...values) => values.forEach(v => names.add(v)), remove: (...values) => values.forEach(v => names.delete(v)), contains: value => names.has(value),
         toggle(value, force) { const enabled = force === undefined ? !names.has(value) : !!force; enabled ? names.add(value) : names.delete(value); return enabled; } };
       Object.defineProperty(this, 'className', { get: () => [...names].join(' '), set: value => { names.clear(); String(value).split(/\s+/).filter(Boolean).forEach(v => names.add(v)); } });
-      this.files = collection([]); this.style = { setProperty() {} };
+      this.files = collection([]); this.style = { setProperty() {} }; this.dataset = {};
     }
     get firstChild() { return this.children[0] || null; }
     appendChild(child) { child.parentElement = this; this.children.push(child); return child; }
@@ -69,7 +69,8 @@ function browserProfile() {
     File: undefined, fetch: undefined, AbortController: undefined,
     URL: { createObjectURL() { throw new Error('preview blocked'); }, revokeObjectURL() {} },
     localStorage: { getItem() { throw new Error('storage denied'); }, setItem() { throw new Error('storage denied'); }, removeItem() { throw new Error('storage denied'); } },
-    setTimeout(callback, delay) { const timer = setTimeout(callback, delay); timer.unref(); return timer; }, clearTimeout,
+    setTimeout(callback, delay) { const timer = setTimeout(() => { timers.delete(timer); callback(); }, delay); timers.add(timer); timer.unref(); return timer; },
+    clearTimeout(timer) { timers.delete(timer); clearTimeout(timer); },
     document: { getElementById: id => nodes.get(id), createElement: tag => new Element(tag), createTextNode: value => ({ nodeType: 3, textContent: value, children: [] }),
       querySelectorAll: find, querySelector: selector => find(selector)[0], documentElement: new Element('html') },
     addEventListener(name, callback) { globalListeners[name] = callback; }
@@ -79,11 +80,12 @@ function browserProfile() {
   vm.runInContext('Object.entries=undefined;Object.fromEntries=undefined;Promise.prototype.finally=undefined;', context);
   const scripts = ['report-form-compat.js', 'apiClient.js', 'report-form-api.js', 'report-form.js'];
   scripts.forEach(name => vm.runInContext(read(name), context, { filename: name }));
-  return { context, nodes, requests, find, collection, submitButton, globalListeners, flush: () => new Promise(resolve => setImmediate(resolve)) };
+  return { context, nodes, requests, find, collection, submitButton, globalListeners, flush: () => new Promise(resolve => setImmediate(resolve)),
+    dispose() { timers.forEach(clearTimeout); timers.clear(); } };
 }
 
-test('whole form starts and submits with XHR, old DOM methods, non-iterable FileList, denied storage and blocked previews', async () => {
-  const browser = browserProfile(); await browser.flush();
+test('whole form starts and submits with XHR, old DOM methods, non-iterable FileList, denied storage and blocked previews', async t => {
+  const browser = browserProfile(); t.after(() => browser.dispose()); await browser.flush();
   const { nodes, context, requests } = browser;
   const warmCalls = [], originalPrewarm = context.ReportFormApi.prewarmPhotos;
   context.ReportFormApi.prewarmPhotos = files => { warmCalls.push(Array.from(files, file => file.name)); originalPrewarm(files); };
@@ -113,8 +115,8 @@ test('whole form starts and submits with XHR, old DOM methods, non-iterable File
   assert.match(nodes.get('msg').textContent, /77/); assert.equal(browser.submitButton.disabled, false);
 });
 
-test('unsupported startup errors show a message and all compatibility assets are public and versioned', () => {
-  const browser = browserProfile(); browser.context.ReportFormStarted = false;
+test('unsupported startup errors show a message and all compatibility assets are public and versioned', t => {
+  const browser = browserProfile(); t.after(() => browser.dispose()); browser.context.ReportFormStarted = false;
   browser.globalListeners.error({ filename: 'https://example.test/report-form.js?v=old' });
   assert.match(browser.nodes.get('msg').textContent, /Не удалось запустить форму/);
   const access = require('../config/accessRoutes'); assert.equal(access.isPublicPageAsset('/report-form-compat.js?v=20261015b'), true);

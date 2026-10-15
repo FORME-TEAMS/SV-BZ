@@ -96,7 +96,8 @@ test('public config, common-vending lookup and submission retain city names end 
     assert.equal(submission.city, 'Москва');
     assert.equal(inserted[0].city, 'Москва');
     assert.equal(inserted[0].formListsSnapshot.selectedCity, 'Москва');
-    assert.deepEqual(inserted[0].formListsSnapshot.cityOptions, ['Москва', 'Санкт-Петербург', 'Сочи']);
+    assert.equal(inserted[0].formListsSnapshot.schemaVersion, 2);
+    assert.equal(inserted[0].formListsSnapshot.cityOptions, undefined, 'global directory stays in config, not every submission');
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     process.chdir(previousCwd);

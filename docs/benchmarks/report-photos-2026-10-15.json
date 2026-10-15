@@ -1,0 +1,224 @@
+{
+  "node": "v24.19.0",
+  "platform": "linux",
+  "architecture": "x64",
+  "availableCpus": 9,
+  "sharp": "0.34.5",
+  "vips": "8.17.3",
+  "vipsConcurrency": 1,
+  "rounds": 2,
+  "results": [
+    {
+      "name": "8 JPEG 12 MP",
+      "inputBytesPerPhoto": 5855110,
+      "modes": [
+        {
+          "concurrency": 1,
+          "medianMs": 5411,
+          "maxRssMiB": 209,
+          "medianBaselineMaxRssMiB": 49
+        },
+        {
+          "concurrency": 2,
+          "medianMs": 2898,
+          "maxRssMiB": 285,
+          "medianBaselineMaxRssMiB": 49
+        }
+      ],
+      "identicalOutput": true,
+      "samples": [
+        {
+          "concurrency": 1,
+          "durationMs": 5382.3736579999995,
+          "baselineMaxRssMiB": 49.1015625,
+          "peakRssMiB": 201.30078125,
+          "outputBytes": 5655296,
+          "digest": "6ab79af9a8c340be585798c75c790ab8ad6da37d98819ba3639e13230fcbeeff"
+        },
+        {
+          "concurrency": 2,
+          "durationMs": 2818.149777,
+          "baselineMaxRssMiB": 49.29296875,
+          "peakRssMiB": 284.953125,
+          "outputBytes": 5655296,
+          "digest": "6ab79af9a8c340be585798c75c790ab8ad6da37d98819ba3639e13230fcbeeff"
+        },
+        {
+          "concurrency": 2,
+          "durationMs": 2978.7788299999997,
+          "baselineMaxRssMiB": 49.19140625,
+          "peakRssMiB": 263.0390625,
+          "outputBytes": 5655296,
+          "digest": "6ab79af9a8c340be585798c75c790ab8ad6da37d98819ba3639e13230fcbeeff"
+        },
+        {
+          "concurrency": 1,
+          "durationMs": 5440.353853,
+          "baselineMaxRssMiB": 49.1796875,
+          "peakRssMiB": 209.03515625,
+          "outputBytes": 5655296,
+          "digest": "6ab79af9a8c340be585798c75c790ab8ad6da37d98819ba3639e13230fcbeeff"
+        }
+      ]
+    },
+    {
+      "name": "8 JPEG 24 MP",
+      "inputBytesPerPhoto": 11666805,
+      "modes": [
+        {
+          "concurrency": 1,
+          "medianMs": 5318,
+          "maxRssMiB": 282,
+          "medianBaselineMaxRssMiB": 49
+        },
+        {
+          "concurrency": 2,
+          "medianMs": 2883,
+          "maxRssMiB": 352,
+          "medianBaselineMaxRssMiB": 49
+        }
+      ],
+      "identicalOutput": true,
+      "samples": [
+        {
+          "concurrency": 1,
+          "durationMs": 5382.170843,
+          "baselineMaxRssMiB": 49.2265625,
+          "peakRssMiB": 281.50390625,
+          "outputBytes": 4302640,
+          "digest": "5c4569f40234720abe93a0ee44ca1fd4b05300641d26a58fe7ca0b53a292dc3d"
+        },
+        {
+          "concurrency": 2,
+          "durationMs": 2941.6460420000003,
+          "baselineMaxRssMiB": 49.5,
+          "peakRssMiB": 351.70703125,
+          "outputBytes": 4302640,
+          "digest": "5c4569f40234720abe93a0ee44ca1fd4b05300641d26a58fe7ca0b53a292dc3d"
+        },
+        {
+          "concurrency": 2,
+          "durationMs": 2824.927482,
+          "baselineMaxRssMiB": 48.99609375,
+          "peakRssMiB": 341.27734375,
+          "outputBytes": 4302640,
+          "digest": "5c4569f40234720abe93a0ee44ca1fd4b05300641d26a58fe7ca0b53a292dc3d"
+        },
+        {
+          "concurrency": 1,
+          "durationMs": 5253.1897770000005,
+          "baselineMaxRssMiB": 48.51953125,
+          "peakRssMiB": 281.31640625,
+          "outputBytes": 4302640,
+          "digest": "5c4569f40234720abe93a0ee44ca1fd4b05300641d26a58fe7ca0b53a292dc3d"
+        }
+      ]
+    },
+    {
+      "name": "8 prepared WebP",
+      "inputBytesPerPhoto": 1044008,
+      "modes": [
+        {
+          "concurrency": 1,
+          "medianMs": 6,
+          "maxRssMiB": 51,
+          "medianBaselineMaxRssMiB": 49
+        },
+        {
+          "concurrency": 2,
+          "medianMs": 11,
+          "maxRssMiB": 69,
+          "medianBaselineMaxRssMiB": 49
+        }
+      ],
+      "identicalOutput": true,
+      "samples": [
+        {
+          "concurrency": 1,
+          "durationMs": 6.057444000000004,
+          "baselineMaxRssMiB": 49.21875,
+          "peakRssMiB": 50.40625,
+          "outputBytes": 8352064,
+          "digest": "39f75e5b2d0bcadde7fe27ee363c9419bbeb0a932e57d45aebbcbf98c127376e"
+        },
+        {
+          "concurrency": 2,
+          "durationMs": 11.089252000000002,
+          "baselineMaxRssMiB": 49.390625,
+          "peakRssMiB": 69.4609375,
+          "outputBytes": 8352064,
+          "digest": "39f75e5b2d0bcadde7fe27ee363c9419bbeb0a932e57d45aebbcbf98c127376e"
+        },
+        {
+          "concurrency": 2,
+          "durationMs": 11.456536,
+          "baselineMaxRssMiB": 49.09375,
+          "peakRssMiB": 69.16796875,
+          "outputBytes": 8352064,
+          "digest": "39f75e5b2d0bcadde7fe27ee363c9419bbeb0a932e57d45aebbcbf98c127376e"
+        },
+        {
+          "concurrency": 1,
+          "durationMs": 5.995925999999997,
+          "baselineMaxRssMiB": 49.28125,
+          "peakRssMiB": 50.57421875,
+          "outputBytes": 8352064,
+          "digest": "39f75e5b2d0bcadde7fe27ee363c9419bbeb0a932e57d45aebbcbf98c127376e"
+        }
+      ]
+    },
+    {
+      "name": "2 simultaneous reports, 8 JPEG 12 MP each",
+      "inputBytesPerPhoto": 5855110,
+      "modes": [
+        {
+          "concurrency": 1,
+          "medianMs": 10923,
+          "maxRssMiB": 230,
+          "medianBaselineMaxRssMiB": 49
+        },
+        {
+          "concurrency": 2,
+          "medianMs": 6060,
+          "maxRssMiB": 323,
+          "medianBaselineMaxRssMiB": 49
+        }
+      ],
+      "identicalOutput": true,
+      "samples": [
+        {
+          "concurrency": 1,
+          "durationMs": 10845.814252,
+          "baselineMaxRssMiB": 49.3046875,
+          "peakRssMiB": 225.8671875,
+          "outputBytes": 11310592,
+          "digest": "d34cb905d7f3d8eb82ae5700dc1b050e5edf0355cf36ec3c94d093c5e07ae905"
+        },
+        {
+          "concurrency": 2,
+          "durationMs": 5668.352556000001,
+          "baselineMaxRssMiB": 49.1328125,
+          "peakRssMiB": 323.37890625,
+          "outputBytes": 11310592,
+          "digest": "d34cb905d7f3d8eb82ae5700dc1b050e5edf0355cf36ec3c94d093c5e07ae905"
+        },
+        {
+          "concurrency": 2,
+          "durationMs": 6450.943919,
+          "baselineMaxRssMiB": 49.15625,
+          "peakRssMiB": 279.9609375,
+          "outputBytes": 11310592,
+          "digest": "d34cb905d7f3d8eb82ae5700dc1b050e5edf0355cf36ec3c94d093c5e07ae905"
+        },
+        {
+          "concurrency": 1,
+          "durationMs": 11000.206608,
+          "baselineMaxRssMiB": 49.11328125,
+          "peakRssMiB": 229.609375,
+          "outputBytes": 11310592,
+          "digest": "d34cb905d7f3d8eb82ae5700dc1b050e5edf0355cf36ec3c94d093c5e07ae905"
+        }
+      ]
+    }
+  ]
+}

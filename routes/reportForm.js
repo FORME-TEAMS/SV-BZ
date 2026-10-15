@@ -15,6 +15,7 @@ const { buildCityValueDiagnostics } = require('../services/reportFormCityDiagnos
 const { sendReportFormAssigneeMention } = require('../services/telegramService');
 const { normalizeReportMachineNumber } = require('../services/reportFormMachineNumber');
 const { saveJsonSubmissionDeduplicated, drainDuplicatePhotoCleanup } = require('../services/reportFormDuplicateFiles');
+const { buildReportFormSnapshot } = require('../services/reportFormSnapshot');
 
 const router = express.Router();
 const dataDir = path.join(process.cwd(), 'data');
@@ -623,21 +624,10 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
     cleanupUploadedFiles(req.files || []);
     return res.status(400).json({ error: error.message });
   }
-  const formListsSnapshot = {
-    ...(placementSurvey ? { placementSurvey } : {}),
-    selectedCity: normalizedCity,
-    selectedFio,
-    selectedCategory: categoryValue,
-    fioOptions: Array.isArray(config.fioOptions) ? config.fioOptions : [],
-    fioOptionsByCity: config.fioOptionsByCity || {},
-    cityOptions: Array.isArray(config.cityOptions) ? config.cityOptions : [],
-    cityDirectory: Array.isArray(config.cityDirectory) ? config.cityDirectory : [],
-    citySource: config.citySource || 'cityDirectory',
-    categoryOptions: Array.isArray(config.categoryOptions) ? config.categoryOptions : [],
-    offlineReasonOptions: Array.isArray(config.offlineReasonOptions) ? config.offlineReasonOptions : [],
-    categoryRules: config.categoryRules || {},
-    maintenance: config.maintenance || DEFAULT_MAINTENANCE,
-  };
+  const formListsSnapshot = buildReportFormSnapshot({
+    city: normalizedCity, fio: selectedFio, category: categoryValue,
+    offlineReason: offlineReasonValue, categoryRule, placementSurvey,
+  });
   const createdAt = new Date().toISOString();
   const storedDescription = descriptionWithOfflineReason(descriptionValue, offlineReasonValue, offlineReasonOptions);
 
@@ -853,7 +843,7 @@ router.get('/report-form/export.csv', async (req,res)=>{
   const appliedCityDirectory = Array.isArray(config.cityDirectory) ? config.cityDirectory.map((city) => city.name).join(' | ') : '';
   await logAudit({ entityType: 'report_form_submission', entityId: 'export.csv', action: 'export_csv', createdBy: auditUser(req), after: { includeDeleted: filters.includeDeleted, status: filters.status, city: filters.city, cityScope: cityMeta.cityScope, cityScopeLabel: cityMeta.cityScopeLabel, cityStats, cityValueDiagnostics, category: filters.category, from: filters.from, to: filters.to, q: filters.q, count: rows.length } });
   const csv = buildCsv(
-    ['date','status','assignee','admin_note','status_history','city','applied_city_scope','applied_city_filter','visible_city_counts','missing_city_rows','unknown_city_rows','unknown_fio_cities','applied_city_directory','fio','machine_number','category','online','description','photos','fio_options_snapshot','city_options_snapshot','category_options_snapshot', ...PLACEMENT_SURVEY.questions.map(question => 'survey_' + question.id), 'survey_photo_entrance', 'survey_photo_station', 'survey_photo_competitor', 'survey_competitor_in_station_photo'],
+    ['date','status','assignee','admin_note','status_history','city','applied_city_scope','applied_city_filter','visible_city_counts','missing_city_rows','unknown_city_rows','unknown_fio_cities','applied_city_directory','fio','machine_number','category','online','description','photos','fio_options_snapshot','city_options_snapshot','category_options_snapshot', ...PLACEMENT_SURVEY.questions.map(question => 'survey_' + question.id), 'survey_photo_entrance', 'survey_photo_station', 'survey_photo_competitor', 'survey_competitor_in_station_photo', 'settings_snapshot_version'],
     rows.map(r=>[
       r.createdAt,
       statusLabel(r.status),
@@ -880,6 +870,7 @@ router.get('/report-form/export.csv', async (req,res)=>{
       ...PLACEMENT_SURVEY.questions.map(question => r.formListsSnapshot?.placementSurvey?.responses?.find(answer => answer.id === question.id)?.answerLabel || ''),
       ...['entrance', 'station', 'competitor'].map(key => r.formListsSnapshot?.placementSurvey?.photos?.[key] || ''),
       r.formListsSnapshot?.placementSurvey?.photos?.competitorInStationPhoto === true ? 'Да' : '',
+      r.formListsSnapshot?.schemaVersion || 1,
     ])
   );
   res.setHeader('Content-Type','text/csv; charset=utf-8');
