@@ -57,6 +57,8 @@
   }
 
   const preparedPhotos = new WeakMap();
+  const photoQueue = [];
+  let activePhoto = null;
   const PHOTO_PREPARE_LIMIT_MS = 5000;
   const PHOTO_BATCH_LIMIT_MS = 15000;
   function photoStep(start, deadline) {
@@ -107,16 +109,61 @@
       if (url) global.URL.revokeObjectURL(url);
     }
   }
+  function finishQueuedPhoto(entry, result) {
+    entry.state = 'done';
+    entry.resolve(result);
+  }
+  function runPhotoQueue() {
+    if (activePhoto) return;
+    let entry;
+    while ((entry = photoQueue.shift())) {
+      if (entry.state !== 'queued') continue;
+      if (Date.now() >= entry.deadline) {
+        preparedPhotos.delete(entry.file);
+        finishQueuedPhoto(entry, entry.file);
+        continue;
+      }
+      activePhoto = entry; entry.state = 'running';
+      const budget = Math.min(PHOTO_PREPARE_LIMIT_MS, entry.deadline - Date.now());
+      preparePhoto(entry.file, budget).then(result => finishQueuedPhoto(entry, result), () => finishQueuedPhoto(entry, entry.file))
+        .then(() => { activePhoto = null; runPhotoQueue(); });
+      return;
+    }
+  }
+  function queuedPhoto(file, deadline = Infinity) {
+    let entry = preparedPhotos.get(file);
+    if (!entry) {
+      entry = { file, deadline, state: 'queued' };
+      entry.promise = new Promise(resolve => { entry.resolve = resolve; });
+      preparedPhotos.set(file, entry);
+      photoQueue.push(entry);
+    } else if (entry.state === 'queued' || entry.state === 'running') entry.deadline = Math.min(entry.deadline, deadline);
+    return entry;
+  }
+  function prewarmPhotos(files) {
+    const selected = new Set(files);
+    // Drop removed/replaced photos before their decode starts.
+    for (let i = photoQueue.length - 1; i >= 0; i--) {
+      const entry = photoQueue[i];
+      if (!selected.has(entry.file) && entry.deadline === Infinity) {
+        photoQueue.splice(i, 1); preparedPhotos.delete(entry.file); finishQueuedPhoto(entry, entry.file);
+      }
+    }
+    selected.forEach(file => queuedPhoto(file));
+    runPhotoQueue();
+  }
   async function preparePhotos(files, onProgress = () => {}) {
     const result = [];
     const deadline = Date.now() + PHOTO_BATCH_LIMIT_MS;
     onProgress(0, files.length);
-    for (const file of files) {
+    const entries = files.map(file => queuedPhoto(file, deadline));
+    runPhotoQueue();
+    for (let index = 0; index < files.length; index++) {
+      const file = files[index];
       const remaining = deadline - Date.now();
       if (remaining <= 0) result.push(file);
       else {
-        if (!preparedPhotos.has(file)) preparedPhotos.set(file, preparePhoto(file, Math.min(PHOTO_PREPARE_LIMIT_MS, remaining)).catch(() => file));
-        result.push(await photoStep((resolve, reject) => preparedPhotos.get(file).then(resolve, reject), deadline).catch(() => file));
+        result.push(await photoStep((resolve, reject) => entries[index].promise.then(resolve, reject), deadline).catch(() => file));
       }
       onProgress(result.length, files.length);
     }
@@ -146,6 +193,7 @@
   }
 
   global.ReportFormApi = {
+    prewarmPhotos,
     preparePhotos,
     upload,
     requestJson,

@@ -85,6 +85,8 @@ function browserProfile() {
 test('whole form starts and submits with XHR, old DOM methods, non-iterable FileList, denied storage and blocked previews', async () => {
   const browser = browserProfile(); await browser.flush();
   const { nodes, context, requests } = browser;
+  const warmCalls = [], originalPrewarm = context.ReportFormApi.prewarmPhotos;
+  context.ReportFormApi.prewarmPhotos = files => { warmCalls.push(Array.from(files, file => file.name)); originalPrewarm(files); };
   assert.equal(context.ReportFormStarted, true);
   assert.equal(nodes.get('citySelect').value, 'Москва');
   assert.ok(Array.from(nodes.get('fioSelect').options).some(option => option.value === 'Иван'));
@@ -100,6 +102,7 @@ test('whole form starts and submits with XHR, old DOM methods, non-iterable File
     await nodes.get(id).fire('change');
   }
   nodes.get('surveyEntrancePhoto').files = browser.collection([]); await nodes.get('surveyEntrancePhoto').fire('change');
+  assert.ok(warmCalls.some(names => names.includes('photos.jpg') && names.includes('surveyEntrancePhoto.jpg') && names.includes('surveyStationPhoto.jpg')), 'both photo blocks start preparation before submit');
   await nodes.get('rf').fire('submit');
   const post = requests.find(request => request.method === 'POST');
   assert.ok(post, nodes.get('msg').textContent);

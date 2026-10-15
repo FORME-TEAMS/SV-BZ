@@ -373,6 +373,7 @@ function clearSurveyPhoto(slot) {
     delete selectedSurveyPhotos[slot.key];
     const input = document.getElementById(slot.field); if (input) input.value = '';
     renderSurveyPhoto(slot);
+    prewarmSelectedReportPhotos();
 }
 function resetSurveyPhotos() {
     surveyPhotoSlots.forEach(clearSurveyPhoto);
@@ -398,6 +399,12 @@ function surveyPhotosToUpload() {
     return surveyPhotoSlots.filter(slot => slot.key !== 'competitor' || (surveyHasCompetitor() && !competitorAlreadyPictured()))
         .map(slot => ({ ...slot, file: selectedSurveyPhotos[slot.key] }));
 }
+function prewarmSelectedReportPhotos() {
+    if (typeof ReportFormApi === 'undefined' || typeof ReportFormApi.prewarmPhotos !== 'function') return;
+    const files = [...selectedReportPhotos, ...surveyPhotosToUpload().map(slot => slot.file)]
+        .filter(file => file && isAllowedReportPhoto(file) && file.size <= MAX_REPORT_PHOTO_SIZE);
+    ReportFormApi.prewarmPhotos(files);
+}
 function validateSurveyPhotoSelection() {
     for (const slot of surveyPhotosToUpload()) {
         const result = slot.file ? validatePhotos([slot.file]) : { valid: false, message: `✗ Прикрепите: ${slot.label}` };
@@ -418,6 +425,7 @@ function bindSurveyPhotoInputs() {
             const result = validatePhotos([file]);
             if (!result.valid) { clearSurveyPhoto(slot); setMessage(result.message, 'error'); updateProgress(); return; }
             selectedSurveyPhotos[slot.key] = file; renderSurveyPhoto(slot); updateProgress();
+            prewarmSelectedReportPhotos();
         });
     });
     const competitorCheckbox = document.getElementById('surveyCompetitorInStationPhoto');
@@ -627,6 +635,7 @@ function mergePhotoSelection(currentFiles, nextFiles) {
 }
 
 function renderSelectedPhotos(files = selectedReportPhotos) {
+    prewarmSelectedReportPhotos();
     if (files.length) {
         fileName.textContent = `${files.length} файл(ов): ${files.map(f => f.name || 'photo').join(', ')}`;
     } else {

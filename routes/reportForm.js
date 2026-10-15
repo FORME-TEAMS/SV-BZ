@@ -13,6 +13,7 @@ const { DEFAULT_CITY_SCOPE, cityFolderCode, listCities, normalizeCityName, cityK
 const { getVendingsIndex } = require('../services/vendingsIndexService');
 const { buildCityValueDiagnostics } = require('../services/reportFormCityDiagnostics');
 const { sendReportFormAssigneeMention } = require('../services/telegramService');
+const { normalizeReportMachineNumber } = require('../services/reportFormMachineNumber');
 
 const router = express.Router();
 const dataDir = path.join(process.cwd(), 'data');
@@ -52,14 +53,6 @@ function normalizeReportFormCity(city) {
   return normalizeCityName(city) || DEFAULT_CITY_SCOPE[0];
 }
 
-
-function normalizeReportMachineNumber(value = '') {
-  const raw = String(value || '').trim();
-  const compact = raw.replace(/\s+/g, '').replace(',', '.').replace(/\.0+$/, '');
-  const digits = compact.replace(/\D+/g, '');
-  if (digits && digits.length >= compact.replace(/[^a-zа-я0-9]/gi, '').length) return digits.replace(/^0+(?=\d)/, '');
-  return compact.toLowerCase();
-}
 
 function normalizeOfflineReasonOptions(values) {
   const normalized = Array.isArray(values) ? values.map((value) => String(value || '').trim()).filter(Boolean) : [];
@@ -523,12 +516,10 @@ async function recentPublicDuplicates({ city, machineNumber, category }) {
   const normalizedMachine = normalizeReportMachineNumber(machineNumber);
   const normalizedCategory = String(category || '').trim();
   if (!normalizedMachine || !normalizedCategory) return [];
-  let rows;
   if (await reportFormDb.isReady()) {
-    rows = await reportFormDb.listSubmissions({ city: normalizedCity, category: normalizedCategory, q: normalizedMachine, includeDeleted: 'active', limit: 20, sortBy: 'createdAt', sortOrder: 'desc' }) || [];
-  } else {
-    rows = getSubmissions().filter((row) => !row.deletedAt && normalizeReportFormCity(row.city) === normalizedCity && row.category === normalizedCategory);
+    return await reportFormDb.findRecentDuplicates({ city: normalizedCity, machineNumber: normalizedMachine, category: normalizedCategory }) || [];
   }
+  const rows = getSubmissions().filter((row) => !row.deletedAt && normalizeReportFormCity(row.city) === normalizedCity && row.category === normalizedCategory);
   return rows
     .filter((row) => normalizeReportMachineNumber(row.machineNumber) === normalizedMachine)
     .slice(0, 5)
@@ -536,6 +527,7 @@ async function recentPublicDuplicates({ city, machineNumber, category }) {
 }
 
 router.get('/public/report-form/duplicates', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
   try {
     const items = await recentPublicDuplicates({ city: req.query.city, machineNumber: req.query.machineNumber, category: req.query.category });
     res.json({ count: items.length, items });

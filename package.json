@@ -29,7 +29,7 @@
     "test:polygon-map-priority": "node --test tests/polygonMapPriority.test.js tests/polygonMapNoPolygons.test.js",
     "test:report-photos": "node --test tests/reportPhotoService.test.js",
     "test:vending-fields": "node --test tests/vendingExtendedFields.test.js",
-    "test:report-form-performance": "node --test tests/reportFormPerformance.test.js",
+    "test:report-form-performance": "node --test tests/reportFormPerformance.test.js tests/reportFormServerSpeed.test.js",
     "test:report-form-browser": "node --test tests/reportFormBrowserCompatibility.test.js tests/reportFormPerformance.test.js tests/reportFormSurvey.test.js tests/reportFormSurveyPhotos.test.js tests/reportFormCitiesPreserved.test.js",
     "test:report-form-survey": "node --test tests/reportFormSurvey.test.js tests/reportFormSurveyPhotos.test.js",
     "test:vending-upload-cache": "node --test tests/vendingUploadCache.test.js",

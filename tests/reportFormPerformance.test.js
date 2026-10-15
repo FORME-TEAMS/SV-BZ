@@ -237,3 +237,36 @@ test('a detected duplicate ends the loading message and prompts a decision inste
   assert.equal(await context.checkDuplicatesBeforeSubmit('Москва', '77', 'NRP'), false);
   assert.equal(count, 2); assert.notEqual(tone, 'loading'); assert.match(message, /Отправить всё равно/);
 });
+
+test('selection prewarms photos in one shared queue, drops replaced files and reuses results for submission', async () => {
+  const images = [], released = []; let active = 0, peak = 0, draws = 0;
+  const files = ['main', 'removed', 'entrance', 'station'].map(name => new File([new Uint8Array(600000)], name + '.jpg', { type: 'image/jpeg' }));
+  const api = browserApi({
+    File, URL: { createObjectURL: file => file.name, revokeObjectURL: value => released.push(value) },
+    Image: class {
+      constructor() { images.push(this); this.naturalWidth = 4000; this.naturalHeight = 3000; }
+      set src(value) { this.name = value; if (value) { active++; peak = Math.max(peak, active); } else active--; }
+    },
+    document: { createElement: () => ({ getContext: () => ({ drawImage() { draws++; } }), toBlob: callback => callback(new Blob(['webp'], { type: 'image/webp' })) }) }
+  });
+  const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
+  api.prewarmPhotos(files.slice(0, 3)); assert.equal(images.length, 1);
+  api.prewarmPhotos([files[0], files[2], files[3]]); assert.equal(images.length, 1);
+  images[0].onload(); await flush(); assert.equal(images[1].name, 'entrance.jpg');
+  images[1].onload(); await flush(); assert.equal(images[2].name, 'station.jpg');
+  images[2].onload(); await flush();
+  const result = await api.preparePhotos([files[0], files[2], files[3]]);
+  assert.deepEqual(Array.from(result, file => file.name), ['main.webp', 'entrance.webp', 'station.webp']);
+  assert.equal(images.length, 3); assert.equal(draws, 3); assert.equal(peak, 1); assert.equal(active, 0);
+  assert.deepEqual(released, ['main.jpg', 'entrance.jpg', 'station.jpg']);
+});
+
+test('submission joins an in-flight preparation instead of decoding the same photo again', async () => {
+  const clock = preparationClock(); let images = 0;
+  const api = browserApi({ URL: { createObjectURL: () => 'blob:one', revokeObjectURL() {} }, Image: class { constructor() { images++; } set src(_value) {} } }, clock.runtime);
+  const file = new File([new Uint8Array(600000)], 'phone.jpg', { type: 'image/jpeg' });
+  api.prewarmPhotos([file]); await clock.advance(4000);
+  let result; const pending = api.preparePhotos([file]).then(value => { result = value; });
+  await clock.advance(1000); await pending;
+  assert.equal(result[0], file); assert.equal(images, 1); assert.equal(clock.now(), 5000); assert.equal(clock.timers.size, 0);
+});

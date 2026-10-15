@@ -1,5 +1,6 @@
 const { getPool } = require('./db');
 const { DEFAULT_CITY_SCOPE, normalizeCityName, cityKey } = require('./reportFormCityDirectory');
+const { normalizeReportMachineNumber, duplicateMachinePattern } = require('./reportFormMachineNumber');
 
 function safeJsonParse(value, fallback) {
   if (value === null || value === undefined) return fallback;
@@ -171,6 +172,31 @@ async function listSubmissions(filters = {}) {
   }));
 }
 
+async function findRecentDuplicates({ city, machineNumber, category } = {}) {
+  const normalizedCity = normalizeReportFormCity(city);
+  const machine = normalizeReportMachineNumber(machineNumber);
+  const selectedCategory = String(category || '').trim();
+  if (!machine || !selectedCategory || machine.length > 255 || selectedCategory.length > 255 || normalizedCity.length > 255) return [];
+  const pool = await getPool();
+  if (!pool) return null;
+  const cityClause = shouldIncludeLegacyBlankCity([], normalizedCity) ? "(city = ? OR city IS NULL OR city = '')" : 'city = ?';
+  const [rows] = await pool.query(
+    `SELECT id, machine_number, category, status, created_at
+       FROM report_form_submissions
+      WHERE deleted_at IS NULL AND ${cityClause} AND category = ?
+        AND (machine_number = ? OR LOWER(machine_number) REGEXP ?)
+      ORDER BY created_at DESC, id DESC LIMIT 20`,
+    [normalizedCity, selectedCategory, machine, duplicateMachinePattern(machine)]
+  );
+  // Keep normalization identical for new and historical numbers (e.g. 00077.0).
+  return rows.filter(row => normalizeReportMachineNumber(row.machine_number) === machine).slice(0, 5).map(row => ({
+    id: row.id,
+    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+    status: normalizeSubmissionStatus(row.status),
+    category: row.category
+  }));
+}
+
 
 
 async function getConfig() {
@@ -288,6 +314,7 @@ module.exports = {
   isReady,
   insertSubmission,
   listSubmissions,
+  findRecentDuplicates,
   getConfig,
   saveConfig,
   deleteSubmission,

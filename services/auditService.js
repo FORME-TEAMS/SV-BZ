@@ -4,6 +4,7 @@ const { getPool, isDevFallbackEnabled } = require('./db');
 const { recordAuditWriteFailure } = require('./observability');
 
 const AUDIT_FILE = path.join(__dirname, '../data/audit_logs.json');
+const auditSchemaPromises = new WeakMap();
 
 function readAuditFile() {
   try {
@@ -27,7 +28,10 @@ async function ensureAuditTable() {
     if (!isDevFallbackEnabled()) throw new Error('DB not connected; audit JSON fallback disabled outside dev mode');
     return null;
   }
-  await pool.query(`CREATE TABLE IF NOT EXISTS audit_logs (
+  let initialized = auditSchemaPromises.get(pool);
+  if (!initialized) {
+    initialized = (async () => {
+      await pool.query(`CREATE TABLE IF NOT EXISTS audit_logs (
     id INT AUTO_INCREMENT PRIMARY KEY,
     entity_type VARCHAR(64) NOT NULL,
     entity_id VARCHAR(128),
@@ -41,10 +45,14 @@ async function ensureAuditTable() {
     INDEX idx_audit_created_at (created_at),
     INDEX idx_audit_created_by (created_by)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`);
-  const [changesColumns] = await pool.query("SHOW COLUMNS FROM audit_logs LIKE 'changes_json'");
-  if (!changesColumns.length) {
-    await pool.query("ALTER TABLE audit_logs ADD COLUMN changes_json JSON NULL AFTER after_json");
+      const [changesColumns] = await pool.query("SHOW COLUMNS FROM audit_logs LIKE 'changes_json'");
+      if (!changesColumns.length) {
+        await pool.query("ALTER TABLE audit_logs ADD COLUMN changes_json JSON NULL AFTER after_json");
+      }
+    })().catch(error => { auditSchemaPromises.delete(pool); throw error; });
+    auditSchemaPromises.set(pool, initialized);
   }
+  await initialized;
   return pool;
 }
 
