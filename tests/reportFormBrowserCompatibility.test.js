@@ -128,7 +128,7 @@ test('server accepts genuine photos with missing/generic browser MIME and still 
   const dbPath = require.resolve('../services/reportFormDb'), routePath = require.resolve('../routes/reportForm'), auditPath = require.resolve('../services/auditService');
   const previous = new Map([dbPath, routePath, auditPath].map(key => [key, require.cache[key]]));
   process.chdir(dir); const stored = [];
-  require.cache[dbPath] = { id: dbPath, loaded: true, exports: { isReady: async () => true, getConfig: async () => ({ fioOptionsByCity: { Москва: ['Иван'] }, categoryOptions: ['NRP'] }), insertSubmission: async record => { stored.push(record); return stored.length; } } };
+  require.cache[dbPath] = { id: dbPath, loaded: true, exports: { isReady: async () => true, getConfig: async () => ({ fioOptionsByCity: { Москва: ['Иван'] }, categoryOptions: ['NRP'] }), saveSubmissionDeduplicated: async record => { stored.push(record); return { submissionId: stored.length, deduplicated: false, removedCount: 0 }; } } };
   require.cache[auditPath] = { id: auditPath, loaded: true, exports: { logAudit: async () => true } }; delete require.cache[routePath];
   const app = express(); app.use('/api', require('../routes/reportForm'));
   const server = app.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve));

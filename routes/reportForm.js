@@ -14,6 +14,7 @@ const { getVendingsIndex } = require('../services/vendingsIndexService');
 const { buildCityValueDiagnostics } = require('../services/reportFormCityDiagnostics');
 const { sendReportFormAssigneeMention } = require('../services/telegramService');
 const { normalizeReportMachineNumber } = require('../services/reportFormMachineNumber');
+const { saveJsonSubmissionDeduplicated, drainDuplicatePhotoCleanup } = require('../services/reportFormDuplicateFiles');
 
 const router = express.Router();
 const dataDir = path.join(process.cwd(), 'data');
@@ -641,6 +642,8 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   const storedDescription = descriptionWithOfflineReason(descriptionValue, offlineReasonValue, offlineReasonOptions);
 
   let submissionId = null;
+  let saveResult;
+  let databaseStorage = false;
   try {
     await compressReportPhotos(req.files || []);
     photos = mainPhotos().map(f => `/uploads/report-form/${path.basename(f.path)}`);
@@ -648,21 +651,29 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
       ...Object.fromEntries(Object.entries(surveyPhotos.files).filter(([, file]) => file).map(([key, file]) => [key, `/uploads/report-form/${path.basename(file.path)}`])),
       competitorInStationPhoto: surveyPhotos.competitorInStationPhoto
     };
-    if (await reportFormDb.isReady()) {
-      submissionId = await reportFormDb.insertSubmission({ city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, createdAt, status: 'new' });
+    const payload = { city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, createdAt, status: 'new' };
+    databaseStorage = await reportFormDb.isReady();
+    if (databaseStorage) {
+      saveResult = await reportFormDb.saveSubmissionDeduplicated(payload);
     } else {
-      const rows = getSubmissions();
-      submissionId = Date.now();
-      rows.unshift({ id: submissionId, city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, status: 'new', assignee: '', adminNote: '', statusHistory: [], createdAt });
-      writeJson(submissionsPath, rows);
+      saveResult = saveJsonSubmissionDeduplicated(submissionsPath, payload);
     }
+    submissionId = saveResult.submissionId;
   } catch (error) {
     cleanupUploadedFiles(req.files || []);
     return res.status(error.status || 500).json({ error: error.status === 400 ? error.message : 'Не удалось сохранить заявку и фотографии. Попробуйте ещё раз.' });
   }
 
-  await auditPublicSubmit(req, 'accepted', { city: normalizedCity, fio: selectedFio, category: categoryValue, machineNumber: machineNumberValue, photos: photos.length, submissionId });
-  res.json({ success:true, city: normalizedCity, submissionId });
+  // Persistence has committed. Cleanup failure must never turn a saved report
+  // into a failed response or delete the retained report's photos in the catch.
+  if (saveResult.deduplicated) {
+    try {
+      if (databaseStorage) await reportFormDb.cleanupDuplicatePhotos(process.cwd());
+      else await drainDuplicatePhotoCleanup();
+    } catch (error) { console.error('Report duplicate cleanup queued for retry:', error.message); }
+  }
+  await auditPublicSubmit(req, saveResult.deduplicated ? 'duplicate_discarded' : 'accepted', { city: normalizedCity, fio: selectedFio, category: categoryValue, machineNumber: machineNumberValue, photos: photos.length, submissionId, removedCount: saveResult.removedCount });
+  res.json({ success:true, city: normalizedCity, submissionId, deduplicated: saveResult.deduplicated });
 }, { requestId: req.requestId, files: (req.files || []).length, bytes: (req.files || []).reduce((sum, file) => sum + Number(file.size || 0), 0) }));
 
 

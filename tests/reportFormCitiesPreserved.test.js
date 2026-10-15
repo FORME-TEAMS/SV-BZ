@@ -20,7 +20,7 @@ test('public city form is unchanged outside the added placement survey', () => {
       .replace(/        <section id="placementSurveySection"[\s\S]*?        <\/section>\n\n/, '')
       .replace(/        <noscript>[\s\S]*?<\/noscript>\n/, '')
       .replace(/<script src="\/report-form-compat\.js[^\"]*"><\/script>\n/, '')
-      .replace(/\?v=20261015[b-c]/g, '');
+      .replace(/\?v=20261015[b-d]/g, '');
     const actual = crypto.createHash('sha256').update(content).digest('hex');
     assert.equal(actual, expected, file);
   }
@@ -59,7 +59,7 @@ test('public config, common-vending lookup and submission retain city names end 
       isReady: async () => true,
       getConfig: async () => ({ fioOptionsByCity: { 'Москва': ['Иван'], 'Санкт-Петербург': ['Пётр'], 'Сочи': ['Мария'] }, categoryOptions: ['NRP'], categoryRules: { NRP: { slaByCity: { 'Москва': '24 часа' } } } }),
       listSubmissions: async () => [],
-      insertSubmission: async (payload) => { inserted.push(payload); return 9; }
+      saveSubmissionDeduplicated: async (payload) => { inserted.push(payload); return { submissionId: 9, deduplicated: false, removedCount: 0 }; }
     } };
     require.cache[auditPath] = { id: auditPath, filename: auditPath, loaded: true, exports: { logAudit: async () => true } };
     delete require.cache[routePath];

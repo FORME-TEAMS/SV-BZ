@@ -628,6 +628,7 @@ async function startServer() {
         }
     }
 
+    require('./services/reportFormDuplicateFiles').startDuplicatePhotoCleanup();
     startPolygonStatsVendingsWatcher(app);
     scheduleDailyPolygonStatsCapture(app);
     scheduleMonthlyPolygonStatsAverage(app);

@@ -33,6 +33,7 @@
     "test:report-form-browser": "node --test tests/reportFormBrowserCompatibility.test.js tests/reportFormPerformance.test.js tests/reportFormSurvey.test.js tests/reportFormSurveyPhotos.test.js tests/reportFormCitiesPreserved.test.js",
     "test:report-form-survey": "node --test tests/reportFormSurvey.test.js tests/reportFormSurveyPhotos.test.js",
     "test:vending-upload-cache": "node --test tests/vendingUploadCache.test.js",
-    "test:schedule-recovery": "node --test tests/scheduleRecovery.test.js"
+    "test:schedule-recovery": "node --test tests/scheduleRecovery.test.js",
+    "test:report-form-duplicates": "node --test tests/reportFormAutoDuplicates.test.js"
   }
 }

@@ -40,7 +40,7 @@ test('multipart keeps five main photos separate, validates survey uploads, compr
   require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: {
     isReady: async () => true,
     getConfig: async () => ({ fioOptionsByCity: { Москва: ['Иван'] }, categoryOptions: ['NRP'], categoryRules: { NRP: { photoRequired: requireMain } } }),
-    insertSubmission: async record => { stored.push({ ...record, id: stored.length + 1 }); return stored.length; },
+    saveSubmissionDeduplicated: async record => { stored.push({ ...record, id: stored.length + 1 }); return { submissionId: stored.length, deduplicated: false, removedCount: 0 }; },
     listSubmissions: async () => stored
   } };
   require.cache[auditPath] = { id: auditPath, filename: auditPath, loaded: true, exports: { logAudit: async () => true } };

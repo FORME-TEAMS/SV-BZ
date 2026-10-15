@@ -895,6 +895,12 @@ async function checkDuplicatesBeforeSubmit(city, machineNumber, categoryValue) {
         const params = new URLSearchParams({ city, machineNumber, category: categoryValue });
         const { ok, data } = await ReportFormApi.requestJson(`${DUPLICATE_CHECK_ENDPOINT}?${params.toString()}`, { timeout: 1500 });
         if (!ok || !data.count) return true;
+        // The server automatically retains the first report in this window.
+        // Send normally so it can also remove any existing duplicate files.
+        if (Array.isArray(data.items) && data.items.some(item => {
+            const age = Date.now() - Date.parse(item.createdAt);
+            return age >= 0 && age <= 5 * 60 * 1000;
+        })) return true;
         showDuplicateWarning(data.count, key);
         setMessage('⚠️ Найдена похожая заявка. Выберите «Вернуться и проверить» или «Отправить всё равно» в предупреждении.', '');
         return false;
@@ -1015,9 +1021,11 @@ async function submitReportForm(e) {
         const result = submitResult.data || {};
 
         if (submitResult.ok && result.success) {
-            const successText = result.submissionId ? `✓ Форма успешно отправлена. Номер заявки: ${result.submissionId}` : '✓ Форма успешно отправлена!';
+            const successText = result.deduplicated
+                ? `✓ Отчёт этого аппарата уже принят менее 5 минут назад. Сохранена заявка №${result.submissionId}, повторные фото удаляются.`
+                : result.submissionId ? `✓ Форма успешно отправлена. Номер заявки: ${result.submissionId}` : '✓ Форма успешно отправлена!';
             setMessage(successText, 'success');
-            showToast(result.submissionId ? `✅ Заявка №${result.submissionId} отправлена` : '✅ Форма успешно отправлена');
+            showToast(result.deduplicated ? `✅ Сохранена заявка №${result.submissionId}, повтор исключён` : result.submissionId ? `✅ Заявка №${result.submissionId} отправлена` : '✅ Форма успешно отправлена');
             clearDraft();
             hideDraftNotice();
             rf.reset();

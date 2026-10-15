@@ -34,7 +34,7 @@ test('survey config, multipart submission, admin API and CSV preserve every answ
   require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: {
     isReady: async () => true,
     getConfig: async () => ({ fioOptionsByCity: { 'Москва': ['Иван'] }, categoryOptions: ['NRP'], categoryRules: { NRP: { photoRequired: false } } }),
-    insertSubmission: async payload => { stored.push({ ...payload, id: stored.length + 1 }); return stored.length; },
+    saveSubmissionDeduplicated: async payload => { stored.push({ ...payload, id: stored.length + 1 }); return { submissionId: stored.length, deduplicated: false, removedCount: 0 }; },
     listSubmissions: async () => stored,
     countSubmissions: async () => stored.length
   } };

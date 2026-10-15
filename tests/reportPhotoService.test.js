@@ -107,7 +107,7 @@ test('submit stores compressed URLs and cleans files on bad photo or database fa
   require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: {
     isReady: async () => true,
     getConfig: async () => ({ fioOptionsByCity: { 'Москва': ['Иван'] }, categoryOptions: ['NRP'] }),
-    insertSubmission: async (payload) => { if (failDb) throw new Error('database offline'); submissions.push(payload); return 42; }
+    saveSubmissionDeduplicated: async (payload) => { if (failDb) throw new Error('database offline'); submissions.push(payload); return { submissionId: 42, deduplicated: false, removedCount: 0 }; }
   } };
   require.cache[auditPath] = { id: auditPath, filename: auditPath, loaded: true, exports: { logAudit: async () => {} } };
   delete require.cache[routePath];

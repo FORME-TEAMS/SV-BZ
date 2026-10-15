@@ -54,7 +54,7 @@ require.cache[reportFormDbPath] = {
     isReady: async () => true,
     getConfig: async () => config,
     saveConfig: async () => true,
-    insertSubmission: async (payload) => { submissions.push({ id: submissions.length + 1, status: 'new', ...payload }); return submissions.length; },
+    saveSubmissionDeduplicated: async (payload) => { submissions.push({ id: submissions.length + 1, status: 'new', ...payload }); return { submissionId: submissions.length, deduplicated: false, removedCount: 0 }; },
     listSubmissions: async (filters = {}) => submissions.filter((item) => {
       const city = reportCity(item.city);
       if (Array.isArray(filters.cityScope) && filters.cityScope.length && !filters.cityScope.includes(city)) return false;
