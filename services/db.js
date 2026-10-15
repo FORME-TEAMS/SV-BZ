@@ -40,7 +40,7 @@ async function getPool() {
   if (!pool) {
     try {
       console.log('🔌 Creating MySQL pool...');
-      pool = mysql.createPool({
+      pool = require('./dbLimits').boundPool(mysql.createPool({
         host: process.env.MYSQL_HOST,
         port: Number(process.env.MYSQL_PORT || 3306),
         user: process.env.MYSQL_USER,
@@ -48,15 +48,18 @@ async function getPool() {
         database: process.env.MYSQL_DATABASE,
         waitForConnections: true,
         connectionLimit: Number(process.env.MYSQL_CONNECTION_LIMIT || 10),
-        charset: 'utf8mb4'
-      });
+        charset: 'utf8mb4',
+        queueLimit: Math.max(1, Number(process.env.MYSQL_QUEUE_LIMIT) || 100),
+        connectTimeout: Math.max(100, Number(process.env.MYSQL_CONNECT_TIMEOUT_MS) || 8000)
+      }));
       
       // Тестируем подключение
       const testConn = await pool.getConnection();
-      await testConn.ping();
-      testConn.release();
+      try { await testConn.ping(); } finally { testConn.release(); }
       console.log('✅ MySQL pool created and tested successfully');
     } catch (error) {
+      const failedPool = pool; pool = null;
+      if (failedPool) void failedPool.end().catch(() => {});
       console.error('❌ Failed to create MySQL pool:', error.message);
       console.error('Error details:', error);
       return null;

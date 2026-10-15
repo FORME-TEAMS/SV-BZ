@@ -40,6 +40,10 @@ function cachedDirectory(options = {}) {
   directoryCache = { key, rows, byId, byFolder: new Map(rows.map((row) => [row.folderCode, row.id])) };
   return directoryCache;
 }
+function franchiseeNameResolver(options = {}) {
+  const directory = cachedDirectory(options);
+  return value => directory.byId.get(resolveFranchiseeId(value))?.name || String(value || '');
+}
 function listFranchisees(options = {}) {
   return cachedDirectory(options).rows.map((row) => ({ ...row, aliases: [...(row.aliases || [])], modules: { ...(row.modules || {}) } }));
 }
@@ -92,4 +96,4 @@ function saveFranchisee(id, updates, options = {}) {
   fs.writeFileSync(file, JSON.stringify({ franchisees: rows }, null, 2) + '\n');
   return row;
 }
-module.exports = { UUID, DEFAULT_FRANCHISEE_ID, listFranchisees, resolveFranchiseeId, franchiseeName, franchiseeFolderCode, franchiseeIdForDataDir, normalizeFranchiseeScope, saveFranchisee, directoryPath };
+module.exports = { franchiseeNameResolver, UUID, DEFAULT_FRANCHISEE_ID, listFranchisees, resolveFranchiseeId, franchiseeName, franchiseeFolderCode, franchiseeIdForDataDir, normalizeFranchiseeScope, saveFranchisee, directoryPath };

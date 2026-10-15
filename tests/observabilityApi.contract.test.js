@@ -41,16 +41,14 @@ async function request(baseUrl, route, options = {}) {
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.headers.get('x-request-id'), 'test-request-id');
     assert.strictEqual(res.data.status, 'ok');
-    assert.strictEqual(res.data.checks.app.ok, true);
-    assert.strictEqual(res.data.checks.db.configured, false);
-    assert.strictEqual(res.data.checks.filesystem.data.ok, true);
-    assert.strictEqual(res.data.checks.filesystem.uploads.ok, true);
-    assert.ok(Number(res.data.checks.migrations.files) >= 1);
-    assert.deepStrictEqual(Object.keys(res.data.checks.observability.counters).sort(), ['auditWriteFailures', 'cityScopeDenied', 'cityScopeDeniedByTarget', 'csvUnknownCityRows', 'failedLogins', 'loginRateLimited'].sort());
-
+    assert.equal(typeof res.data.uptimeSec, 'number');
+    assert.equal(res.data.checks, undefined, 'liveness must not wait on dependency diagnostics');
     res = await request(baseUrl, '/ready');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.ready, true);
+    assert.strictEqual(res.data.checks.app.ok, true);
+    assert.strictEqual(res.data.checks.db.configured, false);
+    assert.ok(res.data.checks.observability.counters.metrics);
 
     res = await request(baseUrl, '/health', { headers: { 'X-Request-Id': 'x'.repeat(200) } });
     assert.strictEqual(res.status, 200);

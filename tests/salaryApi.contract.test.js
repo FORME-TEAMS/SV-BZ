@@ -65,7 +65,7 @@ function listen(app) {
     response = await fetch(`${baseUrl}/api/salary/upload`, { method: 'POST', body: form });
     data = await response.json();
     assert.strictEqual(response.status, 403);
-    assert.match(data.error, /Нет доступа к городу/);
+    assert.match(data.error, /Нет доступа к франшизе/);
     assert.strictEqual(calculateCalls, 0);
     assert.strictEqual(getObservabilitySnapshot().cityScopeDeniedByTarget['salary|/upload|Санкт-Петербург'], 1);
     const uploadsAfter = fs.existsSync(uploadsDir) ? fs.readdirSync(uploadsDir) : [];

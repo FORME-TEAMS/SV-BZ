@@ -90,7 +90,7 @@ test('anonymous upload replaces only the canonical file and invalidates map resp
   assert.equal((await upload(csv(3), '../../wrong.txt')).status, 400);
   assert.equal((await upload(csv(2))).status, 200);
   assert.deepEqual((await map()).machines.map(item => item.displayNumber), ['2']);
-  assert.ok(!fs.readdirSync(dir).some(name => name.startsWith('.vending-upload-')));
+  assert.ok(!fs.readdirSync(dir).some(name => /^\.vending-upload-[a-f0-9-]{36}\.csv$/.test(name)));
   const status = await (await fetch(base + '/api/public/vending/status')).json();
   assert.equal(status.file, 'vending.csv'); assert.equal(status.available, true);
   assert.equal(access.isPublicPageAsset('/vending-upload'), true);

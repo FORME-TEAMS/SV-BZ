@@ -171,7 +171,11 @@
     }));
   }
 
+  let activeMapController = null;
   async function loadMap() {
+    if (activeMapController) activeMapController.abort();
+    activeMapController = typeof AbortController === 'function' ? new AbortController() : null;
+    const signal = activeMapController?.signal;
     const sequence = ++requestSequence;
     await loadFilters();
     if (sequence !== requestSequence) return;
@@ -189,7 +193,9 @@
     const params = new URLSearchParams({ state, priority });
     if (city) params.set('city', city);
     if (polygon) params.set('polygon', polygon);
-    const data = await apiJson(`/api/polygon-stats/public-map?${params.toString()}`, { timeout: 180000 });
+    let data;
+    try { data = await apiJson(`/api/polygon-stats/public-map?${params.toString()}`, { timeout: 180000, signal }); }
+    catch (error) { if (sequence !== requestSequence || error.name === 'AbortError') return; throw error; }
     if (sequence !== requestSequence) return;
     loadedSourceVersion = data.sourceVersion || '';
     setStatus('Готовим точки карты...', 'loading');

@@ -1,6 +1,6 @@
 const { offlineInfo, parseOfflineHours, refreshOfflineRows } = require('./vendingOffline');
 const { normalizePriority, priorityLabel } = require('./vendingPriority');
-const { franchiseeName, resolveFranchiseeId, franchiseeIdForDataDir } = require('./franchiseDirectory');
+const { franchiseeNameResolver, franchiseeName, resolveFranchiseeId, franchiseeIdForDataDir } = require('./franchiseDirectory');
 const fs = require('fs');
 const path = require('path');
 const { parseCsvFile, csvEscape } = require('./csvService');
@@ -325,6 +325,7 @@ function rememberVendingsParseCache(key, rows) {
 }
 
 function parseVendingsForPolygonStats(filePath, { now = new Date(), includeRawValues = false, cache = true, franchiseeId = '' } = {}) {
+  const lookupFranchiseeName = franchiseeNameResolver();
   const cacheKey = vendingsParseCacheKey(filePath, { includeRawValues }) + ':' + resolveFranchiseeId(franchiseeId);
   if (cache && vendingsParseCache.has(cacheKey)) {
     const cached = vendingsParseCache.get(cacheKey);
@@ -383,7 +384,7 @@ function parseVendingsForPolygonStats(filePath, { now = new Date(), includeRawVa
       address: addressIdx >= 0 ? normalizeText(cells[addressIdx]) : '',
       name: nameIdx >= 0 && nameIdx !== placeIdx ? normalizeText(cells[nameIdx]) : '',
       vendingType: vendingTypeIdx >= 0 ? normalizeText(cells[vendingTypeIdx]) : '',
-      franchiseeName: franchiseeName(cells[franchiseeIdIdx]),
+      franchiseeName: lookupFranchiseeName(cells[franchiseeIdIdx]),
       locationOpenTime: openTimeIdx >= 0 ? normalizeText(cells[openTimeIdx]) : '',
       locationCloseTime: closeTimeIdx >= 0 ? normalizeText(cells[closeTimeIdx]) : '',
       status,
@@ -446,7 +447,7 @@ function polygonMachinePayload(row, nrpDisplayNumbers) {
   };
 }
 
-function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', includeMachines = true, now = new Date(), machinesLimit = 1000, nrpDisplayNumbers = null, includeTransientMachines = false, publicMapOnly = false } = {}) {
+function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsDir = DEFAULT_POLYGONS_DIR, city = '', includeMachines = true, now = new Date(), machinesLimit = 1000, nrpDisplayNumbers = null, includeTransientMachines = false, publicMapOnly = false, preparedTaskStats = null } = {}) {
   const sourceDataDir = dataDir;
   dataDir = resolveCityDataDir(dataDir, city);
   polygonsDir = resolveCityPolygonsDir(polygonsDir, dataDir, city);
@@ -540,7 +541,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
   let tasksByPolygon = {};
   let taskStatsTotals = null;
   try {
-    const taskStats = buildTasksPolygonStats({ dataDir: sourceDataDir, polygonsDir, city: resolvedCity, now });
+    const taskStats = preparedTaskStats || buildTasksPolygonStats({ dataDir: sourceDataDir, polygonsDir, city: resolvedCity, now });
     tasksByPolygon = taskStats.byPolygon || {};
     taskStatsTotals = taskStats;
   } catch (error) {
@@ -575,7 +576,7 @@ function buildPolygonStats({ polygon = '', dataDir = DEFAULT_DATA_DIR, polygonsD
     };
   }).sort((a, b) => a.polygon.localeCompare(b.polygon, 'ru'));
 
-  const selectedTaskStats = selectedPolygon ? (tasksByPolygon[selectedPolygon.name] || emptyTaskStats) : (taskStatsTotals?.totals || emptyTaskStats);
+  const selectedTaskStats = { ...(selectedPolygon ? (tasksByPolygon[selectedPolygon.name] || emptyTaskStats) : (taskStatsTotals?.totals || emptyTaskStats)), ...(taskStatsTotals?.error ? { error: 'Статистика задач временно недоступна' } : {}) };
 
   const result = {
     city: resolvedCity,

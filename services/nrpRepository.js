@@ -306,18 +306,19 @@ async function queryAny(pool, displayNumber) {
   return rows[0] ? rowToRecord(rows[0]) : null;
 }
 
-async function listRecords({ includeDeleted = false, sorted = true } = {}) {
+async function listRecords({ includeDeleted = false, sorted = true, cityScope = [], numbersOnly = false } = {}) {
   const pool = await getRepositoryPool();
   if (!pool) {
-    const records = (await readNrpRecords({ includeDeleted })).map((record) => {
+    const records = (await readNrpRecords({ includeDeleted })).filter(record => recordCityAllowed(record, cityScope)).map((record) => {
       const normalized = normalizeRecord(record);
       const updatedAt = record.updatedAt || record.version || '';
       return { ...normalized, updatedAt, version: updatedAt };
     });
     return sorted ? sortNrpRecords(records) : records;
   }
-  const sql = includeDeleted ? 'SELECT * FROM nrp_records ORDER BY created_at DESC' : 'SELECT * FROM nrp_records WHERE deleted_at IS NULL ORDER BY created_at DESC';
-  const [rows] = await pool.query(sql);
+  const { where, params } = buildWhere({ tab: 'all', includeDeleted, cityScope });
+  const sql = `SELECT ${numbersOnly ? 'display_number, city' : '*'} FROM nrp_records ${where}${sorted ? ' ORDER BY created_at DESC' : ''}`;
+  const [rows] = await pool.query(sql, params);
   const records = rows.map(rowToRecord);
   return sorted ? sortNrpRecords(records) : records;
 }

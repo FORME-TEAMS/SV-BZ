@@ -83,6 +83,7 @@ require.cache[auditServicePath] = {
 const { getObservabilitySnapshot } = require('../services/observability');
 const reportFormRouter = require('../routes/reportForm');
 const app = express();
+app.set('trust proxy', 'loopback');
 app.use(express.json());
 app.use((req, _res, next) => { req.authUser = { login: 'forms-manager', role: 'manager', cityScope: ['Москва'] }; next(); });
 app.use('/api', reportFormRouter);

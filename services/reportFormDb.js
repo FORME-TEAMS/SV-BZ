@@ -1,6 +1,7 @@
 const { getPool } = require('./db');
 const { DEFAULT_CITY_SCOPE, normalizeCityName, cityKey } = require('./reportFormCityDirectory');
 const { normalizeReportMachineNumber, duplicateMachinePattern } = require('./reportFormMachineNumber');
+const { requestFingerprint } = require('./reportSubmissionAttempt');
 const { createHash } = require('crypto');
 const { photoNames } = require('./reportFormDuplicateFiles');
 
@@ -102,6 +103,22 @@ async function saveSubmissionDeduplicatedAttempt(payload) {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
+    if (payload.requestKey) {
+      const fingerprint = requestFingerprint(payload);
+      await connection.query('INSERT IGNORE INTO report_form_submission_attempts (request_key, fingerprint) VALUES (?, ?)', [payload.requestKey, fingerprint]);
+      const [[attempt]] = await connection.query('SELECT fingerprint, submission_id FROM report_form_submission_attempts WHERE request_key = ? FOR UPDATE', [payload.requestKey]);
+      if (attempt.fingerprint !== fingerprint) throw Object.assign(new Error('Ключ отправки уже использован для другого отчёта'), { status: 409 });
+      if (attempt.submission_id) {
+        const [[existing]] = await connection.query('SELECT id FROM report_form_submissions WHERE id = ? AND deleted_at IS NULL', [attempt.submission_id]);
+        if (!existing) throw Object.assign(new Error('Ранее принятый отчёт удалён. Начните новую отправку.'), { status: 409 });
+        for (const filename of photoNames(payload)) await connection.query('INSERT IGNORE INTO report_form_duplicate_photo_cleanup (filename) VALUES (?)', [filename]);
+        await connection.commit();
+        return { submissionId: attempt.submission_id, deduplicated: true, replayed: true, removedCount: 0 };
+      }
+    }
+    const rememberAttempt = async id => {
+      if (payload.requestKey) await connection.query('UPDATE report_form_submission_attempts SET submission_id = ? WHERE request_key = ?', [id, payload.requestKey]);
+    };
     // The primary-key row lock covers even the first submission, when there is
     // no report row to lock yet. It is released by commit/rollback automatically.
     await connection.query(`INSERT INTO report_form_submission_locks (lock_key) VALUES (?)
@@ -120,6 +137,7 @@ async function saveSubmissionDeduplicatedAttempt(payload) {
       // waiting for other submissions must not shorten the duplicate window.
       const [[clock]] = await connection.query('SELECT CURRENT_TIMESTAMP AS now');
       const submissionId = await insertSubmission({ ...payload, city, machineNumber: machine, createdAt: clock.now }, connection);
+      await rememberAttempt(submissionId);
       await connection.commit();
       return { submissionId, deduplicated: false, removedCount: 0 };
     }
@@ -130,8 +148,10 @@ async function saveSubmissionDeduplicatedAttempt(payload) {
     }
     for (const row of extras) {
       // Hard-delete duplicate snapshots, survey answers, status history and links.
+      await connection.query('UPDATE report_form_submission_attempts SET submission_id = ? WHERE submission_id = ?', [matches[0].id, row.id]);
       await connection.query('DELETE FROM report_form_submissions WHERE id = ?', [row.id]);
     }
+    await rememberAttempt(matches[0].id);
     await connection.commit();
     return { submissionId: matches[0].id, deduplicated: true, removedCount: extras.length };
   } catch (error) {
@@ -146,10 +166,15 @@ async function cleanupDuplicatePhotos(rootDir) {
   await require('./reportFormDuplicateFiles').drainDuplicatePhotoCleanup({ pool, rootDir });
 }
 
-async function listSubmissions(filters = {}) {
-  const pool = await getPool();
-  if (!pool) return null;
-
+function reportDateBoundary(value) {
+  const text = String(value || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || !Number.isFinite(Date.parse(text + 'T00:00:00+03:00'))
+    || new Date(Date.parse(text + 'T00:00:00Z')).toISOString().slice(0, 10) !== text) {
+    const error = new Error('Некорректная дата'); error.status = 400; throw error;
+  }
+  return Date.parse(text + 'T00:00:00+03:00') / 1000;
+}
+function submissionWhere(filters = {}) {
   const where = [];
   const params = [];
 
@@ -177,12 +202,12 @@ async function listSubmissions(filters = {}) {
     params.push(filters.category);
   }
   if (filters.from) {
-    where.push('DATE(created_at) >= ?');
-    params.push(filters.from);
+    where.push('created_at >= FROM_UNIXTIME(?)');
+    params.push(reportDateBoundary(filters.from));
   }
   if (filters.to) {
-    where.push('DATE(created_at) <= ?');
-    params.push(filters.to);
+    where.push('created_at < FROM_UNIXTIME(?)');
+    params.push(reportDateBoundary(filters.to) + 86400);
   }
   if (filters.status) {
     where.push('status = ?');
@@ -199,14 +224,40 @@ async function listSubmissions(filters = {}) {
   if (includeDeleted === 'deleted') baseWhere = ['deleted_at IS NOT NULL'];
   const sqlWhere = where.length ? baseWhere.concat(where) : baseWhere;
 
+  return { sqlWhere, params };
+}
+
+async function submissionSummary(filters = {}) {
+  const pool = await getPool(); if (!pool) return null;
+  const { sqlWhere, params } = submissionWhere(filters);
+  const [rows] = await pool.query(`SELECT city, category, COUNT(*) AS count,
+    SUM(city IS NULL OR city = '') AS missing,
+    ${filters.statsPeriod > 0 ? 'SUM(created_at >= FROM_UNIXTIME(?))' : 'COUNT(*)'} AS category_count FROM report_form_submissions
+    ${sqlWhere.length ? 'WHERE ' + sqlWhere.join(' AND ') : ''} GROUP BY city, category`, filters.statsPeriod > 0 ? [Math.floor(Date.now() / 1000 / 86400 + 3 / 24) * 86400 - 3 * 3600 - (filters.statsPeriod - 1) * 86400, ...params] : params);
+  const summary = { total: 0, visibleRowsByCity: {}, missingCityRows: 0, categoryCounts: {} };
+  for (const row of rows) {
+    const count = Number(row.count), city = normalizeReportFormCity(row.city);
+    summary.total += count; summary.missingCityRows += Number(row.missing || 0);
+    summary.visibleRowsByCity[city] = (summary.visibleRowsByCity[city] || 0) + count;
+    summary.categoryCounts[row.category] = (summary.categoryCounts[row.category] || 0) + Number(row.category_count ?? row.count);
+  }
+  return summary;
+}
+
+async function listSubmissions(filters = {}) {
+  const pool = await getPool();
+  if (!pool) return null;
+
+  const { sqlWhere, params } = submissionWhere(filters);
+
   const sortColumns = { createdAt: 'created_at', category: 'category', fio: 'fio' };
   const sortBy = sortColumns[String(filters.sortBy || '')] || 'created_at';
   const sortOrder = String(filters.sortOrder || 'desc').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
 
-  let sql = `SELECT id, city, fio, machine_number, category, description, online, photos_json, form_lists_snapshot_json, status, assignee, admin_note, status_history_json, created_at, updated_at
+  let sql = `SELECT id, city, fio, machine_number, category, description, online, photos_json, ${filters.compact ? "JSON_OBJECT('placementSurvey', JSON_EXTRACT(form_lists_snapshot_json, '$.placementSurvey'), 'schemaVersion', JSON_EXTRACT(form_lists_snapshot_json, '$.schemaVersion'))" : 'form_lists_snapshot_json'} AS form_lists_snapshot_json, status, assignee, admin_note, status_history_json, created_at, updated_at
                FROM report_form_submissions
                ${sqlWhere.length ? `WHERE ${sqlWhere.join(' AND ')}` : ''}
-               ORDER BY ${sortBy} ${sortOrder}`;
+               ORDER BY ${sortBy} ${sortOrder}, id ${sortOrder}`;
 
   const limit = Number(filters.limit);
   const offset = Number(filters.offset);
@@ -237,6 +288,15 @@ async function listSubmissions(filters = {}) {
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
     updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
   }));
+}
+
+async function markerReportCandidates(city) {
+  const pool = await getPool(); if (!pool) return null;
+  const normalized = normalizeReportFormCity(city);
+  const clause = shouldIncludeLegacyBlankCity([], normalized) ? "(city = ? OR city IS NULL OR city = '')" : 'city = ?';
+  const [rows] = await pool.query(`SELECT machine_number, category, online, status FROM report_form_submissions
+    WHERE deleted_at IS NULL AND ${clause}`, [normalized]);
+  return rows.map(row => ({ city: normalized, machineNumber: row.machine_number, category: row.category, online: row.online, status: row.status }));
 }
 
 async function findRecentDuplicates({ city, machineNumber, category } = {}) {
@@ -383,12 +443,16 @@ module.exports = {
   saveSubmissionDeduplicated,
   cleanupDuplicatePhotos,
   listSubmissions,
+  submissionSummary,
+  reportDateBoundary,
   findRecentDuplicates,
+  markerReportCandidates,
   getConfig,
   saveConfig,
   deleteSubmission,
   getSubmissionById,
   updateSubmissionStatus,
+  updateSubmissionDetails,
   SUBMISSION_STATUSES,
   normalizeReportFormCity,
 };

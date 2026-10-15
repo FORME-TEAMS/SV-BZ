@@ -77,25 +77,30 @@ function createReportPhotoProcessor({ concurrency = 1, processPhoto = compressRe
   const waiting = [];
   let active = 0;
   async function run(task) {
+    const queuedAt = Date.now();
+    if (waiting.length >= 200) throw Object.assign(new Error('Очередь обработки фото заполнена'), { status: 503 });
     if (active >= limit) await new Promise(resolve => waiting.push(resolve));
     else active++;
+    require('./observability').observeMetric('photo.wait_ms', Date.now() - queuedAt);
+    const began = Date.now();
     try { return await task(); }
     finally {
+      require('./observability').observeMetric('photo.processing_ms', Date.now() - began);
       const next = waiting.shift();
       if (next) next(); else active--;
     }
   }
-  return async function processPhotos(files = []) {
+  const processPhotos = async function(files = []) {
     const results = new Array(files.length);
     let index = 0, failure;
     async function worker() {
       while (!failure && index < files.length) {
         const current = index++;
-        await run(async () => {
+        try { await run(async () => {
           if (failure) return;
           try { results[current] = await processPhoto(files[current]); }
           catch (error) { failure = failure || error; }
-        });
+        }); } catch (error) { failure = failure || error; }
       }
     }
     // Wait for all started conversions even on error. The route can then safely
@@ -104,6 +109,9 @@ function createReportPhotoProcessor({ concurrency = 1, processPhoto = compressRe
     if (failure) throw failure;
     return results;
   };
+  processPhotos.runTask = run;
+  processPhotos.queueStats = () => ({ active, queued: waiting.length, limit });
+  return processPhotos;
 }
 
 const REPORT_PHOTO_CONCURRENCY = photoConcurrency();
@@ -111,4 +119,4 @@ const REPORT_PHOTO_CONCURRENCY = photoConcurrency();
 const compressReportPhotos = createReportPhotoProcessor({ concurrency: REPORT_PHOTO_CONCURRENCY });
 
 module.exports = { compressReportPhoto, compressReportPhotos, createReportPhotoProcessor, photoConcurrency,
-  REPORT_PHOTO_CONCURRENCY, MAX_PHOTO_EDGE, WEBP_QUALITY };
+  photoQueueStats: () => compressReportPhotos.queueStats(), runPhotoTask: task => compressReportPhotos.runTask(task), REPORT_PHOTO_CONCURRENCY, MAX_PHOTO_EDGE, WEBP_QUALITY };

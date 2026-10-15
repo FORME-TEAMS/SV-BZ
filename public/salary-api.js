@@ -1,12 +1,21 @@
 (function () {
-  async function uploadSalaryFile({ file, interval, fileType, city }) {
+  async function uploadSalaryFile({ file, interval, fileType, city, onProgress = () => {} }) {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('interval', interval);
     formData.append('fileType', fileType);
     if (city) formData.append('city', city);
     if (!window.apiClient?.json) throw new Error('API client is not loaded');
-    const data = await window.apiClient.json('/api/salary/upload', { method: 'POST', body: formData, timeout: 60000 });
+    const queued = await window.apiClient.json('/api/salary/jobs', { method: 'POST', body: formData, timeout: 60000 });
+    const deadline = Date.now() + 8 * 60000;
+    let data;
+    while (Date.now() < deadline) {
+      const job = await window.apiClient.json('/api/salary/jobs/' + encodeURIComponent(queued.jobId), { timeout: 15000, cache: 'no-store' });
+      onProgress(job.progress || { percent: 0 });
+      if (job.state === 'done' || job.state === 'failed') { data = job.result; break; }
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+    if (!data) throw new Error('Расчёт ещё выполняется. Сохраните номер: ' + queued.jobId);
     if (data.success === false) {
       const error = new Error(data.error || 'Ошибка загрузки файла зарплаты');
       error.data = data;

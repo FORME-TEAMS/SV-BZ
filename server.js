@@ -16,9 +16,10 @@ const { findActiveUser, verifyCredentials, seedAuthUsersFromConfig, changeOwnPas
 const { isPublicPageAsset, isPublicApiPath, isActionAuthBypassPath, moduleForPath } = require('./config/accessRoutes');
 
 const app = express();
-// Compress form assets and its small configuration response on slow networks.
-app.use(['/polygon-stats-map.js', '/api/polygon-stats/public-map', '/vending-upload', '/vending-upload.js', '/report-form', '/report-form.js', '/report-form-api.js', '/report-form-compat.js', '/apiClient.js', '/style.css', '/api/public/report-form/config'],
-  require('compression')({ threshold: 1024 }));
+if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY.split(',').map(value => value.trim()).filter(Boolean));
+// Compress text/JSON responses across all routes, including authenticated pages.
+app.use(require('compression')({ threshold: 1024 }));
+app.use((req, res, next) => { const status = res.status.bind(res); res.status = code => { if (code === 503) res.set('Retry-After', '5'); return status(code); }; next(); });
 const PORT = parseInt(process.env.PORT || '443', 10);
 const DOMAIN = process.env.DOMAIN || 'sv-bz.ru';
 const HOST = process.env.HOST || '0.0.0.0';
@@ -30,7 +31,7 @@ const LOGIN_RATE_LIMIT_WINDOW_MS = Number(process.env.LOGIN_RATE_LIMIT_WINDOW_MS
 const LOGIN_RATE_LIMIT_MAX = Number(process.env.LOGIN_RATE_LIMIT_MAX || 5);
 const SECURE_COOKIES = IS_PRODUCTION || process.env.SECURE_COOKIES === 'true';
 const BASIC_AUTH_ENABLED = process.env.BASIC_AUTH_ENABLED !== 'false';
-const loginAttempts = new Map();
+const loginAttempts = new (require('./services/boundedRateMap').BoundedRateMap)();
 
 const MAX_SAFE_TIMEOUT_MS = 0x7fffffff;
 
@@ -95,7 +96,7 @@ function parseCookies(req) {
 
 
 function getClientIp(req) {
-    return String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '')
+    return String(req.ip || req.socket?.remoteAddress || '')
         .split(',')[0]
         .trim() || 'unknown';
 }
@@ -202,6 +203,7 @@ async function requirePageAuth(req, res, next) {
     const openPaths = ['/login', '/api/login'];
     if (isPublicApiPath(req.path)) return next();
     if (openPaths.includes(req.path) || isPublicPageAsset(req.path)) return next();
+    if (/^\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(req.path)) return next();
     if (req.path.startsWith('/api/')) return next();
     try {
         const user = await getSessionUser(req);
@@ -482,8 +484,13 @@ app.get('/health', sendHealth);
 app.get('/ready', sendReady);
 app.use(requirePageAuth);
 app.use('/uploads', requireUploadAccess, express.static(path.join(process.cwd(), 'uploads')));
-app.use(express.static('public'));
-app.use('/api', requireAuthForActions);
+const assetVersions = require('./config/assetVersions.json');
+app.use(express.static('public', { setHeaders(res, file) {
+    const name = path.basename(file), version = assetVersions[name];
+    if (version) res.setHeader('Cache-Control', res.req.query.v === version ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate');
+    else if (file.endsWith('.html')) res.setHeader('Cache-Control', 'private, no-store');
+} }));
+app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); }, requireAuthForActions);
 
 app.post('/api/login', async (req, res) => {
     try {
@@ -613,6 +620,13 @@ app.get('/report-form-admin', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'report-form-admin.html'));
 });
 
+app.get('/uploads/report-form/:filename/preview', requireUploadAccess, async (req, res) => {
+    try {
+        const file = await require('./services/reportPhotoPreview').reportPhotoPreview(path.join(process.cwd(), 'uploads/report-form'), req.params.filename);
+        res.set('Cache-Control', 'private, max-age=300').sendFile(file);
+    } catch (error) { res.status(error.code === 'ENOENT' ? 404 : error.status || 415).end(); }
+});
+
 app.get('/updates', (req, res) => {
     res.set('Cache-Control', 'no-cache');
     res.sendFile(path.join(__dirname, 'public', 'updates.html'));
@@ -633,6 +647,7 @@ async function startServer() {
         }
     }
 
+    require('./services/workshiftsSource').startRemoteWorkshiftsRefresh(app);
     require('./services/reportFormDuplicateFiles').startDuplicatePhotoCleanup();
     startPolygonStatsVendingsWatcher(app);
     scheduleDailyPolygonStatsCapture(app);

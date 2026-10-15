@@ -21,7 +21,7 @@ assert.ok(js.includes('function renderNrpCityScopeStatus'), 'NRP frontend should
 assert.ok(js.includes('cityScopeBadgeHtml'), 'NRP frontend should render city scope badge');
 assert.ok(js.includes('data.cityScopeLabel'), 'NRP frontend should read API cityScopeLabel');
 assert.ok(js.includes('data.cityFilter'), 'NRP frontend should read API cityFilter');
-assert.ok(js.includes('для франшизы: ${nrpCityMeta.cityFilter'), 'NRP empty state should include city context');
+assert.ok(js.includes('для франшизы: ${window.Franchisees.label(nrpCityMeta.cityFilter'), 'NRP empty state should include city context');
 assert.ok(js.includes('function renderNrpForbiddenCityMessage'), 'NRP frontend should render forbidden city messages');
 assert.ok(js.includes('Нет доступа к франшизе NRP'), 'NRP forbidden city message should be user-facing');
 assert.ok(js.includes('finance-empty-city-scope'), 'NRP forbidden city message should use shared empty-state style');

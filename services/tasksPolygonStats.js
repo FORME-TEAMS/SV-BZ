@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { parseCsvFile } = require('./csvService');
+const { parseCsvFileCached: parseCsvFile } = require('./csvService');
 const { getVendingsIndex } = require('./vendingsIndexService');
 const { cityFolderCode, listCities, resolveCity } = require('./cityDirectory');
 const { listPolygonFiles, readPolygon, pointInPolygonGeometry } = require('./heatmapService');
@@ -14,9 +14,7 @@ function normalizeText(value = '') {
   return text === '<nil>' ? '' : text;
 }
 
-function normalizeNumberKey(value = '') {
-  return String(value || '').trim().replace(/\.0+$/, '').replace(/\D+/g, '').replace(/^0+(?=\d)/, '') || String(value || '').trim().toLowerCase();
-}
+const { normalizeStationKey: normalizeNumberKey } = require('./stationKey');
 
 function findHeaderIndex(headers, patterns, fallback = -1) {
   const normalized = (headers || []).map((value) => String(value || '').trim().toLowerCase());
@@ -69,7 +67,7 @@ function cityPolygonsDir(polygonsDir = DEFAULT_POLYGONS_DIR, dataDir = DEFAULT_D
 function buildVendingsLookup(vendings) {
   const lookup = new Map();
   (vendings.rows || []).forEach((row) => {
-    if (row.id) map.set(String(row.id).trim().toLowerCase(), row);
+    if (row.id) lookup.set(normalizeNumberKey(row.id), row);
     const rawKey = String(row.displayNumber || '').trim().toLowerCase();
     const numberKey = normalizeNumberKey(row.displayNumber);
     if (rawKey && !lookup.has(rawKey)) lookup.set(rawKey, row);

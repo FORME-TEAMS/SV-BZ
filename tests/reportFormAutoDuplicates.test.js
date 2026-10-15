@@ -87,42 +87,57 @@ test('cleanup retries after disk errors/restart and protects shared and outside 
 // contract, including lock contention, commit and rollback. Not a live MySQL.
 function poolFixture(initial = []) {
   let rows = initial.map(row => ({ id: row.id, city: row.city, machine_number: row.machineNumber, photos_json: JSON.stringify(row.photos), form_lists_snapshot_json: JSON.stringify(row.formListsSnapshot), created_at: new Date(row.createdAt), deleted_at: row.deletedAt || null }));
+  let attempts = new Map(), clock = now;
   let queue = [], nextId = 100, lock = Promise.resolve(), failDelete = false;
   const statements = [];
   return {
-    rows: () => rows, queue: () => queue, failDelete: () => { failDelete = true; }, statements,
+    rows: () => rows, queue: () => queue, advance: ms => { clock += ms; }, failDelete: () => { failDelete = true; }, statements,
     async getConnection() {
-      let releaseLock, ownRows, ownQueue;
+      let releaseLock, ownRows, ownQueue, ownAttempts;
+      async function takeLock() {
+        if (releaseLock) return;
+        const previous = lock; lock = new Promise(resolve => { releaseLock = resolve; }); await previous;
+        ownRows = structuredClone(rows); ownQueue = [...queue]; ownAttempts = structuredClone(attempts);
+      }
       return {
         async beginTransaction() {},
         async query(sql, params = []) {
           statements.push({ sql, params });
           if (sql.includes('INSERT INTO report_form_submission_locks')) {
-            const previous = lock; lock = new Promise(resolve => { releaseLock = resolve; }); await previous;
-            ownRows = structuredClone(rows); ownQueue = [...queue]; return [{}];
+            await takeLock(); return [{}];
           }
+          if (sql.startsWith('INSERT IGNORE INTO report_form_submission_attempts')) {
+            await takeLock(); if (!ownAttempts.has(params[0])) ownAttempts.set(params[0], { fingerprint: params[1], submission_id: null }); return [{}];
+          }
+          if (sql.startsWith('SELECT fingerprint, submission_id')) return [[ownAttempts.get(params[0])]];
+          if (sql.startsWith('SELECT id FROM report_form_submissions WHERE id')) return [ownRows.filter(row => row.id === params[0] && !row.deleted_at)];
           if (sql.includes('ORDER BY created_at ASC')) {
             assert.match(sql, /INTERVAL 5 MINUTE/); assert.match(sql, /FOR UPDATE/);
             assert.doesNotMatch(sql, /category =/);
             return [ownRows.filter(row => !row.deleted_at && (row.city || 'Москва') === params[0]
               && normalizeReportMachineNumber(row.machine_number) === params[1]
-              && +row.created_at >= now - DUPLICATE_WINDOW_MS && +row.created_at <= now)
+              && +row.created_at >= clock - DUPLICATE_WINDOW_MS && +row.created_at <= clock)
               .sort((a, b) => +a.created_at - +b.created_at || a.id - b.id)];
           }
-          if (sql === 'SELECT CURRENT_TIMESTAMP AS now') return [[{ now: new Date(now) }]];
+          if (sql === 'SELECT CURRENT_TIMESTAMP AS now') return [[{ now: new Date(clock) }]];
           if (sql.includes('INSERT INTO report_form_submissions')) {
             const id = nextId++;
             ownRows.push({ id, city: params[0], machine_number: params[2], photos_json: params[6], form_lists_snapshot_json: params[7], created_at: params[12] });
             return [{ insertId: id }];
           }
           if (sql.includes('INSERT IGNORE INTO report_form_duplicate_photo_cleanup')) { if (!ownQueue.includes(params[0])) ownQueue.push(params[0]); return [{}]; }
+          if (sql.includes('UPDATE report_form_submission_attempts SET submission_id')) {
+            if (sql.includes('WHERE request_key')) ownAttempts.get(params[1]).submission_id = params[0];
+            else for (const attempt of ownAttempts.values()) if (attempt.submission_id === params[1]) attempt.submission_id = params[0];
+            return [{}];
+          }
           if (sql.includes('DELETE FROM report_form_submissions')) {
             if (failDelete) { failDelete = false; throw new Error('delete failed'); }
             ownRows = ownRows.filter(row => row.id !== params[0]); return [{}];
           }
           throw new Error('Unexpected transaction query: ' + sql);
         },
-        async commit() { rows = ownRows; queue = ownQueue; releaseLock(); releaseLock = null; },
+        async commit() { rows = ownRows; queue = ownQueue; attempts = ownAttempts; releaseLock(); releaseLock = null; },
         async rollback() { if (releaseLock) releaseLock(); releaseLock = null; },
         release() { assert.equal(releaseLock, null); }
       };
@@ -159,6 +174,18 @@ test('DB concurrent first submissions serialize and return one ID, with durable 
   await service.cleanupDuplicatePhotos(root);
   assert.equal(pool.queue().length, 0);
   assert.equal(fs.readdirSync(path.join(root, 'uploads/report-form')).length, 4);
+});
+
+test('request UUID returns the same report after five minutes, rejects changed content and queues new photos', async t => {
+  const pool = poolFixture(), service = usePool(t, pool);
+  const payload = { ...record(1), requestKey: 'cb0e1fc0-b05c-4c29-b1c1-626246619f47', fio: 'Иван', online: 'Да' };
+  const first = await service.saveSubmissionDeduplicated(payload);
+  pool.advance(10 * 60000);
+  const replay = await service.saveSubmissionDeduplicated(payload);
+  assert.equal(replay.submissionId, first.submissionId); assert.equal(replay.replayed, true); assert.equal(pool.rows().length, 1);
+  assert.equal(pool.queue().length, 4);
+  await assert.rejects(service.saveSubmissionDeduplicated({ ...payload, category: 'Другое' }), error => error.status === 409);
+  assert.equal(pool.rows().length, 1);
 });
 
 test('DB removes existing duplicate rows and snapshots, preserving earliest and shared photos', async t => {

@@ -24,13 +24,20 @@ function listMigrationFiles() {
   return fs.readdirSync(migrationsDir).filter((file) => /^\d+_.*\.sql$/.test(file)).sort();
 }
 
+async function readinessCheck(task) {
+  let timer;
+  try {
+    return await Promise.race([task(), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Readiness dependency timed out')), 2000); })]);
+  } finally { clearTimeout(timer); }
+}
+
 async function checkDatabase() {
   if (!hasConfig()) {
     return { ok: true, configured: false, message: 'MySQL env is not configured; DB checks skipped' };
   }
   const pool = await getPool();
   if (!pool) return { ok: false, configured: true, error: 'DB pool unavailable' };
-  await pool.query('SELECT 1');
+  await pool.query({ sql: 'SELECT 1', timeout: 1500 });
   return { ok: true, configured: true };
 }
 
@@ -40,7 +47,7 @@ async function checkMigrations() {
   const pool = await getPool();
   if (!pool) return { ok: false, configured: true, files: files.length, applied: null, error: 'DB pool unavailable' };
   try {
-    const [rows] = await pool.query('SELECT name FROM schema_migrations');
+    const [rows] = await pool.query({ sql: 'SELECT name FROM schema_migrations', timeout: 1500 });
     const appliedNames = new Set(rows.map((row) => row.name));
     const pending = files.filter((file) => !appliedNames.has(file));
     return { ok: pending.length === 0, configured: true, files: files.length, applied: rows.length, pending };
@@ -71,13 +78,13 @@ async function buildHealthReport() {
   };
 
   try {
-    checks.db = await checkDatabase();
+    checks.db = await readinessCheck(checkDatabase);
   } catch (error) {
     checks.db = { ok: false, configured: hasConfig(), error: error.message };
   }
 
   try {
-    checks.migrations = await checkMigrations();
+    checks.migrations = await readinessCheck(checkMigrations);
   } catch (error) {
     checks.migrations = { ok: false, configured: hasConfig(), files: listMigrationFiles().length, error: error.message };
   }
@@ -94,13 +101,16 @@ async function buildHealthReport() {
 }
 
 async function sendHealth(req, res) {
-  const report = await buildHealthReport();
-  return res.status(report.status === 'ok' ? 200 : 503).json(report);
+  return res.status(200).json({ status: 'ok', uptimeSec: Math.round(process.uptime()) });
 }
-
+let readyFlight = null, readyCache = null;
 async function sendReady(req, res) {
-  const report = await buildHealthReport();
-  const ready = report.status === 'ok';
+  if (!readyCache || Date.now() - readyCache.at > 3000) {
+    if (!readyFlight) readyFlight = buildHealthReport().then(report => { readyCache = { at: Date.now(), report }; }).finally(() => { readyFlight = null; });
+    await readyFlight;
+  }
+  const report = readyCache.report, ready = report.status === 'ok';
+  res.set('Cache-Control', 'no-store');
   return res.status(ready ? 200 : 503).json({ ...report, ready });
 }
 

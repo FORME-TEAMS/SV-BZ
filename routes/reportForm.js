@@ -15,6 +15,7 @@ const { buildCityValueDiagnostics } = require('../services/reportFormCityDiagnos
 const { sendReportFormAssigneeMention } = require('../services/telegramService');
 const { normalizeReportMachineNumber } = require('../services/reportFormMachineNumber');
 const { saveJsonSubmissionDeduplicated, drainDuplicatePhotoCleanup } = require('../services/reportFormDuplicateFiles');
+const { requestKey } = require('../services/reportSubmissionAttempt');
 const { buildReportFormSnapshot } = require('../services/reportFormSnapshot');
 
 const router = express.Router();
@@ -40,7 +41,7 @@ const PHOTO_MIME_EXTENSIONS = {
   'image/heic-sequence': '.heic',
   'image/heif-sequence': '.heif',
 };
-const submitRateBuckets = new Map();
+const submitRateBuckets = new (require('../services/boundedRateMap').BoundedRateMap)();
 const SUBMISSION_STATUSES = reportFormDb.SUBMISSION_STATUSES || ['new', 'in_progress', 'done', 'rejected'];
 const DEFAULT_OFFLINE_REASON_OPTIONS = ['Заведение закрылось', 'Закрылось на ремонт', 'Сломана розетка', 'Отключили люди', 'Закрыто на выходных'];
 const DEFAULT_CATEGORY_RULES = {
@@ -176,6 +177,7 @@ function readReportFormFilters(req, options = {}) {
   const statusFilter = readStatusFilter(req.query);
   if (statusFilter.error) return { error: statusFilter.error };
   const filters = {
+    statsPeriod: Math.min(3650, Math.max(0, Number(req.query.statsPeriod) || 0)),
     q: String(req.query.q || '').toLowerCase().trim(),
     category: String(req.query.category || '').trim(),
     city: String(req.query.city || '').trim(),
@@ -186,11 +188,13 @@ function readReportFormFilters(req, options = {}) {
     cityScope: cityScopeForQuery(req.authUser),
   };
   if (options.includePaging) {
-    filters.limit = Number(req.query.limit);
+    filters.limit = Math.max(1, Math.min(500, Number(req.query.limit) || 20));
     filters.offset = Number(req.query.offset);
     filters.sortBy = String(req.query.sortBy || '').trim();
     filters.sortOrder = String(req.query.sortOrder || '').trim();
   }
+  try { if (reportFormDb.reportDateBoundary) for (const value of [filters.from, filters.to]) if (value) reportFormDb.reportDateBoundary(value); }
+  catch (error) { return { error: error.message }; }
   return { filters };
 }
 
@@ -201,8 +205,8 @@ function reportFormSearchText(row) {
 function reportFormRowMatchesFilters(row, filters) {
   if (filters.city && normalizeReportFormCity(row.city) !== normalizeReportFormCity(filters.city)) return false;
   if (filters.category && row.category !== filters.category) return false;
-  if (filters.from && String(row.createdAt).slice(0, 10) < filters.from) return false;
-  if (filters.to && String(row.createdAt).slice(0, 10) > filters.to) return false;
+  if (filters.from && Date.parse(row.createdAt) < Date.parse(filters.from + 'T00:00:00+03:00')) return false;
+  if (filters.to && Date.parse(row.createdAt) >= Date.parse(filters.to + 'T00:00:00+03:00') + 86400000) return false;
   if (filters.status && normalizeSubmissionStatus(row.status) !== filters.status) return false;
   if (filters.includeDeleted === 'deleted' && !row.deletedAt) return false;
   if (filters.includeDeleted !== 'all' && filters.includeDeleted !== 'deleted' && row.deletedAt) return false;
@@ -233,11 +237,14 @@ async function listReportFormRows(req, options = {}) {
     return { error: 'Нет доступа к городу заявки', status: 403 };
   }
   if (await reportFormDb.isReady()) {
-    return { rows: await reportFormDb.listSubmissions(filters), filters };
+    const rows = await reportFormDb.listSubmissions({ ...filters, compact: Boolean(options.includePaging) });
+    const summary = options.includePaging && reportFormDb.submissionSummary ? await reportFormDb.submissionSummary(filters) : null;
+    return { rows, filters, summary };
   }
 
   let rows = filterRowsByUserCity(req.authUser, getSubmissions(), (row) => normalizeReportFormCity(row.city));
   rows = rows.filter((row) => reportFormRowMatchesFilters(row, filters));
+  const allRows = rows;
   if (options.includePaging) {
     rows = sortReportFormRows(rows, filters);
     const limit = Number(filters.limit);
@@ -246,7 +253,7 @@ async function listReportFormRows(req, options = {}) {
       rows = rows.slice(start, start + Math.min(limit, 500));
     }
   }
-  return { rows, filters };
+  return { rows, filters, summary: { total: allRows.length, visibleRowsByCity: visibleRowsByCity(allRows), missingCityRows: missingCityRows(allRows), categoryCounts: allRows.filter(row => !filters.statsPeriod || Date.parse(row.createdAt) >= (Math.floor(Date.now() / 86400000 + 3 / 24) * 86400000 - 3 * 3600000 - (filters.statsPeriod - 1) * 86400000)).reduce((acc, row) => { acc[row.category] = (acc[row.category] || 0) + 1; return acc; }, {}) } };
 }
 
 
@@ -412,7 +419,7 @@ function cleanupUploadedFiles(files = []) {
 }
 
 function rateLimitKey(req) {
-  return String(req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress || 'unknown').split(',')[0].trim() || 'unknown';
+  return String(req.ip || req.socket?.remoteAddress || 'unknown').split(',')[0].trim() || 'unknown';
 }
 
 function publicSubmitRateLimit(req, res, next) {
@@ -543,7 +550,7 @@ router.get('/public/report-form/config', async (_req,res)=>{
     res.set('Cache-Control', 'no-store');
     res.json(await loadPublicConfig());
   } catch (error) {
-    res.status(500).json({ error: 'Ошибка загрузки конфигурации' });
+    res.status(error.status || 500).json({ error: 'Ошибка загрузки конфигурации' });
   }
 });
 router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=>{
@@ -641,7 +648,7 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
       ...Object.fromEntries(Object.entries(surveyPhotos.files).filter(([, file]) => file).map(([key, file]) => [key, `/uploads/report-form/${path.basename(file.path)}`])),
       competitorInStationPhoto: surveyPhotos.competitorInStationPhoto
     };
-    const payload = { city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, createdAt, status: 'new' };
+    const payload = { requestKey: requestKey(body.requestKey), city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, photos, formListsSnapshot, createdAt, status: 'new' };
     databaseStorage = await reportFormDb.isReady();
     if (databaseStorage) {
       saveResult = await reportFormDb.saveSubmissionDeduplicated(payload);
@@ -663,7 +670,7 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
     } catch (error) { console.error('Report duplicate cleanup queued for retry:', error.message); }
   }
   await auditPublicSubmit(req, saveResult.deduplicated ? 'duplicate_discarded' : 'accepted', { city: normalizedCity, fio: selectedFio, category: categoryValue, machineNumber: machineNumberValue, photos: photos.length, submissionId, removedCount: saveResult.removedCount });
-  res.json({ success:true, city: normalizedCity, submissionId, deduplicated: saveResult.deduplicated });
+  res.json({ success:true, city: normalizedCity, submissionId, deduplicated: saveResult.deduplicated, replayed: Boolean(saveResult.replayed) });
 }, { requestId: req.requestId, files: (req.files || []).length, bytes: (req.files || []).reduce((sum, file) => sum + Number(file.size || 0), 0) }));
 
 
@@ -693,11 +700,11 @@ router.get('/report-form/statuses', (_req, res) => {
 });
 
 router.get('/report-form/submissions', async (req,res)=>{
-  const { rows, filters, error, status } = await listReportFormRows(req, { includePaging: true });
+  const { rows, filters, summary, error, status } = await listReportFormRows(req, { includePaging: true });
   if (error) return res.status(status || 400).json({ error });
   const config = await loadConfig();
   const items = rows.map((row) => ({ ...row, city: normalizeReportFormCity(row.city), status: normalizeSubmissionStatus(row.status) }));
-  const response = { items, total: rows.length, ...reportFormCityMeta(filters), cityStats: reportFormCityStats(rows, config) };
+  const response = { items, total: summary?.total ?? rows.length, categoryCounts: summary?.categoryCounts, ...reportFormCityMeta(filters), cityStats: { ...reportFormCityStats(rows, config), ...(summary ? { totalVisibleRows: summary.total, visibleRowsByCity: summary.visibleRowsByCity, missingCityRows: summary.missingCityRows } : {}) } };
   if (String(req.query.debugCity || '') === '1') {
     response.cityDebug = {
       enabled: true,
@@ -709,6 +716,13 @@ router.get('/report-form/submissions', async (req,res)=>{
   res.json(response);
 });
 
+
+router.get('/report-form/submissions/:id', async (req, res) => {
+  const record = await reportFormDb.isReady() ? await reportFormDb.getSubmissionById(req.params.id) : getSubmissions().find(row => String(row.id) === req.params.id);
+  if (!record) return res.status(404).json({ error: 'Заявка не найдена' });
+  if (!canAccessCity(req.authUser, normalizeReportFormCity(record.city))) return denyReportCity(req, res, record.city, record.id);
+  res.json({ item: record });
+});
 
 router.patch('/report-form/submissions/:id/status', async (req,res)=>{
   const submissionId = Number(req.params.id);
@@ -797,7 +811,7 @@ router.get('/report-form/config', async (_req,res)=>{
   try {
     res.json(await loadConfig());
   } catch (error) {
-    res.status(500).json({ error: 'Ошибка загрузки конфигурации' });
+    res.status(error.status || 500).json({ error: 'Ошибка загрузки конфигурации' });
   }
 });
 router.put('/report-form/config', async (req,res)=>{

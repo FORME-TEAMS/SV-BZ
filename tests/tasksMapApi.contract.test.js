@@ -57,21 +57,18 @@ async function requestJson(baseUrl, route) {
         }
       }]
     }));
-    write(path.join(dataDir, 'spb', 'vendings (3).csv'), [
-      'DisplayNumber;PlaceName;Address;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent',
-      '42424;СПБ точка;СПБ адрес;8;4;ok;59.50;30.50;50',
-    ].join('\n'));
-    write(path.join(dataDir, 'vendings.csv'), [
-      'DisplayNumber;PlaceName;Address;CellsTotal;FreeCellsCount;Status;LocationLatitude;LocationLongitude;DustinessPercent',
-      '81908;Точка 1;Адрес 1;8;4;ok;55.50;37.50;50',
-      '63232;Точка 2;Адрес 2;8;4;ok;55.60;37.60;50',
-      '77777;Точка NRP;Адрес 3;8;4;ok;55.70;37.70;50',
-      '88888;Точка 4;Адрес 4;8;4;ok;55.80;37.80;50',
-      '99999;Вне полигона;Адрес 5;8;4;ok;59.00;40.00;50',
+    write(path.join(dataDir, 'vending.csv'), [
+      'id;display_number;franchisee_id;location_name;cells_total;FreeCellsCount;status;latitude;longitude;DustinessPercent',
+      'cb0e1fc0-b05c-4c29-b1c1-626246619f47;81908;76663cd1-710b-490f-aabc-997660fee3f7;Точка 1;8;4;ok;55.5;37.5;50',
+      ';63232;76663cd1-710b-490f-aabc-997660fee3f7;Точка 2;8;4;ok;55.6;37.6;50',
+      ';77777;76663cd1-710b-490f-aabc-997660fee3f7;NRP;8;4;ok;55.7;37.7;50',
+      ';88888;76663cd1-710b-490f-aabc-997660fee3f7;Точка 4;8;4;ok;55.8;37.8;50',
+      ';99999;76663cd1-710b-490f-aabc-997660fee3f7;Снаружи;8;4;ok;59;40;50',
+      ';42424;77058ee0-dccc-4341-96bd-0d2f13951df4;СПБ;8;4;ok;59.5;30.5;50',
     ].join('\n'));
     write(path.join(dataDir, 'task.csv'), [
       'park_id\ttask_id\tstatus_name\ttask_type\tstation_id\tcharger_id\tcomment\tcontractor_id\tutc_created_dttm\tutc_processing_dttm\tutc_closed_dttm\tresolution',
-      'park\tgreen-task\tcreated\tcharging_search\t81908\t<nil>\tЗеленая задача\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
+      'park\tgreen-task\tcreated\tcharging_search\tcb0e1fc0-b05c-4c29-b1c1-626246619f47\t<nil>\tЗеленая задача\t<nil>\t2026-07-02 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tyellow-task\tcreated\tnrp\t63232\t<nil>\tЖелтая задача\t<nil>\t2026-07-01 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tnrp-task\tcreated\tnrp\t77777\t<nil>\tПоказать NRP\t<nil>\t2026-06-29 09:00:00\t<nil>\t<nil>\t<nil>',
       'park\tred-task\tcreated\tnrp\t88888\t<nil>\tКрасная задача\t<nil>\t2026-06-29 09:00:00\t<nil>\t<nil>\t<nil>',
@@ -94,10 +91,10 @@ async function requestJson(baseUrl, route) {
       const res = await requestJson(baseUrl, '/api/tasks-map/tasks?city=Москва&polygon=Катки.geojson');
       assert.strictEqual(res.status, 200);
       assert.strictEqual(res.data.success, true);
-      assert.strictEqual(res.data.city, 'Москва');
+      assert.strictEqual(res.data.city, '76663cd1-710b-490f-aabc-997660fee3f7');
       assert.strictEqual(res.data.selectedPolygon, 'Катки.geojson');
       assert.strictEqual(res.data.taskFile, 'task.csv');
-      assert.strictEqual(res.data.vendingsFile, 'vendings.csv');
+      assert.strictEqual(res.data.vendingsFile, 'vending.csv');
       assert.strictEqual(res.data.count, 4);
       assert.ok(res.data.taskTypes.some((item) => item.value === 'charging_search' && item.label === 'Поиск зарядки'));
       assert.strictEqual(res.data.stats.filteredTasks, 7);
@@ -121,9 +118,9 @@ async function requestJson(baseUrl, route) {
 
       const spb = await requestJson(baseUrl, '/api/tasks-map/tasks?city=Санкт-Петербург&polygon=СВ%20_Милада.geojson');
       assert.strictEqual(spb.status, 200);
-      assert.strictEqual(spb.data.city, 'Санкт-Петербург');
+      assert.strictEqual(spb.data.city, '77058ee0-dccc-4341-96bd-0d2f13951df4');
       assert.strictEqual(spb.data.selectedPolygon, 'СВ _Милада.geojson');
-      assert.strictEqual(spb.data.vendingsFile, 'vendings (3).csv');
+      assert.strictEqual(spb.data.vendingsFile, 'vending.csv');
       assert.strictEqual(spb.data.count, 1);
       assert.deepStrictEqual(spb.data.tasks.map((item) => item.displayNumber), ['42424']);
     } finally {

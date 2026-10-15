@@ -71,8 +71,9 @@ function validatePasswordStrength(password, label = 'Пароль') {
   return normalized;
 }
 
-function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
-  const hash = crypto.pbkdf2Sync(normalizePassword(password), salt, PBKDF2_ITERATIONS, KEY_LENGTH, DIGEST).toString('hex');
+async function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+  const bytes = await new Promise((resolve, reject) => crypto.pbkdf2(normalizePassword(password), salt, PBKDF2_ITERATIONS, KEY_LENGTH, DIGEST, (error, result) => error ? reject(error) : resolve(result)));
+  const hash = bytes.toString('hex');
   return { salt, hash };
 }
 
@@ -120,13 +121,13 @@ function findConfigUser(login) {
   return { user: users[index], index };
 }
 
-function verifyConfigCredentials(login, password) {
+async function verifyConfigCredentials(login, password) {
   const match = findConfigUser(login);
   if (!match) return null;
   const normalizedPassword = normalizePassword(password);
   const { user, index } = match;
   if (user.passwordHash && user.passwordSalt) {
-    const { hash } = hashPassword(normalizedPassword, user.passwordSalt);
+    const { hash } = await hashPassword(normalizedPassword, user.passwordSalt);
     if (!safeEqualHex(hash, user.passwordHash)) return null;
   } else if (normalizePassword(user.password) !== normalizedPassword) {
     return null;
@@ -191,7 +192,7 @@ async function seedAuthUsersFromConfig() {
       if (Number(count) > 0) return;
 
       for (const user of getSeedUsers()) {
-        const { salt, hash } = hashPassword(user.password);
+        const { salt, hash } = await hashPassword(user.password);
         await pool.query(
           `INSERT INTO app_users (login, password_hash, password_salt, role, permissions_json, city_scope_json, is_active)
            VALUES (?, ?, ?, ?, ?, ?, 1)`,
@@ -255,7 +256,7 @@ async function verifyCredentials(login, password) {
 
     if (rows.length) {
       const row = rows[0];
-      const { hash } = hashPassword(normalizedPassword, row.password_salt);
+      const { hash } = await hashPassword(normalizedPassword, row.password_salt);
       return safeEqualHex(hash, row.password_hash) ? rowToSafeUser(row) : null;
     }
   } catch (error) {
@@ -282,7 +283,7 @@ async function createUser({ login, password, role, permissions, cityScope }) {
   const normalizedCityScope = normalizeCityScope(cityScope, normalizedRole);
 
   const pool = await ensureAuthTable();
-  const { salt, hash } = hashPassword(normalizedPassword);
+  const { salt, hash } = await hashPassword(normalizedPassword);
   await pool.query(
     `INSERT INTO app_users (login, password_hash, password_salt, role, permissions_json, city_scope_json, is_active)
      VALUES (?, ?, ?, ?, ?, ?, 1)`,
@@ -327,7 +328,7 @@ async function updateUser(id, { password, role, isActive, permissions, cityScope
   if (password) {
     const normalizedPassword = normalizePassword(password);
     validatePasswordStrength(normalizedPassword);
-    const { salt, hash } = hashPassword(normalizedPassword);
+    const { salt, hash } = await hashPassword(normalizedPassword);
     updates.push('password_hash = ?', 'password_salt = ?');
     values.push(hash, salt);
   }
@@ -349,9 +350,9 @@ async function changeOwnPassword(userId, currentPassword, newPassword) {
   const [rows] = await pool.query('SELECT id, login, password_hash, password_salt FROM app_users WHERE id = ? AND is_active = 1 LIMIT 1', [userId]);
   if (!rows.length) throw new Error('Пользователь не найден');
   const row = rows[0];
-  const { hash: currentHash } = hashPassword(normalizePassword(currentPassword), row.password_salt);
+  const { hash: currentHash } = await hashPassword(normalizePassword(currentPassword), row.password_salt);
   if (!safeEqualHex(currentHash, row.password_hash)) throw new Error('Текущий пароль неверный');
-  const { salt, hash } = hashPassword(normalizedNewPassword);
+  const { salt, hash } = await hashPassword(normalizedNewPassword);
   await pool.query('UPDATE app_users SET password_hash = ?, password_salt = ?, session_version = session_version + 1 WHERE id = ?', [hash, salt, userId]);
   return true;
 }

@@ -206,9 +206,19 @@ async function ensureScheduleZoneTable(pool) {
     }
 }
 
+const scheduleTablePromises = new WeakMap();
 async function ensureScheduleTables() {
     const pool = await getPool();
     if (!pool) return null;
+    let ready = scheduleTablePromises.get(pool);
+    if (!ready) {
+        ready = initializeScheduleTables(pool).catch(error => { scheduleTablePromises.delete(pool); throw error; });
+        scheduleTablePromises.set(pool, ready);
+    }
+    await ready;
+    return pool;
+}
+async function initializeScheduleTables(pool) {
 
     await ensureScheduleZoneTable(pool);
 
@@ -411,12 +421,18 @@ async function resolveBookingsCsvPath(app) {
         }
 
         if (remoteUrl) {
-            const newestRemoteUrl = await findNewestRemoteWorkshiftsFile(remoteUrl);
-            if (newestRemoteUrl) {
-                const remotePath = await downloadRemoteWorkshiftsFile(newestRemoteUrl, app);
-                rememberCsvSource(app, { source: 'remote', label: 'Удаленный workshifts CSV', path: remotePath, remoteUrl: newestRemoteUrl });
-                return remotePath;
+            const cachedPath = app.locals.remoteWorkshiftsMeta?.path || app.locals.lastResolvedCsvPath;
+            const age = Date.now() - (app.locals.remoteWorkshiftsMeta?.checkedAt || 0);
+            if (cachedPath && fs.existsSync(cachedPath)) {
+                if (age > 60000) void require('../services/workshiftsSource').refreshRemoteWorkshifts(app).catch(() => {});
+                rememberCsvSource(app, { source: 'cache', label: 'Последний успешный удалённый график', path: cachedPath, remoteUrl, cachedFrom: 'remote', error: app.locals.lastWorkshiftsSourceError || '' });
+                app.locals.workshiftsSourceStatus.ageSeconds = Math.max(0, Math.round(age / 1000));
+                return cachedPath;
             }
+            const remotePath = await require('../services/workshiftsSource').refreshRemoteWorkshifts(app);
+            rememberCsvSource(app, { source: 'remote', label: 'Удалённый график', path: remotePath, remoteUrl });
+            return remotePath;
+
         }
     } catch (e) {
         console.error('Ошибка поиска workshifts файла:', e.message);

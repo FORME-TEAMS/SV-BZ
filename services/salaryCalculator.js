@@ -201,6 +201,12 @@ function readCSVAsArray(filePath) {
 
 
 async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType = 'general', salarySettings = DEFAULT_SALARY_SETTINGS, options = {}) {
+    if (options.background) {
+        const { onProgress, ...serializable } = options;
+        return require('./backgroundQueue').runBackground(path.join(__dirname, 'salaryWorker.js'),
+            { filePath, interval: groupIntervalMinutes, fileType, settings: salarySettings, options: serializable }, onProgress);
+    }
+    options.onProgress?.({ stage: 'reading', percent: 10 });
     const normalizedSalarySettings = normalizeSalarySettings(salarySettings);
     const rates = buildRates(normalizedSalarySettings);
     const allowedCities = Array.isArray(options.allowedCities) ? options.allowedCities.map((city) => String(city || '').trim()).filter(Boolean) : [];
@@ -211,6 +217,7 @@ async function calculateSalary(filePath, fs, groupIntervalMinutes = 30, fileType
       [row.displayNumber, row.id].filter(Boolean).forEach((key) => machineFranchisees.set(key, row.franchiseeId));
     });
     const rows = await readCSVAsArray(filePath);
+    options.onProgress?.({ stage: 'calculating', percent: 35 });
     
     if (rows.length === 0) throw new Error('Файл пуст');
 

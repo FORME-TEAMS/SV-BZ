@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="ru">
-<head><script src="/franchisees.js"></script>
+<head><script src="/franchisees.js?v=7acc3090a447"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Красный список</title>
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/style.css?v=775043c9f530">
 </head>
 <body data-page="red-list">
 <div class="mobile-container">
@@ -41,11 +41,11 @@
   </div>
 </template>
 
-<script src="/apiClient.js"></script>
-<script src="/shared-menu.js"></script>
-<script src="/url-state.js"></script>
-<script src="/ui-utils.js"></script>
-<script src="/shared-search.js"></script>
+<script src="/apiClient.js?v=306f8d699785"></script>
+<script src="/shared-menu.js?v=ff26eb8bf046"></script>
+<script src="/url-state.js?v=304216b5cb3a"></script>
+<script src="/ui-utils.js?v=d5cf6f0d7416"></script>
+<script src="/shared-search.js?v=172414e39d6e"></script>
 <script>
 const SPECIALIZATIONS = ['Мувер МСК', 'Инженер МСК', 'Курьер'];
 const DEFAULT_CITIES = ['76663cd1-710b-490f-aabc-997660fee3f7'];
@@ -335,7 +335,7 @@ document.getElementById('closeSidebarRed')?.addEventListener('click',()=>{mobile
 document.getElementById('mobileSidebarOverlayRed')?.addEventListener('click',()=>{mobileSidebarRed.classList.remove('open');mobileSidebarOverlayRed.classList.remove('open')});
 document.querySelectorAll('[data-go]').forEach(item => item.addEventListener('click', () => go(item.dataset.go)));
 </script>
-<script src="/shared-mobile-menu.js"></script>
+<script src="/shared-mobile-menu.js?v=ba78e71d4d13"></script>
 </body>
 </html>
 

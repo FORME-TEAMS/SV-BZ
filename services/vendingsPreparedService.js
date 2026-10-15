@@ -1,7 +1,6 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { Worker } = require('worker_threads');
 const { pickLatestVendingsFile, vendingsSourceDir } = require('./vendingsFileService');
 const { installPreparedVendingsIndex, hasVendingsSourceIndex } = require('./vendingsIndexService');
 const ready = new Map(), flights = new Map();
@@ -11,17 +10,12 @@ function vendingSourceVersion(dataDir) {
   if (!source) return null;
   const stat = fs.statSync(source.fullPath);
   const version = crypto.createHash('sha256')
-    .update(JSON.stringify([1, path.resolve(source.fullPath), stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs]))
+    .update(JSON.stringify([2, path.resolve(source.fullPath), stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs]))
     .digest('hex');
   return { ...source, size: stat.size, version };
 }
 function runWorker(data) {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(path.join(__dirname, 'vendingsPrepareWorker.js'), { workerData: data });
-    worker.once('message', result => result.error ? reject(new Error(result.error)) : resolve(result));
-    worker.once('error', reject);
-    worker.once('exit', code => { if (code !== 0) reject(new Error('Не удалось подготовить vending')); });
-  });
+  return require('./backgroundQueue').runBackground(path.join(__dirname, 'vendingsPrepareWorker.js'), data);
 }
 function cacheFileFor(dataDir, version) {
   return path.join(vendingsSourceDir(dataDir), '.vending-cache', version + '.json');
@@ -37,7 +31,7 @@ async function ensurePreparedVendings(dataDir) {
     const result = await runWorker({ filePath: source.fullPath, cacheFile: cacheFileFor(dataDir, source.version), version: source.version });
     if (vendingSourceVersion(dataDir)?.version !== source.version) return ensurePreparedVendings(dataDir);
     installPreparedVendingsIndex(source.fullPath, result.payload);
-    const info = { ready: true, version: source.version, rows: result.payload.rows.length, vendingsFile: source.name, cacheHit: result.cacheHit };
+    const info = { preparedAt: Date.now(), ready: true, version: source.version, rows: result.payload.rows.length, vendingsFile: source.name, cacheHit: result.cacheHit };
     ready.set(key, info);
     while (ready.size > 8) ready.delete(ready.keys().next().value);
     return info;
@@ -64,7 +58,7 @@ async function adoptPreparedUpload(dataDir, payload) {
   const source = vendingSourceVersion(dataDir);
   payload.version = source.version;
   installPreparedVendingsIndex(source.fullPath, payload);
-  const info = { ready: true, version: source.version, rows: payload.rows.length, vendingsFile: source.name, cacheHit: false };
+  const info = { preparedAt: Date.now(), ready: true, version: source.version, rows: payload.rows.length, vendingsFile: source.name, cacheHit: false };
   ready.set(path.resolve(source.fullPath), info);
   try {
     await runWorker({ mode: 'persist', payload, cacheFile: cacheFileFor(dataDir, source.version) });
@@ -75,4 +69,4 @@ async function adoptPreparedUpload(dataDir, payload) {
   } catch (_) { /* a read-only cache must not undo a successful replacement */ }
   return info;
 }
-module.exports = { ensurePreparedVendings, vendingSourceVersion, prepareUpload, adoptPreparedUpload, diagnostics: () => ({ builds, inFlight: flights.size }) };
+module.exports = { ensurePreparedVendings, vendingSourceVersion, prepareUpload, adoptPreparedUpload, diagnostics: () => ({ builds, inFlight: flights.size, entries: ready.size, oldestAgeSeconds: ready.size ? Math.max(...[...ready.values()].map(item => Math.max(0, Math.round((Date.now() - item.preparedAt) / 1000)))) : 0 }) };

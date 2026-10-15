@@ -114,7 +114,7 @@
         resultsContainer.innerHTML = `<div class="loading-state">⏳ Рассчитываем зарплату...<br>${renderSalaryCityPreviewHtml(city, fileType, salaryState.currentFile)}</div>`;
 
         try {
-            const uploadAction = () => window.SalaryApi.uploadSalaryFile({ file: salaryState.currentFile, interval, fileType, city });
+            const uploadAction = () => window.SalaryApi.uploadSalaryFile({ file: salaryState.currentFile, interval, fileType, city, onProgress: progress => { if (calculateBtn) calculateBtn.textContent = `Рассчитываем: ${Number(progress.percent || 0)}%`; } });
             const data = window.AppRuntime?.withApiAction
                 ? await window.AppRuntime.withApiAction(uploadAction, { button: calculateBtn, loadingText: 'Рассчитываем...' })
                 : await uploadAction();

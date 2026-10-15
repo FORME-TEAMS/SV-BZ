@@ -51,8 +51,20 @@ function listVendingsFileNames(dataDir = DEFAULT_DATA_DIR) {
   return listVendingsCsvFiles(dataDir).map((file) => file.name);
 }
 
+const sourceSelectionCache = new Map();
 function pickLatestVendingsFile(dataDir = DEFAULT_DATA_DIR) {
-  return listVendingsCsvFiles(dataDir)[0] || null;
+  const directory = vendingsSourceDir(dataDir);
+  if (!fs.existsSync(directory)) return null;
+  const stat = fs.statSync(directory), version = stat.mtimeMs + ':' + stat.ctimeMs;
+  const previous = sourceSelectionCache.get(directory);
+  let selected;
+  if (previous?.version === version && (!previous.file || fs.existsSync(previous.file.fullPath))) selected = previous.file;
+  else {
+    selected = listVendingsCsvFiles(directory)[0] || null;
+    if (sourceSelectionCache.size > 32) sourceSelectionCache.clear();
+    sourceSelectionCache.set(directory, { version, file: selected });
+  }
+  return selected ? fileMeta(directory, selected.name) : null;
 }
 
 

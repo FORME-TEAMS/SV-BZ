@@ -24,9 +24,7 @@ function normalizeText(value = '') {
   return text === '<nil>' ? '' : text;
 }
 
-function normalizeNumberKey(value = '') {
-  return String(value || '').trim().replace(/\.0+$/, '').replace(/\D+/g, '').replace(/^0+(?=\d)/, '') || String(value || '').trim().toLowerCase();
-}
+const { normalizeStationKey: normalizeNumberKey } = require('../services/stationKey');
 
 function requestedCity(req) {
   return resolveCity(req.query.city || DEFAULT_CITY) || DEFAULT_CITY;
@@ -139,7 +137,7 @@ function vendingsByStation(req, city) {
   for (const row of rows) {
     const key = normalizeNumberKey(row.displayNumber);
     if (key && !map.has(key)) map.set(key, row);
-    if (row.id) map.set(String(row.id).toLowerCase(), row);
+    if (row.id) map.set(normalizeNumberKey(row.id), row);
   }
   return { map, vendingsFile: selected?.name || '' };
 }
@@ -159,7 +157,7 @@ router.get('/tasks', async (req, res) => {
     const { selectedName, selected } = taskPolygon(req, city);
     const taskType = normalizeTaskTypeFilter(req.query.taskType);
     const taskFile = taskCsvPath(req);
-    const parsedTasks = parseTasks(taskFile, req.app.locals.airTasksMapNow || req.app.locals.tasksMapNow || new Date());
+    const parsedTasks = await require('../services/taskDataCache').parsedTasks(__filename, taskFile, req.app.locals.airTasksMapNow || req.app.locals.tasksMapNow || new Date());
     const filteredRows = taskType ? parsedTasks.rows.filter((task) => task.taskType === taskType) : parsedTasks.rows;
     const { map: vendings, vendingsFile } = vendingsByStation(req, city);
     let missingVendings = 0;
@@ -211,5 +209,6 @@ router.get('/tasks', async (req, res) => {
   }
 });
 
+router.parseTasks = parseTasks;
 module.exports = router;
 

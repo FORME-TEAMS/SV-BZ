@@ -28,7 +28,7 @@ assert.ok(js.includes('Можно прикрепить не больше'));
 assert.ok(js.includes('можно загружать только изображения JPG, PNG, WEBP, GIF, HEIC или HEIF'));
 assert.ok(js.includes('фото больше 50 МБ'));
 assert.ok(js.includes("setMessage('⏳ Отправляем...', 'loading')"));
-assert.ok(js.includes("const successText = result.deduplicated"));
+assert.ok(js.includes("const successText = result.replayed"));
 assert.ok(js.includes('Сохранена заявка №${result.submissionId}'));
 assert.ok(js.includes("setMessage(successText, 'success')"));
 assert.ok(js.includes("fileName.textContent = 'Файлы не выбраны'"));

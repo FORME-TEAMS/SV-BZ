@@ -56,12 +56,14 @@ function getRemoteWorkshiftsUrl() {
     return process.env.WORKSHIFTS_REMOTE_URL || process.env.REMOTE_WORKSHIFTS_URL || process.env.WORKSHIFTS_REMOTE_BASE_URL || '';
 }
 
-function fetchRemote(url, { method = 'GET', timeoutMs = 8000 } = {}) {
+function fetchRemote(url, { method = 'GET', timeoutMs = 8000, headers = {} } = {}) {
     return new Promise((resolve, reject) => {
         const client = url.startsWith('https:') ? https : http;
-        const req = client.request(url, { method, timeout: timeoutMs }, (res) => {
+        const req = client.request(url, { method, timeout: timeoutMs, headers }, (res) => {
             const chunks = [];
-            res.on('data', (chunk) => chunks.push(chunk));
+            let bytes = 0;
+            res.on('data', chunk => { bytes += chunk.length; if (bytes > 30 * 1024 * 1024) req.destroy(new Error('Удалённый файл превышает 30 МБ')); else chunks.push(chunk); });
+            res.on('error', reject);
             res.on('end', () => resolve({
                 statusCode: res.statusCode || 0,
                 headers: res.headers || {},
@@ -104,38 +106,70 @@ async function findNewestRemoteWorkshiftsFile(remoteUrl) {
     const names = Array.from(new Set(parseHrefCandidates(listing.body.toString('utf8'))));
     if (!names.length) return '';
 
+    const ordered = names.sort((a, b) => inferRemoteTime(b) - inferRemoteTime(a) || b.localeCompare(a));
     const candidates = [];
-    for (const name of names) {
-        const fileUrl = new URL(name, base).toString();
-        let headers = {};
-        try {
-            const head = await fetchRemote(fileUrl, { method: 'HEAD', timeoutMs: 5000 });
-            headers = head.headers || {};
-        } catch (error) {
-            headers = {};
-        }
-        candidates.push({ name, url: fileUrl, mtimeMs: inferRemoteTime(name, headers) });
+    for (let i = 0; i < ordered.length; i += 2) {
+      const batch = await Promise.all(ordered.slice(i, i + 2).map(async name => {
+        const url = new URL(encodeURIComponent(name), base).toString();
+        const head = await fetchRemote(url, { method: 'HEAD', timeoutMs: 5000 }).catch(() => ({ headers: {} }));
+        return { name, url, mtimeMs: inferRemoteTime(name, head.headers) };
+      }));
+      candidates.push(...batch);
     }
     candidates.sort((a, b) => b.mtimeMs - a.mtimeMs || b.name.localeCompare(a.name));
     return candidates[0]?.url || '';
 }
 
 async function downloadRemoteWorkshiftsFile(fileUrl, app) {
-    const response = await fetchRemote(fileUrl, { timeoutMs: 15000 });
+    const previous = app.locals.remoteWorkshiftsMeta;
+    const headers = {};
+    if (previous?.url === fileUrl && fs.existsSync(previous.path)) {
+      if (previous.etag) headers['If-None-Match'] = previous.etag;
+      if (previous.lastModified) headers['If-Modified-Since'] = previous.lastModified;
+    }
+    const response = await fetchRemote(fileUrl, { timeoutMs: 15000, headers });
+    if (response.statusCode === 304 && previous && fs.existsSync(previous.path)) { app.locals.remoteWorkshiftsMeta.checkedAt = Date.now(); return previous.path; }
     if (response.statusCode >= 400 || !response.body.length) {
         throw new Error(`Не удалось скачать файл расписания: HTTP ${response.statusCode}`);
     }
-    fs.mkdirSync(REMOTE_CACHE_DIR, { recursive: true });
+    const cacheDir = app.locals.remoteWorkshiftsCacheDir || REMOTE_CACHE_DIR;
+    await fs.promises.mkdir(cacheDir, { recursive: true });
     const fileName = decodeURIComponent(fileUrl.split('/').pop() || '');
     const safeName = isWorkshiftsFile(fileName) ? fileName : `workshifts_remote_${Date.now()}.csv`;
-    const outputPath = path.join(REMOTE_CACHE_DIR, safeName);
-    fs.writeFileSync(outputPath, response.body);
+    const outputPath = path.join(cacheDir, path.basename(safeName));
+    const temporary = outputPath + '.' + process.pid + '.tmp';
+    try { await fs.promises.writeFile(temporary, response.body); await fs.promises.rename(temporary, outputPath); }
+    finally { await fs.promises.rm(temporary, { force: true }); }
+    app.locals.remoteWorkshiftsMeta = { url: fileUrl, path: outputPath, etag: response.headers.etag || '', lastModified: response.headers['last-modified'] || '', checkedAt: Date.now() };
     app.locals.lastResolvedCsvPath = outputPath;
     app.locals.lastResolvedCsvSource = 'remote';
     return outputPath;
 }
 
+const remoteFlights = new WeakMap();
+function refreshRemoteWorkshifts(app) {
+  if (remoteFlights.has(app)) return remoteFlights.get(app);
+  const flight = (async () => {
+    const url = await findNewestRemoteWorkshiftsFile(getRemoteWorkshiftsUrl());
+    if (!url) throw new Error('Удалённый файл графика не найден');
+    const file = await downloadRemoteWorkshiftsFile(url, app);
+    app.locals.lastWorkshiftsSourceError = '';
+    return file;
+  })().catch(error => { app.locals.lastWorkshiftsSourceError = error.message; throw error; });
+  remoteFlights.set(app, flight);
+  flight.then(() => remoteFlights.delete(app), () => remoteFlights.delete(app));
+  return flight;
+}
+function startRemoteWorkshiftsRefresh(app) {
+  if (!getRemoteWorkshiftsUrl()) return null;
+  const cached = findNewestLocalWorkshiftsFile({ locals: { workshiftsDir: app.locals.remoteWorkshiftsCacheDir || REMOTE_CACHE_DIR } });
+  if (cached) { app.locals.lastResolvedCsvPath = cached; app.locals.lastResolvedCsvSource = 'remote'; app.locals.remoteWorkshiftsMeta = { path: cached, checkedAt: fs.statSync(cached).mtimeMs }; }
+  const tick = () => refreshRemoteWorkshifts(app).catch(error => console.error('Remote workshifts refresh:', error.message));
+  void tick(); const timer = setInterval(tick, 60000); timer.unref(); return timer;
+}
+
 module.exports = {
+    refreshRemoteWorkshifts, startRemoteWorkshiftsRefresh,
     WORKSHIFTS_PREFIX,
     WORKSHIFTS_EXTENSIONS,
     DEFAULT_WORKSHIFTS_DIR,

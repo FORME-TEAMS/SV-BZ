@@ -83,7 +83,7 @@ const { updateUser } = require('../services/authService');
   const updated = await updateUser(1, { role: 'manager', isActive: true, permissions: {} }, { id: 2, role: 'admin' });
   assert.strictEqual(updated.role, 'manager');
   assert.strictEqual(updated.isActive, true);
-  assert.deepStrictEqual(updated.cityScope, ['Москва']);
+  assert.deepStrictEqual(updated.cityScope, ['76663cd1-710b-490f-aabc-997660fee3f7']);
 
   console.log('authServiceSecurity.test.js passed');
 })().catch((error) => {

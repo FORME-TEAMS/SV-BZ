@@ -21,4 +21,5 @@ function filterRowsByUserCity(user, rows = [], getter = (row) => row?.city) {
   const allowed = new Set(scope.map(cityKey));
   return rows.filter((row) => allowed.has(cityKey(getter(row))));
 }
-module.exports = { canAccessCity, cityScopeForQuery, filterRowsByUserCity };
+function reportCityForFranchise(value) { return franchiseCities.get(value) || normalizeCityName(value); }
+module.exports = { reportCityForFranchise, canAccessCity, cityScopeForQuery, filterRowsByUserCity };

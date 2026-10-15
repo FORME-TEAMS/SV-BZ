@@ -144,8 +144,9 @@ function formatCsvSource(source){
   const fileName = source.file?.name || 'файл не найден';
   const labels = { local: 'локальный файл', remote: 'удаленный файл', cache: 'кэш', fallback: 'fallback bookings.csv', loading: 'загрузка', unknown: 'неизвестно' };
   const updated = source.file?.mtime ? ` · обновлен ${new Date(source.file.mtime).toLocaleString('ru-RU')}` : '';
+  const age = Number.isFinite(source.ageSeconds) ? ` · проверено ${Math.max(0, source.ageSeconds)} сек. назад` : '';
   const error = source.error ? ` · ошибка источника: ${source.error}` : '';
-  return `Источник CSV: ${labels[source.source] || source.source} · ${fileName}${updated}${error}${scheduleCityMetaLabel(source)}`;
+  return `Источник CSV: ${labels[source.source] || source.source} · ${fileName}${updated}${age}${error}${scheduleCityMetaLabel(source)}`;
 }
 
 function updateSourceStatus(source){

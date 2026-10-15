@@ -263,7 +263,7 @@
     if (!cards) return;
     cards.innerHTML = [
       statCard('total', 'Всего аппаратов', fmt(stats.total), data.selectedPolygon ? polygonLabel(data.selectedPolygon) : 'Все полигоны'),
-      statCard('tasks', 'Открытые задачи', fmt(taskStats.openTasks), hasOpenTasks ? `средний возраст ${fmt(taskStats.averageAgeDays)} дн.` : 'нет открытых задач', hasOpenTasks ? 'warning' : 'good'),
+      statCard('tasks', 'Открытые задачи', taskStats.error ? '—' : fmt(taskStats.openTasks), taskStats.error || (hasOpenTasks ? `средний возраст ${fmt(taskStats.averageAgeDays)} дн.` : 'нет открытых задач'), taskStats.error || hasOpenTasks ? 'warning' : 'good'),
       statCard('availabilityPercent', 'Доступность', pct(stats.availabilityPercent), metricHint('availabilityPercent', `${fmt(stats.online)} ok / ${fmt(stats.availabilityTotal ?? stats.total)} всего`), metricTone('availabilityPercent', stats.availabilityPercent)),
       statCard('emptyPercent', 'Пустые', pct(stats.emptyPercent), metricHint('emptyPercent', `${fmt(stats.empty)} с запыленностью 0%`), metricTone('emptyPercent', stats.emptyPercent)),
       statCard('fullPercent', 'Полные', pct(stats.fullPercent), metricHint('fullPercent', `${fmt(stats.full)} с запыленностью 100%`), metricTone('fullPercent', stats.fullPercent)),

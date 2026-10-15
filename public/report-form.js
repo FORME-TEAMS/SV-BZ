@@ -1021,7 +1021,7 @@ async function submitReportForm(e) {
         const result = submitResult.data || {};
 
         if (submitResult.ok && result.success) {
-            const successText = result.deduplicated
+            const successText = result.replayed ? `✓ Отправка подтверждена. Сохранена заявка №${result.submissionId}.` : result.deduplicated
                 ? `✓ Отчёт этого аппарата уже принят менее 5 минут назад. Сохранена заявка №${result.submissionId}, повторные фото удаляются.`
                 : result.submissionId ? `✓ Форма успешно отправлена. Номер заявки: ${result.submissionId}` : '✓ Форма успешно отправлена!';
             setMessage(successText, 'success');

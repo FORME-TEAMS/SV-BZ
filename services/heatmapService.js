@@ -221,16 +221,25 @@ function listPolygonFiles(polygonsDir = DEFAULT_POLYGONS_DIR) {
   return fs.readdirSync(polygonsDir).filter((name) => /\.geojson$/i.test(name)).sort();
 }
 
+const polygonCache = new Map();
+const geometryCache = new WeakMap();
 function readPolygon(fileName = '', polygonsDir = DEFAULT_POLYGONS_DIR) {
   if (!fileName) return null;
   const safeName = path.basename(fileName);
   const fullPath = path.join(polygonsDir, safeName);
   if (!fs.existsSync(fullPath)) return null;
+  const stat = fs.statSync(fullPath);
+  const version = `${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
+  const cached = polygonCache.get(fullPath);
+  if (cached?.version === version) return cached.polygon;
   const raw = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
   const feature = raw.type === 'FeatureCollection' ? (raw.features || [])[0] : (raw.type === 'Feature' ? raw : null);
   const geometry = normalizePolygonGeometryCoordinates(feature?.geometry || raw.geometry);
   if (!geometry) return null;
-  return { name: safeName, geometry };
+  const polygon = { name: safeName, geometry };
+  polygonCache.set(fullPath, { version, polygon });
+  if (polygonCache.size > 128) polygonCache.delete(polygonCache.keys().next().value);
+  return polygon;
 }
 
 function collectGeometryCoordinates(geometry) {
@@ -283,10 +292,21 @@ function pointInRing(lon, lat, ring) {
 
 function pointInPolygonGeometry(lon, lat, geometry) {
   if (!geometry) return true;
-  const { type, coordinates } = geometry;
-  if (type === 'Polygon') return pointInRing(lon, lat, (coordinates || [])[0] || []);
-  if (type === 'MultiPolygon') return (coordinates || []).some((polygon) => pointInRing(lon, lat, (polygon || [])[0] || []));
-  return true;
+  if (!['Polygon', 'MultiPolygon'].includes(geometry.type)) return true;
+  let cached = geometryCache.get(geometry);
+  if (!cached) {
+    const points = collectGeometryCoordinates(geometry);
+    const bounds = points.reduce((a, [x, y]) => [Math.min(a[0], x), Math.min(a[1], y), Math.max(a[2], x), Math.max(a[3], y)], [Infinity, Infinity, -Infinity, -Infinity]);
+    cached = { bounds, points: new Map() }; geometryCache.set(geometry, cached);
+  }
+  const [minX, minY, maxX, maxY] = cached.bounds;
+  if (lon < minX || lon > maxX || lat < minY || lat > maxY) return false;
+  const key = lon + ':' + lat;
+  if (cached.points.has(key)) return cached.points.get(key);
+  const inPolygon = rings => pointInRing(lon, lat, rings[0] || []) && !rings.slice(1).some(ring => pointInRing(lon, lat, ring));
+  const result = geometry.type === 'Polygon' ? inPolygon(geometry.coordinates || []) : (geometry.coordinates || []).some(inPolygon);
+  if (cached.points.size > 5000) cached.points.clear();
+  cached.points.set(key, result); return result;
 }
 
 module.exports = { buildOperationsHeatmap, listOperationsFiles, listVendingsFiles, parseOperationsFileMeta, listPolygonFiles, readPolygon, pointInPolygonGeometry };

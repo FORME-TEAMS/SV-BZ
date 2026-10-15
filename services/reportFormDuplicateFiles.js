@@ -39,7 +39,10 @@ function saveJsonSubmissionDeduplicated(submissionsPath, payload, now = Date.now
   // JSON fallback cannot interleave their decision and persistence.
   const rows = readJson(submissionsPath, []);
   const city = value => normalizeCityName(value) || DEFAULT_CITY_SCOPE[0];
-  const matches = rows.filter(row => !row.deletedAt && city(row.city) === city(payload.city)
+  const attempt = payload.requestKey ? rows.find(row => row.requestKey === payload.requestKey || row.attemptAliases?.some(alias => alias.key === payload.requestKey)) : null;
+  const expectedFingerprint = attempt?.attemptAliases?.find(alias => alias.key === payload.requestKey)?.fingerprint || (attempt ? require('./reportSubmissionAttempt').requestFingerprint(attempt) : '');
+  if (attempt && (attempt.deletedAt || expectedFingerprint !== require('./reportSubmissionAttempt').requestFingerprint(payload))) throw Object.assign(new Error('Ключ отправки уже использован или отчёт удалён'), { status: 409 });
+  const matches = attempt ? [attempt] : rows.filter(row => !row.deletedAt && city(row.city) === city(payload.city)
     && normalizeReportMachineNumber(row.machineNumber) === normalizeReportMachineNumber(payload.machineNumber)
     && Date.parse(row.createdAt) >= now - DUPLICATE_WINDOW_MS && Date.parse(row.createdAt) <= now)
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || Number(a.id) - Number(b.id));
@@ -54,8 +57,16 @@ function saveJsonSubmissionDeduplicated(submissionsPath, payload, now = Date.now
   for (const record of [payload, ...matches.slice(1)]) for (const name of photoNames(record)) queue.add(name);
   // Journal file cleanup before removing records, so a crash cannot lose the work.
   writeJson(queuePath, [...queue]);
+  for (const extra of matches.slice(1)) {
+    const aliases = [...(extra.attemptAliases || [])];
+    if (extra.requestKey) aliases.push({ key: extra.requestKey, fingerprint: require("./reportSubmissionAttempt").requestFingerprint(extra) });
+    if (aliases.length) matches[0].attemptAliases = [...(matches[0].attemptAliases || []), ...aliases];
+  }
+  if (payload.requestKey && !attempt) {
+    matches[0].attemptAliases = [...(matches[0].attemptAliases || []), { key: payload.requestKey, fingerprint: require('./reportSubmissionAttempt').requestFingerprint(payload) }];
+  }
   writeJson(submissionsPath, rows.filter(row => !removed.has(String(row.id))));
-  return { submissionId: matches[0].id, deduplicated: true, removedCount: removed.size };
+  return { submissionId: matches[0].id, deduplicated: true, ...(attempt ? { replayed: true } : {}), removedCount: removed.size };
 }
 
 async function drainDuplicatePhotoCleanup({ pool = null, rootDir = process.cwd() } = {}) {
@@ -89,6 +100,10 @@ async function drainDuplicatePhotoCleanup({ pool = null, rootDir = process.cwd()
         catch (error) {
           if (error.code !== 'ENOENT') { console.error('Report duplicate photo cleanup deferred:', name, error.code); continue; }
         }
+      }
+      if (!referenced) {
+        try { await fs.promises.rm(path.join(rootDir, 'uploads/report-form/.previews', name + '.webp'), { force: true }); }
+        catch (error) { console.error('Report preview cleanup deferred:', error.code); continue; }
       }
       if (pool) await pool.query('DELETE FROM report_form_duplicate_photo_cleanup WHERE filename = ?', [name]);
       else writeJson(queuePath, readJson(queuePath, []).filter(value => value !== name));

@@ -264,9 +264,10 @@ function serializeVoblerCsv(parsed, rows) {
 }
 
 async function activeMarkerReportNumbers(req, layer) {
+  const formCity = require('../services/reportFormCityAccess').reportCityForFranchise(publicMapSelectedPolygon(req).cityConfig.city);
   let rows = null;
   try {
-    if (await reportFormDb.isReady()) rows = await reportFormDb.listSubmissions({ includeDeleted: 'active' });
+    if (await reportFormDb.isReady()) rows = reportFormDb.markerReportCandidates ? await reportFormDb.markerReportCandidates(formCity) : await reportFormDb.listSubmissions({ includeDeleted: 'active' });
   } catch (error) {
     rows = null;
   }
@@ -279,7 +280,7 @@ async function activeMarkerReportNumbers(req, layer) {
     }
   }
   return new Set((Array.isArray(rows) ? rows : [])
-    .filter((row) => !row.deletedAt && markerCategoryMatches(layer, row.category) && markerDoneMatches(layer, row.online || row.status || row.processingStatus || ''))
+    .filter((row) => require('../services/reportFormCityDirectory').normalizeCityName(row.city || 'Москва') === formCity && !row.deletedAt && markerCategoryMatches(layer, row.category) && markerDoneMatches(layer, row.online || row.status || row.processingStatus || ''))
     .map((row) => normalizeVoblerKey(row.machineNumber || row.machine_number || row.displayNumber || ''))
     .filter(Boolean));
 }
@@ -325,7 +326,10 @@ async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
   const stat = fs.existsSync(filePath) ? fs.statSync(filePath) : null;
   const { cityConfig, polygonName, selectedPolygon } = publicMapSelectedPolygon(req);
   const polygonSignature = `${cityConfig.city}::${priority}::${vendingSignature}::${polygonName}::${selectedPolygon?.name || ''}`;
+  if (cache.payload && cache.sourcePath === filePath && now - (cache.reportCheckedAt || cache.checkedAt) < 5000
+    && cache.sourceMtimeMs === (stat?.mtimeMs || 0) && cache.polygonSignature === polygonSignature) return cache.payload;
   const hiddenNumbers = await activeMarkerReportNumbers(req, layer);
+  cache.reportCheckedAt = now;
   const reportFormSignature = [...hiddenNumbers].sort().join('|');
   if (cache.payload && cache.sourcePath === filePath && (now - cache.checkedAt) < VOBLER_REFRESH_INTERVAL_MS && cache.sourceMtimeMs === (stat?.mtimeMs || 0) && cache.reportFormSignature === reportFormSignature && cache.polygonSignature === polygonSignature) {
     return cache.payload;
@@ -517,7 +521,7 @@ function publicIsOfflineHiddenInNrp(item, nrpNumbers) {
 async function activeNrpDisplayNumbers(cityScope = []) {
   try {
     const scopedCities = new Set((Array.isArray(cityScope) ? cityScope : [cityScope]).map((city) => resolveCity(city)).filter(Boolean));
-    const records = await nrpRepository.listActiveRecords({ sorted: false });
+    const records = await nrpRepository.listActiveRecords({ sorted: false, cityScope: [...scopedCities], numbersOnly: true });
     return new Set((records || [])
       .filter((record) => !scopedCities.size || !record.city || scopedCities.has(resolveCity(record.city || '')))
       .flatMap((record) => {
@@ -740,6 +744,7 @@ function combineStats(rows) {
     Object.keys(acc.notRespondingSources).forEach((key) => { acc.notRespondingSources[key] += Number(source.notRespondingSources?.[key] || 0); });
     Object.keys(acc.nrpInfo).filter((key) => key !== 'onlineInDbNumbers').forEach((key) => { acc.nrpInfo[key] += Number(source.nrpInfo?.[key] || 0); });
     const taskStats = source.taskStats || {};
+    if (taskStats.error) acc.taskStats.error = taskStats.error;
     const openTasks = Number(taskStats.openTasks || 0);
     acc.taskStats.openTasks += openTasks;
     acc.taskStats.totalAgeDays += Number(taskStats.totalAgeDays || 0);
@@ -783,16 +788,20 @@ function combinePolygonStats(results) {
 
 async function buildStatsForRequest(req, { includeMachines = false } = {}) {
   const polygon = String(req.query.polygon || '');
-  const results = await Promise.all(requestedCityConfigs(req).map(async (config) => {
-    const nrpDisplayNumbers = await timeAsyncOperation('polygon_stats.nrp_lookup', () => activeNrpDisplayNumbers([config.city]), { city: config.city, route: req.path });
+  const configs = requestedCityConfigs(req);
+  const allNrp = await nrpRepository.listActiveRecords({ sorted: false, cityScope: configs.map(config => config.city), numbersOnly: true });
+  const preparedTasks = await require('../services/taskDataCache').taskStatsBatch(configs);
+  const results = [];
+  for (const config of configs) {
+    const nrpDisplayNumbers = new Set(allNrp.filter(row => !row.city || resolveCity(row.city) === config.city).flatMap(row => [String(row.displayNumber || ''), publicDisplayNumberKey(row.displayNumber)]));
     try {
-      return await timeAsyncOperation('polygon_stats.index_point_in_polygon', () => Promise.resolve(buildPolygonStats({ polygon, ...config, includeMachines, nrpDisplayNumbers })), { city: config.city, route: req.path, includeMachines });
+      results.push(await timeAsyncOperation('polygon_stats.index_point_in_polygon', () => Promise.resolve(buildPolygonStats({ polygon, ...config, includeMachines, nrpDisplayNumbers, preparedTaskStats: preparedTasks[config.city] })), { city: config.city, route: req.path, includeMachines }));
     } catch (error) {
-      if (!req.query.city && /Файл vendings\*\.csv не найден/i.test(error.message)) return null;
-      if (polygon && !req.query.city && /Полигон не найден/i.test(error.message)) return null;
+      if (!req.query.city && /Файл vendings\*\.csv не найден/i.test(error.message)) continue;
+      if (polygon && !req.query.city && /Полигон не найден/i.test(error.message)) continue;
       throw error;
     }
-  })).then((items) => items.filter(Boolean));
+  }
   if (!results.length) {
     const error = new Error('Полигон не найден');
     error.status = 404;
@@ -852,8 +861,9 @@ router.get('/public-map', async (req, res) => {
 
 router.get('/summary', async (req, res) => {
   try {
+    const payload = { ...await buildStatsForRequest(req, { includeMachines: false }), ...polygonStatsCityMeta(req) };
     const serializationStartedAt = process.hrtime.bigint();
-    res.json({ ...await buildStatsForRequest(req, { includeMachines: false }), ...polygonStatsCityMeta(req) });
+    res.json(payload);
     recordOperationDuration('polygon_stats.serialization', serializationStartedAt, { route: req.path });
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message });
@@ -921,8 +931,9 @@ router.get('/hidden-machines/export.csv', async (req, res) => {
 
 router.get('/machines', async (req, res) => {
   try {
+    const payload = { ...await buildStatsForRequest(req, { includeMachines: true }), ...polygonStatsCityMeta(req) };
     const serializationStartedAt = process.hrtime.bigint();
-    res.json({ ...await buildStatsForRequest(req, { includeMachines: true }), ...polygonStatsCityMeta(req) });
+    res.json(payload);
     recordOperationDuration('polygon_stats.serialization', serializationStartedAt, { route: req.path });
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message });

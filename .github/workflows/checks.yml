@@ -1,0 +1,25 @@
+name: Checks
+on: [push, pull_request]
+jobs:
+  audit-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DB_ENABLED: 'false'
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run assets:check
+      - run: npm run test:audit
+      - run: node tests/tasksPolygonStats.test.js
+      - run: node tests/tasksMapApi.contract.test.js
+      - run: node tests/airPolygonStatsService.test.js
+      - run: node tests/authServiceSecurity.test.js
+      - run: node tests/salaryApi.contract.test.js
+      - run: node tests/reportFormApi.contract.test.js
+      - run: node tests/observabilityApi.contract.test.js

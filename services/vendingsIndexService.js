@@ -1,6 +1,6 @@
 const { offlineInfo, parseOfflineHours, refreshOfflineRows } = require('./vendingOffline');
 const { normalizePriority, priorityLabel } = require('./vendingPriority');
-const { franchiseeName, resolveFranchiseeId, franchiseeIdForDataDir } = require('./franchiseDirectory');
+const { franchiseeNameResolver, franchiseeName, resolveFranchiseeId, franchiseeIdForDataDir } = require('./franchiseDirectory');
 const fs = require('fs');
 const path = require('path');
 const { parseCsvFile } = require('./csvService');
@@ -52,6 +52,7 @@ function sourceCacheKey(filePath) {
 }
 
 function mapVendingsRows(parsed, { now = new Date() } = {}) {
+  const lookupFranchiseeName = franchiseeNameResolver();
   const headers = parsed.headers || [];
   const franchiseeIdIdx = findHeaderIndex(headers, [/^franchiseeid$/], -1);
   const idIdx = findHeaderIndex(headers, [/^id$/], -1);
@@ -103,7 +104,7 @@ function mapVendingsRows(parsed, { now = new Date() } = {}) {
       address: addressIdx >= 0 ? normalizeText(cells[addressIdx]) : '',
       name: nameIdx >= 0 && nameIdx !== placeIdx ? normalizeText(cells[nameIdx]) : '',
       vendingType: vendingTypeIdx >= 0 ? normalizeText(cells[vendingTypeIdx]) : '',
-      franchiseeName: franchiseeName(cells[franchiseeIdIdx]),
+      franchiseeName: lookupFranchiseeName(cells[franchiseeIdIdx]),
       locationOpenTime: openTimeIdx >= 0 ? normalizeText(cells[openTimeIdx]) : '',
       locationCloseTime: closeTimeIdx >= 0 ? normalizeText(cells[closeTimeIdx]) : '',
       status,

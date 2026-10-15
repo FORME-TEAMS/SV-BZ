@@ -16,10 +16,22 @@ function decodeCsvBuffer(buffer) {
 }
 
 function splitRows(text) {
-  return String(text || '')
-    .replace(/^\uFEFF/, '')
-    .split(/\r?\n/)
-    .filter((line) => line.trim().length > 0);
+  const source = String(text || '').replace(/^\uFEFF/, '');
+  const rows = []; let start = 0, quoted = false;
+  for (let i = 0; i < source.length; i++) {
+    if (source[i] === '"') {
+      if (quoted && source[i + 1] === '"') { i++; continue; }
+      quoted = !quoted;
+    } else if (!quoted && (source[i] === '\n' || source[i] === '\r')) {
+      const row = source.slice(start, i);
+      if (row.trim()) rows.push(row);
+      if (source[i] === '\r' && source[i + 1] === '\n') i++;
+      start = i + 1;
+    }
+  }
+  if (quoted) throw new Error('CSV: незакрытая кавычка');
+  const last = source.slice(start); if (last.trim()) rows.push(last);
+  return rows;
 }
 
 function parseDelimitedLine(line, delimiter) {
