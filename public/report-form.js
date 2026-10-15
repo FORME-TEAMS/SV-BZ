@@ -817,6 +817,8 @@ function showDuplicateWarning(count, key) {
     actions.append(cancel, submitAnyway);
     duplicateWarning.append(text, actions);
     duplicateWarning.classList.remove('is-hidden');
+    duplicateWarning.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    cancel.focus?.({ preventScroll: true });
 }
 
 
@@ -856,9 +858,10 @@ async function checkDuplicatesBeforeSubmit(city, machineNumber, categoryValue) {
     hideDuplicateWarning();
     try {
         const params = new URLSearchParams({ city, machineNumber, category: categoryValue });
-        const { ok, data } = await ReportFormApi.requestJson(`${DUPLICATE_CHECK_ENDPOINT}?${params.toString()}`, { timeout: 3000 });
+        const { ok, data } = await ReportFormApi.requestJson(`${DUPLICATE_CHECK_ENDPOINT}?${params.toString()}`, { timeout: 1500 });
         if (!ok || !data.count) return true;
         showDuplicateWarning(data.count, key);
+        setMessage('⚠️ Найдена похожая заявка. Выберите «Вернуться и проверить» или «Отправить всё равно» в предупреждении.', '');
         return false;
     } catch (_error) {
         return true;
@@ -946,7 +949,9 @@ async function submitReportForm(e) {
     try {
         setMessage('⏳ Проверяем заявку...', 'loading');
         if (!(await checkDuplicatesBeforeSubmit(selectedCity, machineNumber, categoryValue))) return;
-        const preparedFiles = await ReportFormApi.preparePhotos([...files, ...surveyFiles.map(slot => slot.file)], (done, total) => setMessage(`⏳ Подготавливаем фото: ${done} из ${total}`, 'loading'));
+        const allFiles = [...files, ...surveyFiles.map(slot => slot.file)];
+        if (allFiles.length) setMessage(`⏳ Подготавливаем фото: 1 из ${allFiles.length}`, 'loading');
+        const preparedFiles = await ReportFormApi.preparePhotos(allFiles, (done, total) => { if (total) setMessage(`⏳ Подготавливаем фото: ${Math.min(done + 1, total)} из ${total}`, 'loading'); });
         const uploadFiles = preparedFiles.slice(0, files.length);
         const formData = new FormData();
         formData.append('city', selectedCity);

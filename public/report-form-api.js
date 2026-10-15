@@ -11,11 +11,18 @@
     if (!global.apiClient?.json) {
       return { ok: false, status: 0, data: { error: 'API client is not loaded' } };
     }
+    let timer;
     try {
-      const data = await global.apiClient.json(url, options);
+      const timeout = Number(options.timeout) > 0 ? Number(options.timeout) : 60000;
+      const deadline = new Promise((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('Превышено время ожидания ответа сервера')), timeout);
+      });
+      const data = await Promise.race([global.apiClient.json(url, options), deadline]);
       return { ok: true, status: 200, data };
     } catch (error) {
       return normalizeApiError(error);
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -30,52 +37,67 @@
   }
 
   const preparedPhotos = new WeakMap();
-  async function preparePhoto(file) {
+  const PHOTO_PREPARE_LIMIT_MS = 5000;
+  const PHOTO_BATCH_LIMIT_MS = 15000;
+  function photoStep(start, deadline) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return Promise.reject(new Error('photo preparation timeout'));
+    let timer;
+    return new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('photo preparation timeout')), remaining);
+      start(resolve, reject);
+    }).finally(() => clearTimeout(timer));
+  }
+  async function preparePhoto(file, budgetMs = PHOTO_PREPARE_LIMIT_MS) {
     if (file.size < 512 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return file;
-    // Do not flatten animated WebP files to their first frame.
-    if (file.type === 'image/webp') {
-      if (!file.slice(0, 32).arrayBuffer) return file;
-      const bytes = new Uint8Array(await file.slice(0, 32).arrayBuffer());
-      if (bytes[12] === 86 && bytes[13] === 80 && bytes[14] === 56 && bytes[15] === 88 && (bytes[20] & 2)) return file;
-    }
-    if (typeof global.Image !== 'function' || !global.URL?.createObjectURL) return file;
-    let url;
+    const deadline = Date.now() + budgetMs;
+    let url, image, canvas;
     try {
+      // Header reads, image decoding and encoding share one per-file budget.
+      if (file.type === 'image/webp') {
+        if (!file.slice(0, 32).arrayBuffer) return file;
+        const bytes = new Uint8Array(await photoStep((resolve, reject) => file.slice(0, 32).arrayBuffer().then(resolve, reject), deadline));
+        if (bytes[12] === 86 && bytes[13] === 80 && bytes[14] === 56 && bytes[15] === 88 && (bytes[20] & 2)) return file;
+      }
+      if (typeof global.Image !== 'function' || !global.URL?.createObjectURL) return file;
       url = global.URL.createObjectURL(file);
-      const image = new global.Image();
-      await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => { image.src = ''; reject(new Error('decode timeout')); }, 15000);
-        image.onload = () => { clearTimeout(timer); resolve(); };
-        image.onerror = () => { clearTimeout(timer); reject(new Error('decode failed')); };
+      image = new global.Image();
+      await photoStep((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = () => reject(new Error('decode failed'));
         image.src = url;
-      });
+      }, deadline);
       const width = image.naturalWidth, height = image.naturalHeight;
       if (!width || !height || width * height > 100000000) return file;
       const scale = Math.min(1, 2560 / Math.max(width, height));
-      const canvas = global.document.createElement('canvas');
+      canvas = global.document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(width * scale));
       canvas.height = Math.max(1, Math.round(height * scale));
       const context = canvas.getContext('2d');
       if (!context || !canvas.toBlob) return file;
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise((resolve) => {
-        const timer = setTimeout(() => resolve(null), 15000);
-        canvas.toBlob((value) => { clearTimeout(timer); resolve(value); }, 'image/webp', 0.88);
-      });
-      canvas.width = canvas.height = 0;
+      const blob = await photoStep(resolve => canvas.toBlob(resolve, 'image/webp', 0.88), deadline);
       if (!blob || blob.type !== 'image/webp' || blob.size >= file.size) return file;
       return new global.File([blob], (file.name || 'photo').replace(/\.[^.]+$/, '') + '.webp', { type: 'image/webp', lastModified: file.lastModified });
     } catch (_) {
       return file;
     } finally {
+      if (image) { image.onload = image.onerror = null; image.src = ''; }
+      if (canvas) canvas.width = canvas.height = 0;
       if (url) global.URL.revokeObjectURL(url);
     }
   }
   async function preparePhotos(files, onProgress = () => {}) {
     const result = [];
+    const deadline = Date.now() + PHOTO_BATCH_LIMIT_MS;
+    onProgress(0, files.length);
     for (const file of files) {
-      if (!preparedPhotos.has(file)) preparedPhotos.set(file, preparePhoto(file).catch(() => file));
-      result.push(await preparedPhotos.get(file));
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) result.push(file);
+      else {
+        if (!preparedPhotos.has(file)) preparedPhotos.set(file, preparePhoto(file, Math.min(PHOTO_PREPARE_LIMIT_MS, remaining)).catch(() => file));
+        result.push(await photoStep((resolve, reject) => preparedPhotos.get(file).then(resolve, reject), deadline).catch(() => file));
+      }
       onProgress(result.length, files.length);
     }
     return result;

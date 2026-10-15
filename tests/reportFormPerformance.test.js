@@ -6,10 +6,10 @@ const path = require('path');
 const vm = require('vm');
 const express = require('express');
 
-function browserApi(extra = {}) {
+function browserApi(extra = {}, runtime = {}) {
   const window = { ...extra };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/report-form-api.js'), 'utf8'),
-    { window, setTimeout, clearTimeout, Uint8Array });
+    { window, setTimeout, clearTimeout, Uint8Array, ...runtime });
   return window.ReportFormApi;
 }
 test('client prepares photos serially, scales without crop and reuses preparation on retry', async () => {
@@ -33,7 +33,7 @@ test('client prepares photos serially, scales without crop and reuses preparatio
   assert.ok(result[0].size < source.size);
   assert.equal(result[1], gif); assert.equal(result[2], heic);
   assert.equal(JSON.stringify(sizes), JSON.stringify([[0, 0, 2560, 1920]]));
-  assert.equal(JSON.stringify(progress), JSON.stringify([[1, 3], [2, 3], [3, 3]]));
+  assert.equal(JSON.stringify(progress), JSON.stringify([[0, 3], [1, 3], [2, 3], [3, 3]]));
   assert.equal((await api.preparePhotos([source]))[0], result[0]);
   assert.equal(draws, 1); assert.equal(releases, 1);
 });
@@ -113,7 +113,7 @@ test('public config coalesces concurrent loads and invalidates after admin setti
 test('form blocks double taps across duplicate check and upload, then unlocks without losing selected photos', async () => {
   const script = fs.readFileSync(path.join(__dirname, '../public/report-form.js'), 'utf8');
   const functionSource = script.slice(script.indexOf('async function submitReportForm('), script.indexOf("\nrf.addEventListener('submit'"));
-  let finishDuplicate, finishUpload, sends = 0;
+  let finishDuplicate, finishUpload, sends = 0, lastMessage = '';
   const button = { disabled: false }, photo = { name: 'original.jpg' };
   const context = {
     console, placementSurveyQuestions: [], validatePlacementSurvey: () => ({ valid: true, answers: {} }), validateSurveyPhotoSelection: () => true, surveyPhotosToUpload: () => [], competitorAlreadyPictured: () => false, reportSubmitting: false, selectedReportPhotos: [photo],
@@ -123,10 +123,10 @@ test('form blocks double taps across duplicate check and upload, then unlocks wi
     offlineReason: { value: '' }, offlineReasonOptions: [],
     currentMachineNumberValue: () => '77', currentCategoryRule: () => ({ offlineReasonRequired: false }),
     validatePhotos: files => ({ valid: true, files }),
-    setMessage: () => {}, showError: () => { throw new Error('unexpected validation error'); },
+    setMessage: text => { lastMessage = text; }, showError: () => { throw new Error('unexpected validation error'); },
     checkDuplicatesBeforeSubmit: () => new Promise(resolve => { finishDuplicate = resolve; }),
     ReportFormApi: {
-      preparePhotos: async files => files,
+      preparePhotos: async files => { assert.match(lastMessage, /Подготавливаем фото: 1 из 1/); return files; },
       upload: () => { sends++; return new Promise(resolve => { finishUpload = resolve; }); }
     },
     FormData: class { append() {} }, SUBMIT_ENDPOINTS: ['/submit'], REPORT_FORM_SUBMIT_TIMEOUT_MS: 300000
@@ -146,4 +146,94 @@ test('form blocks double taps across duplicate check and upload, then unlocks wi
   finishUpload({ ok: false, data: { error: 'connection lost' } }); await pending;
   assert.equal(button.disabled, false); assert.equal(context.reportSubmitting, false);
   assert.equal(context.selectedReportPhotos[0], photo);
+});
+
+function preparationClock() {
+  let now = 0, nextId = 0;
+  const timers = new Map();
+  const runtime = {
+    Date: class extends Date { static now() { return now; } },
+    setTimeout: (fn, ms) => { const id = ++nextId; timers.set(id, { at: now + ms, fn }); return id; },
+    clearTimeout: id => timers.delete(id)
+  };
+  const flush = async () => { for (let i = 0; i < 50; i++) await Promise.resolve(); };
+  return { runtime, timers, flush, now: () => now,
+    async advance(ms) {
+      const target = now + ms;
+      await flush();
+      for (;;) {
+        const next = [...timers].filter(([, timer]) => timer.at <= target).sort((a, b) => a[1].at - b[1].at)[0];
+        if (!next) break;
+        now = next[1].at; timers.delete(next[0]); next[1].fn(); await flush();
+      }
+      now = target; await flush();
+    }
+  };
+}
+
+test('eight stalled photos report progress immediately and share one 15-second preparation budget', async () => {
+  const clock = preparationClock(), images = [], released = [], progress = [];
+  const files = Array.from({ length: 8 }, (_, i) => new File([new Uint8Array(600000)], `phone-${i}.jpg`, { type: 'image/jpeg' }));
+  const api = browserApi({
+    URL: { createObjectURL: () => 'blob:' + images.length, revokeObjectURL: value => released.push(value) },
+    Image: class { constructor() { images.push(this); } set src(value) { this.currentSource = value; } }
+  }, clock.runtime);
+  let done = false;
+  const pending = api.preparePhotos(files, (count, total) => progress.push([count, total])).then(result => { done = true; return result; });
+  assert.deepEqual(progress, [[0, 8]], 'first photo never leaves the old checking message in place');
+  await clock.advance(4999); assert.equal(done, false);
+  await clock.advance(1); assert.ok(progress.some(([count]) => count === 1));
+  await clock.advance(10000); assert.equal(done, true);
+  const result = await pending;
+  assert.deepEqual(Array.from(result, f => f.name), files.map(f => f.name));
+  assert.equal(images.length, 3, 'budget exhaustion skips the remaining five decodes');
+  assert.equal(released.length, 3);
+  assert.ok(images.every(image => image.currentSource === '' && image.onload === null));
+  assert.equal(clock.timers.size, 0);
+});
+
+test('decode and stalled encoding share a five-second deadline and late callbacks cannot replace the original', async () => {
+  const clock = preparationClock(); let canvas, encoded, revoked = 0;
+  const source = new File([new Uint8Array(600000)], 'phone.jpg', { type: 'image/jpeg' });
+  const api = browserApi({
+    URL: { createObjectURL: () => 'blob:slow', revokeObjectURL: () => revoked++ },
+    Image: class {
+      constructor() { this.naturalWidth = 4000; this.naturalHeight = 3000; }
+      set src(value) { if (value) clock.runtime.setTimeout(() => this.onload?.(), 4000); }
+    },
+    document: { createElement: () => canvas = { getContext: () => ({ drawImage() {} }), toBlob: callback => { encoded = callback; } } }
+  }, clock.runtime);
+  let result;
+  const pending = api.preparePhotos([source]).then(value => { result = value; });
+  await clock.advance(4000); assert.equal(typeof encoded, 'function'); assert.equal(result, undefined);
+  await clock.advance(1000); await pending;
+  assert.equal(result[0], source); assert.equal(canvas.width, 0); assert.equal(canvas.height, 0); assert.equal(revoked, 1);
+  encoded(new Blob(['late'], { type: 'image/webp' })); await clock.flush();
+  assert.equal(result[0], source); assert.equal(clock.timers.size, 0);
+});
+
+test('duplicate lookup cannot hold submission beyond 1.5 seconds even when the API client never settles', async () => {
+  const clock = preparationClock();
+  const api = browserApi({ apiClient: { json: () => new Promise(() => {}) } }, clock.runtime);
+  const source = fs.readFileSync(path.join(__dirname, '../public/report-form.js'), 'utf8');
+  const context = { ReportFormApi: api, URLSearchParams, DUPLICATE_CHECK_ENDPOINT: '/duplicates', duplicateOverrideKey: '', duplicateCheckKey: () => 'key', hideDuplicateWarning() {}, showDuplicateWarning() {}, setMessage() {} };
+  vm.createContext(context);
+  vm.runInContext(source.slice(source.indexOf('async function checkDuplicatesBeforeSubmit('), source.indexOf('function showError(')), context);
+  let accepted;
+  const pending = context.checkDuplicatesBeforeSubmit('Москва', '77', 'NRP').then(result => { accepted = result; });
+  await clock.advance(1499); assert.equal(accepted, undefined);
+  await clock.advance(1); await pending; assert.equal(accepted, true); assert.equal(clock.timers.size, 0);
+});
+
+test('a detected duplicate ends the loading message and prompts a decision instead of looking stuck', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '../public/report-form.js'), 'utf8');
+  let message, tone, count;
+  const context = { URLSearchParams, DUPLICATE_CHECK_ENDPOINT: '/duplicates', duplicateOverrideKey: '', duplicateCheckKey: () => 'key', hideDuplicateWarning() {},
+    ReportFormApi: { requestJson: async () => ({ ok: true, data: { count: 2 } }) },
+    showDuplicateWarning: value => { count = value; }, setMessage: (text, type) => { message = text; tone = type; }
+  };
+  vm.createContext(context);
+  vm.runInContext(source.slice(source.indexOf('async function checkDuplicatesBeforeSubmit('), source.indexOf('function showError(')), context);
+  assert.equal(await context.checkDuplicatesBeforeSubmit('Москва', '77', 'NRP'), false);
+  assert.equal(count, 2); assert.notEqual(tone, 'loading'); assert.match(message, /Отправить всё равно/);
 });
