@@ -29,6 +29,7 @@ try {
         try { persist(workerData.cacheFile, payload); } catch (_) { /* memory index still usable */ }
       }
     }
+    if (workerData.inspect) payload.importSummary = require('./vendingImportService').summary(payload);
     parentPort.postMessage({ result: { payload, cacheHit } });
   }
 } catch (error) {

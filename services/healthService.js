@@ -69,7 +69,7 @@ async function buildHealthReport() {
     },
     db: null,
     migrations: null,
-    observability: { ok: true, counters: getObservabilitySnapshot() },
+    observability: { ok: true, counters: getObservabilitySnapshot(), browserAlerts: require('./clientTelemetry').alerts() },
     env: {
       ok: true,
       loaded: envStatus.loaded,

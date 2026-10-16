@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru">
-<head><meta name="site-release" content="d0b9c800a306acd7"><script defer src="/site-update.js?v=9112cd7d4dea"></script><script src="/franchisees.js?v=7acc3090a447"></script>
+<head><meta name="site-release" content="91442d18cfd2dd39"><script defer src="/site-update.js?v=ff44df1ab5fe"></script><script src="/franchisees.js?v=7acc3090a447"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Публичная карта аппаратов</title>
@@ -14,10 +14,9 @@
         <h1>Карта аппаратов по состоянию</h1>
         <p id="publicPolygonMapIntro">Выберите франшизу, полигон и приоритет, затем состояние аппаратов. Высокий и средний приоритет: более 3 часов без связи. Низкий, незначительный и «Все»: более 24 часов. Фильтр «НРП» включает все такие аппараты, в том числе уже внесённые в базу NRP.</p>
       </div>
-      <a href="/polygon-stats-map/franchises" style="color:inherit">Все карты франшиз</a>
-      <a href="/vending-upload" style="color:inherit">Обновить файл vending</a>
       <span id="publicPolygonMapStatus" class="nrp-table-status" role="status" aria-live="polite">Загружаем...</span>
     </section>
+    <p id="publicMapFreshness" role="status" aria-live="polite"></p>
     <section class="public-polygon-map-card public-polygon-map-controls">
       <label class="app-field">Франшиза
         <select id="publicPolygonMapCity" class="app-mobile-select"><option value="76663cd1-710b-490f-aabc-997660fee3f7">Бери Заряд МСК!</option></select>
@@ -59,7 +58,7 @@
   </main>
 <script src="https://api-maps.yandex.ru/2.1/?apikey=af322294-4703-4231-9453-02793a8f897c&lang=ru_RU" type="text/javascript"></script>
 <script src="/apiClient.js?v=803650fc2a16"></script>
-<script src="/polygon-stats-map.js?v=50e07b0aeb70"></script>
+<script src="/polygon-stats-map.js?v=3c88df7f5996"></script>
 </body>
 </html>
 

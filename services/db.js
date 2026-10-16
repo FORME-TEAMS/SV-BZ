@@ -132,8 +132,6 @@ async function initDb() {
       return false;
     }
     
-    console.log('📋 Running database migrations...');
-    await runMigrations(pool);
     console.log('📋 Creating/verifying compatibility tables if not exists...');
 
     await pool.query(`CREATE TABLE IF NOT EXISTS app_users (
@@ -269,6 +267,10 @@ async function initDb() {
       mover_fixed_max INT NOT NULL DEFAULT 15,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`);
+
+    // Legacy base tables must exist before migrations add their indexes/columns.
+    console.log('📋 Running database migrations...');
+    await runMigrations(pool);
 
     const [auditChangesColumns] = await pool.query("SHOW COLUMNS FROM audit_logs LIKE 'changes_json'");
     if (!auditChangesColumns.length) {

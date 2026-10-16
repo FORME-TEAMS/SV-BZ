@@ -237,9 +237,9 @@ function isSimDoneValue(value = '') {
   return /(замен|готов|да|done|replaced)/i.test(normalized);
 }
 
-function parseVoblerCsv(filePath) {
+async function parseVoblerCsv(filePath) {
   if (!fs.existsSync(filePath)) return { header: ['Широта', 'Долгота', 'Описание', 'Подпись'], rows: [], exists: false };
-  const text = fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '');
+  const text = (await fs.promises.readFile(filePath, 'utf8')).replace(/^\uFEFF/, '');
   const parsed = parseCsvText(text, { headers: true });
   const header = parsed.headers.length ? parsed.headers : ['Широта', 'Долгота', 'Описание', 'Подпись'];
   if (!parsed.headers.length && !parsed.rows.length) return { header, rows: [], exists: true };
@@ -274,7 +274,7 @@ async function activeMarkerReportNumbers(req, layer) {
   if (!rows) {
     const submissionsPath = req?.app?.locals?.reportFormSubmissionsPath || path.join(process.cwd(), 'data', 'report_form_submissions.json');
     try {
-      rows = JSON.parse(fs.readFileSync(submissionsPath, 'utf8'));
+      rows = JSON.parse(await fs.promises.readFile(submissionsPath, 'utf8'));
     } catch (error) {
       rows = [];
     }
@@ -334,7 +334,7 @@ async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
   if (cache.payload && cache.sourcePath === filePath && (now - cache.checkedAt) < VOBLER_REFRESH_INTERVAL_MS && cache.sourceMtimeMs === (stat?.mtimeMs || 0) && cache.reportFormSignature === reportFormSignature && cache.polygonSignature === polygonSignature) {
     return cache.payload;
   }
-  const parsed = parseVoblerCsv(filePath);
+  const parsed = await parseVoblerCsv(filePath);
   const duplicateSeen = new Set();
   const duplicateNumberGroups = new Set();
   let duplicateRemovedCount = 0;
@@ -367,7 +367,15 @@ async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
   const visibleRows = franchiseRows.filter((row) => matchesPriority(row.vending || {}, priority));
   const removedCount = duplicateRemovedCount + reportFormRemovedCount;
   if (parsed.exists && removedCount > 0) {
-    fs.writeFileSync(filePath, serializeVoblerCsv(parsed, visibleRowsBeforePolygon));
+    const release = await require('../services/fileLease').acquireFileLease(filePath + '.lock');
+    const temporary = filePath + '.' + require('crypto').randomUUID() + '.tmp';
+    try {
+      const latest = await fs.promises.stat(filePath);
+      if (latest.mtimeMs === stat?.mtimeMs && latest.size === stat?.size) {
+        await fs.promises.writeFile(temporary, serializeVoblerCsv(parsed, visibleRowsBeforePolygon));
+        await fs.promises.rename(temporary, filePath);
+      }
+    } finally { await fs.promises.rm(temporary, { force: true }); await release(); }
   }
   const visibleKey = layer.id === 'vobler' ? 'visibleVobler' : (layer.id === 'sim' ? 'visibleSim' : 'visibleLayer');
   const machines = visibleRows.map((row) => ({
@@ -848,18 +856,19 @@ router.get('/public-map/diagnostics', async (req, res) => {
 });
 
 router.get('/public-map', async (req, res) => {
+  const send = payload => { const source = vendingSourceVersion(polygonMapLayersDataDir(req)); return res.json({ ...payload, sourceUpdatedAt: source && source.version === payload.sourceVersion ? new Date(source.mtimeMs).toISOString() : null, checkedAt: new Date().toISOString() }); };
   try {
     const state = String(req.query.state || 'problem');
-    if (markerLayerById(req, state)) return res.json(await buildPublicMapPayload(req, state));
+    if (markerLayerById(req, state)) return send(await buildPublicMapPayload(req, state));
     const cacheKey = publicMapCacheKey(req, state);
     const cached = readPublicMapCache(cacheKey);
-    if (cached) return res.json(cached);
+    if (cached) return send(cached);
     let pending = publicMapFlights.get(cacheKey);
     if (!pending) {
       pending = buildPublicMapPayload(req, state).then(payload => writePublicMapCache(cacheKey, payload));
       publicMapFlights.set(cacheKey, pending);
     }
-    try { return res.json(await pending); }
+    try { return send(await pending); }
     finally { if (publicMapFlights.get(cacheKey) === pending) publicMapFlights.delete(cacheKey); }
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message });

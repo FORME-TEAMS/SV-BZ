@@ -1,11 +1,12 @@
 const app = document.getElementById('scheduleApp');
+let scheduleRequestSequence = 0, scheduleController = null;
 const state = { data: null, loading: false, pendingStatus: null, csvSource: null, selectedDate: null, expandedWorkers: new Set(), cityOptions: ['76663cd1-710b-490f-aabc-997660fee3f7'] };
 
 async function apiJson(url, options = {}) {
   const method = options.method || 'GET';
   const body = options.body ? JSON.parse(options.body) : undefined;
   const headers = options.headers || {};
-  return apiClient.json(url, { method, body, headers });
+  return apiClient.json(url, { ...options, method, body, headers });
 }
 
 const { todayIso, addDaysIso, mondayOf, daysUntilWeekEnd, formatDay, dayName, escapeHtml, roleLabel, getSlotVisualState } = window.ScheduleUtils;
@@ -146,7 +147,8 @@ function formatCsvSource(source){
   const updated = source.file?.mtime ? ` · обновлен ${new Date(source.file.mtime).toLocaleString('ru-RU')}` : '';
   const age = Number.isFinite(source.ageSeconds) ? ` · проверено ${Math.max(0, source.ageSeconds)} сек. назад` : '';
   const error = source.error ? ` · ошибка источника: ${source.error}` : '';
-  return `Источник CSV: ${labels[source.source] || source.source} · ${fileName}${updated}${age}${error}${scheduleCityMetaLabel(source)}`;
+  const checked = source.checkedAt ? ` · Последняя успешная проверка: ${new Date(source.checkedAt).toLocaleString('ru-RU')}` : '';
+  return `Источник CSV: ${labels[source.source] || source.source} · ${fileName}${updated}${age}${checked}${error}${scheduleCityMetaLabel(source)}`;
 }
 
 function updateSourceStatus(source){
@@ -165,6 +167,10 @@ function setMobileState({ summary, message, className = 'schedule-empty' } = {})
 }
 
 async function loadSchedule(){
+  const sequence = ++scheduleRequestSequence;
+  state.data = null;
+  if (scheduleController) scheduleController.abort();
+  scheduleController = typeof AbortController === 'function' ? new AbortController() : null;
   const role = document.getElementById('scheduleRole').value;
   const start = document.getElementById('scheduleStart').value || mondayOf(todayIso());
   const city = document.getElementById('scheduleCity')?.value || '';
@@ -182,13 +188,15 @@ async function loadSchedule(){
     const zoneDays = daysUntilWeekEnd(zoneStart);
     const params = new URLSearchParams({ roleType: role, start, days: '7', zonesStart: zoneStart, zonesDays: String(zoneDays) });
     if (city) params.set('city', city);
-    const data = await apiJson(`/api/bookings/schedule/range?${params.toString()}`);
+    const data = await apiJson(`/api/bookings/schedule/range?${params.toString()}`, { signal: scheduleController?.signal });
+    if (sequence !== scheduleRequestSequence) return;
     if (!Array.isArray(data.dates) || !Array.isArray(data.performers) || !data.stats) throw new Error('Сервер не вернул график. Обновите страницу и проверьте вход в систему.');
     state.data = data;
     state.selectedDate = data.dates.includes(state.selectedDate) ? state.selectedDate : data.dates[0];
-    updateSourceStatus({ ...(data.csvSource || {}), cityScope: data.cityScope, cityScopeLabel: data.cityScopeLabel, cityFilter: data.cityFilter });
+    updateSourceStatus({ ...(data.csvSource || {}), cityScope: data.cityScope, cityScopeLabel: data.cityScopeLabel, cityFilter: data.cityFilter, checkedAt: new Date().toISOString() });
     renderData();
   }catch(err){
+    if (sequence !== scheduleRequestSequence) return;
     UiFeedback.showApiError(err, error);
     error.classList.add('show');
     document.getElementById('scheduleTable').innerHTML = '<tr><td class="schedule-empty">Не удалось загрузить данные</td></tr>';
@@ -198,7 +206,7 @@ async function loadSchedule(){
     setMobileState({ summary: 'Ошибка загрузки расписания', message: source.error || err.message || 'Проверьте источник CSV и повторите загрузку.', className: 'schedule-empty schedule-mobile-error' });
     setScheduleSkeletonVisible(false);
   } finally {
-    if (sourceRetry) sourceRetry.disabled = false;
+    if (sequence === scheduleRequestSequence && sourceRetry) sourceRetry.disabled = false;
   }
 }
 

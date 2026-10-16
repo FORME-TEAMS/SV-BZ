@@ -25,19 +25,11 @@ function normalizeSalarySettings(settings = {}) {
   return next;
 }
 
-function readSettingsFile() {
-  try {
-    if (!fs.existsSync(SETTINGS_FILE)) return DEFAULT_SALARY_SETTINGS;
-    return normalizeSalarySettings(JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')));
-  } catch (error) {
-    console.error('❌ Error reading salary settings fallback:', error.message);
-    return DEFAULT_SALARY_SETTINGS;
-  }
+async function readSettingsFile() {
+  return normalizeSalarySettings(await require('./asyncJsonFile').readJson(SETTINGS_FILE, DEFAULT_SALARY_SETTINGS));
 }
-
-function writeSettingsFile(settings) {
-  fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
-  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(normalizeSalarySettings(settings), null, 2), 'utf8');
+async function writeSettingsFile(settings) {
+  await require('./asyncJsonFile').writeJson(SETTINGS_FILE, normalizeSalarySettings(settings));
 }
 
 async function ensureSalarySettingsTable() {
@@ -98,7 +90,7 @@ async function updateSalarySettings(settings) {
     const pool = await ensureSalarySettingsTable();
     if (!pool) {
       if (!isDevFallbackEnabled()) throw new Error('DB not connected; salary settings JSON fallback disabled outside dev mode');
-      writeSettingsFile(normalized);
+      await writeSettingsFile(normalized);
       return normalized;
     }
     await pool.query(
@@ -120,7 +112,7 @@ async function updateSalarySettings(settings) {
   } catch (error) {
     console.error('❌ Error updating salary settings:', error.message);
     if (!isDevFallbackEnabled()) throw error;
-    writeSettingsFile(normalized);
+    await writeSettingsFile(normalized);
     return normalized;
   }
 }

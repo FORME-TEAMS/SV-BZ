@@ -9,7 +9,7 @@ const { listCities, normalizeCityName } = require('../services/cityDirectory');
 const { cityMeta: buildCityMeta } = require('../services/cityMeta');
 const { recordCityScopeDenied } = require('../services/observability');
 const { findVendor } = require('../services/vendorMap');
-const { readCompensationSettings } = require('../services/compensationSettings');
+const { readCompensationSettingsAsync: readCompensationSettings } = require('../services/compensationSettings');
 
 const router = express.Router();
 
@@ -128,8 +128,8 @@ function uniqueReasons(...groups) {
   return result;
 }
 
-function reasonOptionsForRequest(req) {
-  const settings = compensationSettings(req);
+async function reasonOptionsForRequest(req) {
+  const settings = await compensationSettings(req);
   const adjustmentReasons = settings.adjustmentReasons || [];
   return {
     compensationReasons: REASONS,
@@ -295,9 +295,9 @@ function buildCompensationsCsv(employees, cityMeta = {}, reasonOptions = REASONS
 }
 
 
-router.get('/meta', (req, res) => {
+router.get('/meta', async (req, res) => {
   const cityMeta = compensationCityMeta(req, req.query);
-  const { adjustmentReasons, allReasons } = reasonOptionsForRequest(req);
+  const { adjustmentReasons, allReasons } = await reasonOptionsForRequest(req);
   res.json({ reasons: REASONS, adjustmentReasons, reasonOptions: allReasons, entryTypes: ENTRY_TYPES, specializations: SPECIALIZATIONS, cities: allowedCities(req), ...cityMeta });
 });
 
@@ -358,7 +358,7 @@ router.get('/stats', async (req, res) => {
     );
 
     const records = rows.map(mapRecord);
-    const { allReasons } = reasonOptionsForRequest(req);
+    const { allReasons } = await reasonOptionsForRequest(req);
     const daysMap = new Map();
     const reasonMap = new Map();
 
@@ -423,7 +423,7 @@ router.get('/download', async (req, res) => {
     );
 
     const records = rows.map(mapRecord);
-    const { allReasons } = reasonOptionsForRequest(req);
+    const { allReasons } = await reasonOptionsForRequest(req);
     const employees = buildEmployeeCategorySummary(records, allReasons);
     const cityMeta = compensationCityMeta(req, req.query);
     await logAudit({ entityType: 'compensation', entityId: 'download', action: 'export_csv', createdBy: auditUser(req), after: { from, to, records: records.length, employees: employees.length, ...cityMeta } });
@@ -452,7 +452,7 @@ router.post('/', async (req, res) => {
     if (!date || !fio || !reason || !specialization || !Number.isFinite(amount) || amount === 0) {
       return res.status(400).json({ error: 'Дата, ФИО, сумма, причина и специализация обязательны' });
     }
-    const { compensationReasons, adjustmentReasons } = reasonOptionsForRequest(req);
+    const { compensationReasons, adjustmentReasons } = await reasonOptionsForRequest(req);
     const allowedReasons = entryType === 'adjustment' ? adjustmentReasons : compensationReasons;
     if (!allowedReasons.includes(reason)) {
       return res.status(400).json({ error: entryType === 'adjustment' ? 'Некорректная причина корректировки' : 'Некорректная причина компенсации' });

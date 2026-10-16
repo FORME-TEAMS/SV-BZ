@@ -4,6 +4,7 @@
   var meta = document.querySelector('meta[name="site-release"]');
   var initial = meta && meta.getAttribute('content');
   if (!/^[a-f0-9]{16}$/.test(initial || '')) return;
+  try { var telemetry = document.createElement('script'); telemetry.src = '/client-telemetry.js?v=' + initial; telemetry.defer = true; document.head.appendChild(telemetry); } catch (_) {}
   var pending = '', candidate = '', requests = false, busy = 0, dismissedUntil = 0;
   var overlay, updateButton, busyHint, previousFocus, previousOverflow;
   function visible() { return !document.hidden; }

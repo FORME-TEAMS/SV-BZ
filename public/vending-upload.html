@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru">
-<head><meta name="site-release" content="d0b9c800a306acd7"><script defer src="/site-update.js?v=9112cd7d4dea"></script>
+<head><meta name="site-release" content="91442d18cfd2dd39"><script defer src="/site-update.js?v=ff44df1ab5fe"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Обновление vending</title>
@@ -15,12 +15,14 @@
     <p id="vendingCurrent" role="status">Проверяем текущий файл…</p>
     <form id="vendingUploadForm">
       <label class="rf-field"><span class="rf-label">CSV, до 120 МБ</span><input id="vendingFile" class="rf-input" type="file" accept=".csv,text/csv" required></label>
-      <button id="vendingUploadButton" class="rf-submit" type="submit">Загрузить и заменить</button>
+      <button id="vendingUploadButton" class="rf-submit" type="submit">Проверить файл</button>
       <p id="vendingUploadStatus" class="rf-msg" role="status" aria-live="polite"></p>
     </form>
+    <section id="vendingPreview" hidden><h2>Результат проверки</h2><p id="vendingPreviewText"></p><button id="vendingCommit" class="rf-submit" type="button">Подтвердить замену файла</button><p>Проверка действует 20 минут. Предыдущая версия сохраняется для отката.</p></section>
+    <section><h2>Предыдущие версии</h2><p>Хранятся три последние версии. Восстановление заменяет текущие данные карт.</p><div id="vendingHistory"></div></section>
     <p><a href="/polygon-stats-map">Открыть карту аппаратов</a></p>
   </section>
 </main>
-<script src="/vending-upload.js?v=3ceb50d64a65"></script>
+<script src="/vending-upload.js?v=a438af6bc39b"></script>
 </body>
 </html>

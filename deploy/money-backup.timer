@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Money backup at 03:30 Moscow time
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 Europe/Moscow
+Persistent=true
+RandomizedDelaySec=300
+Unit=money-backup.service
+
+[Install]
+WantedBy=timers.target

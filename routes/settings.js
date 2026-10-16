@@ -12,7 +12,7 @@ const { listPolygonCityAdmin, assignPolygonToCity, savePolygonForCity, rollbackP
 const { vendingsIndexDiagnostics, rebuildVendingsIndex } = require('../services/vendingsIndexService');
 const { listMarkerLayers, saveMarkerLayers } = require('../services/polygonMapLayers');
 const { getObservabilitySnapshot } = require('../services/observability');
-const { readCompensationSettings, saveCompensationSettings } = require('../services/compensationSettings');
+const { readCompensationSettingsAsync: readCompensationSettings, saveCompensationSettingsAsync: saveCompensationSettings } = require('../services/compensationSettings');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
@@ -26,6 +26,7 @@ function requireAdmin(req, res, next) {
 }
 
 router.use(requireAdmin);
+router.get('/system-metrics', (_req, res) => res.set('Cache-Control', 'no-store').json({ ...getObservabilitySnapshot(), browserAlerts: require('../services/clientTelemetry').alerts() }));
 
 router.get('/users', async (req, res) => {
   try {
@@ -128,7 +129,7 @@ function settingsDataDir(req) {
 
 router.get('/compensations', async (req, res) => {
   try {
-    res.json(readCompensationSettings(settingsDataDir(req)));
+    res.json(await readCompensationSettings(settingsDataDir(req)));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -136,8 +137,8 @@ router.get('/compensations', async (req, res) => {
 
 router.put('/compensations', async (req, res) => {
   try {
-    const before = readCompensationSettings(settingsDataDir(req));
-    const settings = saveCompensationSettings(settingsDataDir(req), req.body || {});
+    const before = await readCompensationSettings(settingsDataDir(req));
+    const settings = await saveCompensationSettings(settingsDataDir(req), req.body || {});
     await logAudit({ entityType: 'compensations_settings', entityId: 'settings', action: 'update', createdBy: req.authUser?.login, before, after: settings });
     res.json({ success: true, ...settings });
   } catch (error) {

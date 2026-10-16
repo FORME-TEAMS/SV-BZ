@@ -49,8 +49,8 @@ function validatePrepared(payload) {
     error.status = 400; throw error;
   }
 }
-async function prepareUpload(filePath) {
-  const result = await runWorker({ filePath });
+async function prepareUpload(filePath, options = {}) {
+  const result = await runWorker({ filePath, ...options });
   validatePrepared(result.payload);
   return result.payload;
 }

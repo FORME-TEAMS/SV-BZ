@@ -479,7 +479,9 @@ function scheduleMonthlyPolygonStatsAverage(targetApp = app) {
 app.disable('x-powered-by');
 app.use(requestIdMiddleware);
 app.use(securityHeaders);
+app.use('/api/public/client-metrics', express.json({ limit: '4kb' }));
 app.use(express.json({ limit: '1mb' }));
+app.post('/api/public/client-metrics', require('./services/clientTelemetry').receive);
 app.get('/api/public/site-version', require('./services/siteRelease').sendSiteVersion);
 app.get('/health', sendHealth);
 app.get('/ready', sendReady);

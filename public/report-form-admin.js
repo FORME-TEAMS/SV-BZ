@@ -104,6 +104,7 @@ function toggleConfigError(text){
 
 let currentPage = 1;
 let isLoadingRows = false;
+let rowsRequestSequence = 0, rowsController = null;
 let isSavingConfig = false;
 const SUBMISSION_STATUSES = [
   { value: 'new', label: 'Новая' },
@@ -237,7 +238,9 @@ async function loadCfg(){
 }
 
 async function loadRows(){
-  if (isLoadingRows) return;
+  const sequence = ++rowsRequestSequence;
+  if (rowsController) rowsController.abort();
+  rowsController = typeof AbortController === 'function' ? new AbortController() : null;
   setRowsLoadingState(true);
   try {
   const stats = document.getElementById('catStats');
@@ -257,7 +260,8 @@ async function loadRows(){
   const searchQuery = window.SharedSearch?.normalizeSearchText(q.value) || q.value;
   const p=new URLSearchParams({q:searchQuery,category:cat.value,city:cityFilter,status:statusFilter,from:from.value,to:to.value,limit:String(pageSize),offset:String(offset),sortBy,sortOrder,includeDeleted});
   p.set('statsPeriod', document.getElementById('statsPeriod')?.value || 'all');
-  const { ok, status, data: d } = await ReportFormApi.requestJson('/api/report-form/submissions?'+p);
+  const { ok, status, data: d } = await ReportFormApi.requestJson('/api/report-form/submissions?'+p, { signal: rowsController?.signal });
+  if (sequence !== rowsRequestSequence) return;
   if (!ok) { setRowsLoadingState(false); throw new Error(d.error || `Ошибка загрузки заявок (${status})`); }
   const items = d.items || [];
   const total = Number(d.total || 0);
@@ -282,6 +286,7 @@ async function loadRows(){
   setRowsLoadingState._isLastPage = items.length < pageSizeSafe2;
   setRowsLoadingState(false);
   } catch (error) {
+    if (sequence !== rowsRequestSequence) return;
     setRowsLoadingState(false);
     const retryBtn = document.getElementById('retryLoad');
     if (retryBtn) retryBtn.hidden = false;

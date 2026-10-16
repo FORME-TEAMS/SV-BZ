@@ -43,7 +43,15 @@ function saveCompensationSettings(dataDir = path.join(process.cwd(), 'data'), se
   return normalized;
 }
 
-module.exports = {
+async function readCompensationSettingsAsync(dataDir = path.join(process.cwd(), 'data')) {
+  try { const parsed = await require('./asyncJsonFile').readJson(settingsPath(dataDir), {}); return { adjustmentReasons: normalizeAdjustmentReasons(parsed.adjustmentReasons) }; }
+  catch (_) { return { adjustmentReasons: [...DEFAULT_ADJUSTMENT_REASONS] }; }
+}
+async function saveCompensationSettingsAsync(dataDir = path.join(process.cwd(), 'data'), settings = {}) {
+  const normalized = { adjustmentReasons: normalizeAdjustmentReasons(settings.adjustmentReasons) };
+  await require('./asyncJsonFile').writeJson(settingsPath(dataDir), normalized); return normalized;
+}
+module.exports = { readCompensationSettingsAsync, saveCompensationSettingsAsync,
   DEFAULT_ADJUSTMENT_REASONS,
   normalizeAdjustmentReasons,
   readCompensationSettings,

@@ -238,6 +238,8 @@
     catch (error) { if (sequence !== requestSequence || error.name === 'AbortError') return; throw error; }
     if (sequence !== requestSequence) return;
     loadedSourceVersion = data.sourceVersion || '';
+    const freshness = byId('publicMapFreshness'), updated = data.sourceUpdatedAt ? new Date(data.sourceUpdatedAt) : null;
+    if (freshness) freshness.textContent = `Проверено: ${new Date().toLocaleString('ru-RU')}${updated && Number.isFinite(updated.getTime()) ? ` · Источник обновлён: ${updated.toLocaleString('ru-RU')}${Date.now() - updated.getTime() > 24 * 3600000 ? ' · Источник не обновлялся более суток' : ''}` : ''}`;
     lastMapLoadedAt = Date.now();
     setStatus('Готовим точки карты...', 'loading');
     await renderMap(Array.isArray(data.machines) ? data.machines : [], sequence, city + ':' + polygon);
@@ -257,7 +259,7 @@
     try {
       const source = await apiJson('/api/public/vending/status', { timeout: 5000, cache: 'no-store' });
       if ((source.version && source.version !== loadedSourceVersion) || Date.now() - lastMapLoadedAt >= 60000) await loadMap();
-    } catch (_) { /* keep the current map if the version check is unavailable */ }
+    } catch (_) { const freshness = byId('publicMapFreshness'); if (freshness && lastMapLoadedAt) freshness.textContent = `Нет подтверждения обновления. Показаны данные последней успешной загрузки: ${new Date(lastMapLoadedAt).toLocaleString('ru-RU')}`; }
     finally { checkingSourceVersion = false; }
   }
   if (typeof setInterval === 'function') setInterval(checkVendingVersion, 30000);

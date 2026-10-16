@@ -1,0 +1,11 @@
+[Unit]
+Description=Verified Money data backup
+After=network.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/money-backup.env
+ExecStart=/bin/bash -c 'exec /bin/bash "$PROJECT_DIR/scripts/scheduled-backup.sh"'
+ExecStopPost=/bin/bash -c 'systemctl start "$APP_SERVICE"'
+TimeoutStartSec=2h
+UMask=0077

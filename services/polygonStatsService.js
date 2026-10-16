@@ -980,8 +980,12 @@ async function readPolygonStatsHistoryFromDb({ polygon = '', city = '', limit = 
   return { updatedAt: history.at(-1)?.capturedAt || null, history, storage: 'db' };
 }
 
+function polygonFileOperation(method, options) {
+  return require('./backgroundQueue').runBackground(path.join(__dirname, 'polygonFileWorker.js'), { method, options });
+}
+
 async function recordPolygonStatsSnapshotAsync(options = {}) {
-  const result = recordPolygonStatsSnapshot(options);
+  const result = await polygonFileOperation('recordPolygonStatsSnapshot', options);
   try {
     const dbSaved = await writePolygonStatsSnapshotToDb(result.snapshot);
     return { ...result, storage: dbSaved ? 'db+json' : 'json' };
@@ -998,7 +1002,7 @@ async function buildPolygonStatsHistoryViewAsync(options = {}) {
   } catch (error) {
     console.error('Polygon stats DB history read failed:', error.message);
   }
-  return { ...buildPolygonStatsHistoryView(options), storage: 'json' };
+  return { ...await polygonFileOperation('buildPolygonStatsHistoryView', options), storage: 'json' };
 }
 
 
@@ -1101,13 +1105,13 @@ async function recordPolygonStatsMonthlyAverageAsync(options = {}) {
     const dbAverage = await buildPolygonStatsMonthlyAverageFromDb(options);
     if (dbAverage) {
       await writePolygonStatsMonthlyAverageToDb(dbAverage);
-      result = recordPolygonStatsMonthlyAverage({ ...options, average: dbAverage });
+      result = await polygonFileOperation('recordPolygonStatsMonthlyAverage', { ...options, average: dbAverage });
       return { ...result, storage: 'db+json' };
     }
   } catch (error) {
     console.error('Polygon stats DB monthly average failed:', error.message);
   }
-  result = recordPolygonStatsMonthlyAverage(options);
+  result = await polygonFileOperation('recordPolygonStatsMonthlyAverage', options);
   return { ...result, storage: 'json' };
 }
 
@@ -1118,7 +1122,7 @@ async function buildPolygonStatsMonthlyAverageViewAsync(options = {}) {
   } catch (error) {
     console.error('Polygon stats DB monthly average read failed:', error.message);
   }
-  return buildPolygonStatsMonthlyAverageView(options);
+  return polygonFileOperation('buildPolygonStatsMonthlyAverageView', options);
 }
 
 module.exports = {

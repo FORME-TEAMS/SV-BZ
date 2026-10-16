@@ -4,7 +4,7 @@ const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
 const { BASE_VENDINGS_FILE } = require('../services/vendingsFileService');
-const { vendingSourceVersion, prepareUpload, adoptPreparedUpload } = require('../services/vendingsPreparedService');
+const { vendingSourceVersion } = require('../services/vendingsPreparedService');
 const router = express.Router();
 let replacing = null;
 const uploadRates = new (require('../services/boundedRateMap').BoundedRateMap)();
@@ -30,47 +30,41 @@ router.get('/status', (req, res) => {
     });
   } catch (_) { res.status(500).json({ error: 'Не удалось проверить файл.' }); }
 });
-router.post('/upload', async (req, res) => {
+function rateLimit(req, res, next) {
   const ip = req.ip || req.socket?.remoteAddress || 'unknown', now = Date.now();
   let rate = uploadRates.get(ip);
   if (!rate || rate.resetAt <= now) { rate = { count: 0, resetAt: now + 600000 }; uploadRates.set(ip, rate); }
-  if (++rate.count > 10) return res.set('Retry-After', '600').status(429).json({ error: 'Слишком много загрузок. Повторите позже.' });
-  if (replacing) return res.status(409).json({ error: 'Другой файл уже загружается. Дождитесь завершения и повторите.' });
-  const job = Symbol('vending-upload');
-  replacing = job;
-  let release;
-  try {
-    release = await require('../services/fileLease').acquireFileLease(path.join(directory(req), '.vending-upload.lock'));
-    if (fs.promises.statfs) {
-      const disk = await fs.promises.statfs(directory(req));
-      if (disk.bavail * disk.bsize < 250 * 1024 * 1024) throw Object.assign(new Error('Недостаточно свободного места для загрузки'), { status: 507 });
-    }
-  } catch (error) { if (release) await release(); replacing = null; return res.status(error.status || 500).json({ error: error.message }); }
-  let processing = false;
-  req.once('aborted', () => { if (!processing) { if (replacing === job) replacing = null; void release(); } });
-  const respond = async (status, data) => { if (req.file?.path) await fs.promises.rm(req.file.path, { force: true }).catch(() => {}); await release(); if (replacing === job) replacing = null; return res.set('Cache-Control', 'no-store').status(status).json(data); };
-  upload.single('file')(req, res, async error => {
-    try {
-      processing = true;
-      if (error) return await respond(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400, { error: error.code === 'LIMIT_FILE_SIZE' ? 'Файл превышает 120 МБ.' : error.message });
-      if (!req.file) return await respond(400, { error: 'Прикрепите CSV.' });
-      const payload = await prepareUpload(req.file.path);
-      if (req.aborted || res.destroyed) return;
-      await fs.promises.rename(req.file.path, path.join(directory(req), BASE_VENDINGS_FILE));
-      const prepared = await adoptPreparedUpload(directory(req), payload);
-      const journal = path.join(directory(req), '.vending-upload-history.jsonl');
+  if (++rate.count > 20) return res.set('Retry-After', '600').status(429).json({ error: 'Слишком много загрузок. Повторите позже.' });
+  next();
+}
+const imports = require('../services/vendingImportService');
+function receive(preview) {
+  return (req, res) => {
+    if (replacing) return res.status(409).json({ error: 'Другой файл уже обрабатывается. Повторите позже.' });
+    replacing = true;
+    upload.single('file')(req, res, async failure => {
       try {
-        if ((await fs.promises.stat(journal).catch(() => null))?.size > 1024 * 1024) await fs.promises.rename(journal, journal + '.previous');
-        await fs.promises.appendFile(journal, JSON.stringify({ at: new Date().toISOString(), version: prepared.version, rows: prepared.rows, bytes: req.file.size }) + '\n');
-      } catch (error) { console.error('Vending upload journal:', error.code); }
-      await respond(200, { success: true, file: BASE_VENDINGS_FILE, rows: prepared.rows, version: prepared.version, ready: true });
-    } catch (failure) {
-      await respond(failure.status || 500, { error: failure.status === 400 ? failure.message : 'Не удалось заменить файл. Проверьте CSV и повторите загрузку.' });
-    } finally {
-      if (replacing === job) replacing = null;
-      await release();
-      if (req.file?.path) await fs.promises.rm(req.file.path, { force: true }).catch(() => {});
-    }
-  });
+        if (failure) throw Object.assign(failure, { status: failure.code === 'LIMIT_FILE_SIZE' ? 413 : 400 });
+        if (!req.file) throw Object.assign(new Error('Прикрепите CSV.'), { status: 400 });
+        const result = preview ? await imports.previewFile(directory(req), req.file.path) : await imports.replaceFile(directory(req), req.file.path);
+        if (!res.destroyed) res.set('Cache-Control', 'no-store').json(preview ? { success: true, preview: result } : { success: true, file: BASE_VENDINGS_FILE, ...result });
+      } catch (error) { if (!res.destroyed) res.status(error.status || 500).json({ error: error.status ? error.message : 'Не удалось обработать файл. Повторите загрузку.' }); }
+      finally { replacing = null; if (req.file?.path) await fs.promises.rm(req.file.path, { force: true }).catch(() => {}); }
+    });
+  };
+}
+router.post('/upload', rateLimit, receive(false));
+router.post('/preview', rateLimit, receive(true));
+router.get('/history', async (req, res) => {
+  try { res.set('Cache-Control', 'no-store').json({ items: await imports.listBackups(directory(req)), version: vendingSourceVersion(directory(req))?.version || '' }); }
+  catch (_) { res.status(500).json({ error: 'Не удалось прочитать резервные версии.' }); }
+});
+router.post('/commit', rateLimit, express.json({ limit: '16kb' }), async (req, res) => {
+  try { res.set('Cache-Control', 'no-store').json({ success: true, ...await imports.commitPreview(directory(req), req.body?.token) }); }
+  catch (error) { res.status(error.status || 500).json({ error: error.status ? error.message : 'Не удалось заменить файл.' }); }
+});
+router.post('/rollback', rateLimit, express.json({ limit: '16kb' }), async (req, res) => {
+  try { res.set('Cache-Control', 'no-store').json({ success: true, ...await imports.rollback(directory(req), req.body?.token, req.body?.version) }); }
+  catch (error) { res.status(error.status || 500).json({ error: error.status ? error.message : 'Не удалось восстановить файл.' }); }
 });
 module.exports = router;
