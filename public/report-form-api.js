@@ -307,7 +307,7 @@
             if ([400, 404, 405, 429].includes(response.status)) break;
           }
         }
-        resolve({ ok: false, status, data: { code, error: message + ' Не удалось получить подтверждение сохранения отчёта. Повторная отправка использует тот же ключ.' } });
+        resolve({ ok: false, status, data: { code, error: message + ' Не удалось получить подтверждение сохранения отчёта. При повторной отправке сначала проверим, принят ли отчёт.' } });
       }
       xhr.onload = () => {
         let data;
