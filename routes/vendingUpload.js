@@ -41,15 +41,21 @@ const imports = require('../services/vendingImportService');
 function receive(preview) {
   return (req, res) => {
     if (replacing) return res.status(409).json({ error: 'Другой файл уже обрабатывается. Повторите позже.' });
-    replacing = true;
+    const job = Symbol('vending-upload'); replacing = job;
     upload.single('file')(req, res, async failure => {
+      let result, problem;
       try {
         if (failure) throw Object.assign(failure, { status: failure.code === 'LIMIT_FILE_SIZE' ? 413 : 400 });
         if (!req.file) throw Object.assign(new Error('Прикрепите CSV.'), { status: 400 });
-        const result = preview ? await imports.previewFile(directory(req), req.file.path) : await imports.replaceFile(directory(req), req.file.path);
-        if (!res.destroyed) res.set('Cache-Control', 'no-store').json(preview ? { success: true, preview: result } : { success: true, file: BASE_VENDINGS_FILE, ...result });
-      } catch (error) { if (!res.destroyed) res.status(error.status || 500).json({ error: error.status ? error.message : 'Не удалось обработать файл. Повторите загрузку.' }); }
-      finally { replacing = null; if (req.file?.path) await fs.promises.rm(req.file.path, { force: true }).catch(() => {}); }
+        result = preview ? await imports.previewFile(directory(req), req.file.path) : await imports.replaceFile(directory(req), req.file.path);
+      } catch (error) { problem = error; }
+      finally {
+        if (req.file?.path) await fs.promises.rm(req.file.path, { force: true }).catch(error => console.error('Vending temporary cleanup:', error.code));
+        if (replacing === job) replacing = null;
+      }
+      if (res.destroyed) return;
+      if (problem) return res.status(problem.status || 500).json({ error: problem.status ? problem.message : 'Не удалось обработать файл. Повторите загрузку.' });
+      return res.set('Cache-Control', 'no-store').json(preview ? { success: true, preview: result } : { success: true, file: BASE_VENDINGS_FILE, ...result });
     });
   };
 }

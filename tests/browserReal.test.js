@@ -26,8 +26,10 @@ const codeRoot = path.resolve(__dirname, '..');
         await page.locator('#fioSelect').selectOption('Иван'); await page.locator('#category').selectOption('NRP'); await page.locator('#machine').fill('ci-' + engine); await page.locator('#onlineYes').locator('..').click();
         for (const question of PLACEMENT_SURVEY.questions) await page.locator(`input[name="survey_${question.id}"][value="${question.options[0].id}"]`).locator('..').click();
         for (const field of ['photos', 'surveyEntrancePhoto', 'surveyStationPhoto']) await page.locator('#' + field).setInputFiles({ name: field + '.jpg', mimeType: 'image/jpeg', buffer: photo });
+        await page.evaluate(() => { window.__formMessages = []; new MutationObserver(() => window.__formMessages.push(document.getElementById('msg').textContent)).observe(document.getElementById('msg'), { childList: true, subtree: true, characterData: true }); });
         await page.locator('#rf [type="submit"]').click();
-        await page.waitForFunction(() => document.getElementById('msg').textContent.includes('Отправка подтверждена'), { timeout: 30000 });
+        try { await page.waitForFunction(() => window.__formMessages.some(text => text.includes('Отправка подтверждена')), null, { timeout: 30000 }); }
+        catch (error) { console.error(engine, { submitted, lostReply, errors, messages: await page.evaluate(() => window.__formMessages), current: await page.locator('#msg').textContent() }); throw error; }
         assert.equal(submitted, 1, engine + ' confirms lost reply without uploading again'); assert.deepEqual(errors, [], engine + ' JS errors');
         const rows = JSON.parse(await fs.readFile(path.join(root, 'data/report_form_submissions.json'), 'utf8')); assert.equal(rows.filter(row => row.machineNumber === 'ci-' + engine).length, 1);
         await page.locator('#machine').fill('draft-' + engine); await page.waitForTimeout(700); await page.reload(); await page.waitForFunction(expected => document.getElementById('machine').value === expected, 'draft-' + engine);

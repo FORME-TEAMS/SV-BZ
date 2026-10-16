@@ -51,10 +51,13 @@ test('vending preview leaves the source unchanged, detects quality issues and re
 
 test('public preview/confirm/rollback API uses one canonical file and keeps the previous version', async t => {
   const root = await temporary(t); await fs.writeFile(path.join(root, 'vending.csv'), csv(1));
+  const originalRemove = fs.rm; fs.rm = async (file, ...args) => { if (/^\.vending-upload-/.test(path.basename(String(file)))) await new Promise(resolve => setTimeout(resolve, 60)); return originalRemove(file, ...args); };
+  t.after(() => { fs.rm = originalRemove; });
   const app = express(); app.locals.vendingsDataDir = root; app.use('/api/public/vending', require('../routes/vendingUpload')); const server = app.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve));
   t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }); const base = 'http://127.0.0.1:' + server.address().port + '/api/public/vending';
   const form = new FormData(); form.append('file', new Blob([csv(2)]), 'new.csv');
   const preview = await (await fetch(base + '/preview', { method: 'POST', body: form })).json(); assert.equal(preview.success, true);
+  assert.equal((await fs.readdir(root)).some(name => name.startsWith('.vending-upload-')), false, 'acknowledgement waits for temporary cleanup');
   assert.match(await fs.readFile(path.join(root, 'vending.csv'), 'utf8'), /\n1,/);
   const send = async (url, body) => { const response = await fetch(base + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return { status: response.status, data: await response.json() }; };
   assert.equal((await send('/commit', { token: preview.preview.token })).data.success, true);
