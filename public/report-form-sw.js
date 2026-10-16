@@ -1,9 +1,11 @@
 'use strict';
 const CACHE = 'report-form-shell-v1';
 const ALLOWED = new Set(['/style.css', '/apiClient.js', '/report-form-compat.js', '/report-form-api.js', '/report-form-transfer.js', '/report-form.js', '/site-update.js']);
+function validForm(html) { return /<form\b[^>]*\bid=["']rf["']/.test(html) && /\/report-form\.js(?:[?"'])/.test(html) && /\/report-form-api\.js(?:[?"'])/.test(html); }
 async function saveShell(response) {
   if (!response.ok || !/text\/html/.test(response.headers.get('content-type') || '')) return;
   const html = await response.clone().text(), assets = [];
+  if (!validForm(html)) throw new Error('incomplete form HTML');
   const pattern = /(?:src|href)=["']([^"']+)["']/g; let match;
   while ((match = pattern.exec(html))) {
     const url = new URL(match[1], self.location.origin);
@@ -30,7 +32,8 @@ self.addEventListener('fetch', event => {
       if (!cached) return network;
       let timer;
       try {
-        const response = await Promise.race([network, new Promise(resolve => { timer = setTimeout(() => resolve(null), 4000); })]);
+        const validNetwork = network.then(async response => response.ok && /text\/html/.test(response.headers.get('content-type') || '') && validForm(await response.clone().text()) ? response : null);
+        const response = await Promise.race([validNetwork, new Promise(resolve => { timer = setTimeout(() => resolve(null), 4000); })]);
         return response && response.ok ? response : cached;
       } catch (_) { return cached; } finally { clearTimeout(timer); }
     })());

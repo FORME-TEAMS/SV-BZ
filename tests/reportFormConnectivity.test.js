@@ -80,13 +80,23 @@ test('offline navigation uses a complete cached shell and the worker ignores API
 test('a failed asset fetch never replaces the last complete offline form', async () => {
   const b = worker(async () => new Response('unavailable', { status: 503 }));
   await b.cache.put('/report-form', new Response('old form'));
-  await assert.rejects(b.context.saveShell(new Response('<html><script src="/report-form.js?v=new"></script></html>', { headers: { 'Content-Type': 'text/html' } })));
+  await assert.rejects(b.context.saveShell(new Response('<html><form id="rf"></form><script src="/report-form.js?v=new"></script><script src="/report-form-api.js?v=new"></script></html>', { headers: { 'Content-Type': 'text/html' } })));
   assert.equal(await (await b.cache.match('/report-form')).text(), 'old form');
 });
 
 test('HTTP 200 maintenance HTML is not cached as executable form JavaScript', async () => {
   const b = worker(async () => new Response('<html>maintenance</html>', { headers: { 'Content-Type': 'text/html' } }));
   await b.cache.put('/report-form', new Response('old form'));
-  await assert.rejects(b.context.saveShell(new Response('<script src="/report-form.js?v=x"></script>', { headers: { 'Content-Type': 'text/html' } })));
+  await assert.rejects(b.context.saveShell(new Response('<form id="rf"></form><script src="/report-form.js?v=x"></script><script src="/report-form-api.js?v=x"></script>', { headers: { 'Content-Type': 'text/html' } })));
   assert.equal(await (await b.cache.match('/report-form')).text(), 'old form');
+});
+
+
+test('a proxy maintenance response with status 200 cannot replace or hide an available cached form', async () => {
+  const b = worker(async () => new Response('<html>maintenance</html>', { headers: { 'Content-Type': 'text/html' } }));
+  await b.cache.put('/report-form', new Response('working cached form'));
+  let response; const background = [];
+  b.handlers.fetch({ request: { method: 'GET', mode: 'navigate', url: 'https://example.test/report-form' }, respondWith: value => { response = value; }, waitUntil: value => background.push(value) });
+  assert.equal(await (await response).text(), 'working cached form'); await Promise.all(background);
+  assert.equal(await (await b.cache.match('/report-form')).text(), 'working cached form');
 });
