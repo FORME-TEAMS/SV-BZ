@@ -255,18 +255,19 @@
     if (snapshot && photos.photoSet !== snapshot.photoSet) photos = {};
     if (!result.ok || !snapshot) return null;
     if (!snapshot.savedAt || Date.now() - snapshot.savedAt > 7 * 86400000) { await deleteDraft(); return null; }
-    if (records.attempt && activeAttempt === previousAttempt) activeAttempt = records.attempt;
-    return { savedAt: snapshot.savedAt, fields: snapshot.fields, pending: records.pending, photos: (photos.photos || []).map(restoredPhoto).filter(Boolean),
+    if (validAttempt(records.attempt) && activeAttempt === previousAttempt) activeAttempt = records.attempt;
+    return { savedAt: snapshot.savedAt, fields: snapshot.fields, pending: records.pending, photos: (Array.isArray(photos.photos) ? photos.photos : []).map(restoredPhoto).filter(Boolean),
       surveyPhotos: Object.fromEntries(Object.entries(photos.surveyPhotos || {}).map(function (pair) { return [pair[0], restoredPhoto(pair[1])]; }).filter(function (pair) { return pair[1]; })) };
   }
   function deleteDraft() { return draftStorage('clear'); }
 
+  function validAttempt(value) { return value && typeof value.signature === 'string' && typeof value.key === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value.key); }
   var activeAttempt = null;
   function prepareAttempt(body) {
     if (!body || typeof body.get !== 'function' || !body.get('machineNumber') || body.get('requestKey')) return;
     var signature = JSON.stringify(['city', 'fio', 'machineNumber', 'category', 'description', 'online', 'offlineReason', 'surveyVersion', 'surveyAnswers', 'surveyCompetitorInStationPhoto'].map(function(key) { return body.get(key); }));
     try { if (!activeAttempt) activeAttempt = JSON.parse(global.localStorage.getItem('report-form:attempt') || 'null'); } catch (_) {}
-    var reused = Boolean(activeAttempt && activeAttempt.signature === signature);
+    var reused = Boolean(validAttempt(activeAttempt) && activeAttempt.signature === signature);
     if (!reused) {
       var key = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) { var n = Math.floor(Math.random() * 16); return (c === 'x' ? n : (n & 3 | 8)).toString(16); });
       activeAttempt = { signature: signature, key: key };

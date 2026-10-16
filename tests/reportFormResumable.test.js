@@ -96,7 +96,7 @@ test('client recovers a lost chunk acknowledgement using server offset and submi
   let offset = 0, lost = false, creates = 0, finals = 0; const chunks = [];
   const file = new File([Buffer.alloc(600000, 7)], 'photo.jpg', { type: 'image/jpeg' }), form = new FormData(); form.append('requestKey', key); form.append('photos', file);
   const api = { photoId: () => 'stable', ensureAttempt() {}, deleteDraft() {}, loadTransfers: async () => ({ ok: true }), saveTransfers: async () => ({ ok: true }),
-    requestJson: async (url, options) => url.endsWith('/uploads') ? (++creates, { ok: true, data: { token: 'token' } }) : { ok: true, data: { offset, size: file.size } },
+    requestJson: async (url, options) => url.endsWith('/uploads') ? (++creates, { ok: true, data: { token: 'a'.repeat(48) } }) : { ok: true, data: { offset, size: file.size } },
     upload: async (_url, options) => { finals++; assert.equal(options.contentType, 'application/json'); const value = JSON.parse(options.requestBody); assert.equal(value.uploadedPhotos[0].fieldname, 'photos'); assert.equal(options.body, form); return { ok: true, data: { success: true, submissionId: 5 } }; }
   };
   transferBrowser(api, class {
@@ -112,7 +112,7 @@ test('client recovers a lost chunk acknowledgement using server offset and submi
 test('reloaded client reuses persisted bytes and session even if a new compression differs', async () => {
   const original = new Blob(['original bytes'], { type: 'image/jpeg' }); let sent;
   const form = new FormData(); form.append('requestKey', key); form.append('photos', new File(['different'], 'photo.jpg'));
-  const api = { photoId: () => 'stable', ensureAttempt() {}, deleteDraft() {}, loadTransfers: async () => ({ ok: true, value: { requestKey: key, files: { 'photos:0:stable': { token: 'saved', blob: original, name: 'photo.jpg' } } } }), saveTransfers: async () => ({}),
+  const api = { photoId: () => 'stable', ensureAttempt() {}, deleteDraft() {}, loadTransfers: async () => ({ ok: true, value: { requestKey: key, files: { 'photos:0:stable': { token: 'a'.repeat(48), blob: original, name: 'photo.jpg' } } } }), saveTransfers: async () => ({}),
     requestJson: async () => ({ ok: true, data: { offset: 8, size: original.size } }), upload: async () => ({ ok: true, data: { success: true } }) };
   transferBrowser(api, class { constructor() { this.upload = {}; } open() {} setRequestHeader() {} send(blob) { sent = blob; this.status = 200; this.responseText = JSON.stringify({ offset: original.size }); this.onload(); } });
   assert.equal((await api.uploadResumable('/submit', { body: form })).ok, true); assert.equal(await sent.text(), ' bytes');
@@ -124,4 +124,53 @@ test('staging and photo processing reject unsupported image formats disguised as
   await assert.rejects(store.create({ requestKey: key, name: 'x.jpg', type: 'image/svg+xml', size: 10 }), error => error.status === 400);
   const file = path.join(root, 'fake.jpg'); await fs.writeFile(file, '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>');
   await assert.rejects(require('../services/reportPhotoService').compressReportPhoto({ path: file, size: 100 }), error => error.status === 400);
+});
+
+test('expired stages release quota and disk files before the next photo is accepted', async t => {
+  const root = await temporary(t); let now = Date.now(); const store = createUploadStore({ root, maxReservedBytes: 8, now: () => now });
+  const old = await store.create({ requestKey: key, name: 'old.jpg', size: 8 }); await store.append(old.token, 0, Buffer.from('oldphoto'));
+  now += TTL_MS + 1; const next = await store.create({ requestKey: key, name: 'new.jpg', size: 8 });
+  assert.ok(next.token); assert.equal((await fs.readdir(root)).some(name => name.startsWith(old.token)), false);
+});
+
+test('malformed saved transfers are discarded and the original selected photo remains sendable', async () => {
+  for (const saved of [{ requestKey: key }, { requestKey: key, files: [] }, { requestKey: key, files: { 'photos:0:stable': { token: 'bad', blob: {} } } }]) {
+    const form = new FormData(); form.append('requestKey', key); form.append('photos', new File(['photo'], 'photo.jpg'));
+    let creates = 0; const api = { photoId: () => 'stable', ensureAttempt() {}, deleteDraft() {}, loadTransfers: async () => ({ ok: true, value: saved }), saveTransfers: async () => ({}),
+      requestJson: async url => url.endsWith('/uploads') ? (++creates, { ok: true, data: { token: 'a'.repeat(48) } }) : { ok: true, data: { offset: 5, size: 5 } },
+      upload: async () => ({ ok: true, data: { success: true } }) };
+    transferBrowser(api, class {}); assert.equal((await api.uploadResumable('/submit', { body: form })).ok, true); assert.equal(creates, 1);
+  }
+});
+
+test('expiration during a chunk or lost-ack status check restarts only that photo with bounded retries', async () => {
+  for (const expireAt of ['chunk', 'status', 'always']) {
+    const form = new FormData(); form.append('requestKey', key); form.append('photos', new File(['photo'], 'photo.jpg'));
+    let creates = 0, chunks = 0, checks = 0, finalized = 0;
+    const api = { photoId: () => 'stable', ensureAttempt() {}, deleteDraft() {}, loadTransfers: async () => ({ ok: false }), saveTransfers: async () => ({}),
+      requestJson: async url => {
+        if (url.endsWith('/uploads')) { creates++; return { ok: true, data: { token: String(creates).repeat(48) } }; }
+        checks++;
+        if (expireAt === 'status' && checks === 2) return { ok: false, status: 410 };
+        return { ok: true, data: { offset: 0, size: 5 } };
+      }, upload: async () => { finalized++; return { ok: true, data: { success: true } }; } };
+    transferBrowser(api, class {
+      constructor() { this.upload = {}; } open() {} setRequestHeader() {}
+      send() { chunks++; if (chunks === 1 && expireAt === 'status') return this.onerror();
+        this.status = (chunks === 1 || expireAt === 'always') ? 410 : 200; this.responseText = JSON.stringify({ offset: 5 }); this.onload(); }
+    });
+    const result = await api.uploadResumable('/submit', { body: form });
+    assert.equal(result.ok, expireAt !== 'always'); assert.equal(creates, expireAt === 'always' ? 3 : 2); assert.equal(finalized, expireAt === 'always' ? 0 : 1);
+  }
+});
+
+test('malformed successful upload responses pause safely and retain the report for retry', async () => {
+  for (const stage of ['create', 'status', 'chunk']) {
+    const form = new FormData(); form.append('requestKey', key); form.append('photos', new File(['photo'], 'photo.jpg'));
+    const api = { photoId: () => 'stable', ensureAttempt() {}, deleteDraft() {}, loadTransfers: async () => ({ ok: false }), saveTransfers: async () => ({}),
+      requestJson: async url => url.endsWith('/uploads') ? { ok: true, data: stage === 'create' ? null : { token: 'a'.repeat(48) } } : { ok: true, data: stage === 'status' ? null : { offset: 0, size: 5 } },
+      upload() { throw Error('invalid replies must never finalize a report'); } };
+    transferBrowser(api, class { constructor() { this.upload = {}; } open() {} setRequestHeader() {} send() { this.status = 200; this.responseText = 'null'; this.onload(); } });
+    const result = await api.uploadResumable('/submit', { body: form }); assert.equal(result.ok, false); assert.equal(result.status, 0); assert.equal(result.data.code, 'UPLOAD_PAUSED');
+  }
 });

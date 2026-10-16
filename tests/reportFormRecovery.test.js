@@ -204,3 +204,15 @@ test('form restoration fills main photos and each survey slot and respects a new
     assert.equal(applied[0].comment, newer ? 'new text' : undefined); assert.equal(rendered.length, 3);
   }
 });
+
+test('corrupted persisted attempt keys are replaced rather than blocking every retry with validation errors', async () => {
+  for (const invalid of [undefined, '', 'not-a-uuid', 123, {}]) {
+    const storage = memoryStorage(), first = browser({ localStorage: storage });
+    const original = body(); first.api.ensureAttempt(original);
+    const saved = JSON.parse(storage.getItem('report-form:attempt')); saved.key = invalid;
+    storage.setItem('report-form:attempt', JSON.stringify(saved));
+    let checks = 0; const next = browser({ localStorage: storage, apiClient: { json: async () => { checks++; return {}; } } });
+    const retry = body(); await next.api.checkAttempt(retry);
+    assert.match(retry.get('requestKey'), /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/); assert.equal(checks, 0);
+  }
+});

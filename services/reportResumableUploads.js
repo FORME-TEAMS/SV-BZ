@@ -58,16 +58,32 @@ function createUploadStore({ root, maxReservedBytes = 2 * 1024 ** 3, now = Date.
     if (!KEY.test(key) || !EXTENSIONS.has(ext) || !Number.isSafeInteger(size) || size < 1 || size > MAX_FILE_BYTES || (type && !TYPES.has(type))) throw fail(400, 'Некорректное фото или размер загрузки');
     return locked('quota', async () => {
       const names = (await fs.readdir(root)).filter(name => name.endsWith('.json'));
-      let reserved = 0;
-      for (const entry of names) { try { const value = JSON.parse(await fs.readFile(path.join(root, entry), 'utf8')); if (value.expiresAt > now()) reserved += value.size; } catch (_) {} }
-      if (names.length >= 2048 || reserved + size > maxReservedBytes) throw fail(503, 'Очередь загрузок заполнена. Повторите позже.');
+      let reserved = 0, active = 0;
+      for (const entry of names) {
+        const token = entry.slice(0, -5);
+        if (!TOKEN.test(token)) continue;
+        let value;
+        try { value = JSON.parse(await fs.readFile(path.join(root, entry), 'utf8')); }
+        catch (error) {
+          if (error.code === 'ENOENT') continue;
+          if (!(error instanceof SyntaxError)) throw error;
+          // A damaged reservation must not block every other device or bypass quota.
+          active++; reserved += MAX_FILE_BYTES; continue;
+        }
+        if (!value) continue;
+        if (value.expiresAt > now()) { reserved += value.size; active++; }
+        else await locked(token, () => remove(token)).catch(error => { if (error.status !== 409) throw error; });
+      }
+      if (active >= 2048 || reserved + size > maxReservedBytes) throw fail(503, 'Очередь загрузок заполнена. Повторите позже.');
       const space = await fs.statfs(root);
       if (space.bavail * space.bsize < size + 128 * 1024 * 1024) throw fail(503, 'Недостаточно места для загрузки. Повторите позже.');
       const token = crypto.randomBytes(24).toString('hex');
       const meta = { name, ext, type, size, requestKey: key, expiresAt: now() + TTL_MS };
-      const handle = await fs.open(file(token, '.part'), 'wx'); await handle.sync(); await handle.close();
-      try { const output = await fs.open(file(token, '.json'), 'wx'); try { await output.writeFile(JSON.stringify(meta)); await output.sync(); } finally { await output.close(); } }
-      catch (error) { await remove(token); throw error; }
+      try {
+        const handle = await fs.open(file(token, '.part'), 'wx');
+        try { await handle.sync(); } finally { await handle.close(); }
+        const output = await fs.open(file(token, '.json'), 'wx'); try { await output.writeFile(JSON.stringify(meta)); await output.sync(); } finally { await output.close(); }
+      } catch (error) { await remove(token); throw error; }
       return { token, offset: 0, size, chunkBytes: CHUNK_BYTES, expiresAt: meta.expiresAt };
     });
   }

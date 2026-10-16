@@ -100,3 +100,48 @@ test('a proxy maintenance response with status 200 cannot replace or hide an ava
   assert.equal(await (await response).text(), 'working cached form'); await Promise.all(background);
   assert.equal(await (await b.cache.match('/report-form')).text(), 'working cached form');
 });
+
+function lookupBrowser() {
+  let number = '77'; const requests = [], messages = [];
+  const context = { URLSearchParams, currentMachineLookupItem: null, citySelect: { value: 'Москва' },
+    currentMachineNumberValue: () => number, MACHINE_LOOKUP_ENDPOINT: '/machines',
+    ReportFormApi: { requestJson: url => new Promise(resolve => requests.push({ url, resolve })) },
+    setMachineLookup: text => messages.push(text), hideCategoryHint() {}, renderCategoryHint() {} };
+  vm.createContext(context); vm.runInContext(main.slice(main.indexOf('const machineLookupRequests ='), main.indexOf('function debounce(')), context);
+  return { context, requests, messages, number: value => { number = value; } };
+}
+test('late machine responses cannot replace the current number or city, even before debounce fires', async () => {
+  const b = lookupBrowser(), first = b.context.lookupMachine();
+  b.number('88'); b.requests[0].resolve({ ok: true, data: { items: [{ displayNumber: '77' }] } }); await first;
+  assert.equal(b.messages.length, 0); assert.equal(b.context.currentMachineLookupItem, null);
+  const second = b.context.lookupMachine(); b.context.citySelect.value = 'Сочи';
+  b.requests[1].resolve({ ok: false }); await second; assert.equal(b.messages.length, 0);
+});
+test('machine lookup shares in-flight and recent successful queries, but retries failures', async () => {
+  const b = lookupBrowser(), first = b.context.lookupMachine(), second = b.context.lookupMachine();
+  assert.equal(b.requests.length, 1); b.requests[0].resolve({ ok: true, data: { items: [{ displayNumber: '77' }] } });
+  await Promise.all([first, second]); await b.context.lookupMachine(); assert.equal(b.requests.length, 1); assert.equal(b.context.currentMachineLookupItem.displayNumber, '77');
+  b.number('88'); const failed = b.context.lookupMachine(); b.requests[1].resolve({ ok: false }); await failed;
+  const retry = b.context.lookupMachine(); assert.equal(b.requests.length, 3); b.requests[2].resolve({ ok: true, data: { items: [] } }); await retry;
+});
+
+test('refresh after sending a previous report preserves the next report already being filled', async () => {
+  let current = { city: 'Сочи', fio: 'Иван', category: 'NRP', machineNumber: '88' }, applied = [], loading = 0;
+  const context = { draftRestored: true, navigator: { onLine: false },
+    localStorage: { getItem: () => JSON.stringify({ value: { cityOptions: ['Москва', 'Сочи'] }, savedAt: Date.now() }) },
+    draftPayload: () => ({ ...current }), setListsLoading() { loading++; current.city = ''; },
+    setListsReady() { current.city = 'Москва'; current.fio = ''; }, applyDraftFields(value) { current = value; applied.push(value); }, setMessage() {}, ReportFormApi: {} };
+  vm.createContext(context); vm.runInContext(main.slice(main.indexOf('async function savedFormConfig()'), main.indexOf('function fileExtension(')), context);
+  await context.init(); assert.equal(loading, 0); assert.equal(current.city, 'Сочи'); assert.equal(current.fio, 'Иван'); assert.equal(applied.length, 1);
+});
+
+test('typing while the settings cache opens wins over the fields captured at refresh start', async () => {
+  let current = { city: 'Москва', machineNumber: '77' }, release;
+  const context = { draftRestored: true, navigator: { onLine: false }, localStorage: { getItem() { throw Error('denied'); } },
+    ReportFormApi: { cachedConfig: () => new Promise(resolve => { release = resolve; }) }, draftPayload: () => ({ ...current }),
+    setListsLoading() { throw Error('refresh should keep existing lists'); }, setListsReady() { current.city = 'Москва'; },
+    applyDraftFields: value => { current = value; }, setMessage() {} };
+  vm.createContext(context); vm.runInContext(main.slice(main.indexOf('async function savedFormConfig()'), main.indexOf('function fileExtension(')), context);
+  const pending = context.init(); current = { city: 'Сочи', machineNumber: '88' }; release({ cityOptions: ['Москва', 'Сочи'] });
+  await pending; assert.equal(current.city, 'Сочи'); assert.equal(current.machineNumber, '88');
+});

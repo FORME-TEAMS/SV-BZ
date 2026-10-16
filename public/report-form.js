@@ -597,10 +597,12 @@ async function savedFormConfig() {
     return ReportFormApi.cachedConfig ? await ReportFormApi.cachedConfig() : null;
 }
 async function init() {
-    setListsLoading();
+    const existing = typeof draftRestored !== 'undefined' && draftRestored && typeof draftPayload === 'function' ? draftPayload() : null;
+    if (!existing) setListsLoading();
     const cached = await savedFormConfig();
     if (cached) {
-        setListsReady(cached);
+        const previous = existing ? draftPayload() : null;
+        setListsReady(cached); if (previous) applyDraftFields(previous);
         setMessage('Используются сохранённые списки. Проверяем обновления...', 'loading');
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
             setMessage('Нет связи. Можно заполнить форму и поставить отчёт на отправку.', 'loading'); return;
@@ -613,7 +615,7 @@ async function init() {
             if (cached) { setMessage('Списки взяты из этого браузера. Соединение с сервером пока недоступно.', 'loading'); return; }
             throw new Error(response.data.error || 'Не удалось загрузить конфигурацию');
         }
-        const data = response.data || {}, previous = cached ? draftPayload() : null;
+        const data = response.data || {}, previous = cached || existing ? draftPayload() : null;
         if (ReportFormApi.cacheConfig) void ReportFormApi.cacheConfig(data);
         try { localStorage.setItem('report-form:config', JSON.stringify({ value: data, savedAt: Date.now() })); } catch (_) {}
         setListsReady(data); if (previous) applyDraftFields(previous);
@@ -928,20 +930,34 @@ function showDuplicateWarning(count, key) {
 }
 
 
+const machineLookupRequests = new Map();
+let machineLookupRevision = 0;
 async function lookupMachine() {
+    const revision = ++machineLookupRevision;
     const q = currentMachineNumberValue();
     const city = (citySelect && citySelect.value ? citySelect.value.trim() : '') || '';
+    const isCurrent = () => revision === machineLookupRevision && q === currentMachineNumberValue() && city === (citySelect.value || '').trim();
     if (q.length < 2 || !city) { currentMachineLookupItem = null; setMachineLookup(''); hideCategoryHint(); return; }
     try {
-        const params = new URLSearchParams({ city, q });
-        const { ok, data } = await ReportFormApi.requestJson(`${MACHINE_LOOKUP_ENDPOINT}?${params.toString()}`, { timeout: 4000 });
+        const params = new URLSearchParams({ city, q }), key = params.toString();
+        let cached = machineLookupRequests.get(key);
+        if (!cached || cached.expiresAt <= Date.now()) {
+            cached = { expiresAt: Date.now() + 30000 };
+            cached.promise = ReportFormApi.requestJson(`${MACHINE_LOOKUP_ENDPOINT}?${key}`, { timeout: 4000 });
+            machineLookupRequests.set(key, cached);
+            if (machineLookupRequests.size > 50) machineLookupRequests.delete(machineLookupRequests.keys().next().value);
+        }
+        const { ok, data } = await cached.promise;
+        if (!ok && machineLookupRequests.get(key) === cached) machineLookupRequests.delete(key);
+        if (!isCurrent()) return;
         if (!ok) { currentMachineLookupItem = null; hideCategoryHint(); return setMachineLookup('Не удалось проверить аппарат', 'error'); }
-        const item = (data.items || [])[0];
+        const item = (data && Array.isArray(data.items) ? data.items : [])[0];
         if (!item) { currentMachineLookupItem = null; hideCategoryHint(); return setMachineLookup(`Аппарат не найден в vendings выбранного города (${city})`, 'warning'); }
         currentMachineLookupItem = item;
         setMachineLookup(`Найдено: ${item.displayNumber} · ${item.placeName || 'без названия'}${item.address ? ` · ${item.address}` : ''}${item.status ? ` · статус ${item.status}` : ''}${Number.isFinite(Number(item.dustPercent)) ? ` · заполненность ${item.dustPercent}%` : ''}`, 'success');
         renderCategoryHint(item);
     } catch (_error) {
+        if (!isCurrent()) return;
         currentMachineLookupItem = null;
         hideCategoryHint();
         setMachineLookup('Не удалось проверить аппарат', 'error');
@@ -1095,7 +1111,6 @@ async function submitReportForm(e) {
             return;
         }
         setMessage('⏳ Проверяем заявку...', 'loading');
-        if (!(await checkDuplicatesBeforeSubmit(selectedCity, machineNumber, categoryValue))) return;
         const formData = new FormData();
         formData.append('city', selectedCity);
         formData.append('fio', selectedFio);
@@ -1112,6 +1127,7 @@ async function submitReportForm(e) {
 
         let submitResult = ReportFormApi.checkAttempt ? await ReportFormApi.checkAttempt(formData) : null;
         if (!submitResult) {
+        if (!(await checkDuplicatesBeforeSubmit(selectedCity, machineNumber, categoryValue))) return;
         if (typeof persistReportDraft === 'function') { clearTimeout(draftSaveTimer); await persistReportDraft(); }
         const allFiles = [...files, ...surveyFiles.map(slot => slot.file)];
         if (allFiles.length) setMessage(`⏳ Подготавливаем фото: 1 из ${allFiles.length}`, 'loading');
@@ -1172,7 +1188,7 @@ rf.addEventListener('submit', submitReportForm);
 bindSurveyPhotoInputs();
 if (category) category.addEventListener('change', () => { resetDuplicateOverride(); updateVoblerMode(); renderCategoryHint(); saveDraft(); });
 if (comment) comment.addEventListener('input', () => { updateCommentCounter(); updateVoblerMode(); saveDraft(); });
-if (machine) machine.addEventListener('input', () => { resetDuplicateOverride(); hideDuplicateWarning(); renderMachineNumberHint(); updateProgress(); saveDraft(); lookupMachineDebounced(); });
+if (machine) machine.addEventListener('input', () => { resetDuplicateOverride(); hideDuplicateWarning(); currentMachineLookupItem = null; hideCategoryHint(); setMachineLookup(''); renderMachineNumberHint(); updateProgress(); saveDraft(); lookupMachineDebounced(); });
 if (fioSelect) fioSelect.addEventListener('change', () => { updateProgress(); saveDraft(); });
 if (citySelect) citySelect.addEventListener('change', () => { resetDuplicateOverride(); hideDuplicateWarning(); currentMachineLookupItem = null; hideCategoryHint(); updateCategorySlaInfo(); updateProgress(); saveDraft(); lookupMachineDebounced(); });
 if (offlineReason) offlineReason.addEventListener('change', () => { updateProgress(); saveDraft(); });

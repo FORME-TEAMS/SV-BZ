@@ -271,3 +271,18 @@ test('submission joins an in-flight preparation instead of decoding the same pho
   await clock.advance(1000); await pending;
   assert.equal(result[0], file); assert.equal(images, 1); assert.equal(clock.now(), 5000); assert.equal(clock.timers.size, 0);
 });
+
+test('an accepted attempt is confirmed before duplicate warnings or photo preparation on retry', async () => {
+  const script = fs.readFileSync(path.join(__dirname, '../public/report-form.js'), 'utf8'); let cleared = 0, message = '';
+  const context = { window: {}, console, reportSubmitting: false, selectedReportPhotos: [{ name: 'photo.jpg' }], placementSurveyQuestions: [],
+    validatePlacementSurvey: () => ({ valid: true, answers: {} }), validateSurveyPhotoSelection: () => true, surveyPhotosToUpload: () => [], competitorAlreadyPictured: () => false,
+    rf: { querySelector: () => ({ disabled: false }), reset() {} }, fioSelect: { value: 'Иван' }, citySelect: { value: 'Москва' }, category: { value: 'NRP' },
+    document: { querySelector: () => ({ value: 'Да' }) }, comment: { value: '' }, offlineReasonOptions: [], offlineReason: { value: '' },
+    currentMachineNumberValue: () => '77', currentCategoryRule: () => ({ offlineReasonRequired: false }), validatePhotos: files => ({ valid: true, files }),
+    setMessage: text => { message = text; }, showToast() {}, clearDraft: async () => { cleared++; }, hideDraftNotice() {}, resetSurveyPhotos() {},
+    photos: { value: '' }, renderSelectedPhotos() {}, updateCommentCounter() {}, updateVoblerMode() {}, setTimeout() {},
+    checkDuplicatesBeforeSubmit() { throw Error('accepted reports must not wait for duplicate checks'); },
+    ReportFormApi: { checkAttempt: async () => ({ ok: true, data: { success: true, replayed: true, submissionId: 42 } }), preparePhotos() { throw Error('no photos should be prepared'); } }, FormData };
+  vm.createContext(context); vm.runInContext(script.slice(script.indexOf('async function submitReportForm('), script.indexOf("\nrf.addEventListener('submit'")), context);
+  await context.submitReportForm({ preventDefault() {} }); assert.equal(cleared, 1); assert.match(message, /42/); assert.equal(context.reportSubmitting, false);
+});
