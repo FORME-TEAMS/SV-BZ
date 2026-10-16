@@ -117,3 +117,12 @@ test('backup rotation verifies the latest snapshot and removes only older owned 
   await fs.writeFile(path.join(backups, names[2], 'data/value.json'), 'corrupted');
   await assert.rejects(service.pruneBackups(backups, 2), /Проверка файла/); assert.equal((await fs.readdir(backups)).includes(names[1]), true);
 });
+
+test('async salary fallback retains defaults for a damaged legacy file and atomically saves corrections', async t => {
+  const root = await temporary(t); await fs.mkdir(path.join(root, 'data')); await fs.writeFile(path.join(root, 'data/salary_settings.json'), '{broken');
+  const context = { module: { exports: {} }, __dirname: path.join(root, 'code'), console: { error() {} },
+    require(name) { if (name === './db') return { getPool: async () => null, isDevFallbackEnabled: () => true }; if (name === './asyncJsonFile') return require('../services/asyncJsonFile'); return require(name); } };
+  vm.createContext(context); vm.runInContext(fss.readFileSync(path.join(__dirname, '../services/salarySettings.js'), 'utf8'), context);
+  assert.equal((await context.module.exports.getSalarySettings()).engineeringRate, 600);
+  await context.module.exports.updateSalarySettings({ engineeringRate: 900 }); assert.equal((await context.module.exports.getSalarySettings()).engineeringRate, 900);
+});

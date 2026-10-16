@@ -26,7 +26,8 @@ function normalizeSalarySettings(settings = {}) {
 }
 
 async function readSettingsFile() {
-  return normalizeSalarySettings(await require('./asyncJsonFile').readJson(SETTINGS_FILE, DEFAULT_SALARY_SETTINGS));
+  try { return normalizeSalarySettings(await require('./asyncJsonFile').readJson(SETTINGS_FILE, DEFAULT_SALARY_SETTINGS)); }
+  catch (error) { console.error('Error reading salary settings fallback:', error.code || error.message); return { ...DEFAULT_SALARY_SETTINGS }; }
 }
 async function writeSettingsFile(settings) {
   await require('./asyncJsonFile').writeJson(SETTINGS_FILE, normalizeSalarySettings(settings));
