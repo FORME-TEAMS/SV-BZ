@@ -37,7 +37,7 @@ test('lost acknowledgement is checked with pauses and confirmed without sending 
   b.uploads[0].onerror(); await c.flush(); assert.equal(checks, 1);
   await c.advance(999); assert.equal(checks, 1); await c.advance(1);
   const result = await pending; assert.equal(result.data.submissionId, 42); assert.equal(recovering, 1);
-  assert.equal(b.uploads.length, 1); assert.equal(b.window.localStorage.rows.size, 0);
+  assert.equal(b.uploads.length, 1); assert.equal(b.window.localStorage.getItem('report-form:attempt'), null);
 });
 
 test('unconfirmed timeout stops after four checks and retains the same key for manual retry', async () => {

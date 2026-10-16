@@ -651,6 +651,7 @@ async function startServer() {
 
     require('./services/workshiftsSource').startRemoteWorkshiftsRefresh(app);
     require('./services/reportFormDuplicateFiles').startDuplicatePhotoCleanup();
+    require('./services/reportResumableUploads').startUploadCleanup();
     startPolygonStatsVendingsWatcher(app);
     scheduleDailyPolygonStatsCapture(app);
     scheduleMonthlyPolygonStatsAverage(app);

@@ -5,6 +5,8 @@ const PUBLIC_PAGE_ASSET_PATHS = new Set([
   '/report-form',
   '/report-form.html',
   '/report-form-api.js',
+  '/report-form-transfer.js',
+  '/report-form-sw.js',
   '/report-form-compat.js',
   '/apiClient.js',
   '/franchisees.js',

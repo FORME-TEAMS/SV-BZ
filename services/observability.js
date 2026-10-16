@@ -71,7 +71,7 @@ function requestIdMiddleware(req, res, next) {
     logStructured(res.statusCode >= 500 ? 'error' : 'info', 'http_request', {
       requestId: req.requestId,
       method: req.method,
-      path: String(req.originalUrl || req.url).split('?')[0],
+      path: String(req.originalUrl || req.url).split('?')[0].replace(/(\/public\/report-form\/uploads\/)[a-f0-9]{48}/g, '$1[upload]'),
       status: res.statusCode,
       durationMs: Math.round(durationMs),
       user: req.authUser?.login || '',

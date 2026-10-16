@@ -297,13 +297,13 @@ async function requestText(baseUrl, route, options = {}) {
     assert.strictEqual(res.status, 400);
     assert.match(res.data.error, /только изображения/i);
 
-    for (let i = 0; i < 10; i += 1) {
-      res = await request(baseUrl, '/api/public/report-form/submit', { method: 'POST', body: {}, headers: { 'x-forwarded-for': '203.0.113.10' } });
+    for (let i = 0; i < 40; i += 1) {
+      res = await request(baseUrl, '/api/public/report-form/submit', { method: 'POST', body: {}, headers: { Cookie: 'report_form_client=' + 'a'.repeat(32) } });
       assert.strictEqual(res.status, 400);
     }
-    res = await request(baseUrl, '/api/public/report-form/submit', { method: 'POST', body: {}, headers: { 'x-forwarded-for': '203.0.113.10' } });
+    res = await request(baseUrl, '/api/public/report-form/submit', { method: 'POST', body: {}, headers: { Cookie: 'report_form_client=' + 'a'.repeat(32) } });
     assert.strictEqual(res.status, 429);
-    assert.match(res.data.error, /Слишком много попыток/);
+    assert.match(res.data.error, /Слишком много запросов/);
     assert.ok(Number(res.headers.get('retry-after')) > 0);
   } finally {
     server.close();

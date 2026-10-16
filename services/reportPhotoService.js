@@ -27,6 +27,9 @@ async function compressReportPhoto(file) {
     invalid.status = 400;
     throw invalid;
   }
+  if (!['jpeg', 'png', 'webp', 'gif', 'heif'].includes(metadata.format)) {
+    throw Object.assign(new Error('Недопустимый формат фотографии. Выберите JPG, PNG, WEBP, GIF или HEIC/HEIF.'), { status: 400 });
+  }
   // Preserve animated images in full rather than losing all but the first frame.
   if ((metadata.pages || 1) > 1) {
     return { compressed: false, reason: 'animated', originalBytes: file.size, bytes: file.size };

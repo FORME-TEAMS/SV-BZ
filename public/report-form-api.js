@@ -1,4 +1,8 @@
 (function initReportFormApi(global){
+  var reportClient = '';
+  try { reportClient = global.localStorage.getItem('report-form:client') || ''; } catch (_) {}
+  if (!/^[a-f0-9]{32}$/.test(reportClient)) reportClient = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'.replace(/x/g, function () { return Math.floor(Math.random() * 16).toString(16); });
+  try { global.localStorage.setItem('report-form:client', reportClient); } catch (_) {}
   function normalizeApiError(error) {
     return {
       ok: false,
@@ -29,6 +33,7 @@
     });
   }
   async function requestJson(url, options = {}) {
+    options = Object.assign({}, options, { headers: Object.assign({ 'X-Report-Client': reportClient }, options.headers || {}) });
     let timer;
     try {
       const timeout = Number(options.timeout) > 0 ? Number(options.timeout) : 60000;
@@ -56,7 +61,12 @@
     return last || { ok: false, status: 0, data: { error: 'No endpoints available' } };
   }
 
-  const preparedPhotos = new WeakMap();
+  let preparedPhotos = new WeakMap();
+  const photoIds = new WeakMap();
+  let slowMode = false;
+  try { slowMode = global.localStorage.getItem('report-form:slow') === 'true' || Boolean(global.navigator && global.navigator.connection && global.navigator.connection.saveData); } catch (_) {}
+  function photoId(file) { if (!photoIds.has(file)) photoIds.set(file, 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16))); return photoIds.get(file); }
+  function setSlowMode(value) { slowMode = Boolean(value); preparedPhotos = new WeakMap(); photoQueue.splice(0).forEach(entry => finishQueuedPhoto(entry, entry.file)); try { global.localStorage.setItem('report-form:slow', String(slowMode)); } catch (_) {} }
   const photoQueue = [];
   let activePhoto = null;
   const PHOTO_PREPARE_LIMIT_MS = 5000;
@@ -91,14 +101,14 @@
       }, deadline);
       const width = image.naturalWidth, height = image.naturalHeight;
       if (!width || !height || width * height > 100000000) return file;
-      const scale = Math.min(1, 2560 / Math.max(width, height));
+      const scale = Math.min(1, (slowMode ? 1920 : 2560) / Math.max(width, height));
       canvas = global.document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(width * scale));
       canvas.height = Math.max(1, Math.round(height * scale));
       const context = canvas.getContext('2d');
       if (!context || !canvas.toBlob) return file;
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const blob = await photoStep(resolve => canvas.toBlob(resolve, 'image/webp', 0.88), deadline);
+      const blob = await photoStep(resolve => canvas.toBlob(resolve, 'image/webp', slowMode ? 0.82 : 0.88), deadline);
       if (!blob || blob.type !== 'image/webp' || blob.size >= file.size) return file;
       return new global.File([blob], (file.name || 'photo').replace(/\.[^.]+$/, '') + '.webp', { type: 'image/webp', lastModified: file.lastModified });
     } catch (_) {
@@ -111,6 +121,7 @@
   }
   function finishQueuedPhoto(entry, result) {
     entry.state = 'done';
+    photoIds.set(result, photoId(entry.file));
     entry.resolve(result);
   }
   function runPhotoQueue() {
@@ -209,9 +220,9 @@
               };
             } else if (mode === 'getDraft') {
               output = {};
-              ['draft', 'photos', 'attempt'].forEach(function (name) { var request = store.get(name); request.onsuccess = function () { output[name] = request.result; }; });
+              ['draft', 'photos', 'attempt', 'pending'].forEach(function (name) { var request = store.get(name); request.onsuccess = function () { output[name] = request.result; }; });
             } else {
-              var request = mode === 'get' ? store.get(key) : mode === 'put' ? store.put(value, key) : mode === 'clear' ? store.clear() : store.delete(key);
+              var request = mode === 'get' ? store.get(key) : mode === 'put' ? store.put(value, key) : mode === 'clear' ? (['draft', 'photos', 'photoSet', 'attempt', 'transfers', 'pending'].forEach(function (name) { store.delete(name); }), store.delete('pending')) : store.delete(key);
               request.onsuccess = function () { output = request.result; };
             }
             transaction.oncomplete = function () { finish(true); };
@@ -224,11 +235,11 @@
     draftQueue = result.then(function () {}, function () {});
     return result;
   }
-  function storedPhoto(file) { return { blob: file, name: file.name || 'photo', lastModified: file.lastModified || 0 }; }
+  function storedPhoto(file) { return { id: photoId(file), blob: file, name: file.name || 'photo', lastModified: file.lastModified || 0 }; }
   function restoredPhoto(record) {
     if (!record || !record.blob || typeof record.blob.size !== 'number') return null;
-    try { if (typeof global.File === 'function') return new global.File([record.blob], record.name, { type: record.blob.type, lastModified: record.lastModified }); } catch (_) {}
-    var blob = record.blob;
+    try { if (typeof global.File === 'function') { var file = new global.File([record.blob], record.name, { type: record.blob.type, lastModified: record.lastModified }); if (/^[a-f0-9]{32}$/.test(record.id || '')) photoIds.set(file, record.id); return file; } } catch (_) {}
+    var blob = record.blob; if (/^[a-f0-9]{32}$/.test(record.id || '')) photoIds.set(blob, record.id);
     try { Object.defineProperty(blob, 'name', { value: record.name, configurable: true }); Object.defineProperty(blob, 'lastModified', { value: record.lastModified, configurable: true }); } catch (_) {}
     return blob;
   }
@@ -245,7 +256,7 @@
     if (!result.ok || !snapshot) return null;
     if (!snapshot.savedAt || Date.now() - snapshot.savedAt > 7 * 86400000) { await deleteDraft(); return null; }
     if (records.attempt && activeAttempt === previousAttempt) activeAttempt = records.attempt;
-    return { savedAt: snapshot.savedAt, fields: snapshot.fields, photos: (photos.photos || []).map(restoredPhoto).filter(Boolean),
+    return { savedAt: snapshot.savedAt, fields: snapshot.fields, pending: records.pending, photos: (photos.photos || []).map(restoredPhoto).filter(Boolean),
       surveyPhotos: Object.fromEntries(Object.entries(photos.surveyPhotos || {}).map(function (pair) { return [pair[0], restoredPhoto(pair[1])]; }).filter(function (pair) { return pair[1]; })) };
   }
   function deleteDraft() { return draftStorage('clear'); }
@@ -288,7 +299,7 @@
     if (response.status === 409) return response;
     return null; // unavailable checks never block the transactional upload path
   }
-  function upload(url, { body, timeout = 300000, onProgress = () => {}, onRecover = () => {} } = {}) {
+  function upload(url, { body, requestBody, contentType, timeout = 300000, onProgress = () => {}, onRecover = () => {} } = {}) {
     prepareAttempt(body);
     return new Promise((resolve) => {
       const xhr = new global.XMLHttpRequest();
@@ -324,18 +335,26 @@
       xhr.ontimeout = () => { void uncertain('UPLOAD_TIMEOUT', 'Истекло время ожидания ответа сервера.'); };
       xhr.onabort = () => { void uncertain('UPLOAD_ABORTED', 'Отправка была прервана браузером.'); };
       try {
-        xhr.open('POST', url); xhr.timeout = timeout;
+        xhr.open('POST', url); xhr.timeout = timeout; if (typeof xhr.setRequestHeader === 'function') xhr.setRequestHeader('X-Report-Client', reportClient); if (contentType) xhr.setRequestHeader('Content-Type', contentType);
         if (xhr.upload) {
           xhr.upload.onprogress = event => onProgress(event.lengthComputable ? Math.min(100, Math.round(event.loaded / event.total * 100)) : null);
           xhr.upload.onload = () => onProgress(100);
         }
-        xhr.send(body);
+        xhr.send(requestBody === undefined ? body : requestBody);
       } catch (_) { void uncertain('UPLOAD_NETWORK_ERROR', 'Не удалось установить соединение с сервером.'); }
     });
   }
 
   global.ReportFormApi = {
-    saveDraft, loadDraft, deleteDraft,
+    clientHeaders: () => ({ 'X-Report-Client': reportClient }),
+    appendPhoto(body, field, file) { body.append(field, file, file.name || 'photo'); if (typeof body.getAll === 'function') { var files = body.getAll(field); photoIds.set(files[files.length - 1], photoId(file)); } },
+    saveDraft, loadDraft, deleteDraft, photoId, setSlowMode, getSlowMode: () => slowMode,
+    saveTransfers: value => draftStorage('put', 'transfers', value),
+    loadTransfers: () => draftStorage('get', 'transfers'),
+    setPending: value => draftStorage('put', 'pending', value),
+    ensureAttempt: prepareAttempt,
+    cacheConfig: value => draftStorage('put', 'config', { value, savedAt: Date.now() }),
+    async cachedConfig() { const result = await draftStorage('get', 'config'); return result.ok && result.value && Date.now() - result.value.savedAt < 7 * 86400000 ? result.value.value : null; },
     resetAttempt: clearAttempt,
     checkAttempt,
     prewarmPhotos,

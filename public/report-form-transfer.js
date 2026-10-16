@@ -1,0 +1,85 @@
+(function (global) {
+  'use strict';
+  var api = global.ReportFormApi;
+  if (!api) return;
+  var state = null, loading = null;
+  async function transfers(key) {
+    if (!state) {
+      if (!loading) loading = api.loadTransfers();
+      var result = await loading; state = result.ok && result.value || { requestKey: key, files: {} };
+    }
+    if (state.requestKey !== key) state = { requestKey: key, files: {} };
+    return state;
+  }
+  var clear = api.deleteDraft;
+  api.deleteDraft = function () { state = null; loading = null; return clear(); };
+  function chunk(url, blob, progress) {
+    return new Promise(function (resolve) {
+      var xhr = new global.XMLHttpRequest(), idle, finished = false;
+      function resetIdle() { clearTimeout(idle); idle = setTimeout(function () { xhr.abort(); }, 45000); }
+      function done(result) { if (finished) return; finished = true; clearTimeout(idle); resolve(result); }
+      xhr.onload = function () { var data; try { data = JSON.parse(xhr.responseText); } catch (_) { data = {}; } done({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, data: data }); };
+      xhr.onerror = xhr.ontimeout = xhr.onabort = function () { done({ ok: false, status: 0, data: {} }); };
+      try {
+        xhr.open('POST', url); xhr.timeout = 120000; xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+        var headers = api.clientHeaders ? api.clientHeaders() : {}; Object.keys(headers).forEach(function (name) { xhr.setRequestHeader(name, headers[name]); });
+        if (xhr.upload) xhr.upload.onprogress = function (event) { if (finished) return; resetIdle(); progress(event.loaded || 0); };
+        resetIdle(); xhr.send(blob);
+      } catch (_) { done({ ok: false, status: 0, data: {} }); }
+    });
+  }
+  async function available(url, options) {
+    var result;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      result = await api.requestJson(url, options);
+      if (result.status !== 409) return result;
+      if (attempt < 2) await new Promise(function (resolve) { setTimeout(resolve, [400, 1200][attempt]); });
+    }
+    return result;
+  }
+  function failed(result) { return { ok: false, status: result.status || 0, data: { code: 'UPLOAD_PAUSED', error: result.data && result.data.error || 'Загрузка фото приостановлена. Продолжим с сохранённого места после восстановления соединения.' } }; }
+  api.uploadResumable = async function (url, options) {
+    var body = options.body;
+    if (!body || typeof body.entries !== 'function') return api.upload(url, options);
+    api.ensureAttempt(body);
+    var fields = {}, parts = [];
+    Array.from(body.entries()).forEach(function (pair) { if (typeof pair[1] === 'string') fields[pair[0]] = pair[1]; else parts.push({ fieldname: pair[0], file: pair[1] }); });
+    if (parts.some(function (part) { return typeof part.file.slice !== 'function'; })) return api.upload(url, options);
+    var saved = await transfers(fields.requestKey), refs = [], expired = {}, completed = 0, total = parts.reduce(function (sum, part) { return sum + part.file.size; }, 0);
+    for (var index = 0; index < parts.length; index++) {
+      var part = parts[index], id = part.fieldname + ':' + index + ':' + api.photoId(part.file), entry = saved.files[id];
+      var blob = entry && entry.blob || part.file;
+      if (!entry) {
+        var created = await available('/api/public/report-form/uploads', { method: 'POST', body: { requestKey: fields.requestKey, name: blob.name || part.file.name, size: blob.size, type: blob.type }, timeout: 15000 });
+        // During a rolling deployment an older server may only support multipart.
+        if (!created.ok && [404, 405].indexOf(created.status) !== -1 && index === 0) return api.upload(url, options);
+        if (!created.ok) return failed(created);
+        entry = saved.files[id] = { token: created.data.token, blob: blob, name: blob.name || part.file.name };
+        await api.saveTransfers(saved);
+      }
+      var status = await available('/api/public/report-form/uploads/' + encodeURIComponent(entry.token), { timeout: 10000 });
+      if (status.status === 410) { if ((expired[id] = (expired[id] || 0) + 1) > 2) return failed(status); delete saved.files[id]; await api.saveTransfers(saved); index--; continue; }
+      if (!status.ok) return failed(status);
+      if (Number(status.data.size) !== blob.size) return failed({});
+      var offset = Number(status.data.offset), failures = 0;
+      while (offset < blob.size) {
+        if (!Number.isSafeInteger(offset) || offset < 0) return failed({});
+        var end = Math.min(blob.size, offset + 256 * 1024);
+        var result = await chunk('/api/public/report-form/uploads/' + encodeURIComponent(entry.token) + '/chunk?offset=' + offset, blob.slice(offset, end), function (loaded) {
+          if (options.onProgress) options.onProgress(Math.min(99, Math.floor((completed + offset + loaded) / Math.max(total, 1) * 100)), { index: index + 1, count: parts.length, bytes: total });
+        });
+        var next = result.ok ? Number(result.data.offset) : offset;
+        if (result.ok && Number.isSafeInteger(next) && next > offset && next <= blob.size) { offset = next; failures = 0; continue; }
+        if ((result.status && result.status < 500 && [408, 409].indexOf(result.status) === -1) || ++failures > 3 || (global.navigator && global.navigator.onLine === false)) return failed(result);
+        await new Promise(function (resolve) { setTimeout(resolve, [500, 1500, 3500][failures - 1]); });
+        var confirmed = await available('/api/public/report-form/uploads/' + encodeURIComponent(entry.token), { timeout: 10000 });
+        if (!confirmed.ok) return failed(confirmed);
+        offset = Number(confirmed.data.offset);
+      }
+      if (!Number.isSafeInteger(offset) || offset !== blob.size) return failed({});
+      refs.push({ token: entry.token, fieldname: part.fieldname }); completed += blob.size;
+    }
+    if (options.onProgress) options.onProgress(100);
+    return api.upload(url, { body: body, requestBody: JSON.stringify(Object.assign({}, fields, { uploadedPhotos: refs })), contentType: 'application/json', timeout: options.timeout, onRecover: options.onRecover });
+  };
+})(window);

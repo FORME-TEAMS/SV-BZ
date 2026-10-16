@@ -18,7 +18,9 @@ test('public city form is unchanged outside the added placement survey', () => {
   ]) {
     const content = fs.readFileSync(path.join(root, file), 'utf8')
       .replace(/        <section id="placementSurveySection"[\s\S]*?        <\/section>\n\n/, '')
+      .replace(/        <label id="slowConnectionOption"[^\n]*\n/, '')
       .replace(/        <p id="draftStorageStatus"[^\n]*\n/, '')
+      .replace(/<script src="\/report-form-transfer\.js[^"]*"><\/script>\n/, '')
       .replace(/        <noscript>[\s\S]*?<\/noscript>\n/, '')
       .replace(/<script src="\/report-form-compat\.js[^\"]*"><\/script>\n/, '')
       .replace(/<meta name="site-release" content="[^"]*"><script defer src="\/site-update\.js[^"]*"><\/script>/g, '')

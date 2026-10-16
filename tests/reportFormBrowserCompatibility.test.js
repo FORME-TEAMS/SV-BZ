@@ -10,7 +10,7 @@ const { PLACEMENT_SURVEY } = require('../services/reportFormSurvey');
 const root = path.join(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, 'public', name), 'utf8');
 
-function browserProfile() {
+function browserProfile(options = {}) {
   const nodes = new Map(), requests = [], globalListeners = {}, timers = new Set();
   const collection = items => Object.assign({ length: items.length }, items);
   class Element {
@@ -75,6 +75,7 @@ function browserProfile() {
       querySelectorAll: find, querySelector: selector => find(selector)[0], documentElement: new Element('html') },
     addEventListener(name, callback) { globalListeners[name] = callback; }
   };
+  if (options.blockedWorker) context.navigator = Object.defineProperty({}, 'serviceWorker', { get() { throw new Error('Service worker denied'); } });
   context.window = context;
   vm.createContext(context);
   vm.runInContext('Object.entries=undefined;Object.fromEntries=undefined;Promise.prototype.finally=undefined;', context);
@@ -145,4 +146,11 @@ test('server accepts genuine photos with missing/generic browser MIME and still 
   assert.equal((await submit('application/octet-stream', 'not an image')).status, 400);
   assert.equal((await submit('text/plain')).status, 400);
   assert.equal(stored.length, 5);
+});
+
+
+test('denied service worker access does not prevent the form from starting', async t => {
+  const browser = browserProfile({ blockedWorker: true }); t.after(() => browser.dispose()); await browser.flush();
+  assert.equal(browser.context.ReportFormStarted, true);
+  assert.ok(Array.from(browser.nodes.get('fioSelect').options).some(option => option.value === 'Иван'));
 });

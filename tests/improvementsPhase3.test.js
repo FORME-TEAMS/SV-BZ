@@ -83,7 +83,7 @@ test('a lost upload acknowledgement can be confirmed without uploading photos ag
   const body = () => { const value = new FormData(); value.append('machineNumber', '77'); value.append('city', 'Москва'); return value; };
   const first = body(); assert.equal(await window.ReportFormApi.checkAttempt(first), null); assert.equal(checks, 0);
   const result = await window.ReportFormApi.upload('/submit', { body: first }); assert.equal(uploads, 1);
-  assert.equal(result.data.submissionId, 7); assert.equal(uploads, 1); assert.equal(checks, 1); assert.equal(storage.size, 0);
+  assert.equal(result.data.submissionId, 7); assert.equal(uploads, 1); assert.equal(checks, 1); assert.equal(storage.has('report-form:attempt'), false);
   const pending = body(); assert.equal(await window.ReportFormApi.checkAttempt(pending), null);
   await window.ReportFormApi.upload('/submit', { body: pending });
   window.ReportFormApi.resetAttempt();

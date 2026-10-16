@@ -16,6 +16,8 @@ const REPORT_IPHONE_PHOTO_EXTENSIONS = ['.heic', '.heif'];
 let offlineReasonOptions = ['Заведение закрылось', 'Закрылось на ремонт', 'Сломана розетка', 'Отключили люди', 'Закрыто на выходных'];
 let categoryRules = {};
 let draftRestored = false;
+let resumableAvailable = false, formMaintenanceActive = false;
+let pendingReport = null, pendingTimer = null, resumingQueuedReport = false;
 let draftRevision = 0, draftSaveTimer = null, draftPhotosSaved = false;
 let maintenanceSettings = { title: 'Форма отключена', message: 'На техническое обслуживание, скоро мы вернемся.', until: '' };
 let duplicateOverrideKey = '';
@@ -265,6 +267,7 @@ function setListsLoading() {
 }
 
 function setMaintenanceMode(disabled) {
+    formMaintenanceActive = Boolean(disabled);
     if (rfMaintenanceTitle) rfMaintenanceTitle.textContent = maintenanceSettings.title || 'Форма отключена';
     if (rfMaintenanceMessage) rfMaintenanceMessage.textContent = maintenanceSettings.message || 'На техническое обслуживание, скоро мы вернемся.';
     if (rfMaintenanceUntil) rfMaintenanceUntil.textContent = maintenanceSettings.until ? `Плановое возобновление: ${new Date(maintenanceSettings.until).toLocaleString('ru-RU')}` : '';
@@ -435,6 +438,7 @@ function bindSurveyPhotoInputs() {
 }
 
 function setListsReady(configData) {
+    resumableAvailable = configData.uploadProtocol === 'chunks-v1';
     if (configData.isDisabled) {
         setMaintenanceMode(true);
         setMessage('', '');
@@ -588,20 +592,33 @@ async function checkSubmissionStatus() {
     }
 }
 
+async function savedFormConfig() {
+    try { const item = JSON.parse(localStorage.getItem('report-form:config') || 'null'); if (item && Date.now() - item.savedAt < 7 * 86400000) return item.value; } catch (_) {}
+    return ReportFormApi.cachedConfig ? await ReportFormApi.cachedConfig() : null;
+}
 async function init() {
     setListsLoading();
-
-    try {
-        let response = await ReportFormApi.requestJsonWithFallback(CONFIG_ENDPOINTS, { cache: 'no-store', timeout: 12000 });
-        if (!response.ok && (!response.status || response.status >= 500)) {
-            response = await ReportFormApi.requestJsonWithFallback(CONFIG_ENDPOINTS, { cache: 'no-store', timeout: 12000 });
+    const cached = await savedFormConfig();
+    if (cached) {
+        setListsReady(cached);
+        setMessage('Используются сохранённые списки. Проверяем обновления...', 'loading');
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            setMessage('Нет связи. Можно заполнить форму и поставить отчёт на отправку.', 'loading'); return;
         }
-        const { ok, data } = response;
-        if (!ok) throw new Error(data.error || 'Не удалось загрузить конфигурацию');
-        setListsReady(data || {});
-        console.log('Загружена конфигурация:', data);
+    }
+    try {
+        let response = await ReportFormApi.requestJsonWithFallback(CONFIG_ENDPOINTS, { cache: 'no-store', timeout: cached ? 5000 : 12000 });
+        if (!cached && !response.ok && (!response.status || response.status >= 500)) response = await ReportFormApi.requestJsonWithFallback(CONFIG_ENDPOINTS, { cache: 'no-store', timeout: 12000 });
+        if (!response.ok) {
+            if (cached) { setMessage('Списки взяты из этого браузера. Соединение с сервером пока недоступно.', 'loading'); return; }
+            throw new Error(response.data.error || 'Не удалось загрузить конфигурацию');
+        }
+        const data = response.data || {}, previous = cached ? draftPayload() : null;
+        if (ReportFormApi.cacheConfig) void ReportFormApi.cacheConfig(data);
+        try { localStorage.setItem('report-form:config', JSON.stringify({ value: data, savedAt: Date.now() })); } catch (_) {}
+        setListsReady(data); if (previous) applyDraftFields(previous);
     } catch (error) {
-        setListsFallback(error);
+        if (!cached) setListsFallback(error);
     }
 }
 
@@ -727,6 +744,7 @@ async function persistReportDraft() {
     return draftPhotosSaved;
 }
 function saveDraft() {
+    if (typeof cancelQueuedReport === 'function' && !reportSubmitting) cancelQueuedReport();
     draftRevision++; draftPhotosSaved = false;
     try { localStorage.setItem(REPORT_FORM_DRAFT_KEY, JSON.stringify({ ...draftPayload(), _savedAt: Date.now() })); } catch (_error) {}
     clearTimeout(draftSaveTimer);
@@ -734,6 +752,7 @@ function saveDraft() {
 }
 
 function clearDraft() {
+    cancelQueuedReport();
     draftRevision++; clearTimeout(draftSaveTimer); draftPhotosSaved = false;
     if (window.ReportFormApi && typeof window.ReportFormApi.resetAttempt === 'function') window.ReportFormApi.resetAttempt();
     const deletion = ReportFormApi.deleteDraft ? ReportFormApi.deleteDraft() : Promise.resolve();
@@ -754,6 +773,7 @@ function hideDraftNotice() {
 }
 
 function clearRestoredDraftForm() {
+    if (reportSubmitting) { showToast('Дождитесь завершения отправки'); return; }
     clearDraft();
     hideDraftNotice();
     if (rf) rf.reset();
@@ -816,6 +836,7 @@ async function restoreDraftOnce() {
     draftPhotosSaved = true;
     draftStorageStatus('Черновик с фотографиями восстановлен из этого браузера.');
     showDraftNotice();
+    if (snapshot.pending && snapshot.pending.signature === JSON.stringify(draftPayload())) { pendingReport = { ...snapshot.pending, tries: 0 }; scheduleQueuedReport(1000); }
 }
 
 
@@ -967,9 +988,32 @@ function showError(element, message) {
     }, 3000);
 }
 
+function cancelQueuedReport() {
+    pendingReport = null; clearTimeout(pendingTimer);
+    if (ReportFormApi.setPending) void ReportFormApi.setPending(null);
+}
+async function queueReport(signature, previousTries = 0) {
+    pendingReport = { signature, tries: previousTries };
+    if (ReportFormApi.setPending) await ReportFormApi.setPending(pendingReport);
+    scheduleQueuedReport();
+}
+function scheduleQueuedReport(delay) {
+    clearTimeout(pendingTimer);
+    if (!pendingReport || pendingReport.tries >= 3) return;
+    pendingTimer = setTimeout(resumeQueuedReport, delay === undefined ? [10000, 30000, 90000][pendingReport.tries] : delay);
+}
+async function resumeQueuedReport() {
+    if (!pendingReport || reportSubmitting || (typeof navigator !== 'undefined' && navigator.onLine === false) || document.hidden) return;
+    if (pendingReport.signature !== JSON.stringify(draftPayload())) { cancelQueuedReport(); return; }
+    resumingQueuedReport = true;
+    try { await submitReportForm({ preventDefault() {} }); }
+    finally { resumingQueuedReport = false; }
+}
+
 async function submitReportForm(e) {
     e.preventDefault();
     if (reportSubmitting) return;
+    if (typeof formMaintenanceActive !== 'undefined' && formMaintenanceActive) return;
     setMessage('', '');
 
     const selectedFio = fioSelect.value.trim();
@@ -1038,8 +1082,18 @@ async function submitReportForm(e) {
     const submitButton = rf.querySelector('[type="submit"]');
     if (submitButton) submitButton.disabled = true;
     const description = comment.value.trim();
+    const queuedTries = typeof pendingReport !== 'undefined' && pendingReport ? pendingReport.tries : 0;
+    const submissionSignature = typeof draftPayload === 'function' ? JSON.stringify(draftPayload()) : '';
+    let submissionRevision = 0;
     try {
         if (typeof saveDraft === 'function') saveDraft();
+        submissionRevision = typeof draftRevision !== 'undefined' ? draftRevision : 0;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            if (typeof persistReportDraft === 'function') { clearTimeout(draftSaveTimer); await persistReportDraft(); }
+            if (typeof queueReport === 'function') await queueReport(submissionSignature);
+            setMessage('⏳ Нет связи. Отчёт ожидает отправки в этой форме. При восстановлении соединения продолжим автоматически.', 'loading');
+            return;
+        }
         setMessage('⏳ Проверяем заявку...', 'loading');
         if (!(await checkDuplicatesBeforeSubmit(selectedCity, machineNumber, categoryValue))) return;
         const formData = new FormData();
@@ -1063,12 +1117,13 @@ async function submitReportForm(e) {
         if (allFiles.length) setMessage(`⏳ Подготавливаем фото: 1 из ${allFiles.length}`, 'loading');
         const preparedFiles = await ReportFormApi.preparePhotos(allFiles, (done, total) => { if (total) setMessage(`⏳ Подготавливаем фото: ${Math.min(done + 1, total)} из ${total}`, 'loading'); });
         const uploadFiles = preparedFiles.slice(0, files.length);
-          if (placementSurveyQuestions.length) surveyFiles.forEach((slot, index) => formData.append(slot.field, preparedFiles[files.length + index], preparedFiles[files.length + index].name || 'survey-photo'));
-          for (const file of uploadFiles) formData.append('photos', file, file.name || 'photo');
+          if (placementSurveyQuestions.length) surveyFiles.forEach((slot, index) => ReportFormApi.appendPhoto ? ReportFormApi.appendPhoto(formData, slot.field, preparedFiles[files.length + index]) : formData.append(slot.field, preparedFiles[files.length + index], preparedFiles[files.length + index].name || 'survey-photo'));
+          for (const file of uploadFiles) { if (ReportFormApi.appendPhoto) ReportFormApi.appendPhoto(formData, 'photos', file); else formData.append('photos', file, file.name || 'photo'); }
           setMessage('⏳ Отправляем...', 'loading');
-          submitResult = await ReportFormApi.upload(SUBMIT_ENDPOINTS[0], { body: formData, timeout: REPORT_FORM_SUBMIT_TIMEOUT_MS,
+          const sendReport = typeof resumableAvailable !== 'undefined' && resumableAvailable && ReportFormApi.uploadResumable ? ReportFormApi.uploadResumable : ReportFormApi.upload;
+          submitResult = await sendReport(SUBMIT_ENDPOINTS[0], { body: formData, timeout: REPORT_FORM_SUBMIT_TIMEOUT_MS,
             onRecover: () => setMessage('⏳ Проверяем, сохранился ли отчёт. Повторно фото не отправляем...', 'loading'),
-            onProgress: percent => setMessage(percent === 100 ? '⏳ Фото переданы. Сервер сохраняет отчёт...' : `⏳ Передаём отчёт${percent === null ? '' : ': ' + percent + '%'}`, 'loading')
+            onProgress: (percent, info) => setMessage(info ? `⏳ Фото ${info.index} из ${info.count}: ${percent}% набора (${(info.bytes / 1048576).toFixed(1)} МБ)` : percent === 100 ? '⏳ Фото переданы. Сервер сохраняет отчёт...' : `⏳ Передаём отчёт${percent === null ? '' : ': ' + percent + '%'}`, 'loading')
           });
         }
         const result = submitResult.data || {};
@@ -1079,6 +1134,10 @@ async function submitReportForm(e) {
                 : result.submissionId ? `✓ Форма успешно отправлена. Номер заявки: ${result.submissionId}` : '✓ Форма успешно отправлена!';
             setMessage(successText, 'success');
             showToast(result.deduplicated ? `✅ Сохранена заявка №${result.submissionId}, повтор исключён` : result.submissionId ? `✅ Заявка №${result.submissionId} отправлена` : '✅ Форма успешно отправлена');
+            if (typeof draftRevision !== 'undefined' && draftRevision !== submissionRevision) {
+                cancelQueuedReport(); await persistReportDraft();
+                setMessage(successText + ' Изменения, сделанные во время отправки, оставлены в форме.', 'success'); return;
+            }
             await clearDraft();
             hideDraftNotice();
             rf.reset();
@@ -1090,9 +1149,14 @@ async function submitReportForm(e) {
             updateVoblerMode();
             setTimeout(() => init(), 1000);
         } else {
+            if (typeof queueReport === 'function' && result.code && (!submitResult.status || submitResult.status >= 500 || (submitResult.status === 409 && result.code === 'UPLOAD_PAUSED')) && (typeof draftRevision === 'undefined' || draftRevision === submissionRevision) && submissionSignature === JSON.stringify(draftPayload())) {
+                await queueReport(submissionSignature, (typeof resumingQueuedReport !== 'undefined' && resumingQueuedReport) ? queuedTries + 1 : 0);
+            } else if (typeof cancelQueuedReport === 'function') cancelQueuedReport();
             const recoveryHint = result.code && String(result.code).startsWith('UPLOAD_')
                 ? (draftPhotosSaved ? ' Черновик с фото сохранён в этом браузере.' : ' Фото остаются только в открытой форме — не обновляйте и не закрывайте вкладку.') : '';
-            setMessage('✗ ' + (result.error || 'Ошибка при отправке формы') + recoveryHint, 'error');
+            const queued = typeof pendingReport !== 'undefined' && pendingReport;
+            const queueHint = queued ? (queued.tries < 3 ? ' Отчёт ожидает повторной отправки; продолжим автоматически в открытой форме.' : ' Автоматические повторы завершены. Нажмите «Отправить», когда связь восстановится.') : '';
+            setMessage((queued ? '⏳ ' : '✗ ') + (result.error || 'Ошибка при отправке формы') + recoveryHint + queueHint, queued ? 'loading' : 'error');
         }
     } catch (error) {
         console.error('Ошибка отправки:', error);
@@ -1118,6 +1182,19 @@ if (retryConfig) retryConfig.addEventListener('click', init);
 if (clearDraftNotice) clearDraftNotice.addEventListener('click', clearRestoredDraftForm);
 if (statusCheckBtn) statusCheckBtn.addEventListener('click', checkSubmissionStatus);
 if (statusCheckId) statusCheckId.addEventListener('keydown', (event) => { if (event.key === 'Enter') checkSubmissionStatus(); });
+if (typeof window.addEventListener === 'function') {
+    window.addEventListener('online', () => { if (pendingReport) pendingReport.tries = 0; scheduleQueuedReport(1000); });
+    window.addEventListener('pageshow', () => { scheduleQueuedReport(1000); });
+    if (document.addEventListener) document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleQueuedReport(1000); });
+}
+const slowConnection = document.getElementById('slowConnection');
+if (slowConnection && ReportFormApi.setSlowMode) {
+    slowConnection.checked = ReportFormApi.getSlowMode();
+    slowConnection.addEventListener('change', () => { if (reportSubmitting) return; ReportFormApi.setSlowMode(slowConnection.checked); prewarmSelectedReportPhotos(); });
+}
+try {
+    if (typeof navigator !== 'undefined' && navigator.serviceWorker) navigator.serviceWorker.register('/report-form-sw.js', { scope: '/report-form', updateViaCache: 'none' }).catch(() => {});
+} catch (_) {}
 updateCommentCounter();
 updateProgress();
 window.ReportFormStarted = true;

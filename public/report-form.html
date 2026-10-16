@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru">
-<head><meta name="site-release" content="0c8f66322762920a"><script defer src="/site-update.js?v=9112cd7d4dea"></script>
+<head><meta name="site-release" content="9baf02b92de7a090"><script defer src="/site-update.js?v=9112cd7d4dea"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Форма обращения</title>
@@ -121,6 +121,7 @@
 
         <button class="rf-submit app-mobile-action" type="submit">✈️ Отправить обращение</button>
         <div id="msg" class="rf-msg" role="status" aria-live="polite"></div>
+        <label id="slowConnectionOption"><input id="slowConnection" type="checkbox"> Медленное соединение: уменьшать размер фото перед отправкой</label>
         <p id="draftStorageStatus" role="status" aria-live="polite" hidden></p>
         <div id="draftRestoredNotice" class="rf-draft-notice is-hidden" role="status" aria-live="polite"><span>Черновик восстановлен из этого браузера.</span><button id="clearDraftNotice" type="button">Очистить черновик</button></div>
         <button id="retryConfig" class="rf-submit rf-retry is-hidden app-mobile-action" type="button">Повторить загрузку списков</button>
@@ -136,8 +137,9 @@
 
 <script src="/report-form-compat.js?v=ee6993ed21ae"></script>
 <script src="/apiClient.js?v=803650fc2a16"></script>
-<script src="/report-form-api.js?v=dd765bd62c5d"></script>
-<script src="/report-form.js?v=f261f7b244f9"></script>
+<script src="/report-form-api.js?v=842cb484c3d7"></script>
+<script src="/report-form-transfer.js?v=49d0be135c13"></script>
+<script src="/report-form.js?v=abcf201a9f4d"></script>
 </body>
 </html>
 

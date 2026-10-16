@@ -19,13 +19,13 @@ const { requestKey } = require('../services/reportSubmissionAttempt');
 const { buildReportFormSnapshot } = require('../services/reportFormSnapshot');
 
 const router = express.Router();
+const { clientKey, limit: clientLimit } = require('../services/reportFormClientLimit');
+router.use('/public/report-form', clientKey);
 const dataDir = path.join(process.cwd(), 'data');
 const uploadsDir = path.join(process.cwd(), 'uploads', 'report-form');
 const submissionsPath = path.join(dataDir, 'report_form_submissions.json');
 const MAX_REPORT_PHOTOS = 5;
 const MAX_REPORT_PHOTO_SIZE = 50 * 1024 * 1024;
-const REPORT_FORM_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
-const REPORT_FORM_RATE_LIMIT_MAX = 10;
 const ALLOWED_PHOTO_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif']);
 const IPHONE_PHOTO_EXTENSIONS = new Set(['.heic', '.heif']);
 const PHOTO_MIME_EXTENSIONS = {
@@ -41,7 +41,6 @@ const PHOTO_MIME_EXTENSIONS = {
   'image/heic-sequence': '.heic',
   'image/heif-sequence': '.heif',
 };
-const submitRateBuckets = new (require('../services/boundedRateMap').BoundedRateMap)();
 const SUBMISSION_STATUSES = reportFormDb.SUBMISSION_STATUSES || ['new', 'in_progress', 'done', 'rejected'];
 const DEFAULT_OFFLINE_REASON_OPTIONS = ['Заведение закрылось', 'Закрылось на ремонт', 'Сломана розетка', 'Отключили люди', 'Закрыто на выходных'];
 const DEFAULT_CATEGORY_RULES = {
@@ -338,6 +337,7 @@ function publicReportFormConfig(config = {}) {
   return {
     ...config,
     placementSurvey: PLACEMENT_SURVEY,
+    uploadProtocol: 'chunks-v1',
     isDisabled: isReportFormDisabled(config),
     fioOptionsByCity,
     fioOptions: flattenFioOptionsByCity(fioOptionsByCity),
@@ -418,26 +418,8 @@ function cleanupUploadedFiles(files = []) {
   });
 }
 
-function rateLimitKey(req) {
-  return String(req.ip || req.socket?.remoteAddress || 'unknown').split(',')[0].trim() || 'unknown';
-}
 
-function publicSubmitRateLimit(req, res, next) {
-  const now = Date.now();
-  const key = rateLimitKey(req);
-  const current = submitRateBuckets.get(key);
-  if (!current || current.resetAt <= now) {
-    submitRateBuckets.set(key, { count: 1, resetAt: now + REPORT_FORM_RATE_LIMIT_WINDOW_MS });
-    return next();
-  }
-  current.count += 1;
-  if (current.count > REPORT_FORM_RATE_LIMIT_MAX) {
-    const retryAfter = Math.max(1, Math.ceil((current.resetAt - now) / 1000));
-    res.setHeader('Retry-After', String(retryAfter));
-    return res.status(429).json({ error: 'Слишком много попыток отправки. Подождите несколько минут и попробуйте снова.' });
-  }
-  return next();
-}
+const publicSubmitRateLimit = clientLimit('submit', { perClient: 40, perIp: 1200 });
 
 
 async function loadConfig() {
@@ -553,16 +535,10 @@ router.get('/public/report-form/config', async (_req,res)=>{
     res.status(error.status || 500).json({ error: 'Ошибка загрузки конфигурации' });
   }
 });
-const attemptRateBuckets = new (require('../services/boundedRateMap').BoundedRateMap)();
-router.post('/public/report-form/attempt', async (req, res) => {
-  const now = Date.now(), ip = rateLimitKey(req);
-  let rate = attemptRateBuckets.get(ip);
-  if (!rate || rate.resetAt <= now) { rate = { count: 0, resetAt: now + 600000 }; attemptRateBuckets.set(ip, rate); }
-  if (++rate.count > 30) return res.set('Retry-After', String(Math.max(1, Math.ceil((rate.resetAt - now) / 1000)))).status(429).json({ error: 'Повторите проверку позже' });
-  try {
-    const body = req.body || {}, key = requestKey(body.requestKey);
-    if (!key) return res.status(400).json({ error: 'Нет ключа отправки' });
-    const config = await loadConfig();
+async function completedPublicAttempt(body, existingConfig) {
+    const key = requestKey(body.requestKey);
+    if (!key) return null;
+    const config = existingConfig || await loadConfig();
     const reason = normalizeOfflineReason(body.offlineReason, config.offlineReasonOptions || DEFAULT_OFFLINE_REASON_OPTIONS);
     const survey = readPlacementSurvey(body.surveyAnswers, body.surveyVersion);
     const payload = { city: normalizeReportFormCity(body.city), fio: String(body.fio || '').trim(), machineNumber: normalizeReportMachineNumber(body.machineNumber), category: String(body.category || '').trim(), online: String(body.online || '').trim(),
@@ -573,14 +549,35 @@ router.post('/public/report-form/attempt', async (req, res) => {
       const record = getSubmissions().find(row => row.requestKey === key || row.attemptAliases?.some(alias => alias.key === key));
       if (record) {
         const fingerprint = record.attemptAliases?.find(alias => alias.key === key)?.fingerprint || require('../services/reportSubmissionAttempt').requestFingerprint(record);
-        if (record.deletedAt || fingerprint !== require('../services/reportSubmissionAttempt').requestFingerprint(payload)) return res.status(409).json({ error: 'Ключ отправки уже использован или отчёт удалён' });
+        if (record.deletedAt || fingerprint !== require('../services/reportSubmissionAttempt').requestFingerprint(payload)) throw Object.assign(new Error('Ключ отправки уже использован или отчёт удалён'), { status: 409 });
         result = { success: true, submissionId: record.id, deduplicated: true, replayed: true };
       }
     }
+    return result;
+}
+router.post('/public/report-form/attempt', clientLimit('attempt', { perClient: 120, perIp: 2400 }), async (req, res) => {
+  try {
+    const body = req.body || {}, key = requestKey(body.requestKey);
+    if (!key) return res.status(400).json({ error: 'Нет ключа отправки' });
+    const result = await completedPublicAttempt(body);
     res.set('Cache-Control', 'no-store').json(result || { completed: false });
   } catch (error) { res.status(error.status || 500).json({ error: 'Не удалось проверить отправку' }); }
 });
-router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=>{
+const stagedUploads = require('../services/reportResumableUploads').createUploadStore({ root: path.join(dataDir, '.report-form-upload') });
+const staged = fn => async (req, res) => { try { res.set('Cache-Control', 'no-store').json(await fn(req)); } catch (error) { res.status(error.status || 503).json({ error: error.status ? error.message : 'Не удалось обработать фото. Повторите позже.', offset: error.offset }); } };
+router.post('/public/report-form/uploads', clientLimit('upload-create', { perClient: 160, perIp: 4000 }), staged(req => stagedUploads.create(req.body || {})));
+router.get('/public/report-form/uploads/:token', clientLimit('upload-status', { perClient: 1200, perIp: 20000 }), staged(req => stagedUploads.status(req.params.token)));
+router.post('/public/report-form/uploads/:token/chunk', clientLimit('upload-chunk', { perClient: 5000, perIp: 60000 }), express.raw({ type: 'application/octet-stream', limit: 256 * 1024 }), staged(req => stagedUploads.append(req.params.token, Number(req.query.offset), req.body)));
+router.post('/public/report-form/submit', publicSubmitRateLimit, async (req,res,next)=>{
+  if (req.body && Object.prototype.hasOwnProperty.call(req.body, 'uploadedPhotos')) {
+    try {
+      if (!Array.isArray(req.body.uploadedPhotos) || req.body.uploadedPhotos.length > 8) return res.status(400).json({ error: 'Некорректный набор фотографий' });
+      req.reportConfig = await loadConfig();
+      const completed = await completedPublicAttempt(req.body, req.reportConfig); req.attemptChecked = true;
+      if (completed) { void stagedUploads.discard(req.body.uploadedPhotos, requestKey(req.body.requestKey)); return res.set('Cache-Control', 'no-store').json(completed); }
+      req.files = await stagedUploads.materialize(requestKey(req.body.requestKey), req.body.uploadedPhotos, uploadsDir); return next(); }
+    catch (error) { return res.status(error.status || 503).json({ error: error.status ? error.message : 'Не удалось подготовить фото. Повторите отправку.' }); }
+  }
   upload.fields([{ name: 'photos', maxCount: MAX_REPORT_PHOTOS }, ...Object.values(SURVEY_PHOTO_FIELDS).map(name => ({ name, maxCount: 1 }))])(req,res,(err)=>{
     req.files = Object.values(req.files || {}).flat();
     if (err) {
@@ -590,7 +587,7 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
     return next();
   });
 }, async (req,res)=>timeAsyncOperation('report_form.upload_submit', async () => {
-  const config = await loadConfig();
+  const config = req.reportConfig || await loadConfig();
   if (isReportFormDisabled(config)) {
     cleanupUploadedFiles(req.files || []);
     await auditPublicSubmit(req, 'form_disabled', { reason: 'maintenance', maintenance: config.maintenance });
@@ -670,8 +667,8 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   let databaseStorage = false;
   try {
     const earlyPayload = { requestKey: requestKey(body.requestKey), city: normalizedCity, fio: selectedFio, machineNumber: machineNumberValue, category: categoryValue, description: storedDescription, online: onlineValue, formListsSnapshot };
-    const replay = earlyPayload.requestKey && reportFormDb.completedAttempt ? await reportFormDb.completedAttempt(earlyPayload.requestKey, require('../services/reportSubmissionAttempt').requestFingerprint(earlyPayload)) : null;
-    if (replay) { cleanupUploadedFiles(req.files || []); return res.json({ ...replay, city: normalizedCity }); }
+    const replay = !req.attemptChecked && earlyPayload.requestKey && reportFormDb.completedAttempt ? await reportFormDb.completedAttempt(earlyPayload.requestKey, require('../services/reportSubmissionAttempt').requestFingerprint(earlyPayload)) : null;
+    if (replay) { cleanupUploadedFiles(req.files || []); void stagedUploads.discard(body.uploadedPhotos || [], requestKey(body.requestKey)); return res.json({ ...replay, city: normalizedCity }); }
     await compressReportPhotos(req.files || []);
     photos = mainPhotos().map(f => `/uploads/report-form/${path.basename(f.path)}`);
     if (surveyPhotos) placementSurvey.photos = {
@@ -698,6 +695,7 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, (req,res,next)=
   }, saveResult).catch(error => console.error('JSON audit queue:', error.message));
   const backgroundRoot = process.cwd();
   res.once('finish', () => { void require('../services/db').getPool().then(pool => require('../services/reportFormBackground').scheduleReportBackground({ pool, root: backgroundRoot })).catch(error => console.error('Report background:', error.message)); });
+  void stagedUploads.discard(body.uploadedPhotos || [], requestKey(body.requestKey));
   res.json({ success:true, city: normalizedCity, submissionId, deduplicated: saveResult.deduplicated, replayed: Boolean(saveResult.replayed) });
 }, { requestId: req.requestId, files: (req.files || []).length, bytes: (req.files || []).reduce((sum, file) => sum + Number(file.size || 0), 0) }));
 
@@ -919,5 +917,12 @@ router.get('/report-form/export.csv', async (req,res)=>{
   res.send(csv);
 });
 
+router.use((error, req, res, next) => {
+  if (!String(req.path || '').startsWith('/public/report-form')) return next(error);
+  cleanupUploadedFiles(Array.isArray(req.files) ? req.files : Object.values(req.files || {}).flat());
+  if (res.headersSent) return next(error);
+  console.error('Report form error:', req.requestId || '', error.code || error.message);
+  res.status(error.status || 503).json({ error: error.status === 413 ? 'Часть фото превышает допустимый размер.' : 'Сервер временно недоступен. Данные формы можно отправить повторно.' });
+});
 module.exports = router;
 
