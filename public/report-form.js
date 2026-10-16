@@ -1163,7 +1163,8 @@ async function submitReportForm(e) {
             renderSelectedPhotos();
             updateCommentCounter();
             updateVoblerMode();
-            setTimeout(() => init(), 1000);
+            currentMachineLookupItem = null; hideCategoryHint(); setMachineLookup('');
+            renderMachineNumberHint(); updateProgress();
         } else {
             if (typeof queueReport === 'function' && result.code && (!submitResult.status || submitResult.status >= 500 || (submitResult.status === 409 && result.code === 'UPLOAD_PAUSED')) && (typeof draftRevision === 'undefined' || draftRevision === submissionRevision) && submissionSignature === JSON.stringify(draftPayload())) {
                 await queueReport(submissionSignature, (typeof resumingQueuedReport !== 'undefined' && resumingQueuedReport) ? queuedTries + 1 : 0);
