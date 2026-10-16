@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru">
-<head><meta name="site-release" content="4b6e345603e0a63c"><script defer src="/site-update.js?v=9112cd7d4dea"></script>
+<head><meta name="site-release" content="46df5fa985021deb"><script defer src="/site-update.js?v=9112cd7d4dea"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Обновления проекта</title>
@@ -58,7 +58,16 @@
           <!-- Новые изменения добавляются отдельным блоком дня выше предыдущих. -->
           <article class="updates-day" id="day-2026-10-16" aria-labelledby="title-2026-10-16">
             <h2 id="title-2026-10-16"><time datetime="2026-10-16">16 октября 2026</time></h2>
-            <p class="updates-day-summary">Уведомление о новой версии сайта.</p>
+            <p class="updates-day-summary">Уведомление о новой версии сайта и восстановление отправки отчётов.</p>
+            <section class="updates-group" aria-labelledby="report-recovery-2026-10-16">
+              <h3 id="report-recovery-2026-10-16">Отправка отчётов при нестабильном соединении</h3>
+              <ul>
+                <li>После обрыва соединения или потери ответа форма автоматически проверяет, принят ли отчёт. Если он сохранён, появляется подтверждение с номером заявки без повторной загрузки фотографий.</li>
+                <li>Проверки выполняются с паузами; повторная отправка использует прежний ключ для защиты от дублей. Сообщения различают обрыв соединения, превышение времени ожидания и ошибки сервера.</li>
+                <li>Поля, основные фотографии и фото опроса сохраняются в черновике этого браузера и восстанавливаются после перезагрузки. После успешной отправки или очистки черновика локальные фотографии удаляются.</li>
+                <li>Если браузер запрещает сохранение или не хватает места, форма предупреждает, что фотографии остаются только в открытой вкладке.</li>
+              </ul>
+            </section>
             <section class="updates-group" aria-labelledby="release-2026-10-16">
               <h3 id="release-2026-10-16">Сайт обновлён</h3>
               <ul>

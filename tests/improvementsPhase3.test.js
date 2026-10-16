@@ -82,12 +82,12 @@ test('a lost upload acknowledgement can be confirmed without uploading photos ag
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../public/report-form-api.js'), 'utf8'), context);
   const body = () => { const value = new FormData(); value.append('machineNumber', '77'); value.append('city', 'Москва'); return value; };
   const first = body(); assert.equal(await window.ReportFormApi.checkAttempt(first), null); assert.equal(checks, 0);
-  await window.ReportFormApi.upload('/submit', { body: first }); assert.equal(uploads, 1);
-  const result = await window.ReportFormApi.checkAttempt(body()); assert.equal(result.data.submissionId, 7); assert.equal(uploads, 1); assert.equal(checks, 1); assert.equal(storage.size, 0);
+  const result = await window.ReportFormApi.upload('/submit', { body: first }); assert.equal(uploads, 1);
+  assert.equal(result.data.submissionId, 7); assert.equal(uploads, 1); assert.equal(checks, 1); assert.equal(storage.size, 0);
   const pending = body(); assert.equal(await window.ReportFormApi.checkAttempt(pending), null);
   await window.ReportFormApi.upload('/submit', { body: pending });
   window.ReportFormApi.resetAttempt();
-  const next = body(); assert.equal(await window.ReportFormApi.checkAttempt(next), null); assert.notEqual(next.get('requestKey'), pending.get('requestKey')); assert.equal(checks, 1);
+  const next = body(); assert.equal(await window.ReportFormApi.checkAttempt(next), null); assert.notEqual(next.get('requestKey'), pending.get('requestKey')); assert.equal(checks, 2);
 });
 
 test('clock formatter is reused and the same minute is calculated only once', () => {

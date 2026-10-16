@@ -170,6 +170,86 @@
     return result;
   }
 
+  // IndexedDB stores blobs separately from localStorage. Every write is ordered,
+  // bounded, and acknowledged only when its transaction commits.
+  var draftQueue = Promise.resolve(), draftUnavailableUntil = 0, lastStoredPhotos = null, lastStoredPhotoSet = '';
+  function draftStorage(mode, key, value) {
+    var work = function () { return new Promise(function (resolve) {
+      if (Date.now() < draftUnavailableUntil && mode !== 'delete' && mode !== 'clear') return resolve({ ok: false });
+      var db, transaction, done = false, output;
+      var timer = setTimeout(function () { if (transaction) try { transaction.abort(); } catch (_) {} finish(false); }, 3000);
+      function finish(ok) {
+        if (done) return;
+        done = true; clearTimeout(timer); if (db) db.close();
+        if (ok && mode === 'putDraft') { lastStoredPhotos = value.files; lastStoredPhotoSet = value.photoSet; }
+        if (ok && mode === 'clear') { lastStoredPhotos = null; lastStoredPhotoSet = ''; }
+        draftUnavailableUntil = ok ? 0 : Date.now() + 30000;
+        resolve({ ok: ok, value: output });
+      }
+      try {
+        if (!global.indexedDB) return finish(false);
+        var open = global.indexedDB.open('report-form-recovery', 1);
+        open.onupgradeneeded = function () { if (!open.result.objectStoreNames.contains('state')) open.result.createObjectStore('state'); };
+        open.onerror = open.onblocked = function () { finish(false); };
+        open.onsuccess = function () {
+          db = open.result; if (done) { db.close(); return; }
+          try {
+            transaction = db.transaction('state', mode === 'get' || mode === 'getDraft' ? 'readonly' : 'readwrite');
+            var store = transaction.objectStore('state');
+            if (mode === 'putDraft') {
+              var samePhotos = lastStoredPhotos && value.files.length === lastStoredPhotos.length && value.files.every(function (file, index) { return file === lastStoredPhotos[index]; });
+              value.photoSet = samePhotos ? lastStoredPhotoSet : Date.now() + ':' + Math.random().toString(36).slice(2);
+              value.draft.photoSet = value.photoSet; value.photos.photoSet = value.photoSet;
+              store.put(value.draft, 'draft');
+              // Another tab may have replaced the shared draft since our last write.
+              var currentSet = store.get('photoSet');
+              currentSet.onsuccess = function () {
+                try { if (currentSet.result !== value.photoSet) { store.put(value.photos, 'photos'); store.put(value.photoSet, 'photoSet'); } }
+                catch (_) { try { transaction.abort(); } catch (_ignored) {} finish(false); }
+              };
+            } else if (mode === 'getDraft') {
+              output = {};
+              ['draft', 'photos', 'attempt'].forEach(function (name) { var request = store.get(name); request.onsuccess = function () { output[name] = request.result; }; });
+            } else {
+              var request = mode === 'get' ? store.get(key) : mode === 'put' ? store.put(value, key) : mode === 'clear' ? store.clear() : store.delete(key);
+              request.onsuccess = function () { output = request.result; };
+            }
+            transaction.oncomplete = function () { finish(true); };
+            transaction.onerror = transaction.onabort = function () { finish(false); };
+          } catch (_) { finish(false); }
+        };
+      } catch (_) { finish(false); }
+    }); };
+    var result = draftQueue.then(work, work);
+    draftQueue = result.then(function () {}, function () {});
+    return result;
+  }
+  function storedPhoto(file) { return { blob: file, name: file.name || 'photo', lastModified: file.lastModified || 0 }; }
+  function restoredPhoto(record) {
+    if (!record || !record.blob || typeof record.blob.size !== 'number') return null;
+    try { if (typeof global.File === 'function') return new global.File([record.blob], record.name, { type: record.blob.type, lastModified: record.lastModified }); } catch (_) {}
+    var blob = record.blob;
+    try { Object.defineProperty(blob, 'name', { value: record.name, configurable: true }); Object.defineProperty(blob, 'lastModified', { value: record.lastModified, configurable: true }); } catch (_) {}
+    return blob;
+  }
+  function saveDraft(snapshot) {
+    var photos = snapshot.photos || [], survey = snapshot.surveyPhotos || {};
+    return draftStorage('putDraft', null, { draft: { savedAt: snapshot.savedAt, fields: snapshot.fields },
+      files: [photos.length].concat(photos, ['entrance', 'station', 'competitor'].map(function (key) { return survey[key] || null; })),
+      photos: { photos: photos.map(storedPhoto), surveyPhotos: Object.fromEntries(Object.entries(survey).filter(function (pair) { return pair[1]; }).map(function (pair) { return [pair[0], storedPhoto(pair[1])]; })) } });
+  }
+  async function loadDraft() {
+    var previousAttempt = activeAttempt;
+    var result = await draftStorage('getDraft'), records = result.value || {}, snapshot = records.draft, photos = records.photos || {};
+    if (snapshot && photos.photoSet !== snapshot.photoSet) photos = {};
+    if (!result.ok || !snapshot) return null;
+    if (!snapshot.savedAt || Date.now() - snapshot.savedAt > 7 * 86400000) { await deleteDraft(); return null; }
+    if (records.attempt && activeAttempt === previousAttempt) activeAttempt = records.attempt;
+    return { savedAt: snapshot.savedAt, fields: snapshot.fields, photos: (photos.photos || []).map(restoredPhoto).filter(Boolean),
+      surveyPhotos: Object.fromEntries(Object.entries(photos.surveyPhotos || {}).map(function (pair) { return [pair[0], restoredPhoto(pair[1])]; }).filter(function (pair) { return pair[1]; })) };
+  }
+  function deleteDraft() { return draftStorage('clear'); }
+
   var activeAttempt = null;
   function prepareAttempt(body) {
     if (!body || typeof body.get !== 'function' || !body.get('machineNumber') || body.get('requestKey')) return;
@@ -180,50 +260,82 @@
       var key = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) { var n = Math.floor(Math.random() * 16); return (c === 'x' ? n : (n & 3 | 8)).toString(16); });
       activeAttempt = { signature: signature, key: key };
       try { global.localStorage.setItem('report-form:attempt', JSON.stringify(activeAttempt)); } catch (_) {}
+      void draftStorage('put', 'attempt', activeAttempt);
     }
     body.append('requestKey', activeAttempt.key);
     return reused;
   }
-  function clearAttempt() {
+  function clearAttempt(key) {
+    if (key && (!activeAttempt || activeAttempt.key !== key)) return;
+    void draftStorage('delete', 'attempt');
     activeAttempt = null;
     try { global.localStorage.removeItem('report-form:attempt'); } catch (_) {}
   }
-  async function checkAttempt(body) {
-    if (!prepareAttempt(body)) return null;
+  async function lookupAttempt(body) {
     var values = {};
     ['requestKey', 'city', 'fio', 'machineNumber', 'category', 'description', 'online', 'offlineReason', 'surveyVersion', 'surveyAnswers'].forEach(function(key) {
       var value = body.get(key); if (value !== null) values[key] = value;
     });
     var response = await requestJson('/api/public/report-form/attempt', { method: 'POST', body: values, timeout: 2500 });
-    if (response.ok && response.data && response.data.success) { clearAttempt(); return response; }
+    if (response.ok && response.data && response.data.success) clearAttempt(body.get('requestKey'));
+    return response;
+  }
+  async function checkAttempt(body) {
+    var reused = prepareAttempt(body);
+    if (!reused) return null;
+    var response = await lookupAttempt(body);
+    if (response.ok && response.data && response.data.success) return response;
     if (response.status === 409) return response;
     return null; // unavailable checks never block the transactional upload path
   }
-  function upload(url, { body, timeout = 300000, onProgress = () => {} } = {}) {
+  function upload(url, { body, timeout = 300000, onProgress = () => {}, onRecover = () => {} } = {}) {
     prepareAttempt(body);
     return new Promise((resolve) => {
       const xhr = new global.XMLHttpRequest();
-      xhr.open('POST', url);
-      xhr.timeout = timeout;
-      if (xhr.upload) {
-        xhr.upload.onprogress = (event) => onProgress(event.lengthComputable ? Math.min(100, Math.round(event.loaded / event.total * 100)) : null);
-        xhr.upload.onload = () => onProgress(100);
+      let handled = false;
+      const finish = result => { if (handled) return; handled = true; resolve(result); };
+      async function uncertain(code, message, status = 0) {
+        if (handled) return; handled = true;
+        const canCheck = body && typeof body.get === 'function' && body.get('requestKey');
+        if (canCheck) {
+          try { onRecover(); } catch (_) {}
+          for (const pause of [0, 1000, 2500, 5000]) {
+            if (global.navigator && global.navigator.onLine === false) break;
+            if (pause) await new Promise(done => setTimeout(done, pause));
+            const response = await lookupAttempt(body);
+            if ((response.ok && response.data && response.data.success) || response.status === 409) { resolve(response); return; }
+            if ([400, 404, 405, 429].includes(response.status)) break;
+          }
+        }
+        resolve({ ok: false, status, data: { code, error: message + ' Не удалось получить подтверждение сохранения отчёта. Повторная отправка использует тот же ключ.' } });
       }
       xhr.onload = () => {
         let data;
         try { data = JSON.parse(xhr.responseText); } catch (_) {
-          data = { error: xhr.status === 413 ? 'Фото превышают лимит сервера. Уменьшите количество или размер фото.' : 'Сервер вернул некорректный ответ. Проверьте, появилась ли заявка, прежде чем отправлять повторно.' };
+          if (xhr.status === 413) { finish({ ok: false, status: 413, data: { error: 'Фото превышают лимит сервера. Уменьшите количество или размер фото.' } }); return; }
+          void uncertain('UPLOAD_INVALID_RESPONSE', 'Сервер вернул некорректный ответ.', xhr.status); return;
         }
-        if (xhr.status >= 200 && xhr.status < 300 && data && data.success) clearAttempt();
-        resolve({ ok: xhr.status >= 200 && xhr.status < 300 && typeof data === 'object' && data !== null, status: xhr.status, data });
+        if (xhr.status >= 200 && xhr.status < 300 && (!data || typeof data !== 'object' || (!data.success && !data.error))) { void uncertain('UPLOAD_INVALID_RESPONSE', 'Сервер вернул ответ без подтверждения сохранения.', xhr.status); return; }
+        if (xhr.status >= 200 && xhr.status < 300 && data && data.success) clearAttempt(body && typeof body.get === 'function' ? body.get('requestKey') : undefined);
+        if (!xhr.status || xhr.status === 408 || xhr.status >= 500) { void uncertain('UPLOAD_SERVER_ERROR', 'Сервер временно недоступен или не завершил запрос.', xhr.status); return; }
+        finish({ ok: xhr.status >= 200 && xhr.status < 300 && typeof data === 'object' && data !== null, status: xhr.status, data });
       };
-      const uncertain = () => resolve({ ok: false, status: 0, data: { error: 'Не получено подтверждение отправки. Проверьте соединение и список заявок перед повторной отправкой; фото и поля сохранены.' } });
-      xhr.onerror = xhr.ontimeout = xhr.onabort = uncertain;
-      xhr.send(body);
+      xhr.onerror = () => { void uncertain('UPLOAD_NETWORK_ERROR', 'Соединение с сервером прервано.'); };
+      xhr.ontimeout = () => { void uncertain('UPLOAD_TIMEOUT', 'Истекло время ожидания ответа сервера.'); };
+      xhr.onabort = () => { void uncertain('UPLOAD_ABORTED', 'Отправка была прервана браузером.'); };
+      try {
+        xhr.open('POST', url); xhr.timeout = timeout;
+        if (xhr.upload) {
+          xhr.upload.onprogress = event => onProgress(event.lengthComputable ? Math.min(100, Math.round(event.loaded / event.total * 100)) : null);
+          xhr.upload.onload = () => onProgress(100);
+        }
+        xhr.send(body);
+      } catch (_) { void uncertain('UPLOAD_NETWORK_ERROR', 'Не удалось установить соединение с сервером.'); }
     });
   }
 
   global.ReportFormApi = {
+    saveDraft, loadDraft, deleteDraft,
     resetAttempt: clearAttempt,
     checkAttempt,
     prewarmPhotos,

@@ -16,6 +16,7 @@ const REPORT_IPHONE_PHOTO_EXTENSIONS = ['.heic', '.heif'];
 let offlineReasonOptions = ['Заведение закрылось', 'Закрылось на ремонт', 'Сломана розетка', 'Отключили люди', 'Закрыто на выходных'];
 let categoryRules = {};
 let draftRestored = false;
+let draftRevision = 0, draftSaveTimer = null, draftPhotosSaved = false;
 let maintenanceSettings = { title: 'Форма отключена', message: 'На техническое обслуживание, скоро мы вернемся.', until: '' };
 let duplicateOverrideKey = '';
 let currentMachineLookupItem = null;
@@ -366,7 +367,7 @@ function renderSurveyPhoto(slot) {
     }
     const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'rf-photo-remove'; remove.textContent = '×';
     remove.setAttribute('aria-label', `Удалить: ${slot.label}`);
-    remove.addEventListener('click', () => { clearSurveyPhoto(slot); updateProgress(); });
+    remove.addEventListener('click', () => { clearSurveyPhoto(slot); updateProgress(); if (typeof saveDraft === 'function') saveDraft(); });
     card.append(caption, remove); container.appendChild(card);
 }
 function clearSurveyPhoto(slot) {
@@ -426,6 +427,7 @@ function bindSurveyPhotoInputs() {
             if (!result.valid) { clearSurveyPhoto(slot); setMessage(result.message, 'error'); updateProgress(); return; }
             selectedSurveyPhotos[slot.key] = file; renderSurveyPhoto(slot); updateProgress();
             prewarmSelectedReportPhotos();
+            if (typeof saveDraft === 'function') saveDraft();
         });
     });
     const competitorCheckbox = document.getElementById('surveyCompetitorInStationPhoto');
@@ -661,6 +663,7 @@ function renderSelectedPhotos(files = selectedReportPhotos) {
             selectedReportPhotos = selectedReportPhotos.filter((_, fileIndex) => fileIndex !== index);
             renderSelectedPhotos();
             updateProgress();
+            saveDraft();
         });
         card.append(img, caption, remove);
         photoPreviewList.appendChild(card);
@@ -691,6 +694,7 @@ photos.addEventListener('change', () => {
     photos.value = '';
     updateProgress();
     if (!validation.valid) setMessage(validation.message, 'error');
+    saveDraft();
 });
 
 function showToast(text){
@@ -706,13 +710,36 @@ function draftPayload() {
     return { city: (citySelect && citySelect.value) || '', fio: (fioSelect && fioSelect.value) || '', machineNumber: (machine && machine.value) || '', category: (category && category.value) || '', online: currentOnlineValue(), offlineReason: (offlineReason && offlineReason.value) || '', comment: (comment && comment.value) || '', surveyAnswers: placementSurveyAnswers(), surveyCompetitorInStationPhoto: competitorAlreadyPictured() };
 }
 
+function draftStorageStatus(text) {
+    const status = document.getElementById('draftStorageStatus');
+    if (status) { status.textContent = text; status.hidden = !text; }
+}
+async function persistReportDraft() {
+    if (!ReportFormApi.saveDraft) return false;
+    const revision = draftRevision;
+    const snapshot = { savedAt: Date.now(), fields: draftPayload(), photos: selectedReportPhotos.slice(), surveyPhotos: { ...selectedSurveyPhotos } };
+    const result = await ReportFormApi.saveDraft(snapshot);
+    if (revision !== draftRevision) return false;
+    draftPhotosSaved = Boolean(result && result.ok);
+    if (snapshot.photos.length || Object.keys(snapshot.surveyPhotos).length) {
+        draftStorageStatus(draftPhotosSaved ? 'Черновик с фотографиями сохранён в этом браузере.' : 'Браузер не смог сохранить фотографии для восстановления. Не закрывайте и не обновляйте эту вкладку до подтверждения отправки.');
+    } else draftStorageStatus('');
+    return draftPhotosSaved;
+}
 function saveDraft() {
-    try { localStorage.setItem(REPORT_FORM_DRAFT_KEY, JSON.stringify(draftPayload())); } catch (_error) {}
+    draftRevision++; draftPhotosSaved = false;
+    try { localStorage.setItem(REPORT_FORM_DRAFT_KEY, JSON.stringify({ ...draftPayload(), _savedAt: Date.now() })); } catch (_error) {}
+    clearTimeout(draftSaveTimer);
+    if (ReportFormApi.saveDraft) draftSaveTimer = setTimeout(() => { void persistReportDraft(); }, 300);
 }
 
 function clearDraft() {
-  if (window.ReportFormApi && typeof window.ReportFormApi.resetAttempt === 'function') window.ReportFormApi.resetAttempt();
+    draftRevision++; clearTimeout(draftSaveTimer); draftPhotosSaved = false;
+    if (window.ReportFormApi && typeof window.ReportFormApi.resetAttempt === 'function') window.ReportFormApi.resetAttempt();
+    const deletion = ReportFormApi.deleteDraft ? ReportFormApi.deleteDraft() : Promise.resolve();
     try { localStorage.removeItem(REPORT_FORM_DRAFT_KEY); } catch (_error) {}
+    draftStorageStatus('');
+    return deletion;
 }
 
 function showDraftNotice() {
@@ -742,11 +769,7 @@ function clearRestoredDraftForm() {
 }
 
 
-function restoreDraftOnce() {
-    if (draftRestored) return;
-    draftRestored = true;
-    let draft = null;
-    try { draft = JSON.parse(localStorage.getItem(REPORT_FORM_DRAFT_KEY) || 'null'); } catch (_error) { draft = null; }
+function applyDraftFields(draft) {
     if (!draft) return;
     if (draft.city && Array.from(citySelect.options).some((option) => option.value === draft.city)) citySelect.value = draft.city;
     updateFioOptionsForCity(categoryRules._fioOptionsByCity || {});
@@ -766,6 +789,32 @@ function restoreDraftOnce() {
     updateSurveyPhotoRequirements();
     updateCommentCounter();
     updateProgress();
+    showDraftNotice();
+}
+
+async function restoreDraftOnce() {
+    if (draftRestored) return;
+    draftRestored = true;
+    const revision = draftRevision;
+    let local = null;
+    try { local = JSON.parse(localStorage.getItem(REPORT_FORM_DRAFT_KEY) || 'null'); } catch (_) {}
+    applyDraftFields(local);
+    if (!ReportFormApi.loadDraft) return;
+    const snapshot = await ReportFormApi.loadDraft();
+    // Never replace user edits made while IndexedDB was opening.
+    if (!snapshot || revision !== draftRevision || reportSubmitting) return;
+    const newerLocal = local && local._savedAt > snapshot.savedAt;
+    if (newerLocal && ['city', 'fio', 'machineNumber', 'category'].some(key => local[key] !== (snapshot.fields || {})[key])) return;
+    if (!newerLocal) applyDraftFields(snapshot.fields);
+    selectedReportPhotos = validatePhotos(snapshot.photos || []).files;
+    surveyPhotoSlots.forEach(slot => {
+        const file = (snapshot.surveyPhotos || {})[slot.key];
+        if (file && validatePhotos([file]).valid) selectedSurveyPhotos[slot.key] = file;
+        renderSurveyPhoto(slot);
+    });
+    updateSurveyPhotoRequirements(); renderSelectedPhotos(); updateProgress();
+    draftPhotosSaved = true;
+    draftStorageStatus('Черновик с фотографиями восстановлен из этого браузера.');
     showDraftNotice();
 }
 
@@ -990,6 +1039,7 @@ async function submitReportForm(e) {
     if (submitButton) submitButton.disabled = true;
     const description = comment.value.trim();
     try {
+        if (typeof saveDraft === 'function') saveDraft();
         setMessage('⏳ Проверяем заявку...', 'loading');
         if (!(await checkDuplicatesBeforeSubmit(selectedCity, machineNumber, categoryValue))) return;
         const formData = new FormData();
@@ -1008,14 +1058,16 @@ async function submitReportForm(e) {
 
         let submitResult = ReportFormApi.checkAttempt ? await ReportFormApi.checkAttempt(formData) : null;
         if (!submitResult) {
+        if (typeof persistReportDraft === 'function') { clearTimeout(draftSaveTimer); await persistReportDraft(); }
         const allFiles = [...files, ...surveyFiles.map(slot => slot.file)];
         if (allFiles.length) setMessage(`⏳ Подготавливаем фото: 1 из ${allFiles.length}`, 'loading');
         const preparedFiles = await ReportFormApi.preparePhotos(allFiles, (done, total) => { if (total) setMessage(`⏳ Подготавливаем фото: ${Math.min(done + 1, total)} из ${total}`, 'loading'); });
         const uploadFiles = preparedFiles.slice(0, files.length);
-          if (placementSurveyQuestions.length) surveyFiles.forEach((slot, index) => formData.append(slot.field, preparedFiles[files.length + index]));
-          for (const file of uploadFiles) formData.append('photos', file);
+          if (placementSurveyQuestions.length) surveyFiles.forEach((slot, index) => formData.append(slot.field, preparedFiles[files.length + index], preparedFiles[files.length + index].name || 'survey-photo'));
+          for (const file of uploadFiles) formData.append('photos', file, file.name || 'photo');
           setMessage('⏳ Отправляем...', 'loading');
           submitResult = await ReportFormApi.upload(SUBMIT_ENDPOINTS[0], { body: formData, timeout: REPORT_FORM_SUBMIT_TIMEOUT_MS,
+            onRecover: () => setMessage('⏳ Проверяем, сохранился ли отчёт. Повторно фото не отправляем...', 'loading'),
             onProgress: percent => setMessage(percent === 100 ? '⏳ Фото переданы. Сервер сохраняет отчёт...' : `⏳ Передаём отчёт${percent === null ? '' : ': ' + percent + '%'}`, 'loading')
           });
         }
@@ -1027,7 +1079,7 @@ async function submitReportForm(e) {
                 : result.submissionId ? `✓ Форма успешно отправлена. Номер заявки: ${result.submissionId}` : '✓ Форма успешно отправлена!';
             setMessage(successText, 'success');
             showToast(result.deduplicated ? `✅ Сохранена заявка №${result.submissionId}, повтор исключён` : result.submissionId ? `✅ Заявка №${result.submissionId} отправлена` : '✅ Форма успешно отправлена');
-            clearDraft();
+            await clearDraft();
             hideDraftNotice();
             rf.reset();
             resetSurveyPhotos();
@@ -1038,7 +1090,9 @@ async function submitReportForm(e) {
             updateVoblerMode();
             setTimeout(() => init(), 1000);
         } else {
-            setMessage('✗ ' + (result.error || 'Ошибка при отправке формы'), 'error');
+            const recoveryHint = result.code && String(result.code).startsWith('UPLOAD_')
+                ? (draftPhotosSaved ? ' Черновик с фото сохранён в этом браузере.' : ' Фото остаются только в открытой форме — не обновляйте и не закрывайте вкладку.') : '';
+            setMessage('✗ ' + (result.error || 'Ошибка при отправке формы') + recoveryHint, 'error');
         }
     } catch (error) {
         console.error('Ошибка отправки:', error);
