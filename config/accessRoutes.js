@@ -30,6 +30,7 @@ const PUBLIC_API_PREFIXES = [
 ];
 
 const PUBLIC_API_PATHS = new Set([
+  '/api/public/site-version',
   '/api/polygon-stats/public-map',
   '/api/polygon-stats/polygons',
   '/api/polygon-stats/marker-layers',

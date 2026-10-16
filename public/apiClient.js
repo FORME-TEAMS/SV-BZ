@@ -5,6 +5,7 @@ window.apiClient = {
     const cancel = () => controller.abort();
     if (externalSignal) { if (externalSignal.aborted) cancel(); else externalSignal.addEventListener('abort', cancel, { once: true }); }
     const timer = setTimeout(() => controller.abort(), timeout);
+    const finishSiteTask = !/^(GET|HEAD)$/i.test(method) && window.SiteUpdate ? window.SiteUpdate.beginTask() : () => {};
     try {
       const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
       const isStringBody = typeof body === 'string';
@@ -30,6 +31,7 @@ window.apiClient = {
       }
       throw error;
     } finally {
+      finishSiteTask();
       clearTimeout(timer);
       if (externalSignal) externalSignal.removeEventListener('abort', cancel);
     }

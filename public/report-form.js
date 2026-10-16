@@ -985,6 +985,7 @@ async function submitReportForm(e) {
     const surveyFiles = surveyPhotosToUpload();
     const surveyCompetitorIncluded = competitorAlreadyPictured();
     reportSubmitting = true;
+    const finishSiteTask = window.SiteUpdate ? window.SiteUpdate.beginTask() : () => {};
     const submitButton = rf.querySelector('[type="submit"]');
     if (submitButton) submitButton.disabled = true;
     const description = comment.value.trim();
@@ -1044,6 +1045,7 @@ async function submitReportForm(e) {
         setMessage((error && error.message) ? `✗ ${error.message}` : '✗ Ошибка соединения с сервером', 'error');
     } finally {
         reportSubmitting = false;
+        finishSiteTask();
         if (submitButton) submitButton.disabled = false;
     }
 }

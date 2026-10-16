@@ -20,6 +20,7 @@ test('public city form is unchanged outside the added placement survey', () => {
       .replace(/        <section id="placementSurveySection"[\s\S]*?        <\/section>\n\n/, '')
       .replace(/        <noscript>[\s\S]*?<\/noscript>\n/, '')
       .replace(/<script src="\/report-form-compat\.js[^\"]*"><\/script>\n/, '')
+      .replace(/<meta name="site-release" content="[^"]*"><script defer src="\/site-update\.js[^"]*"><\/script>/g, '')
       .replace(/\?v=(?:[a-f0-9]{12}|20261015[b-d])/g, '');
     const actual = crypto.createHash('sha256').update(content).digest('hex');
     assert.equal(actual, expected, file);

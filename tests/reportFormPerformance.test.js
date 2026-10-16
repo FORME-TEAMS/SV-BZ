@@ -113,9 +113,10 @@ test('public config coalesces concurrent loads and invalidates after admin setti
 test('form blocks double taps across duplicate check and upload, then unlocks without losing selected photos', async () => {
   const script = fs.readFileSync(path.join(__dirname, '../public/report-form.js'), 'utf8');
   const functionSource = script.slice(script.indexOf('async function submitReportForm('), script.indexOf("\nrf.addEventListener('submit'"));
-  let finishDuplicate, finishUpload, sends = 0, lastMessage = '';
+  let finishDuplicate, finishUpload, sends = 0, lastMessage = '', updateTasks = 0;
   const button = { disabled: false }, photo = { name: 'original.jpg' };
   const context = {
+    window: { SiteUpdate: { beginTask() { updateTasks++; return () => { updateTasks--; }; } } },
     console, placementSurveyQuestions: [], validatePlacementSurvey: () => ({ valid: true, answers: {} }), validateSurveyPhotoSelection: () => true, surveyPhotosToUpload: () => [], competitorAlreadyPictured: () => false, reportSubmitting: false, selectedReportPhotos: [photo],
     rf: { querySelector: () => button },
     fioSelect: { value: 'Иван' }, citySelect: { value: 'Москва' }, category: { value: 'NRP' },
@@ -135,16 +136,16 @@ test('form blocks double taps across duplicate check and upload, then unlocks wi
   const event = { preventDefault() {} };
   let pending = context.submitReportForm(event);
   await context.submitReportForm(event);
-  assert.equal(button.disabled, true); assert.equal(sends, 0);
+  assert.equal(button.disabled, true); assert.equal(sends, 0); assert.equal(updateTasks, 1);
   finishDuplicate(false); await pending;
-  assert.equal(button.disabled, false); assert.equal(context.reportSubmitting, false);
+  assert.equal(button.disabled, false); assert.equal(context.reportSubmitting, false); assert.equal(updateTasks, 0);
   context.checkDuplicatesBeforeSubmit = async () => true;
   pending = context.submitReportForm(event);
   await new Promise(resolve => setImmediate(resolve));
   await context.submitReportForm(event);
   assert.equal(button.disabled, true); assert.equal(sends, 1);
   finishUpload({ ok: false, data: { error: 'connection lost' } }); await pending;
-  assert.equal(button.disabled, false); assert.equal(context.reportSubmitting, false);
+  assert.equal(button.disabled, false); assert.equal(context.reportSubmitting, false); assert.equal(updateTasks, 0);
   assert.equal(context.selectedReportPhotos[0], photo);
 });
 

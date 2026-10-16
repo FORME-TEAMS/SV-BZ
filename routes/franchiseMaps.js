@@ -2,6 +2,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const { listFranchisees, resolveFranchiseeId, UUID } = require('../services/franchiseDirectory');
+const { releaseHead } = require('../services/siteRelease');
 const { mapSlugs } = require('../services/franchiseMapSlugs');
 const { buildCsv } = require('../services/csvService');
 const router = express.Router();
@@ -10,7 +11,7 @@ const mapPath = row => '/polygon-stats-map/' + row.mapSlug;
 const publicOrigin = process.env.PUBLIC_BASE_URL || 'https://' + (process.env.DOMAIN || 'sv-bz.ru');
 function records() { return mapSlugs(listFranchisees().filter(row => UUID.test(row.id))); }
 const styleVersion = require('../config/assetVersions.json')['style.css'];
-const page = body => `<!doctype html><html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Карты франшиз</title><link rel="stylesheet" href="/style.css?v=${styleVersion}"><style>main{max-width:1100px;margin:24px auto;padding:20px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:12px;border-bottom:1px solid #ddd;overflow-wrap:anywhere}td:last-child{word-break:break-all}form{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}input{padding:10px;flex:1;min-width:150px}h1{font-size:28px}a{color:#2454b8}button{padding:10px}</style></head><body><main>${body}</main></body></html>`;
+const page = body => `<!doctype html><html lang="ru"><head>${releaseHead()}<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Карты франшиз</title><link rel="stylesheet" href="/style.css?v=${styleVersion}"><style>main{max-width:1100px;margin:24px auto;padding:20px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:12px;border-bottom:1px solid #ddd;overflow-wrap:anywhere}td:last-child{word-break:break-all}form{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}input{padding:10px;flex:1;min-width:150px}h1{font-size:28px}a{color:#2454b8}button{padding:10px}</style></head><body><main>${body}</main></body></html>`;
 router.get('/franchises', (req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 200), rows = records().filter(row => (row.name + ' ' + row.id + ' ' + row.mapSlug).toLocaleLowerCase('ru').includes(q.toLocaleLowerCase('ru')));
   const addresses = records().length;

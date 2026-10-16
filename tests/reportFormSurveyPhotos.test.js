@@ -142,7 +142,7 @@ test('browser submission compresses all eight photos and preserves their indepen
   let captured, preparedCount;
   const button = {};
   const context = {
-    console, FormData, reportSubmitting: false, selectedReportPhotos: main, placementSurveyQuestions: PLACEMENT_SURVEY.questions,
+    window: {}, console, FormData, reportSubmitting: false, selectedReportPhotos: main, placementSurveyQuestions: PLACEMENT_SURVEY.questions,
     rf: { querySelector: () => button }, fioSelect: { value: 'Иван' }, citySelect: { value: 'Москва' }, category: { value: 'NRP' },
     comment: { value: '' }, offlineReason: { value: '' }, offlineReasonOptions: [], document: { querySelector: () => ({ value: 'Да' }) },
     currentMachineNumberValue: () => '77', currentCategoryRule: () => ({ offlineReasonRequired: false }),

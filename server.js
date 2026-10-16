@@ -480,6 +480,7 @@ app.disable('x-powered-by');
 app.use(requestIdMiddleware);
 app.use(securityHeaders);
 app.use(express.json({ limit: '1mb' }));
+app.get('/api/public/site-version', require('./services/siteRelease').sendSiteVersion);
 app.get('/health', sendHealth);
 app.get('/ready', sendReady);
 app.use(requirePageAuth);
