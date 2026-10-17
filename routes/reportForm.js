@@ -564,7 +564,10 @@ router.post('/public/report-form/attempt', clientLimit('attempt', { perClient: 1
   } catch (error) { res.status(error.status || 500).json({ error: 'Не удалось проверить отправку' }); }
 });
 const stagedUploads = require('../services/reportResumableUploads').createUploadStore({ root: path.join(dataDir, '.report-form-upload') });
-const staged = fn => async (req, res) => { try { res.set('Cache-Control', 'no-store').json(await fn(req)); } catch (error) { res.status(error.status || 503).json({ error: error.status ? error.message : 'Не удалось обработать фото. Повторите позже.', offset: error.offset }); } };
+const staged = fn => async (req, res) => {
+  try { res.set('Cache-Control', 'no-store').json(await fn(req)); }
+  catch (error) { const result = require('../services/reportUploadError').reportUploadError(error, req, req.route?.path || 'stage'); res.set('Cache-Control', 'no-store').status(result.status).json(result.data); }
+};
 router.post('/public/report-form/uploads', clientLimit('upload-create', { perClient: 160, perIp: 4000 }), staged(req => stagedUploads.create(req.body || {})));
 router.get('/public/report-form/uploads/:token', clientLimit('upload-status', { perClient: 1200, perIp: 20000 }), staged(req => stagedUploads.status(req.params.token)));
 router.post('/public/report-form/uploads/:token/chunk', clientLimit('upload-chunk', { perClient: 5000, perIp: 60000 }), express.raw({ type: 'application/octet-stream', limit: 256 * 1024 }), staged(req => stagedUploads.append(req.params.token, Number(req.query.offset), req.body)));
@@ -576,12 +579,13 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, async (req,res,
       const completed = await completedPublicAttempt(req.body, req.reportConfig); req.attemptChecked = true;
       if (completed) { void stagedUploads.discard(req.body.uploadedPhotos, requestKey(req.body.requestKey)); return res.set('Cache-Control', 'no-store').json(completed); }
       req.files = await stagedUploads.materialize(requestKey(req.body.requestKey), req.body.uploadedPhotos, uploadsDir); return next(); }
-    catch (error) { return res.status(error.status || 503).json({ error: error.status ? error.message : 'Не удалось подготовить фото. Повторите отправку.' }); }
+    catch (error) { const result = require('../services/reportUploadError').reportUploadError(error, req, 'finalize'); return res.status(result.status).json(result.data); }
   }
   upload.fields([{ name: 'photos', maxCount: MAX_REPORT_PHOTOS }, ...Object.values(SURVEY_PHOTO_FIELDS).map(name => ({ name, maxCount: 1 }))])(req,res,(err)=>{
     req.files = Object.values(req.files || {}).flat();
     if (err) {
       cleanupUploadedFiles(req.files || []);
+      if (['ENOSPC', 'EDQUOT', 'EACCES', 'EPERM', 'EROFS'].includes(err.code)) { const result = require('../services/reportUploadError').reportUploadError(err, req, 'multipart'); result.data.fallbackAllowed = false; return res.status(result.status).json(result.data); }
       return res.status(400).json({ error: err.message || 'Ошибка загрузки файлов' });
     }
     return next();

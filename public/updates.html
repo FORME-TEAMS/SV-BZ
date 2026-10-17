@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru">
-<head><meta name="site-release" content="8f225aed79819e77"><script defer src="/site-update.js?v=ff44df1ab5fe"></script>
+<head><meta name="site-release" content="62717b1486321e78"><script defer src="/site-update.js?v=ff44df1ab5fe"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Обновления проекта</title>
@@ -48,6 +48,7 @@
             <h1>Обновления</h1>
             <p class="updates-intro">Что добавлено, исправлено и ускорено. Новые записи расположены сверху. Даты указаны по московскому времени.</p>
             <nav class="updates-dates" aria-label="Перейти к дате">
+              <a href="#day-2026-10-17">17 октября</a>
               <a href="#day-2026-10-16">16 октября</a>
               <a href="#day-2026-10-15">15 октября</a>
               <a href="#day-2026-10-14">14 октября</a>
@@ -56,6 +57,19 @@
           </header>
 
           <!-- Новые изменения добавляются отдельным блоком дня выше предыдущих. -->
+          <article class="updates-day" id="day-2026-10-17" aria-labelledby="title-2026-10-17">
+            <h2 id="title-2026-10-17"><time datetime="2026-10-17">17 октября 2026</time></h2>
+            <section class="updates-group" aria-labelledby="photo-recovery-2026-10-17">
+              <h3 id="photo-recovery-2026-10-17">Восстановление отправки фотографий</h3>
+              <ul>
+                <li>При недоступности временной загрузки форма переключается на резервную отправку всех фотографий с тем же ключом заявки.</li>
+                <li>Повреждённая или пропавшая временная загрузка создаётся заново из сохранённых фото.</li>
+                <li>Устранена зависимость отправки от поддержки проверки свободного места в файловой системе.</li>
+                <li>При постоянной ошибке хранения форма показывает код для администратора и сохраняет поля и фото, без обещания бесполезных автоматических повторов.</li>
+              </ul>
+            </section>
+          </article>
+
           <article class="updates-day" id="day-2026-10-16" aria-labelledby="title-2026-10-16">
             <h2 id="title-2026-10-16"><time datetime="2026-10-16">16 октября 2026</time></h2>
             <p class="updates-day-summary">Уведомление о новой версии сайта и восстановление отправки отчётов.</p>

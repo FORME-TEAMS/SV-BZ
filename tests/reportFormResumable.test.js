@@ -77,6 +77,13 @@ test('real API accepts chunked survey photos, completes one report and acknowled
   const rows = JSON.parse(await fs.readFile('data/report_form_submissions.json', 'utf8')); assert.equal(rows.length, 1);
   assert.equal(rows[0].photos.length, 1); assert.ok(rows[0].formListsSnapshot.placementSurvey.photos.entrance);
   const invalid = await request('uploads/' + refs[0].token + '/chunk?offset=0', Buffer.alloc(CHUNK_BYTES + 1), true); assert.equal(invalid.status, 413);
+  const originalProbe = fs.statfs;
+  fs.statfs = async () => { throw Object.assign(new Error('private filesystem path'), { code: 'EACCES' }); };
+  try {
+    const brokenStorage = await request('uploads', { requestKey, name: 'photo.png', type: 'image/png', size: bytes.length });
+    assert.equal(brokenStorage.status, 503); assert.equal(brokenStorage.data.code, 'UPLOAD_STORAGE_UNAVAILABLE'); assert.equal(brokenStorage.data.fallbackAllowed, true); assert.equal(brokenStorage.data.retryable, false); assert.ok(brokenStorage.data.requestId); assert.equal(JSON.stringify(brokenStorage.data).includes('private filesystem path'), false);
+  } finally { fs.statfs = originalProbe; }
+
 });
 
 test('shared VPN addresses have independent device limits and a separate coarse IP budget', () => {
@@ -172,5 +179,62 @@ test('malformed successful upload responses pause safely and retain the report f
       upload() { throw Error('invalid replies must never finalize a report'); } };
     transferBrowser(api, class { constructor() { this.upload = {}; } open() {} setRequestHeader() {} send() { this.status = 200; this.responseText = 'null'; this.onload(); } });
     const result = await api.uploadResumable('/submit', { body: form }); assert.equal(result.ok, false); assert.equal(result.status, 0); assert.equal(result.data.code, 'UPLOAD_PAUSED');
+  }
+});
+
+test('a missing staged part or corrupted metadata expires the session instead of returning an endless server error', async t => {
+  const root = await temporary(t), store = createUploadStore({ root });
+  for (const damage of ['missing-part', 'broken-json', 'invalid-metadata']) {
+    const created = await store.create({ requestKey: key, name: 'photo.jpg', size: 5 });
+    if (damage === 'missing-part') await fs.rm(path.join(root, created.token + '.part'));
+    else await fs.writeFile(path.join(root, created.token + '.json'), damage === 'broken-json' ? '{broken' : '{"expiresAt":99999999999999}');
+    await assert.rejects(store.status(created.token), error => error.status === 410);
+    assert.equal((await fs.readdir(root)).some(name => name.startsWith(created.token)), false);
+    const next = await store.create({ requestKey: key, name: 'photo.jpg', size: 5 }); assert.equal((await store.append(next.token, 0, Buffer.from('photo'))).offset, 5);
+  }
+});
+
+test('staging does not require statfs on older Node versions or filesystems without the disk-space probe', async t => {
+  const root = await temporary(t), original = fs.statfs;
+  try {
+    for (const probe of [undefined, async () => { throw Object.assign(Error('not supported'), { code: 'ENOSYS' }); }]) {
+      fs.statfs = probe; const store = createUploadStore({ root }); const created = await store.create({ requestKey: key, name: 'photo.jpg', size: 5 });
+      assert.equal((await store.append(created.token, 0, Buffer.from('photo'))).offset, 5); assert.equal((await store.status(created.token)).offset, 5);
+    }
+  } finally { fs.statfs = original; }
+});
+
+test('storage errors carry actionable codes without exposing server paths and stop permanent automatic retries', () => {
+  const { reportUploadError } = require('../services/reportUploadError');
+  for (const code of ['EACCES', 'EROFS', 'ENOSPC', 'EDQUOT', 'ENOSYS']) {
+    const response = reportUploadError(Object.assign(Error('/private/server/photo-secret.jpg'), { code }), { requestId: 'test-reference' }, 'stage');
+    assert.equal(response.data.retryable, false); assert.equal(response.data.fallbackAllowed, true); assert.equal(response.data.requestId, 'test-reference');
+    assert.equal(JSON.stringify(response.data).includes('/private'), false); assert.ok([503, 507].includes(response.status));
+  }
+  const disk = reportUploadError(Object.assign(Error('permission'), { code: 'EACCES' }), {}, 'multipart'); assert.equal(disk.data.fallbackAllowed, false);
+});
+
+test('old generic staging failures switch to a complete multipart report with the same request key, once', async () => {
+  for (const failedPhase of ['create', 'status', 'chunk']) {
+    const form = new FormData(); form.append('requestKey', key); for (const field of ['photos', 'surveyEntrancePhoto', 'surveyStationPhoto']) form.append(field, new File(['photo'], field + '.jpg'));
+    let fallbacks = 0, uploads = 0, requests = 0, saved;
+    const broken = { ok: false, status: 503, data: { error: 'Не удалось обработать фото. Повторите позже.' } };
+    const api = { photoId: file => file.name, ensureAttempt() {}, deleteDraft() {}, loadTransfers: async () => ({ ok: false }), saveTransfers: async value => { saved = value; },
+      requestJson: async url => { requests++; if (url.endsWith('/uploads')) return failedPhase === 'create' ? broken : { ok: true, data: { token: 'a'.repeat(48) } }; return failedPhase === 'status' ? broken : { ok: true, data: { offset: 0, size: 5 } }; },
+      upload: async (_url, options) => { uploads++; assert.equal(options.body, form); assert.equal(options.body.get('requestKey'), key); assert.equal(options.body.getAll('photos').length, 1); assert.ok(options.body.get('surveyEntrancePhoto')); assert.ok(options.body.get('surveyStationPhoto')); assert.equal(options.requestBody, undefined); return { ok: true, data: { success: true, submissionId: 77 } }; } };
+    transferBrowser(api, class { constructor() { this.upload = {}; } open() {} setRequestHeader() {} send() { this.status = 503; this.responseText = JSON.stringify(broken.data); this.onload(); } });
+    const result = await api.uploadResumable('/submit', { body: form, onFallback: () => fallbacks++ });
+    assert.equal(result.data.submissionId, 77); assert.equal(uploads, 1); assert.equal(fallbacks, 1); assert.equal(saved.multipart, true); assert.deepEqual(Object.keys(saved.files), []);
+    const previousRequests = requests; await api.uploadResumable('/submit', { body: form }); assert.equal(requests, previousRequests, 'retry bypasses the broken staging directory');
+  }
+});
+
+test('typed storage failures allow fallback, while ordinary network errors retain chunk progress', async () => {
+  for (const unavailable of [true, false]) {
+    const form = new FormData(); form.append('requestKey', key); form.append('photos', new File(['photo'], 'photo.jpg')); let uploads = 0;
+    const api = { photoId: () => 'stable', ensureAttempt() {}, deleteDraft() {}, loadTransfers: async () => ({ ok: false }), saveTransfers: async () => ({}),
+      requestJson: async () => unavailable ? { ok: false, status: 503, data: { code: 'UPLOAD_STORAGE_UNAVAILABLE', retryable: false, fallbackAllowed: true, error: 'storage' } } : { ok: false, status: 0, data: { error: 'offline' } },
+      upload: async () => { uploads++; return { ok: true, data: { success: true } }; } };
+    transferBrowser(api, class {}); const result = await api.uploadResumable('/submit', { body: form }); assert.equal(uploads, unavailable ? 1 : 0); assert.equal(result.ok, unavailable);
   }
 });

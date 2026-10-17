@@ -216,3 +216,10 @@ test('corrupted persisted attempt keys are replaced rather than blocking every r
     assert.match(retry.get('requestKey'), /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/); assert.equal(checks, 0);
   }
 });
+
+test('permanent storage errors keep actionable server details without polling an unaccepted report', async () => {
+  let checks = 0; const b = browser({ apiClient: { json: async () => { checks++; return {}; } } });
+  const pending = b.api.upload('/submit', { body: body() }), xhr = b.uploads[0];
+  xhr.status = 507; xhr.responseText = JSON.stringify({ error: 'Нет места', code: 'UPLOAD_STORAGE_FULL', retryable: false, requestId: 'reference' }); xhr.onload();
+  const result = await pending; assert.equal(result.data.code, 'UPLOAD_STORAGE_FULL'); assert.equal(result.data.requestId, 'reference'); assert.equal(checks, 0);
+});

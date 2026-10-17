@@ -34,7 +34,13 @@ function createUploadStore({ root, maxReservedBytes = 2 * 1024 ** 3, now = Date.
   async function metadata(token) {
     valid(token);
     let meta; try { meta = JSON.parse(await fs.readFile(file(token, '.json'), 'utf8')); }
-    catch (error) { if (error.code === 'ENOENT') throw fail(410, 'Срок хранения загрузки истёк'); throw error; }
+    catch (error) {
+      if (error instanceof SyntaxError) { await remove(token).catch(() => {}); throw fail(410, 'Сохранённая загрузка повреждена. Фото будет загружено заново.'); }
+      if (error.code === 'ENOENT') throw fail(410, 'Срок хранения загрузки истёк'); throw error;
+    }
+    if (!meta || !KEY.test(meta.requestKey || '') || !Number.isSafeInteger(meta.size) || meta.size < 1 || meta.size > MAX_FILE_BYTES || !Number.isFinite(meta.expiresAt) || !EXTENSIONS.has(meta.ext)) {
+      await remove(token).catch(() => {}); throw fail(410, 'Сохранённая загрузка повреждена. Фото будет загружено заново.');
+    }
     if (meta.expiresAt <= now()) throw fail(410, 'Срок хранения загрузки истёк');
     return meta;
   }
@@ -75,8 +81,12 @@ function createUploadStore({ root, maxReservedBytes = 2 * 1024 ** 3, now = Date.
         else await locked(token, () => remove(token)).catch(error => { if (error.status !== 409) throw error; });
       }
       if (active >= 2048 || reserved + size > maxReservedBytes) throw fail(503, 'Очередь загрузок заполнена. Повторите позже.');
-      const space = await fs.statfs(root);
-      if (space.bavail * space.bsize < size + 128 * 1024 * 1024) throw fail(503, 'Недостаточно места для загрузки. Повторите позже.');
+      let space = null;
+      if (typeof fs.statfs === 'function') {
+        try { space = await fs.statfs(root); }
+        catch (error) { if (!['ENOSYS', 'ENOTSUP', 'EOPNOTSUPP'].includes(error.code)) throw error; }
+      }
+      if (space && space.bavail * space.bsize < size + 128 * 1024 * 1024) throw fail(503, 'Недостаточно места для загрузки. Повторите позже.');
       const token = crypto.randomBytes(24).toString('hex');
       const meta = { name, ext, type, size, requestKey: key, expiresAt: now() + TTL_MS };
       try {
@@ -87,12 +97,28 @@ function createUploadStore({ root, maxReservedBytes = 2 * 1024 ** 3, now = Date.
       return { token, offset: 0, size, chunkBytes: CHUNK_BYTES, expiresAt: meta.expiresAt };
     });
   }
-  async function status(token) { valid(token); return locked(token, async () => { const meta = await metadata(token); const handle = await fs.open(file(token, '.part'), 'r'); try { await handle.sync(); const stat = await handle.stat(); return { token, offset: stat.size, size: meta.size, expiresAt: meta.expiresAt, chunkBytes: CHUNK_BYTES }; } finally { await handle.close(); } }); }
+  async function existingPart(token, task) {
+    try { return await task(); }
+    catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      await remove(token).catch(() => {});
+      throw fail(410, 'Часть сохранённого фото отсутствует. Фото будет загружено заново.');
+    }
+  }
+  async function status(token) { valid(token); return locked(token, async () => {
+    const meta = await metadata(token);
+    return existingPart(token, async () => {
+      const handle = await fs.open(file(token, '.part'), 'r');
+      try { await handle.sync(); const stat = await handle.stat(); return { token, offset: stat.size, size: meta.size, expiresAt: meta.expiresAt, chunkBytes: CHUNK_BYTES }; }
+      finally { await handle.close(); }
+    });
+  }); }
+
   async function append(token, offset, bytes) {
     valid(token);
     if (!Number.isSafeInteger(offset) || offset < 0 || !Buffer.isBuffer(bytes) || !bytes.length || bytes.length > CHUNK_BYTES) throw fail(400, 'Некорректная часть фото');
     return locked(token, async () => {
-      const meta = await metadata(token), current = (await fs.stat(file(token, '.part'))).size;
+      const meta = await metadata(token), current = (await existingPart(token, () => fs.stat(file(token, '.part')))).size;
       if (offset + bytes.length > meta.size) throw fail(400, 'Фото превышает объявленный размер');
       if (offset < current && offset + bytes.length <= current) {
         const handle = await fs.open(file(token, '.part'), 'r'); const existing = Buffer.alloc(bytes.length);
@@ -115,7 +141,7 @@ function createUploadStore({ root, maxReservedBytes = 2 * 1024 ** 3, now = Date.
         if (counts[ref.fieldname] > (ref.fieldname === 'photos' ? 5 : 1)) throw fail(400, 'Слишком много фотографий');
         valid(ref.token);
         await locked(ref.token, async () => {
-          const meta = await metadata(ref.token), stat = await fs.stat(file(ref.token, '.part'));
+          const meta = await metadata(ref.token), stat = await existingPart(ref.token, () => fs.stat(file(ref.token, '.part')));
           if (meta.requestKey !== key) throw fail(403, 'Фото относится к другой отправке');
           if (stat.size !== meta.size) throw fail(409, 'Фотография ещё не загружена полностью');
           await fs.mkdir(destination, { recursive: true });

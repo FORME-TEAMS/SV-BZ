@@ -286,3 +286,18 @@ test('an accepted attempt is confirmed before duplicate warnings or photo prepar
   vm.createContext(context); vm.runInContext(script.slice(script.indexOf('async function submitReportForm('), script.indexOf("\nrf.addEventListener('submit'")), context);
   await context.submitReportForm({ preventDefault() {} }); for (const callback of callbacks) callback(); assert.equal(cleared, 1); assert.match(message, /42/); assert.equal(context.reportSubmitting, false);
 });
+
+test('permanent server storage failures show their reference and never claim an automatic retry is queued', async () => {
+  const script = fs.readFileSync(path.join(__dirname, '../public/report-form.js'), 'utf8'); let queued = 0, message = '';
+  const context = { window: {}, console, reportSubmitting: false, selectedReportPhotos: [{ name: 'photo.jpg' }], placementSurveyQuestions: [],
+    validatePlacementSurvey: () => ({ valid: true, answers: {} }), validateSurveyPhotoSelection: () => true, surveyPhotosToUpload: () => [], competitorAlreadyPictured: () => false,
+    rf: { querySelector: () => ({ disabled: false }) }, fioSelect: { value: 'Иван' }, citySelect: { value: 'Москва' }, category: { value: 'NRP' },
+    document: { querySelector: () => ({ value: 'Да' }) }, comment: { value: '' }, offlineReasonOptions: [], offlineReason: { value: '' },
+    currentMachineNumberValue: () => '77', currentCategoryRule: () => ({ offlineReasonRequired: false }), validatePhotos: files => ({ valid: true, files }),
+    draftPayload: () => ({}), draftPhotosSaved: true, pendingReport: null, queueReport: async () => queued++, setMessage: text => { message = text; },
+    checkDuplicatesBeforeSubmit: async () => true,
+    ReportFormApi: { preparePhotos: async files => files, upload: async () => ({ ok: false, status: 503, data: { error: 'storage', code: 'UPLOAD_STORAGE_UNAVAILABLE', retryable: false, requestId: 'reference' } }) },
+    FormData: class { append() {} }, SUBMIT_ENDPOINTS: ['/submit'], REPORT_FORM_SUBMIT_TIMEOUT_MS: 300000 };
+  vm.createContext(context); vm.runInContext(script.slice(script.indexOf('async function submitReportForm('), script.indexOf("\nrf.addEventListener('submit'")), context);
+  await context.submitReportForm({ preventDefault() {} }); assert.equal(queued, 0); assert.match(message, /reference/); assert.doesNotMatch(message, /ожидает повторной отправки/); assert.equal(context.reportSubmitting, false); assert.equal(context.selectedReportPhotos.length, 1);
+});

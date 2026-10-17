@@ -27,15 +27,16 @@ const codeRoot = path.resolve(__dirname, '..');
       try {
         // Worker-owned requests cannot reliably be intercepted by Playwright in every engine.
         // Inject the lost reply with workers blocked; test the real worker separately below.
-        const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }), page = await context.newPage(), errors = []; let lostReply = false, submitted = 0;
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }), page = await context.newPage(), errors = []; let lostReply = false, submitted = 0, stagingFailures = 0;
         page.on('pageerror', error => errors.push(error.message));
+        await page.route('**/api/public/report-form/uploads', async route => { stagingFailures++; await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Не удалось обработать фото. Повторите позже.' }) }); });
         await page.route('**/api/public/report-form/submit', async route => { submitted++; const response = await route.fetch(); if (!lostReply) { lostReply = true; await route.abort('failed'); } else await route.fulfill({ response }); });
         await fill(page, 'ci-' + engine);
         await page.evaluate(() => { window.__formMessages = []; new MutationObserver(() => window.__formMessages.push(document.getElementById('msg').textContent)).observe(document.getElementById('msg'), { childList: true, subtree: true, characterData: true }); });
         await page.locator('#rf [type="submit"]').click();
         try { await page.waitForFunction(() => window.__formMessages.some(text => text.includes('Отправка подтверждена')), null, { timeout: 30000 }); }
         catch (error) { console.error(engine, { submitted, lostReply, errors, messages: await page.evaluate(() => window.__formMessages), current: await page.locator('#msg').textContent() }); throw error; }
-        assert.equal(lostReply, true); assert.equal(submitted, 1, engine + ' confirms lost reply without uploading again'); assert.deepEqual(errors, [], engine + ' JS errors');
+        assert.equal(stagingFailures, 1, engine + ' bypasses an unavailable staging store'); assert.equal(lostReply, true); assert.equal(submitted, 1, engine + ' confirms lost reply without uploading again'); assert.deepEqual(errors, [], engine + ' JS errors');
         const rows = JSON.parse(await fs.readFile(path.join(root, 'data/report_form_submissions.json'), 'utf8')); assert.equal(rows.filter(row => row.machineNumber === 'ci-' + engine).length, 1);
         await page.waitForTimeout(1200); assert.match(await page.locator('#msg').textContent(), /Отправка подтверждена/, 'confirmation remains visible');
         await page.locator('#machine').fill('draft-' + engine); await page.waitForTimeout(700); await page.reload(); await page.waitForFunction(expected => document.getElementById('machine').value === expected, 'draft-' + engine);
@@ -46,7 +47,7 @@ const codeRoot = path.resolve(__dirname, '..');
         await workerPage.locator('#rf [type="submit"]').click();
         await workerPage.waitForFunction(() => /успешно отправлена|Отправка подтверждена/.test(document.getElementById('msg').textContent), null, { timeout: 30000 });
         assert.deepEqual(errors, [], engine + ' worker JS errors'); await workerContext.close();
-        console.log(engine + ': real form, required photos, lost reply, persistent confirmation, draft reload and active service worker passed');
+        console.log(engine + ': real form, failed staging fallback, required photos, lost reply, persistent confirmation, draft reload and active service worker passed');
       } finally { await browser.close(); }
     }
   } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); process.chdir(previous); await fs.rm(root, { recursive: true, force: true }); }

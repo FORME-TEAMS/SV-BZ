@@ -1138,6 +1138,7 @@ async function submitReportForm(e) {
           setMessage('⏳ Отправляем...', 'loading');
           const sendReport = typeof resumableAvailable !== 'undefined' && resumableAvailable && ReportFormApi.uploadResumable ? ReportFormApi.uploadResumable : ReportFormApi.upload;
           submitResult = await sendReport(SUBMIT_ENDPOINTS[0], { body: formData, timeout: REPORT_FORM_SUBMIT_TIMEOUT_MS,
+            onFallback: () => setMessage('⏳ Временная загрузка фото недоступна. Отправляем отчёт другим способом...', 'loading'),
             onRecover: () => setMessage('⏳ Проверяем, сохранился ли отчёт. Повторно фото не отправляем...', 'loading'),
             onProgress: (percent, info) => setMessage(info ? `⏳ Фото ${info.index} из ${info.count}: ${percent}% набора (${(info.bytes / 1048576).toFixed(1)} МБ)` : percent === 100 ? '⏳ Фото переданы. Сервер сохраняет отчёт...' : `⏳ Передаём отчёт${percent === null ? '' : ': ' + percent + '%'}`, 'loading')
           });
@@ -1166,14 +1167,14 @@ async function submitReportForm(e) {
             currentMachineLookupItem = null; hideCategoryHint(); setMachineLookup('');
             renderMachineNumberHint(); updateProgress();
         } else {
-            if (typeof queueReport === 'function' && result.code && (!submitResult.status || submitResult.status >= 500 || (submitResult.status === 409 && result.code === 'UPLOAD_PAUSED')) && (typeof draftRevision === 'undefined' || draftRevision === submissionRevision) && submissionSignature === JSON.stringify(draftPayload())) {
+            if (typeof queueReport === 'function' && result.retryable !== false && result.code && (!submitResult.status || submitResult.status >= 500 || (submitResult.status === 409 && result.code === 'UPLOAD_PAUSED')) && (typeof draftRevision === 'undefined' || draftRevision === submissionRevision) && submissionSignature === JSON.stringify(draftPayload())) {
                 await queueReport(submissionSignature, (typeof resumingQueuedReport !== 'undefined' && resumingQueuedReport) ? queuedTries + 1 : 0);
             } else if (typeof cancelQueuedReport === 'function') cancelQueuedReport();
             const recoveryHint = result.code && String(result.code).startsWith('UPLOAD_')
                 ? (draftPhotosSaved ? ' Черновик с фото сохранён в этом браузере.' : ' Фото остаются только в открытой форме — не обновляйте и не закрывайте вкладку.') : '';
             const queued = typeof pendingReport !== 'undefined' && pendingReport;
             const queueHint = queued ? (queued.tries < 3 ? ' Отчёт ожидает повторной отправки; продолжим автоматически в открытой форме.' : ' Автоматические повторы завершены. Нажмите «Отправить», когда связь восстановится.') : '';
-            setMessage((queued ? '⏳ ' : '✗ ') + (result.error || 'Ошибка при отправке формы') + recoveryHint + queueHint, queued ? 'loading' : 'error');
+            setMessage((queued ? '⏳ ' : '✗ ') + (result.error || 'Ошибка при отправке формы') + (result.requestId ? ' Код ошибки: ' + result.requestId + '.' : '') + recoveryHint + queueHint, queued ? 'loading' : 'error');
         }
     } catch (error) {
         console.error('Ошибка отправки:', error);

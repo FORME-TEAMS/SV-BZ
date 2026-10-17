@@ -329,6 +329,7 @@
         }
         if (xhr.status >= 200 && xhr.status < 300 && (!data || typeof data !== 'object' || (!data.success && !data.error))) { void uncertain('UPLOAD_INVALID_RESPONSE', 'Сервер вернул ответ без подтверждения сохранения.', xhr.status); return; }
         if (xhr.status >= 200 && xhr.status < 300 && data && data.success) clearAttempt(body && typeof body.get === 'function' ? body.get('requestKey') : undefined);
+        if (data && data.retryable === false) { finish({ ok: false, status: xhr.status, data }); return; }
         if (!xhr.status || xhr.status === 408 || xhr.status >= 500) { void uncertain('UPLOAD_SERVER_ERROR', 'Сервер временно недоступен или не завершил запрос.', xhr.status); return; }
         finish({ ok: xhr.status >= 200 && xhr.status < 300 && typeof data === 'object' && data !== null, status: xhr.status, data });
       };
