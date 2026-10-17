@@ -20,7 +20,9 @@ const codeRoot = path.resolve(__dirname, '..');
       const end = res.end;
       res.end = function (body, ...args) {
         if (!lostResponses.has(engine) && (typeof body === 'string' || Buffer.isBuffer(body)) && /"success":true/.test(String(body))) {
-          lostResponses.add(engine); res.socket.destroy(); return res;
+          lostResponses.add(engine); const socket = res.socket;
+          res.write(String(body).slice(0, 1)); res.flushHeaders();
+          setTimeout(() => socket.destroy(), 20); return res;
         }
         return end.call(this, body, ...args);
       };
