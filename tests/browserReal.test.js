@@ -12,6 +12,21 @@ const codeRoot = path.resolve(__dirname, '..');
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'real-form-')), previous = process.cwd(); process.chdir(root);
   await fs.mkdir('data'); await fs.writeFile('data/report_form_config.json', JSON.stringify({ fioOptionsByCity: { Москва: ['Иван'] }, categoryOptions: ['NRP'], placementSurvey: PLACEMENT_SURVEY }));
   const app = express(); app.use(express.json()); app.post('/api/public/client-metrics', (_req, res) => res.status(204).end()); app.get('/api/public/site-version', (_req, res) => res.json(require('../config/siteRelease.json')));
+  const lostResponses = new Set(), submissionCounts = new Map();
+  app.use((req, res, next) => {
+    const engine = req.headers['x-ci-lost-reply'];
+    if (engine && req.path === '/api/public/report-form/submit') {
+      submissionCounts.set(engine, (submissionCounts.get(engine) || 0) + 1);
+      const end = res.end;
+      res.end = function (body, ...args) {
+        if (!lostResponses.has(engine) && (typeof body === 'string' || Buffer.isBuffer(body)) && /"success":true/.test(String(body))) {
+          lostResponses.add(engine); res.socket.destroy(); return res;
+        }
+        return end.call(this, body, ...args);
+      };
+    }
+    next();
+  });
   app.use('/api', require('../routes/reportForm')); app.get('/report-form', (_req, res) => res.sendFile(path.join(codeRoot, 'public/report-form.html'))); app.use(express.static(path.join(codeRoot, 'public')));
   const server = app.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve)); const base = 'http://127.0.0.1:' + server.address().port;
   const photo = await sharp({ create: { width: 30, height: 20, channels: 3, background: '#aaffaa' } }).jpeg().toBuffer();
@@ -26,17 +41,17 @@ const codeRoot = path.resolve(__dirname, '..');
       const browser = await launcher.launch({ headless: true });
       try {
         // Worker-owned requests cannot reliably be intercepted by Playwright in every engine.
-        // Inject the lost reply with workers blocked; test the real worker separately below.
-        const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }), page = await context.newPage(), errors = []; let lostReply = false, submitted = 0, stagingFailures = 0;
+        // Inject the lost reply on the server, preserving native multipart bytes in WebKit.
+        // Block workers only for the staging fault; test the real worker separately below.
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', extraHTTPHeaders: { 'X-CI-Lost-Reply': engine } }), page = await context.newPage(), errors = []; let stagingFailures = 0;
         page.on('pageerror', error => errors.push(error.message));
         await page.route('**/api/public/report-form/uploads', async route => { stagingFailures++; await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Не удалось обработать фото. Повторите позже.' }) }); });
-        await page.route('**/api/public/report-form/submit', async route => { submitted++; const response = await route.fetch(); if (!lostReply) { lostReply = true; await route.abort('failed'); } else await route.fulfill({ response }); });
         await fill(page, 'ci-' + engine);
         await page.evaluate(() => { window.__formMessages = []; new MutationObserver(() => window.__formMessages.push(document.getElementById('msg').textContent)).observe(document.getElementById('msg'), { childList: true, subtree: true, characterData: true }); });
         await page.locator('#rf [type="submit"]').click();
         try { await page.waitForFunction(() => window.__formMessages.some(text => text.includes('Отправка подтверждена')), null, { timeout: 30000 }); }
-        catch (error) { console.error(engine, { submitted, lostReply, errors, messages: await page.evaluate(() => window.__formMessages), current: await page.locator('#msg').textContent() }); throw error; }
-        assert.equal(stagingFailures, 1, engine + ' bypasses an unavailable staging store'); assert.equal(lostReply, true); assert.equal(submitted, 1, engine + ' confirms lost reply without uploading again'); assert.deepEqual(errors, [], engine + ' JS errors');
+        catch (error) { console.error(engine, { submitted: submissionCounts.get(engine), lostReply: lostResponses.has(engine), errors, messages: await page.evaluate(() => window.__formMessages), current: await page.locator('#msg').textContent() }); throw error; }
+        assert.equal(stagingFailures, 1, engine + ' bypasses an unavailable staging store'); assert.equal(lostResponses.has(engine), true); assert.equal(submissionCounts.get(engine), 1, engine + ' confirms lost reply without uploading again'); assert.deepEqual(errors, [], engine + ' JS errors');
         const rows = JSON.parse(await fs.readFile(path.join(root, 'data/report_form_submissions.json'), 'utf8')); assert.equal(rows.filter(row => row.machineNumber === 'ci-' + engine).length, 1);
         await page.waitForTimeout(1200); assert.match(await page.locator('#msg').textContent(), /Отправка подтверждена/, 'confirmation remains visible');
         await page.locator('#machine').fill('draft-' + engine); await page.waitForTimeout(700); await page.reload(); await page.waitForFunction(expected => document.getElementById('machine').value === expected, 'draft-' + engine);
