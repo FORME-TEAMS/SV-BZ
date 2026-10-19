@@ -33,7 +33,7 @@ const codeRoot = path.resolve(__dirname, '..');
     }
     next();
   });
-  app.use('/api', require('../routes/reportForm')); app.get('/report-form', (_req, res) => res.sendFile(path.join(codeRoot, 'public/report-form.html'))); app.use(express.static(path.join(codeRoot, 'public')));
+  app.use('/api', require('../routes/reportForm')); app.get('/report-form-statistics', (_req, res) => res.sendFile(path.join(codeRoot, 'public/report-form-statistics.html'))); app.get('/report-form', (_req, res) => res.sendFile(path.join(codeRoot, 'public/report-form.html'))); app.use(express.static(path.join(codeRoot, 'public')));
   const server = app.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve)); const base = 'http://127.0.0.1:' + server.address().port;
   const photo = await sharp({ create: { width: 30, height: 20, channels: 3, background: '#aaffaa' } }).jpeg().toBuffer();
   async function fill(page, number) {
@@ -67,6 +67,19 @@ const codeRoot = path.resolve(__dirname, '..');
         await workerPage.locator('#rf [type="submit"]').click();
         await workerPage.waitForFunction(() => /успешно отправлена|Отправка подтверждена/.test(document.getElementById('msg').textContent), null, { timeout: 30000 });
         assert.deepEqual(errors, [], engine + ' worker JS errors'); await workerContext.close();
+        const statsPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+        statsPage.on('pageerror', error => errors.push(error.message));
+        await statsPage.goto(base + '/report-form-statistics');
+        await statsPage.waitForFunction(() => !document.getElementById('statsResults').hidden && document.querySelector('#statisticsTable tbody tr'));
+        assert.equal(await statsPage.locator('#statisticsTable tbody tr').count(), 30);
+        assert.ok(await statsPage.locator('#dailyChart svg rect').count() >= 1);
+        assert.equal(await statsPage.locator('#exportStats').isEnabled(), true);
+        const downloadPromise = statsPage.waitForEvent('download'); await statsPage.locator('#exportStats').click();
+        assert.match((await downloadPromise).suggestedFilename(), /^form-statistics-.*\.csv$/);
+        await statsPage.locator('#period').selectOption('7');
+        await statsPage.waitForFunction(() => document.querySelectorAll('#statisticsTable tbody tr').length === 7 && document.getElementById('statsResults').getAttribute('aria-busy') === 'false');
+        assert.deepEqual(errors, [], engine + ' statistics JS errors'); await statsPage.close();
+        console.log(engine + ': statistics page, mobile graph, daily table, period and CSV passed');
         console.log(engine + ': real form, failed staging fallback, required photos, lost reply, persistent confirmation, draft reload and active service worker passed');
       } finally { await browser.close(); }
     }

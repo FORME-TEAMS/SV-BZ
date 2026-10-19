@@ -18,6 +18,7 @@
     { title: 'Система', items: [
       { page: 'settings', label: 'Настройки', path: '/settings', icon: '⚙' },
       { page: 'form-admin', label: 'Формы', path: '/report-form-admin', icon: '📝' },
+      { page: 'form-statistics', label: 'Статистика форм', path: '/report-form-statistics', icon: '📊' },
       { page: 'updates', label: 'Обновления', path: '/updates', icon: '↻' },
     ] },
   ];

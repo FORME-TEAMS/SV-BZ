@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+<head><meta name="site-release" content="1f7c5b20846ec273"><script defer src="/site-update.js?v=ff44df1ab5fe"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Статистика форм</title><link rel="stylesheet" href="/style.css?v=775043c9f530"><link rel="stylesheet" href="/report-form-statistics.css?v=59bc75ee1956"></head>
+<body data-page="form-statistics"><div class="desktop-container"><div class="desktop-wrapper"><aside class="desktop-sidebar" id="sharedDesktopSidebar"></aside><main class="desktop-main"><div class="rfs-wrap">
+<header class="rfs-header"><div><h1>Статистика форм</h1><p>Сколько отчётов отправлено каждый день и в каждой категории.</p></div><a href="/report-form-admin">К списку заявок →</a></header>
+<form id="statisticsFilters" class="rfs-card rfs-filters">
+<label>Период<select id="period"><option value="7">7 дней</option><option value="30" selected>30 дней</option><option value="90">90 дней</option><option value="365">365 дней</option><option value="custom">Свой период</option></select></label>
+<label>С даты<input type="date" id="from" required></label><label>По дату включительно<input type="date" id="to" required></label>
+<label>Город<select id="city"><option value="">Все доступные города</option></select></label>
+<label>Категория<select id="category"><option value="">Все категории</option></select></label>
+<label>Статус<select id="status"><option value="">Все статусы</option><option value="new">Новые</option><option value="in_progress">В работе</option><option value="done">Готово</option><option value="rejected">Отклонены</option></select></label>
+<label>Заявки<select id="includeDeleted"><option value="active">Без удалённых</option><option value="all">Включая удалённые</option><option value="deleted">Только удалённые</option></select></label>
+<button type="submit" class="adm-btn">Показать</button><button type="button" id="exportStats" class="adm-btn adm-btn-light" disabled>Скачать CSV</button>
+</form>
+<p class="rfs-note">Дни считаются по московскому времени (UTC+3). Период — до 366 дней. Один сохранённый отчёт учитывается один раз; исключённые дубли не добавляются.</p>
+<p id="statsMessage" role="status" aria-live="polite"></p>
+<div id="statsResults" aria-busy="true">
+<section id="summary" class="rfs-summary" aria-label="Итоги периода"></section>
+<section class="rfs-card"><h2>Отправки по дням</h2><p>Цвет показывает категорию. Наведите на столбец для подробностей; на телефоне график можно прокручивать.</p><div id="dailyChart" class="rfs-scroll" tabindex="0" aria-label="График по дням"></div><div id="chartLegend" class="rfs-legend"></div></section>
+<section class="rfs-card"><h2>Итоги по категориям</h2><div id="categoryChart"></div></section>
+<section class="rfs-card"><h2>Подробно по дням и категориям</h2><p>В таблице показаны все дни периода, включая дни без отправок. Нажмите на дату, чтобы открыть соответствующие заявки.</p><div class="rfs-scroll" tabindex="0" aria-label="Таблица статистики"><table id="statisticsTable" class="rfs-table"></table></div></section>
+</div></div></main></div></div>
+<script src="/franchisees.js?v=7acc3090a447"></script><script src="/apiClient.js?v=803650fc2a16"></script><script src="/shared-menu.js?v=6b21b877dfa7"></script><script src="/shared-mobile-menu.js?v=d5f612049363"></script><script src="/report-form-api.js?v=ff2d61c721b3"></script><script src="/report-form-statistics.js?v=6d7a46c23bba"></script>
+</body></html>

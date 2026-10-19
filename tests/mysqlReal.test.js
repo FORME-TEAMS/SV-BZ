@@ -18,6 +18,19 @@ if (!/^money_ci_[a-z0-9_]+$/.test(process.env.MYSQL_DATABASE || '') || process.e
     const [[count]] = await pool.query('SELECT COUNT(*) AS count FROM report_form_submissions WHERE machine_number = ?', [machine]); assert.equal(count.count, 1);
     const [[outbox]] = await pool.query('SELECT COUNT(*) AS count FROM report_form_audit_outbox'); assert.ok(outbox.count >= 4, 'audits commit with reports');
     await require('../services/reportFormBackground').drainAudits(pool); const [[audits]] = await pool.query('SELECT COUNT(*) AS count FROM audit_logs'); assert.ok(audits.count >= 4);
+    const statistics = require('../services/reportFormStatistics');
+    const statsMachine = 'stats-' + crypto.randomBytes(6).toString('hex');
+    for (const item of [
+      { city: 'Москва', category: 'NRP', createdAt: new Date('2026-10-17T20:59:59Z') },
+      { city: 'Москва', category: 'NRP', createdAt: new Date('2026-10-17T21:00:00Z') },
+      { city: 'Москва', category: 'Воблеры', createdAt: new Date('2026-10-18T21:00:00Z') },
+      { city: 'Санкт-Петербург', category: 'Секрет', createdAt: new Date('2026-10-18T22:00:00Z') }
+    ]) await reports.insertSubmission({ ...payload, ...item, machineNumber: statsMachine });
+    const range = statistics.statisticsRange('2026-10-18', '2026-10-20');
+    const stats = await reports.submissionStatistics({ cityScope: ['Москва'], q: statsMachine, from: range.from, to: range.to }, range);
+    assert.equal(stats.total, 2); assert.deepEqual(stats.days.map(row => row.total), [1,1,0]);
+    assert.ok(!stats.categories.some(row => row.name === 'Секрет'));
+    console.log('Real MySQL: scoped daily category aggregation and Moscow midnight passed');
     console.log('Real MySQL: fresh/repeated migrations, concurrent deduplication, replay, conflict rollback and audit outbox passed');
   } finally { await pool.end(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

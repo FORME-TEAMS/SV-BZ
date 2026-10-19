@@ -83,7 +83,7 @@ const MODULE_RULES = [
   { module: 'salary', prefixes: ['/api/salary'], paths: ['/salary', '/salary.html'] },
   { module: 'compensations', prefixes: ['/api/compensations'], paths: ['/compensations', '/compensations.html'] },
   { module: 'redList', prefixes: ['/api/red-list'], paths: ['/red-list', '/red-list.html'] },
-  { module: 'reportForms', prefixes: ['/api/report-form'], paths: ['/report-form-admin', '/report-form-admin.html'] },
+  { module: 'reportForms', prefixes: ['/api/report-form'], paths: ['/report-form-admin', '/report-form-admin.html', '/report-form-statistics', '/report-form-statistics.html'] },
 ];
 
 function normalizePathname(pathname = '') {

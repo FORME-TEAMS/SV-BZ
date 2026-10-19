@@ -249,6 +249,18 @@ async function submissionSummary(filters = {}) {
   return summary;
 }
 
+async function submissionStatistics(filters, range) {
+  const pool = await getPool();
+  if (!pool) return null;
+  const { sqlWhere, params } = submissionWhere(filters);
+  // Epoch-based Moscow days do not depend on the MySQL session timezone.
+  const [rows] = await pool.query(`SELECT FLOOR((UNIX_TIMESTAMP(created_at) + 10800) / 86400) AS day,
+    category, COUNT(*) AS count FROM report_form_submissions
+    ${sqlWhere.length ? 'WHERE ' + sqlWhere.join(' AND ') : ''}
+    GROUP BY day, category ORDER BY day, category`, params);
+  return require('./reportFormStatistics').buildStatistics(rows, range);
+}
+
 async function listSubmissions(filters = {}) {
   const pool = await getPool();
   if (!pool) return null;
@@ -449,6 +461,7 @@ module.exports = {
   cleanupDuplicatePhotos,
   listSubmissions,
   submissionSummary,
+  submissionStatistics,
   reportDateBoundary,
   findRecentDuplicates,
   markerReportCandidates,

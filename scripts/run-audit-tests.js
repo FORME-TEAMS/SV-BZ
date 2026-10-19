@@ -2,6 +2,7 @@ const { spawnSync } = require('child_process');
 // Keep native-image duplicate checks outside Node 22's child-test IPC serializer.
 const files = [
   "tests/performanceAudit.test.js",
+  "tests/reportFormStatistics.test.js",
   "tests/improvementsPhase3.test.js",
   "tests/franchiseMapPages.test.js",
   "tests/franchisees.test.js",

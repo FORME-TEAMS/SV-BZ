@@ -1,3 +1,4 @@
+const { statisticsRange, statisticsFromRows } = require('../services/reportFormStatistics');
 const { PLACEMENT_SURVEY, readPlacementSurvey, SURVEY_PHOTO_FIELDS, validateSurveyPhotos } = require('../services/reportFormSurvey');
 const express = require('express');
 const fs = require('fs');
@@ -235,6 +236,7 @@ async function listReportFormRows(req, options = {}) {
     await logAudit({ entityType: 'security', entityId: 'report_form_city_scope', action: 'city_scope_denied', createdBy: auditUser(req), after: { module: 'report-form', route, city, cityScope: filters.cityScope, cityScopeLabel: cityScopeLabel(filters.cityScope), operation: options.includePaging ? 'list_submissions' : 'export_csv' } });
     return { error: 'Нет доступа к городу заявки', status: 403 };
   }
+  if (options.statistics && await reportFormDb.isReady()) return { filters, statistics: await reportFormDb.submissionStatistics(filters, options.statistics) };
   if (await reportFormDb.isReady()) {
     const rows = await reportFormDb.listSubmissions({ ...filters, compact: Boolean(options.includePaging) });
     const summary = options.includePaging && reportFormDb.submissionSummary ? await reportFormDb.submissionSummary(filters) : null;
@@ -243,6 +245,7 @@ async function listReportFormRows(req, options = {}) {
 
   let rows = filterRowsByUserCity(req.authUser, getSubmissions(), (row) => normalizeReportFormCity(row.city));
   rows = rows.filter((row) => reportFormRowMatchesFilters(row, filters));
+  if (options.statistics) return { filters, statistics: statisticsFromRows(rows, options.statistics) };
   const allRows = rows;
   if (options.includePaging) {
     rows = sortReportFormRows(rows, filters);
@@ -727,6 +730,20 @@ router.get('/public/report-form/status/:id', async (req, res) => {
 
 router.get('/report-form/statuses', (_req, res) => {
   res.json({ statuses: SUBMISSION_STATUSES.map((value) => ({ value, label: statusLabel(value) })) });
+});
+
+router.get('/report-form/statistics', async (req, res) => {
+  try {
+    const range = statisticsRange(String(req.query.from || ''), String(req.query.to || ''));
+    const scopedRequest = { ...req, query: { ...req.query, from: range.from, to: range.to } };
+    const result = await listReportFormRows(scopedRequest, { statistics: range });
+    if (result.error) return res.status(result.status || 400).json({ error: result.error });
+    res.set('Cache-Control', 'private, no-store').json({ ...result.statistics, ...reportFormCityMeta(result.filters) });
+  } catch (error) {
+    if (error.status === 400) return res.status(400).json({ error: error.message });
+    console.error('Report form statistics:', error.message);
+    res.status(503).json({ error: 'Не удалось загрузить статистику. Повторите запрос.' });
+  }
 });
 
 router.get('/report-form/submissions', async (req,res)=>{

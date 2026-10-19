@@ -48,6 +48,7 @@
       ]},
       { title: 'Администрирование', items: [
         ['navFormAdminDesktop', 'form-admin', 'Формы', '/report-form-admin', 'forms', false],
+        ['navFormStatisticsDesktop', 'form-statistics', 'Статистика форм', '/report-form-statistics', 'stats', false],
         ['navUpdatesDesktop', 'updates', 'Обновления', '/updates', 'schedule', false]
       ]}
     ];

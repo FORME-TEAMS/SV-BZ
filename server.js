@@ -620,6 +620,8 @@ app.get('/street-workers', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'street-workers.html'));
 });
 
+app.get('/report-form-statistics', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'report-form-statistics.html')));
+
 app.get('/report-form-admin', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'report-form-admin.html'));
 });
