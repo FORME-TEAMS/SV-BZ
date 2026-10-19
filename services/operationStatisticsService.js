@@ -5,7 +5,7 @@ const COLUMNS = { created: 'utc_created_dttm', completed: 'completed_at', status
 function utcBoundary(date, next = false) { return new Date(Date.parse(date + 'T00:00:00+03:00') + (next ? 86400000 : 0)).toISOString().slice(0,19).replace('T',' '); }
 function filtersFor(query = {}, user) {
   const range = statisticsRange(String(query.from || ''), String(query.to || ''));
-  const dateBasis = String(query.dateBasis || 'completed');
+  const dateBasis = String(query.dateBasis || 'status');
   if (!Object.prototype.hasOwnProperty.call(COLUMNS,dateBasis)) throw Object.assign(new Error('Неизвестная дата статистики'), { status: 400 });
   const filters = { ...range, dateBasis, city: String(query.city || '').trim(), fio: String(query.fio || '').trim(), taskType: String(query.taskType || '').trim(), status: String(query.status || '').trim(), priority: String(query.priority || '').trim() };
   if (Object.values(filters).some(value => typeof value === 'string' && value.length > 255)) throw Object.assign(new Error('Слишком длинный фильтр'), { status: 400 });

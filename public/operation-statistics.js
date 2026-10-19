@@ -99,7 +99,11 @@
   ['from','to'].forEach(id=>$(id).addEventListener('change',()=>{$('period').value='custom';}));
   $('status').addEventListener('change',()=>{if(['aborted','other'].includes($('status').value)&&$('dateBasis').value==='completed')$('dateBasis').value='status';});
   $('previousOperations').addEventListener('click',()=>{if(page>1){page--;load(true);}});$('nextOperations').addEventListener('click',()=>{page++;load(true);});
-  $('resetOperationFilters').addEventListener('click',()=>{ids.forEach(id=>$(id).value='');$('dateBasis').value='completed';$('period').value='30';preset();page=1;load();});
+  $('resetOperationFilters').addEventListener('click',()=>{ids.forEach(id=>$(id).value='');$('dateBasis').value='status';$('period').value='30';preset();page=1;load();});
   global.apiClient.json('/api/me').then(data=>{if(data.user?.role==='admin')$('importLink').hidden=false;}).catch(()=>{});
-  preset();load();
+  preset();
+  const initial=new URLSearchParams(global.location.search);
+  for(const id of ['from','to','dateBasis']) if(initial.has(id)) $(id).value=initial.get(id);
+  if(initial.has('from')||initial.has('to'))$('period').value='custom';
+  load();
 })(window);

@@ -17,7 +17,7 @@ test('sample operations preserve all fields, microseconds, zero/blank facts and 
     row({task_id:'task-5',task_type:'Поиск зарядки',processed_fact:'',priority:'high',resolution:'Зарядки нет в аппарате'}),
     row({task_id:'task-6',task_type:'Загрузка аппарата',processed_fact:'0',to_process_plan:'3',priority:'high',last_status_name:'Прервана'})
   ]),station=>station==='24769'?M:null);
-  assert.equal(parsed.rows.length,6);assert.equal(parsed.summary.unmatchedStations,0);
+  assert.equal(parsed.rows.length,6);assert.equal(parsed.summary.unmatchedStations,0);assert.equal(parsed.summary.statusFrom,'2026-10-12');assert.equal(parsed.summary.createdFrom,'2026-10-10');
   assert.equal(parsed.rows[0].completed_at,'2026-10-11 21:54:53.333073');
   assert.equal(parsed.rows[0].utc_created_dttm,'2026-10-10 02:28:53.946437');
   assert.equal(parsed.rows[3].processed_fact,null);assert.equal(parsed.rows[5].processed_fact,0);assert.equal(parsed.rows[5].completed_at,null);assert.equal(parsed.rows[5].status_kind,'aborted');

@@ -81,6 +81,12 @@ function parseOperations(buffer, resolveStation, { maxRows = 100000 } = {}) {
   }
   if (invalid) throw Object.assign(fail(`Не удалось импортировать: ошибок в строках — ${invalid}. ` + errors.map(error => `Строка ${error.row}: ${error.message}`).join('; ')), { details: errors });
   if (!rows.size) throw fail('Нет строк с операциями');
-  return { rows: [...rows.values()].sort((a,b) => a.task_id.localeCompare(b.task_id)), summary: { sourceRows: parsed.rows.length - 1, uniqueRows: rows.size, duplicates, unmatchedStations: [...rows.values()].filter(row => !row.franchisee_id).length, ignoredColumns: headers.filter(header => !FIELDS.includes(header)) } };
+  const periods = {};
+  for (const [label, field] of [['created','utc_created_dttm'],['status','last_status_dttm'],['completed','completed_at']]) {
+    const values = [...rows.values()].map(row=>row[field]).filter(Boolean).sort();
+    const day = value=>new Date(Date.parse(value.replace(' ','T')+'Z')+10800000).toISOString().slice(0,10);
+    if(values.length){ periods[label+'From']=day(values[0]); periods[label+'To']=day(values[values.length-1]); }
+  }
+  return { rows: [...rows.values()].sort((a,b) => a.task_id.localeCompare(b.task_id)), summary: { ...periods, sourceRows: parsed.rows.length - 1, uniqueRows: rows.size, duplicates, unmatchedStations: [...rows.values()].filter(row => !row.franchisee_id).length, ignoredColumns: headers.filter(header => !FIELDS.includes(header)) } };
 }
 module.exports = { FIELDS, REQUIRED, timestamp, statusKind, stationKey, normalizeRow, parseOperations, fail };
