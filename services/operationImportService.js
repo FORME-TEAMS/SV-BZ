@@ -5,6 +5,7 @@ const readline = require('readline');
 const { createReadStream } = require('fs');
 const { getPool } = require('./db');
 const { FIELDS } = require('./operationImportFormat');
+const storage = require('./operationImportStorage');
 const { logStructured } = require('./observability');
 const EXTRA = ['status_kind','completed_at','region_key','franchisee_id','source_version','row_hash'];
 const COLUMNS = [...FIELDS, ...EXTRA];
@@ -12,7 +13,7 @@ const JOB_FIELDS = "*, DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS create
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 function originalName(value) { const name = path.basename(String(value || 'operations.csv')); const decoded = Buffer.from(name,'latin1').toString('utf8'); return (/[\u0080-\u00ff]/.test(name) && !decoded.includes('�') ? decoded : name).slice(0,255); }
 const PREPARED = /^([a-f0-9-]{36})\.([a-f0-9-]{36})\.jsonl(?:\.tmp)?$/;
-const importDirectory = () => path.join(process.cwd(), 'data/.operation-imports');
+const importDirectory = storage.directory;
 async function database() {
   const pool = await getPool();
   if (!pool) throw Object.assign(new Error('Для статистики операций необходима подключённая база MySQL.'), { status: 503, code: 'IMPORT_DB_UNAVAILABLE' });
@@ -24,15 +25,7 @@ async function readiness() {
   await pool.query('SELECT id, request_key, checksum, state, summary_json FROM operation_imports LIMIT 0');
   await pool.query(`SELECT ${COLUMNS.join(',')}, import_id FROM operation_tasks LIMIT 0`);
   await pool.query(`SELECT import_id, ${COLUMNS.join(',')} FROM operation_import_rows LIMIT 0`);
-  const directory = importDirectory();
-  await fs.mkdir(directory, { recursive: true, mode: 0o700 });
-  const probe = path.join(directory, crypto.randomUUID() + '.probe');
-  try {
-    const file = await fs.open(probe, 'wx', 0o600);
-    try { await file.writeFile('ready'); await file.sync(); } finally { await file.close(); }
-    const handle = await fs.open(directory, 'r');
-    try { await handle.sync(); } finally { await handle.close(); }
-  } finally { await fs.rm(probe, { force: true }).catch(() => {}); }
+  await storage.probe();
   return { ready: true };
 }
 function publicJob(row) {
@@ -97,7 +90,7 @@ async function cleanOrphans() {
   const retained = new Set(jobs.flatMap(job => [job.file_name, job.id + '.jsonl', job.id + '.jsonl.tmp']));
   for (const name of await fs.readdir(directory).catch(() => [])) {
     const prepared = name.match(PREPARED);
-    if (retained.has(name) || (prepared && pending.has(prepared[1])) || (!prepared && !/^[a-f0-9-]{36}\.(csv|jsonl|jsonl\.tmp)$/.test(name))) continue;
+    if (retained.has(name) || (prepared && pending.has(prepared[1])) || (!prepared && !/^[a-f0-9-]{36}\.(csv|jsonl|jsonl\.tmp|probe)$/.test(name))) continue;
     const file = path.join(directory, name), stat = await fs.stat(file).catch(() => null);
     if (stat && Date.now() - stat.mtimeMs > 86400000) await fs.rm(file, { force: true }).catch(() => {});
   }

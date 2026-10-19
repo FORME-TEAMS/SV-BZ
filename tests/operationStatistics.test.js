@@ -77,7 +77,9 @@ test('real HTTP upload is admin-only, durable job acceptance keeps the source, d
   imports.readiness=async()=>{throw Object.assign(new Error('missing table'),{code:'ER_NO_SUCH_TABLE'});};
   const unavailable=await fetch(base+'/readiness');assert.equal(unavailable.status,503);assert.match((await unavailable.json()).error,/026_operation_statistics/);assert.equal(accepted,0);
   imports.readiness=async()=>{throw Object.assign(new Error('full disk'),{code:'ENOSPC'});};
-  const storage=await fetch(base+'/readiness');assert.equal(storage.status,503);assert.equal((await storage.json()).code,'IMPORT_STORAGE_UNAVAILABLE');
+  const storage=await fetch(base+'/readiness');assert.equal(storage.status,503);const storageError=await storage.json();assert.equal(storageError.code,'IMPORT_STORAGE_UNAVAILABLE');assert.match(storageError.error,/ENOSPC/);
+  imports.readiness=async()=>{throw Object.assign(new Error('denied'),{code:'EACCES',storageStage:'create_directory'});};
+  const denied=await fetch(base+'/readiness');assert.equal(denied.status,503);const deniedError=await denied.json();assert.match(deniedError.error,/нет прав/);assert.match(deniedError.error,/создание папки/);assert.doesNotMatch(deniedError.error,/закончилось место/);
   assert.equal((await fetch(base,{method:'POST',body:body()})).status,202);assert.equal(fs.readdirSync(imports.importDirectory()).length,1);
   retained=false;assert.equal((await fetch(base,{method:'POST',body:body()})).status,202);
   await new Promise(resolve=>setTimeout(resolve,30));assert.equal(fs.readdirSync(imports.importDirectory()).length,1);
