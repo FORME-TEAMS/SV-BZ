@@ -488,12 +488,14 @@ app.get('/ready', sendReady);
 app.use(requirePageAuth);
 app.use('/uploads', requireUploadAccess, express.static(path.join(process.cwd(), 'uploads')));
 const assetVersions = require('./config/assetVersions.json');
+app.use('/operation-upload.html', requireAdminPage);
 app.use(express.static('public', { setHeaders(res, file) {
     const name = path.basename(file), version = assetVersions[name];
     if (version) res.setHeader('Cache-Control', res.req.query.v === version ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate');
     else if (file.endsWith('.html')) res.setHeader('Cache-Control', 'private, no-store');
 } }));
 app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); }, requireAuthForActions);
+app.use('/api/operation-statistics', require('./routes/operationStatistics'));
 
 app.post('/api/login', async (req, res) => {
     try {
@@ -620,6 +622,10 @@ app.get('/street-workers', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'street-workers.html'));
 });
 
+app.get('/operation-statistics', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'operation-statistics.html')));
+app.get('/operation-upload', requireAdminPage, (_req, res) => res.sendFile(path.join(__dirname, 'public', 'operation-upload.html')));
+app.get('/operation-upload.html', requireAdminPage, (_req, res) => res.sendFile(path.join(__dirname, 'public', 'operation-upload.html')));
+
 app.get('/report-form-statistics', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'report-form-statistics.html')));
 
 app.get('/report-form-admin', (req, res) => {
@@ -653,6 +659,7 @@ async function startServer() {
         }
     }
 
+    require('./services/operationImportService').startImportWorker();
     require('./services/workshiftsSource').startRemoteWorkshiftsRefresh(app);
     require('./services/reportFormDuplicateFiles').startDuplicatePhotoCleanup();
     require('./services/reportResumableUploads').startUploadCleanup();

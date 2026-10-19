@@ -6,7 +6,7 @@ function createBackgroundQueue({ limit = 2, waitMs = 120000, runMs = 300000, Wor
   let active = 0;
   const busy = message => Object.assign(new Error(message), { status: 503 });
   function run(file, data, onProgress) {
-    const lane = path.basename(file) === 'salaryWorker.js' ? 'batch' : 'interactive';
+    const lane = ['salaryWorker.js','operationImportWorker.js'].includes(path.basename(file)) ? 'batch' : 'interactive';
     if (queues[lane].length >= (lane === 'batch' ? 4 : 8)) return Promise.reject(busy('Очередь расчётов заполнена. Повторите позже.'));
     return new Promise((resolve, reject) => {
       const job = { file, data, onProgress, resolve, reject, lane };
@@ -27,7 +27,7 @@ function createBackgroundQueue({ limit = 2, waitMs = 120000, runMs = 300000, Wor
       active++; activeByLane[lane]++;
       const startedAt = process.hrtime.bigint();
       let worker, result, failure;
-      try { worker = new WorkerClass(job.file, { workerData: job.data }); }
+      try { worker = new WorkerClass(job.file, { workerData: job.data, ...(path.basename(job.file) === 'operationImportWorker.js' ? { resourceLimits: { maxOldGenerationSizeMb: 512 } } : {}) }); }
       catch (error) { active--; activeByLane[lane]--; job.reject(error); continue; }
       worker.on('message', message => {
         if (message.progress) { try { job.onProgress?.(message.progress); } catch (_) {} }

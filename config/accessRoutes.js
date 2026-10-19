@@ -64,6 +64,7 @@ const ACTION_AUTH_BYPASS_PATHS = new Set([
 ]);
 
 const MODULE_RULES = [
+  { module: 'operationStats', prefixes: ['/api/operation-statistics'], paths: ['/operation-statistics', '/operation-statistics.html', '/operation-upload', '/operation-upload.html'] },
   { module: 'reportForms', prefixes: ['/uploads/report-form'] },
   { module: 'nrp', prefixes: ['/api/nrp'], paths: ['/nrp', '/nrp.html'] },
   {

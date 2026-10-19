@@ -12,6 +12,9 @@ const codeRoot = path.resolve(__dirname, '..');
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'real-form-')), previous = process.cwd(); process.chdir(root);
   await fs.mkdir('data'); await fs.writeFile('data/report_form_config.json', JSON.stringify({ fioOptionsByCity: { Москва: ['Иван'] }, categoryOptions: ['NRP'], placementSurvey: PLACEMENT_SURVEY }));
   const app = express(); app.use(express.json()); app.post('/api/public/client-metrics', (_req, res) => res.status(204).end()); app.get('/api/public/site-version', (_req, res) => res.json(require('../config/siteRelease.json')));
+  const operationFixture = require('./fixtures/operationBrowser').install(app);
+  app.get('/operation-statistics', (_req,res) => res.sendFile(path.join(codeRoot,'public/operation-statistics.html')));
+  app.get('/operation-upload', (_req,res) => res.sendFile(path.join(codeRoot,'public/operation-upload.html')));
   const lostResponses = new Set(), submissionCounts = new Map(), stagingCounts = new Map();
   app.use((req, res, next) => {
     const engine = req.headers['x-ci-lost-reply'];
@@ -80,6 +83,24 @@ const codeRoot = path.resolve(__dirname, '..');
         await statsPage.waitForFunction(() => document.querySelectorAll('#statisticsTable tbody tr').length === 7 && document.getElementById('statsResults').getAttribute('aria-busy') === 'false');
         assert.deepEqual(errors, [], engine + ' statistics JS errors'); await statsPage.close();
         console.log(engine + ': statistics page, mobile graph, daily table, period and CSV passed');
+        const operationsPage = await browser.newPage({ viewport:{width:390,height:844} });
+        operationsPage.on('pageerror',error=>errors.push(error.message));
+        await operationsPage.goto(base+'/operation-statistics');
+        await operationsPage.waitForFunction(()=>!document.getElementById('operationResults').hidden && document.querySelectorAll('#operationDetails tbody tr').length===1);
+        assert.equal(await operationsPage.locator('#operationChart svg').count(),1);
+        assert.match(await operationsPage.locator('#operationDetails').textContent(),/Тестов <курьер>/);
+        await operationsPage.locator('#dateBasis').selectOption('created');await operationsPage.locator('#operationFilters button[type="submit"]').click();
+        await operationsPage.waitForFunction(()=>!document.getElementById('operationResults').hidden && document.querySelectorAll('#operationDetails tbody tr').length===2);
+        await operationsPage.locator('#status').selectOption('aborted');await operationsPage.locator('#operationFilters button[type="submit"]').click();
+        await operationsPage.waitForFunction(()=>!document.getElementById('operationResults').hidden && document.getElementById('operationDetails').textContent.includes('Прервана'));
+        await operationsPage.goto(base+'/operation-upload');
+        await operationsPage.locator('#operationsFile').setInputFiles({name:'operations.csv',mimeType:'text/csv',buffer:operationFixture.source});
+        await operationsPage.locator('#uploadOperations').click();
+        await operationsPage.waitForFunction(()=>document.getElementById('importMessage').textContent.includes('Импорт завершён'));
+        assert.match(await operationsPage.locator('#importResult').textContent(),/Добавлено/);
+        assert.equal(await operationsPage.locator('#uploadOperations').isEnabled(),true);
+        assert.deepEqual(errors,[],engine+' operation pages JS errors');await operationsPage.close();
+        console.log(engine+': operation charts, employee/city detail, status/date filters and immediate upload progress passed');
         console.log(engine + ': real form, failed staging fallback, required photos, lost reply, persistent confirmation, draft reload and active service worker passed');
       } finally { await browser.close(); }
     }

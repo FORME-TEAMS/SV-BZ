@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru">
-<head><meta name="site-release" content="1f7c5b20846ec273"><script defer src="/site-update.js?v=ff44df1ab5fe"></script>
+<head><meta name="site-release" content="b5a4020729d0eedb"><script defer src="/site-update.js?v=ff44df1ab5fe"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Обновления проекта</title>
@@ -65,6 +65,13 @@
               <li>Доступны периоды 7, 30, 90, 365 дней и собственный диапазон до 366 дней; фильтры по городу, категории, статусу и удалённым заявкам.</li>
               <li>Подробная таблица показывает каждый день, включая дни без отправок, и выгружается в CSV.</li>
               <li>Подсчёт выполняется по московскому времени по всему выбранному периоду с учётом прав доступа к городам.</li>
+            </ul></section>
+            <section class="updates-group"><h3>Статистика операций и импорт задач</h3><ul>
+              <li>Добавлена отдельная страница с графиками операций по дням, городам, типам и сотрудникам, датами создания и выполнения и подробными данными задач.</li>
+              <li>На отдельной странице можно загрузить CSV или TSV: проверка и обработка начинаются сразу, результат и история загрузок отображаются на экране.</li>
+              <li>Данные сохраняются в базе. Повторные задачи обновляются по ID без дублей; устаревшие версии не заменяют свежие, история других периодов сохраняется.</li>
+              <li>Выполненные и прерванные задачи учитываются раздельно. Доступны фильтры по ФИО, периоду, городу, типу операции, статусу и приоритету.</li>
+              <li>При ошибке проверки прежние данные остаются целыми; после перезапуска незавершённая обработка восстанавливается.</li>
             </ul></section>
           </article>
 
@@ -268,7 +275,7 @@
   </div>
   <script src="/franchisees.js?v=7acc3090a447"></script>
   <script src="/apiClient.js?v=803650fc2a16"></script>
-  <script src="/shared-menu.js?v=6b21b877dfa7"></script>
-  <script src="/shared-mobile-menu.js?v=d5f612049363"></script>
+  <script src="/shared-menu.js?v=161848d1584a"></script>
+  <script src="/shared-mobile-menu.js?v=6e2c0c5eb367"></script>
 </body>
 </html>

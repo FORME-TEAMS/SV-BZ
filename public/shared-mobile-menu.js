@@ -9,6 +9,7 @@
       { page: 'polygon-stats', label: 'Полигоны', path: '/polygon-stats', icon: '▥' },
       { page: 'air-polygon-stats', label: 'AIR полигоны', path: '/air-polygon-stats', icon: '▧' },
       { page: 'air-tasks-map-public', label: 'AIR задачи', path: '/air-tasks-map', icon: '◎' },
+      { page: 'operation-statistics', label: 'Статистика операций', path: '/operation-statistics', icon: '📈' },
       { page: 'street-workers', label: 'Уличники', path: '/street-workers', icon: '☷' },
     ] },
     { title: 'Управление', items: [

@@ -31,6 +31,7 @@ if (!/^money_ci_[a-z0-9_]+$/.test(process.env.MYSQL_DATABASE || '') || process.e
     assert.equal(stats.total, 2); assert.deepEqual(stats.days.map(row => row.total), [1,1,0]);
     assert.ok(!stats.categories.some(row => row.name === 'Секрет'));
     console.log('Real MySQL: scoped daily category aggregation and Moscow midnight passed');
+    await require('./operationMysqlChecks')(pool);
     console.log('Real MySQL: fresh/repeated migrations, concurrent deduplication, replay, conflict rollback and audit outbox passed');
   } finally { await pool.end(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

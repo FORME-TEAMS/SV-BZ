@@ -5,6 +5,7 @@ const MODULES = [
   { key: 'salary', label: 'Зарплата' },
   { key: 'compensations', label: 'Компенсации' },
   { key: 'redList', label: 'Красный список' },
+  { key: 'operationStats', label: 'Статистика операций' },
   { key: 'reportForms', label: 'Формы' },
   { key: 'csvExport', label: 'Выгрузка CSV' },
   { key: 'deleteRecords', label: 'Удаление записей' }
