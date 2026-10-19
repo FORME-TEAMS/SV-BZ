@@ -70,11 +70,13 @@ module.exports = async function operationMysqlChecks(pool) {
     const oldInput=await oldEntered;
     const [[held]]=await pool.query("SELECT IS_USED_LOCK('money_operation_import') AS owner");
     await pool.query('KILL CONNECTION '+Number(held.owner));
-    const newRun=imports.runNext({pool,prepare:async input=>{newReady();await newHold;return require('../services/backgroundQueue').runBackground(path.resolve(__dirname,'../services/operationImportWorker.js'),input);}});
-    await newEntered;
+    const newRun=imports.runNext({pool,prepare:async input=>{newReady(input);await newHold;return require('../services/backgroundQueue').runBackground(path.resolve(__dirname,'../services/operationImportWorker.js'),input);}});
+    const newInput=await newEntered;
+    assert.notEqual(oldInput.output,newInput.output,'each processor owns its prepared file');
+    await fs.writeFile(oldInput.output,'abandoned old output');
     try {
       releaseOld({uniqueRows:6});await oldRun;
-      assert.equal((await imports.jobs(takeover.result.job.id)).state,'processing');assert.ok(await fs.stat(oldInput.file));
+      assert.equal((await imports.jobs(takeover.result.job.id)).state,'processing');assert.ok(await fs.stat(oldInput.file));await assert.rejects(fs.stat(oldInput.output),{code:'ENOENT'});
     }finally{releaseNew();await newRun;}
     assert.equal((await imports.jobs(takeover.result.job.id)).state,'done');
     console.log('Real MySQL operations: atomic import, deduplication, microseconds, status updates, stale protection, scoped statistics, rollback, restart and lost commit acknowledgement passed');

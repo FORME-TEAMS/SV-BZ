@@ -11,6 +11,7 @@ const COLUMNS = [...FIELDS, ...EXTRA];
 const JOB_FIELDS = "*, DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS created_at, DATE_FORMAT(started_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS started_at, DATE_FORMAT(finished_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS finished_at";
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 function originalName(value) { const name = path.basename(String(value || 'operations.csv')); const decoded = Buffer.from(name,'latin1').toString('utf8'); return (/[\u0080-\u00ff]/.test(name) && !decoded.includes('�') ? decoded : name).slice(0,255); }
+const PREPARED = /^([a-f0-9-]{36})\.([a-f0-9-]{36})\.jsonl(?:\.tmp)?$/;
 const importDirectory = () => path.join(process.cwd(), 'data/.operation-imports');
 async function database() {
   const pool = await getPool();
@@ -75,9 +76,11 @@ async function cleanOrphans() {
   const directory = importDirectory(), pool = await database();
   await pool.query("DELETE FROM operation_import_rows WHERE import_id IN (SELECT id FROM operation_imports WHERE state IN ('done','failed')) LIMIT 5000");
   const [jobs] = await pool.query("SELECT id, file_name FROM operation_imports WHERE state IN ('queued','processing')");
+  const pending = new Set(jobs.map(job=>job.id));
   const retained = new Set(jobs.flatMap(job => [job.file_name, job.id + '.jsonl', job.id + '.jsonl.tmp']));
   for (const name of await fs.readdir(directory).catch(() => [])) {
-    if (retained.has(name) || !/^[a-f0-9-]{36}\.(csv|jsonl|jsonl\.tmp)$/.test(name)) continue;
+    const prepared = name.match(PREPARED);
+    if (retained.has(name) || (prepared && pending.has(prepared[1])) || (!prepared && !/^[a-f0-9-]{36}\.(csv|jsonl|jsonl\.tmp)$/.test(name))) continue;
     const file = path.join(directory, name), stat = await fs.stat(file).catch(() => null);
     if (stat && Date.now() - stat.mtimeMs > 86400000) await fs.rm(file, { force: true }).catch(() => {});
   }
@@ -116,15 +119,17 @@ async function mergeStaged(connection, id) {
   } catch (error) { await connection.rollback().catch(() => {}); throw error; }
 }
 async function cleanup(job, pool) {
-  for (const name of [job.file_name, job.id + '.jsonl', job.id + '.jsonl.tmp']) {
-    if (!/^[a-f0-9-]{36}\.(csv|jsonl|jsonl\.tmp)$/.test(name || '')) continue;
+  const names = await fs.readdir(importDirectory()).catch(()=>[]);
+  for (const name of names) {
+    const prepared = name.match(PREPARED);
+    if (!(name === job.file_name || name === job.id + '.jsonl' || name === job.id + '.jsonl.tmp' || prepared?.[1] === job.id)) continue;
     await fs.rm(path.join(importDirectory(), name), { force: true }).catch(() => {});
   }
   await pool.query('DELETE FROM operation_import_rows WHERE import_id = ?', [job.id]).catch(() => {});
 }
 async function runNext({ pool: suppliedPool, prepare } = {}) {
   const pool = suppliedPool || await database(), connection = await pool.getConnection();
-  let acquired = false, job, terminal = false, lockOwner;
+  let acquired = false, job, terminal = false, lockOwner, preparedFile;
   try {
     const [[lock]] = await connection.query("SELECT GET_LOCK('money_operation_import', 0) AS acquired, CONNECTION_ID() AS connection_id");
     if (Number(lock.acquired) !== 1) return false;
@@ -135,7 +140,7 @@ async function runNext({ pool: suppliedPool, prepare } = {}) {
     if (!UUID.test(job.id) || !/^[a-f0-9-]{36}\.csv$/.test(job.file_name)) throw Error('Некорректная запись загрузки');
     await connection.query("UPDATE operation_imports SET state = 'processing', phase = 'parsing', processed_rows = 0, started_at = COALESCE(started_at, UTC_TIMESTAMP(6)) WHERE id = ?", [job.id]);
     await connection.query('DELETE FROM operation_import_rows WHERE import_id = ?', [job.id]);
-    const output = path.join(importDirectory(), job.id + '.jsonl');
+    const output = preparedFile = path.join(importDirectory(), job.id + '.' + crypto.randomUUID() + '.jsonl');
     const workerInput = { file: path.join(importDirectory(), job.file_name), output, checksum: job.checksum, dataDir: path.join(process.cwd(), 'data') };
     const summary = prepare ? await prepare(workerInput) : await require('./backgroundQueue').runBackground(path.join(__dirname, 'operationImportWorker.js'), workerInput);
     await connection.query("UPDATE operation_imports SET total_rows = ?, summary_json = ?, phase = 'writing' WHERE id = ?", [summary.uniqueRows, JSON.stringify(summary), job.id]);
@@ -174,6 +179,7 @@ async function runNext({ pool: suppliedPool, prepare } = {}) {
   } finally {
     if (acquired) await connection.query("SELECT RELEASE_LOCK('money_operation_import')").catch(() => {});
     connection.release();
+    if (preparedFile) await Promise.all([preparedFile, preparedFile+'.tmp'].map(file=>fs.rm(file,{force:true}).catch(()=>{})));
     if (terminal && job) await cleanup(job, pool);
   }
 }
