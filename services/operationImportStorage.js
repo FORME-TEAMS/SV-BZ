@@ -15,7 +15,9 @@ async function ensureDirectory() {
 }
 async function syncFile(file) {
   await step('sync_file', async () => {
-    const handle = await fs.open(file, 'r');
+    // fsync requires a writable descriptor on some hosted filesystems.
+    // r+ opens an existing upload without truncating or creating it.
+    const handle = await fs.open(file, 'r+');
     try { await handle.sync(); } finally { await handle.close(); }
   });
 }
@@ -46,6 +48,8 @@ async function probe() {
       const handle = await fs.open(file, 'wx', 0o600); created = true;
       try { await handle.writeFile('ready'); await handle.sync(); } finally { await handle.close(); }
     });
+    // Exercise the exact reopen/sync path used after multipart uploads too.
+    await syncFile(file);
     await syncDirectory();
     await step('remove_file', async () => { await fs.rm(file); created = false; });
   } finally { if (created) await fs.rm(file, { force: true }).catch(() => {}); }

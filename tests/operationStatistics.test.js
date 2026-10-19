@@ -84,9 +84,9 @@ test('real HTTP upload is admin-only, durable job acceptance keeps the source, d
   retained=false;assert.equal((await fetch(base,{method:'POST',body:body()})).status,202);
   await new Promise(resolve=>setTimeout(resolve,30));assert.equal(fs.readdirSync(imports.importDirectory()).length,1);
   const wrong=new FormData();wrong.append('file',new Blob(['data']),'operations.xlsx');assert.equal((await fetch(base,{method:'POST',body:wrong})).status,400);
-  // Production restriction: directories open and accept writes, but directory fsync returns EPERM.
+  // Production restrictions: directory fsync and fsync of read-only file descriptors return EPERM.
   const storageService=require('../services/operationImportStorage'),open=fs.promises.open;
-  fs.promises.open=async(file,...args)=>{const handle=await open(file,...args);if(file===imports.importDirectory())handle.sync=async()=>{throw Object.assign(new Error('directory fsync forbidden'),{code:'EPERM',syscall:'fsync'});};return handle;};
+  fs.promises.open=async(file,...args)=>{const handle=await open(file,...args);if(file===imports.importDirectory()||args[0]==='r')handle.sync=async()=>{throw Object.assign(new Error('directory/read-only fsync forbidden'),{code:'EPERM',syscall:'fsync'});};return handle;};
   try{
     imports.readiness=async()=>{await storageService.probe();return{ready:true};};
     assert.equal((await fetch(base+'/readiness')).status,200);

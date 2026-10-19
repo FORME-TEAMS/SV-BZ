@@ -55,3 +55,23 @@ test('unsupported directory fsync permits probes but file sync and actual storag
     await assert.rejects(storage.probe(),error=>error.code==='EPERM'&&error.storageStage==='write_file');
   }finally{fs.open=open;if(previous===undefined)delete process.env.OPERATION_IMPORT_DIR;else process.env.OPERATION_IMPORT_DIR=previous;await fs.rm(root,{recursive:true,force:true});}
 });
+
+test('file sync uses a writable non-truncating descriptor when read-only fsync is forbidden',async()=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'operation-readonly-fsync-')),previous=process.env.OPERATION_IMPORT_DIR,open=fs.open;
+  process.env.OPERATION_IMPORT_DIR=root;
+  const modes=[];let denyWritable=false;
+  fs.open=async(file,mode,...args)=>{
+    const handle=await open(file,mode,...args);
+    if(file!==root){modes.push(mode);if(mode==='r'||(denyWritable&&mode==='r+'))handle.sync=async()=>{throw Object.assign(new Error('fsync requires writable handle'),{code:'EPERM',syscall:'fsync'});};}
+    return handle;
+  };
+  try{
+    const file=path.join(root,'uploaded.csv'),source='task_id\ntask-123\n';await fs.writeFile(file,source);
+    await storage.syncFile(file);assert.equal(modes.at(-1),'r+');assert.equal(await fs.readFile(file,'utf8'),source);
+    modes.length=0;await storage.probe();assert.deepEqual(modes,['wx','r+']);assert.deepEqual(await fs.readdir(root),['uploaded.csv']);
+    await assert.rejects(storage.syncFile(path.join(root,'missing.csv')),error=>error.code==='ENOENT');assert.deepEqual(await fs.readdir(root),['uploaded.csv']);
+    denyWritable=true;
+    await assert.rejects(storage.syncFile(file),error=>error.code==='EPERM'&&error.storageStage==='sync_file');
+    await assert.rejects(storage.probe(),error=>error.code==='EPERM'&&error.storageStage==='sync_file');assert.deepEqual(await fs.readdir(root),['uploaded.csv']);
+  }finally{fs.open=open;if(previous===undefined)delete process.env.OPERATION_IMPORT_DIR;else process.env.OPERATION_IMPORT_DIR=previous;await fs.rm(root,{recursive:true,force:true});}
+});
