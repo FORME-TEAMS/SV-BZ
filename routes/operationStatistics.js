@@ -9,6 +9,7 @@ const { canManageUsers, canAccessModule } = require('../services/authService');
 const { logStructured } = require('../services/observability');
 const router = express.Router();
 router.use((req,res,next) => {
+  res.set('Cache-Control','no-store');
   if (!req.authUser) return res.status(401).json({error:'Требуется авторизация'});
   if (!canAccessModule(req.authUser,'operationStats')) return res.status(403).json({error:'Нет доступа к статистике операций'});
   next();
@@ -23,14 +24,16 @@ const upload = multer({ storage: multer.diskStorage({
 function errorResponse(error, req, res) {
   logStructured('warn','operation_statistics_error',{ requestId: req.requestId, code: error.code || 'OPERATION_ERROR' });
   const missing = ['ER_NO_SUCH_TABLE','ER_BAD_FIELD_ERROR'].includes(error.code);
-  const message = missing ? 'Схема базы не обновлена. Примените миграцию 026_operation_statistics.sql.' : error.status ? error.message : 'Не удалось выполнить запрос к базе. Повторите позже.';
-  return res.status(error.status || 503).json({ error: message, requestId: req.requestId });
+  const storage = ['EACCES','EPERM','EROFS','ENOSPC','EDQUOT'].includes(error.code);
+  const message = storage ? 'Сервер не может сохранить файл: проверьте свободное место и права на папку data/.operation-imports.' : missing ? 'Схема базы не обновлена. Примените миграцию 026_operation_statistics.sql.' : error.status ? error.message : 'Не удалось выполнить запрос к базе. Повторите позже.';
+  return res.status(error.status || 503).json({ error: message, code: missing ? 'IMPORT_SCHEMA_NOT_READY' : storage ? 'IMPORT_STORAGE_UNAVAILABLE' : error.code || 'OPERATION_ERROR', requestId: req.requestId });
 }
 function admin(req,res,next) { if (!canManageUsers(req.authUser)) return res.status(403).json({ error: 'Загружать операции и просматривать историю импорта может администратор.' }); next(); }
 router.get('/options', async(req,res) => { try { res.json(await stats.options(req.authUser)); } catch(error) { errorResponse(error,req,res); } });
 router.get('/statistics', async(req,res) => { try { res.json(await stats.statistics(req.query,req.authUser)); } catch(error) { errorResponse(error,req,res); } });
 router.get('/imports', admin, async(_req,res) => { try { res.json({ items: await imports.jobs() }); } catch(error) { errorResponse(error,_req,res); } });
 router.get('/imports/by-request/:key', admin, async(req,res) => { try { res.json(await imports.byRequest(req.params.key)); } catch(error) { errorResponse(error,req,res); } });
+router.get('/imports/readiness', admin, async(req,res) => { res.set('Cache-Control','no-store'); try { res.json(await imports.readiness()); } catch(error) { errorResponse(error,req,res); } });
 router.get('/imports/:id', admin, async(req,res) => { try { res.json(await imports.jobs(req.params.id)); } catch(error) { errorResponse(error,req,res); } });
 router.post('/imports', admin, async(req,res) => {
   try { await imports.database(); } catch(error) { return errorResponse(error,req,res); }

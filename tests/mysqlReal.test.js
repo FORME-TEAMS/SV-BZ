@@ -6,6 +6,7 @@ if (!/^money_ci_[a-z0-9_]+$/.test(process.env.MYSQL_DATABASE || '') || process.e
   assert.ok(pool, 'real MySQL must be reachable');
   try {
     assert.equal(await db.initDb(), true, 'fresh migrations and compatibility schema');
+    assert.deepEqual(await require('../services/operationImportService').readiness(), {ready:true}, 'operation upload verifies migrated tables and durable file storage');
     const [[before]] = await pool.query('SELECT COUNT(*) AS count FROM schema_migrations');
     await db.runMigrations(pool); const [[after]] = await pool.query('SELECT COUNT(*) AS count FROM schema_migrations'); assert.equal(before.count, after.count, 'migrations are repeatable');
     const reports = require('../services/reportFormDb'), machine = 'ci-' + crypto.randomBytes(6).toString('hex');

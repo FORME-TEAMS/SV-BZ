@@ -18,6 +18,23 @@ async function database() {
   if (!pool) throw Object.assign(new Error('Для статистики операций необходима подключённая база MySQL.'), { status: 503, code: 'IMPORT_DB_UNAVAILABLE' });
   return pool;
 }
+async function readiness() {
+  const pool = await database();
+  // Verify the migration before receiving a potentially large multipart body.
+  await pool.query('SELECT id, request_key, checksum, state, summary_json FROM operation_imports LIMIT 0');
+  await pool.query(`SELECT ${COLUMNS.join(',')}, import_id FROM operation_tasks LIMIT 0`);
+  await pool.query(`SELECT import_id, ${COLUMNS.join(',')} FROM operation_import_rows LIMIT 0`);
+  const directory = importDirectory();
+  await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+  const probe = path.join(directory, crypto.randomUUID() + '.probe');
+  try {
+    const file = await fs.open(probe, 'wx', 0o600);
+    try { await file.writeFile('ready'); await file.sync(); } finally { await file.close(); }
+    const handle = await fs.open(directory, 'r');
+    try { await handle.sync(); } finally { await handle.close(); }
+  } finally { await fs.rm(probe, { force: true }).catch(() => {}); }
+  return { ready: true };
+}
 function publicJob(row) {
   const json = value => { try { return typeof value === 'string' ? JSON.parse(value) : value; } catch (_) { return null; } };
   const iso = value => value instanceof Date ? value.toISOString() : value;
@@ -193,4 +210,4 @@ async function tick() {
 }
 function startImportWorker() { if (!timer) { timer = setInterval(tick, 15000); timer.unref(); void tick(); } return timer; }
 function kickImportWorker() { startImportWorker(); void tick(); }
-module.exports = { COLUMNS, byRequest, removeUnreferenced, cleanOrphans, importDirectory, database, enqueue, jobs, runNext, stageBatch, mergeStaged, startImportWorker, kickImportWorker, publicJob };
+module.exports = { readiness, COLUMNS, byRequest, removeUnreferenced, cleanOrphans, importDirectory, database, enqueue, jobs, runNext, stageBatch, mergeStaged, startImportWorker, kickImportWorker, publicJob };

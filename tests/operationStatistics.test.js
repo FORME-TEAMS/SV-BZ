@@ -64,7 +64,7 @@ test('statistics/import paths require operationStats and are not publicly exempt
 });
 test('real HTTP upload is admin-only, durable job acceptance keeps the source, duplicate acceptance cleans the unused source',async t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'operation-api-')),previous=process.cwd(),imports=require('../services/operationImportService'),stats=require('../services/operationStatisticsService');
-  const originals={database:imports.database,enqueue:imports.enqueue,kickImportWorker:imports.kickImportWorker,removeUnreferenced:imports.removeUnreferenced};let role='viewer',retained=true,accepted=0,allowed=true;
+  const originals={readiness:imports.readiness,database:imports.database,enqueue:imports.enqueue,kickImportWorker:imports.kickImportWorker,removeUnreferenced:imports.removeUnreferenced};let role='viewer',retained=true,accepted=0,allowed=true;
   process.chdir(root);imports.database=async()=>({});imports.kickImportWorker=()=>{};imports.enqueue=async(file,key)=>{assert.equal(fs.readFileSync(file.path,'utf8'),csv([row()]).toString());assert.ok(key);accepted++;return{retained,job:{id:crypto.randomUUID(),state:'queued'}};};imports.removeUnreferenced=async file=>fs.promises.rm(file,{force:true});
   const app=express();app.use((req,_res,next)=>{req.authUser={role,login:'test',permissions:{operationStats:allowed}};next();});app.use('/api/operation-statistics',require('../routes/operationStatistics'));
   const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
@@ -73,7 +73,12 @@ test('real HTTP upload is admin-only, durable job acceptance keeps the source, d
   const body=()=>{const form=new FormData();form.append('file',new Blob([csv([row()])]),'operations.csv');form.append('requestKey',crypto.randomUUID());return form;};
   assert.equal((await fetch(base,{method:'POST',body:body()})).status,403);assert.equal(accepted,0);
   allowed=false;assert.equal((await fetch(base.replace('/imports','/statistics'))).status,403);allowed=true;
-  role='admin';assert.equal((await fetch(base,{method:'POST',body:body()})).status,202);assert.equal(fs.readdirSync(imports.importDirectory()).length,1);
+  role='admin';imports.readiness=async()=>({ready:true});assert.equal((await fetch(base+'/readiness')).status,200);
+  imports.readiness=async()=>{throw Object.assign(new Error('missing table'),{code:'ER_NO_SUCH_TABLE'});};
+  const unavailable=await fetch(base+'/readiness');assert.equal(unavailable.status,503);assert.match((await unavailable.json()).error,/026_operation_statistics/);assert.equal(accepted,0);
+  imports.readiness=async()=>{throw Object.assign(new Error('full disk'),{code:'ENOSPC'});};
+  const storage=await fetch(base+'/readiness');assert.equal(storage.status,503);assert.equal((await storage.json()).code,'IMPORT_STORAGE_UNAVAILABLE');
+  assert.equal((await fetch(base,{method:'POST',body:body()})).status,202);assert.equal(fs.readdirSync(imports.importDirectory()).length,1);
   retained=false;assert.equal((await fetch(base,{method:'POST',body:body()})).status,202);
   await new Promise(resolve=>setTimeout(resolve,30));assert.equal(fs.readdirSync(imports.importDirectory()).length,1);
   const wrong=new FormData();wrong.append('file',new Blob(['data']),'operations.xlsx');assert.equal((await fetch(base,{method:'POST',body:wrong})).status,400);

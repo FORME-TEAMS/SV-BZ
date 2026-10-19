@@ -24,6 +24,7 @@ function install(app) {
   });
   app.get('/api/operation-statistics/imports',(_req,res)=>res.json({items:[...jobs.values()]}));
   app.get('/api/operation-statistics/imports/by-request/:key',(req,res)=>res.json(requests.get(req.params.key)));
+  app.get('/api/operation-statistics/imports/readiness',(_req,res)=>res.json({ready:true}));
   app.get('/api/operation-statistics/imports/:id',(req,res)=>res.json(jobs.get(req.params.id)));
   return{source:csv(values)};
 }

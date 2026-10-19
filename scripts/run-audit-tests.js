@@ -4,6 +4,7 @@ const files = [
   "tests/performanceAudit.test.js",
   "tests/reportFormStatistics.test.js",
   "tests/operationStatistics.test.js",
+  "tests/operationUploadRecovery.test.js",
   "tests/improvementsPhase3.test.js",
   "tests/franchiseMapPages.test.js",
   "tests/franchisees.test.js",
