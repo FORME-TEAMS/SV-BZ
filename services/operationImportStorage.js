@@ -1,6 +1,9 @@
 const fs = require('fs/promises');
 const path = require('path');
 const crypto = require('crypto');
+const { logStructured } = require('./observability');
+const UNSUPPORTED_DIRECTORY_SYNC = new Set(['EPERM','EINVAL','ENOTSUP','EOPNOTSUPP','ENOSYS']);
+let warnedDirectorySync = false;
 
 const directory = () => path.resolve(process.env.OPERATION_IMPORT_DIR || path.join(process.cwd(), 'data/.operation-imports'));
 async function step(stage, action) {
@@ -17,9 +20,21 @@ async function syncFile(file) {
   });
 }
 async function syncDirectory() {
-  await step('sync_directory', async () => {
+  return step('sync_directory', async () => {
     const handle = await fs.open(directory(), 'r');
-    try { await handle.sync(); } finally { await handle.close(); }
+    try {
+      try { await handle.sync(); return true; }
+      catch (error) {
+        // Some hosted filesystems forbid fsync on directories, even though file
+        // writes/fsync work. Never relax file sync or directory open failures.
+        if (!UNSUPPORTED_DIRECTORY_SYNC.has(error.code)) throw error;
+        if (!warnedDirectorySync) {
+          warnedDirectorySync = true;
+          logStructured('warn', 'operation_directory_sync_unavailable', { code: error.code, path: directory(), syscall: 'fsync' });
+        }
+        return false;
+      }
+    } finally { await handle.close(); }
   });
 }
 async function probe() {

@@ -31,3 +31,27 @@ test('directory sync denial is reported separately from creating or writing a fi
     assert.deepEqual(await fs.readdir(root),[]);
   }finally{fs.open=open;if(previous===undefined)delete process.env.OPERATION_IMPORT_DIR;else process.env.OPERATION_IMPORT_DIR=previous;await fs.rm(root,{recursive:true,force:true});}
 });
+
+test('unsupported directory fsync permits probes but file sync and actual storage errors stay mandatory',async()=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'operation-fsync-')),previous=process.env.OPERATION_IMPORT_DIR,open=fs.open;
+  process.env.OPERATION_IMPORT_DIR=root;
+  let code='EPERM',target=root,closed=0;
+  fs.open=async(file,...args)=>{
+    const handle=await open(file,...args);
+    if(file===target){handle.sync=async()=>{throw Object.assign(new Error('filesystem restriction'),{code,syscall:'fsync'});};const close=handle.close.bind(handle);handle.close=async()=>{closed++;await close();};}
+    return handle;
+  };
+  try{
+    for(const unsupported of ['EPERM','EINVAL','ENOTSUP','EOPNOTSUPP','ENOSYS']){
+      code=unsupported;await storage.probe();assert.equal(await storage.syncDirectory(),false);assert.deepEqual(await fs.readdir(root),[]);
+    }
+    assert.equal(closed,10);
+    for(const fatal of ['EIO','ENOSPC','EDQUOT','EACCES','EROFS']){
+      code=fatal;await assert.rejects(storage.probe(),error=>error.code===fatal&&error.storageStage==='sync_directory');assert.deepEqual(await fs.readdir(root),[]);
+    }
+    const file=path.join(root,'source.csv');await fs.writeFile(file,'task_id\ntask');target=file;code='EPERM';
+    await assert.rejects(storage.syncFile(file),error=>error.code==='EPERM'&&error.storageStage==='sync_file');
+    target=root;fs.open=async(file,...args)=>{if(file.endsWith('.probe'))throw Object.assign(new Error('write forbidden'),{code:'EPERM'});return open(file,...args);};
+    await assert.rejects(storage.probe(),error=>error.code==='EPERM'&&error.storageStage==='write_file');
+  }finally{fs.open=open;if(previous===undefined)delete process.env.OPERATION_IMPORT_DIR;else process.env.OPERATION_IMPORT_DIR=previous;await fs.rm(root,{recursive:true,force:true});}
+});
