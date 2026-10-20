@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru">
-<head><meta name="site-release" content="2b776796bbef7216"><script defer src="/site-update.js?v=ff44df1ab5fe"></script>
+<head><meta name="site-release" content="0b38d1b74f888d5a"><script defer src="/site-update.js?v=ff44df1ab5fe"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Обновления проекта</title>
@@ -61,6 +61,10 @@
           <!-- Новые изменения добавляются отдельным блоком дня выше предыдущих. -->
           <article class="updates-day" id="day-2026-10-20" aria-labelledby="title-2026-10-20">
             <h2 id="title-2026-10-20"><time datetime="2026-10-20">20 октября 2026</time></h2>
+            <section class="updates-group"><h3>Города в статистике операций</h3><ul>
+              <li>Города в фильтре и сводке определяются по region_code из импорта. Для одного кода выводится одна запись с русским названием; новые коды появляются из загруженных данных.</li>
+              <li>Список включает все доступные города вне зависимости от выбранного периода. Изменение работает с уже сохранённой историей без повторного импорта.</li>
+            </ul></section>
             <section class="updates-group"><h3>Импорт операций: расход памяти</h3><ul>
               <li>CSV операций и общий vending читаются по частям, без загрузки всех строк в память. Из vending сохраняются соответствия только для аппаратов загруженного файла.</li>
               <li>Полные записи временно хранятся на диске; в памяти остаётся компактный индекс для выбора самой свежей версии задачи. Сохранены проверка всего файла и атомарное обновление базы.</li>

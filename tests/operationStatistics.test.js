@@ -94,3 +94,12 @@ test('real HTTP upload is admin-only, durable job acceptance keeps the source, d
   }finally{fs.promises.open=open;}
   imports.database=async()=>{throw Object.assign(new Error('DB offline'),{status:503});};assert.equal((await fetch(base,{method:'POST',body:body()})).status,503);
 });
+
+test('operation city filter uses export region_code and consistent Russian labels, independent of public form cities',()=>{
+  const {regionCode,regionName,cityRows}=require('../services/operationRegions');
+  assert.equal(regionCode(' SoChI '),'sochi');assert.equal(regionName('moscow','Москва и Московская область'),'Москва');assert.equal(regionName('spb','spb'),'Санкт-Петербург');
+  assert.equal(regionName('new_region','Новый город'),'Новый город');assert.equal(regionName('unlisted',''),'unlisted');
+  const values=cityRows([{value:'sochi',name:'sochi'},{value:'new_region',name:'Новый город'},{value:'moscow',name:'Москва и Московская область'}]);assert.deepEqual(values.map(row=>row.name),['Москва','Новый город','Сочи']);
+  const filters=filtersFor({city:' SoChI '},{role:'admin'}),where=queryWhere(filters);assert.equal(filters.city,'sochi');assert.match(where.sql,/LOWER\(TRIM\(region_code\)\)/);assert.equal(where.params.at(-1),'sochi');
+  const item=normalizeItem({region_code:'moscow',region_name:'Москва и Московская область'});assert.equal(item.region_name,'Москва и Московская область');assert.equal(item.region_display_name,'Москва');
+});

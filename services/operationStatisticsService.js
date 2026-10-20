@@ -1,4 +1,5 @@
 const { database } = require('./operationImportService');
+const { regionCode, regionName, REGION_VALUE, REGION_NAME, cityRows } = require('./operationRegions');
 const { statisticsRange } = require('./reportFormStatistics');
 const { cityScopeForQuery } = require('./authService');
 const COLUMNS = { created: 'utc_created_dttm', completed: 'completed_at', status: 'last_status_dttm' };
@@ -7,7 +8,7 @@ function filtersFor(query = {}, user) {
   const range = statisticsRange(String(query.from || ''), String(query.to || ''));
   const dateBasis = String(query.dateBasis || 'status');
   if (!Object.prototype.hasOwnProperty.call(COLUMNS,dateBasis)) throw Object.assign(new Error('Неизвестная дата статистики'), { status: 400 });
-  const filters = { ...range, dateBasis, city: String(query.city || '').trim(), fio: String(query.fio || '').trim(), taskType: String(query.taskType || '').trim(), status: String(query.status || '').trim(), priority: String(query.priority || '').trim() };
+  const filters = { ...range, dateBasis, city: regionCode(query.city), fio: String(query.fio || '').trim(), taskType: String(query.taskType || '').trim(), status: String(query.status || '').trim(), priority: String(query.priority || '').trim() };
   if (Object.values(filters).some(value => typeof value === 'string' && value.length > 255)) throw Object.assign(new Error('Слишком длинный фильтр'), { status: 400 });
   if (filters.status && !['completed','aborted','other'].includes(filters.status)) throw Object.assign(new Error('Неизвестный статус'), { status: 400 });
   const page = Math.floor(Number(query.page) || 1), pageSize = Math.floor(Number(query.pageSize) || 50);
@@ -19,7 +20,7 @@ function queryWhere(filters) {
   const { where, params } = scopeWhere(filters.scope);
   const column = COLUMNS[filters.dateBasis];
   where.push(`${column} >= ?`, `${column} < ?`); params.push(utcBoundary(filters.from), utcBoundary(filters.to, true));
-  for (const [property, field] of [['city','region_key'],['taskType','task_type'],['status','status_kind'],['priority','priority']]) if (filters[property]) { where.push(`${field} = ?`); params.push(filters[property]); }
+  for (const [property, field] of [['city',REGION_VALUE],['taskType','task_type'],['status','status_kind'],['priority','priority']]) if (filters[property]) { where.push(`${field} = ?`); params.push(filters[property]); }
   if (filters.fio) { where.push("full_name LIKE ? ESCAPE '='"); params.push('%' + filters.fio.replace(/[=%_]/g, char => '=' + char) + '%'); }
   return { sql: 'WHERE ' + where.join(' AND '), params, column };
 }
@@ -31,14 +32,15 @@ const ISO_COLUMNS = ['last_status_dttm','utc_assigned_dttm','utc_created_dttm','
 function normalizeItem(row) {
   for (const column of ISO_COLUMNS) if (row[column]) row[column] = row[column] instanceof Date ? row[column].toISOString() : /Z$/.test(row[column]) ? row[column] : String(row[column]).replace(' ', 'T') + 'Z';
   for (const column of ['processed_fact','to_process_plan']) if (row[column] !== null) row[column] = Number(row[column]);
+  row.region_display_name = regionName(row.region_code, row.region_name);
   return row;
 }
 async function options(user) {
   const pool = await database(), { where, params } = scopeWhere(cityScopeForQuery(user)), clause = where.length ? 'WHERE ' + where.join(' AND ') : '';
-  const [cities] = await pool.query(`SELECT region_key AS value, MAX(region_name) AS name, COUNT(*) AS total FROM operation_tasks ${clause} GROUP BY region_key ORDER BY name LIMIT 1000`, params);
+  const [cities] = await pool.query(`SELECT ${REGION_VALUE} AS value, ${REGION_NAME} AS name, COUNT(*) AS total FROM operation_tasks ${clause} GROUP BY value ORDER BY name`, params);
   const [types] = await pool.query(`SELECT DISTINCT task_type AS value FROM operation_tasks ${clause} ORDER BY task_type LIMIT 1000`, params);
   const [priorities] = await pool.query(`SELECT DISTINCT priority AS value FROM operation_tasks ${clause} ORDER BY priority LIMIT 100`, params);
-  return { cities, types, priorities };
+  return { cities: cityRows(cities), types, priorities };
 }
 async function statistics(query, user) {
   const filters = filtersFor(query, user), { sql, params, column } = queryWhere(filters), pool = await database(), connection = await pool.getConnection();
@@ -49,7 +51,7 @@ async function statistics(query, user) {
       SUM(franchisee_id IS NULL) AS unmatched FROM operation_tasks ${sql}`, params);
     const [byType] = await connection.query(`SELECT task_type AS name, ${COUNTS} FROM operation_tasks ${sql} GROUP BY task_type ORDER BY total DESC, name`, params);
     const [dailyRows] = await connection.query(`SELECT DATE_FORMAT(DATE_ADD(${column}, INTERVAL 3 HOUR),'%Y-%m-%d') AS day, task_type AS name, ${COUNTS} FROM operation_tasks ${sql} GROUP BY day, task_type ORDER BY day`, params);
-    const [byCity] = await connection.query(`SELECT region_key AS value, MAX(region_name) AS name, ${COUNTS} FROM operation_tasks ${sql} GROUP BY region_key ORDER BY total DESC, name`, params);
+    const [byCity] = await connection.query(`SELECT ${REGION_VALUE} AS value, ${REGION_NAME} AS name, ${COUNTS} FROM operation_tasks ${sql} GROUP BY value ORDER BY total DESC, name`, params);
     const [byEmployee] = await connection.query(`SELECT contractor_id AS contractorId, full_name AS name, ${COUNTS}, AVG(CASE WHEN completed_at >= utc_created_dttm THEN TIMESTAMPDIFF(SECOND, utc_created_dttm, completed_at)/3600 END) AS averageHours
       FROM operation_tasks ${sql} GROUP BY contractor_id, full_name ORDER BY total DESC, name LIMIT 1000`, params);
     const [items] = await connection.query(`SELECT ${[...require('./operationImportFormat').FIELDS, 'completed_at'].map(field => ISO_COLUMNS.includes(field) ? `DATE_FORMAT(${field},'%Y-%m-%dT%H:%i:%s.%fZ') AS ${field}` : field).join(',')}, status_kind, franchisee_id
@@ -62,7 +64,7 @@ async function statistics(query, user) {
       const date = new Date((filters.start + index) * 86400000).toISOString().slice(0,10), values = byDay.get(date);
       return { date, counts: types.map(type => values?.get(type.name)?.total || 0), completed: [...(values?.values() || [])].reduce((sum,row) => sum + row.completed,0), aborted: [...(values?.values() || [])].reduce((sum,row) => sum + row.aborted,0) };
     });
-    return { filters: { ...filters, scope: undefined, start: undefined, end: undefined }, summary: numericRows([summary])[0], byType: types, days, byCity: numericRows(byCity), byEmployee: numericRows(byEmployee), employeeLimit: 1000, items: items.map(normalizeItem), lastImport: importInfo || null, timeZone: 'Europe/Moscow' };
+    return { filters: { ...filters, scope: undefined, start: undefined, end: undefined }, summary: numericRows([summary])[0], byType: types, days, byCity: cityRows(numericRows(byCity)).sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name,'ru')), byEmployee: numericRows(byEmployee), employeeLimit: 1000, items: items.map(normalizeItem), lastImport: importInfo || null, timeZone: 'Europe/Moscow' };
   } catch (error) { await connection.rollback().catch(() => {}); throw error; }
   finally { connection.release(); }
 }

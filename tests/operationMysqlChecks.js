@@ -79,6 +79,23 @@ module.exports = async function operationMysqlChecks(pool) {
       assert.equal((await imports.jobs(takeover.result.job.id)).state,'processing');assert.ok(await fs.stat(oldInput.file));await assert.rejects(fs.stat(oldInput.output),{code:'ENOENT'});
     }finally{releaseNew();await newRun;}
     assert.equal((await imports.jobs(takeover.result.job.id)).state,'done');
+    // All imported codes are options, regardless of period or the derived legacy key.
+    const cityPrefix=prefix+'-regions';
+    await run(csv([
+      row({task_id:cityPrefix+'-1',full_name:cityPrefix,region_code:' SoChI ',region_name:'',station_id:'unmatched'}),
+      row({task_id:cityPrefix+'-2',full_name:cityPrefix,region_code:'sochi',region_name:'Сочи'}),
+      row({task_id:cityPrefix+'-3',full_name:cityPrefix,region_code:'new_region',region_name:'Новый город'}),
+      row({task_id:cityPrefix+'-4',full_name:cityPrefix,region_code:'',region_name:'Без кода'}),
+      row({task_id:cityPrefix+'-5',full_name:cityPrefix,region_code:'sochi',region_name:'sochi'})
+    ]));
+    await pool.query('UPDATE operation_tasks SET region_key=? WHERE task_id=?',['wrong-legacy-key',cityPrefix+'-2']);
+    const cities=(await stats.options(owner)).cities;
+    assert.equal(cities.find(city=>city.value==='moscow').name,'Москва');assert.equal(cities.filter(city=>city.value==='sochi').length,1);assert.equal(Number(cities.find(city=>city.value==='sochi').total),3);assert.equal(cities.find(city=>city.value==='sochi').name,'Сочи');
+    assert.equal(cities.find(city=>city.value==='new_region').name,'Новый город');
+    const scopedCities=(await stats.options({role:'manager',cityScope:[S]})).cities;assert.ok(!scopedCities.some(city=>city.value==='new_region'));
+    result=await stats.statistics({...query,fio:cityPrefix,city:' SoChI '},owner);assert.equal(result.summary.total,3);assert.equal(result.byCity.length,1);assert.equal(result.byCity[0].name,'Сочи');
+    assert.equal((await stats.statistics({...query,fio:cityPrefix,city:'sochi'},{role:'manager',cityScope:[M]})).summary.total,2);
+    assert.equal((await stats.statistics({...query,fio:cityPrefix,city:'без кода'},owner)).summary.total,1);
     console.log('Real MySQL operations: atomic import, deduplication, microseconds, status updates, stale protection, scoped statistics, rollback, restart and lost commit acknowledgement passed');
   }finally{process.chdir(previous);await fs.rm(root,{recursive:true,force:true});}
 };
