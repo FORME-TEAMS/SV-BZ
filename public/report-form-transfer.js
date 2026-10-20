@@ -39,7 +39,7 @@
   }
   function failed(result) { return { ok: false, status: result.status || 0, data: Object.assign({ code: 'UPLOAD_PAUSED', error: 'Загрузка фото приостановлена. Продолжим с сохранённого места после восстановления соединения.' }, result.data || {}) }; }
   function needsMultipart(result) {
-    return !result.ok && ([404, 405, 501].indexOf(result.status) !== -1 || (result.data && result.data.fallbackAllowed === true) || (result.status === 503 && result.data && result.data.error === 'Не удалось обработать фото. Повторите позже.'));
+    return !result.ok && ([404, 405, 501].indexOf(result.status) !== -1 || (result.data && result.data.fallbackAllowed === true) || (result.status === 503 && result.data && ['Не удалось обработать фото. Повторите позже.','Очередь загрузок заполнена. Повторите позже.'].indexOf(result.data.error) !== -1));
   }
   api.uploadResumable = async function (url, options) {
     var body = options.body;
@@ -50,9 +50,16 @@
     if (parts.some(function (part) { return typeof part.file.slice !== 'function'; })) return api.upload(url, options);
     var saved = await transfers(fields.requestKey), refs = [], expired = {}, completed = 0, total = parts.reduce(function (sum, part) { return sum + part.file.size; }, 0);
     async function multipart() {
-      saved.multipart = true; saved.files = {}; await api.saveTransfers(saved);
+      var cleanup = Array.isArray(saved.cleanupRefs) ? saved.cleanupRefs.filter(function(ref){return ref&&typeof ref.token==='string'&&/^[a-f0-9]{48}$/.test(ref.token);}) : [];
+      Object.keys(saved.files).forEach(function (id) { var token=saved.files[id]&&saved.files[id].token; if (/^[a-f0-9]{48}$/.test(token||'')&&!cleanup.some(function(ref){return ref.token===token;})) cleanup.push({token:token}); });
+      saved.cleanupRefs=cleanup.slice(0,8);saved.multipart = true; saved.files = {}; await api.saveTransfers(saved);
       if (options.onFallback) options.onFallback();
-      return api.upload(url, options);
+      var result=await api.upload(url, options);
+      if(result.ok&&result.data&&result.data.success&&saved.cleanupRefs.length){
+        void api.requestJson('/api/public/report-form/uploads/discard',{method:'POST',body:{requestKey:fields.requestKey,uploadedPhotos:saved.cleanupRefs},timeout:5000}).catch(function(){});
+        saved.cleanupRefs=[];
+      }
+      return result;
     }
     if (saved.multipart) return multipart();
     files: for (var index = 0; index < parts.length; index++) {

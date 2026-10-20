@@ -572,6 +572,11 @@ const staged = fn => async (req, res) => {
   catch (error) { const result = require('../services/reportUploadError').reportUploadError(error, req, req.route?.path || 'stage'); res.set('Cache-Control', 'no-store').status(result.status).json(result.data); }
 };
 router.post('/public/report-form/uploads', clientLimit('upload-create', { perClient: 160, perIp: 4000 }), staged(req => stagedUploads.create(req.body || {})));
+router.post('/public/report-form/uploads/discard', clientLimit('upload-discard', { perClient: 160, perIp: 4000 }), staged(async req => {
+  const key=requestKey(req.body?.requestKey), refs=req.body?.uploadedPhotos;
+  if(!key||!Array.isArray(refs)||refs.length>8||refs.some(ref=>!ref||!/^[a-f0-9]{48}$/.test(ref.token||'')))throw Object.assign(new Error('Некорректные загрузки фото'),{status:400});
+  await stagedUploads.discard(refs,key);return{success:true};
+}));
 router.get('/public/report-form/uploads/:token', clientLimit('upload-status', { perClient: 1200, perIp: 20000 }), staged(req => stagedUploads.status(req.params.token)));
 router.post('/public/report-form/uploads/:token/chunk', clientLimit('upload-chunk', { perClient: 5000, perIp: 60000 }), express.raw({ type: 'application/octet-stream', limit: 256 * 1024 }), staged(req => stagedUploads.append(req.params.token, Number(req.query.offset), req.body)));
 router.post('/public/report-form/submit', publicSubmitRateLimit, async (req,res,next)=>{

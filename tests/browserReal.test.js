@@ -20,7 +20,7 @@ const codeRoot = path.resolve(__dirname, '..');
     const engine = req.headers['x-ci-lost-reply'];
     if (engine && req.method === 'POST' && req.path === '/api/public/report-form/uploads') {
       stagingCounts.set(engine, (stagingCounts.get(engine) || 0) + 1);
-      return res.status(503).json({ error: 'Не удалось обработать фото. Повторите позже.' });
+      return res.status(503).json(engine==='firefox'?{error:'Очередь загрузок заполнена. Повторите позже.'}:engine==='webkit'?{error:'Временная очередь фото заполнена.',code:'UPLOAD_CAPACITY_FULL',fallbackAllowed:true,retryable:false}:{error:'Не удалось обработать фото. Повторите позже.'});
     }
     if (engine && req.path === '/api/public/report-form/submit') {
       submissionCounts.set(engine, (submissionCounts.get(engine) || 0) + 1);

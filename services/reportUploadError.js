@@ -4,7 +4,10 @@ function reportUploadError(error, req = {}, operation = 'stage') {
   const systemCode = error.code || error.name || 'UNKNOWN';
   let status = error.status || 503, code = 'UPLOAD_PAUSED', retryable = true, fallbackAllowed = false;
   let message = error.status ? error.message : 'Временная загрузка фото недоступна. Попробуем другой способ отправки.';
-  if (['ENOSPC', 'EDQUOT'].includes(systemCode)) {
+  if (systemCode === 'UPLOAD_CAPACITY_FULL') {
+    status = 503; code = 'UPLOAD_CAPACITY_FULL'; retryable = false; fallbackAllowed = true;
+    message = 'Временная очередь фото заполнена. Переключаемся на отправку целиком.';
+  } else if (['ENOSPC', 'EDQUOT'].includes(systemCode)) {
     status = 507; code = 'UPLOAD_STORAGE_FULL'; retryable = false; fallbackAllowed = true;
     message = 'На сервере недостаточно места для фото. Если резервная отправка не поможет, сообщите администратору код ошибки.';
   } else if (!error.status || ['EACCES', 'EPERM', 'EROFS', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP', 'EBADF', 'EINVAL'].includes(systemCode)) {

@@ -77,6 +77,12 @@ test('real API accepts chunked survey photos, completes one report and acknowled
   const rows = JSON.parse(await fs.readFile('data/report_form_submissions.json', 'utf8')); assert.equal(rows.length, 1);
   assert.equal(rows[0].photos.length, 1); assert.ok(rows[0].formListsSnapshot.placementSurvey.photos.entrance);
   const invalid = await request('uploads/' + refs[0].token + '/chunk?offset=0', Buffer.alloc(CHUNK_BYTES + 1), true); assert.equal(invalid.status, 413);
+  const cleanupPhoto=await request('uploads',{requestKey,name:'cleanup.jpg',size:1});
+  const cleanupRefs=[{token:cleanupPhoto.data.token}];
+  assert.equal((await request('uploads/discard',{requestKey:crypto.randomUUID(),uploadedPhotos:cleanupRefs})).status,200);
+  assert.equal((await fetch(base+'/api/public/report-form/uploads/'+cleanupPhoto.data.token)).status,200,'another request key cannot delete the session');
+  assert.equal((await request('uploads/discard',{requestKey,uploadedPhotos:cleanupRefs})).status,200);
+  assert.equal((await fetch(base+'/api/public/report-form/uploads/'+cleanupPhoto.data.token)).status,410);
   const originalProbe = fs.statfs;
   fs.statfs = async () => { throw Object.assign(new Error('private filesystem path'), { code: 'EACCES' }); };
   try {
@@ -237,4 +243,40 @@ test('typed storage failures allow fallback, while ordinary network errors retai
       upload: async () => { uploads++; return { ok: true, data: { success: true } }; } };
     transferBrowser(api, class {}); const result = await api.uploadResumable('/submit', { body: form }); assert.equal(uploads, unavailable ? 1 : 0); assert.equal(result.ok, unavailable);
   }
+});
+
+test('damaged or missing staging files do not permanently consume reservations; live photos remain intact',async t=>{
+  const root=await temporary(t),store=createUploadStore({root,maxReservedBytes:8});
+  const live=await store.create({requestKey:key,name:'live.jpg',size:6});
+  for(const [index,content] of ['{bad','null',JSON.stringify({size:'bad',expiresAt:Date.now()+TTL_MS}),JSON.stringify({requestKey:key,name:'lost.jpg',ext:'.jpg',size:50*1024*1024,expiresAt:Date.now()+TTL_MS})].entries()){
+    const token=String(index+1).repeat(48);await fs.writeFile(path.join(root,token+'.json'),content);if(index<3)await fs.writeFile(path.join(root,token+'.part'),'broken');
+  }
+  await store.create({requestKey:key,name:'next.jpg',size:2});assert.equal((await store.status(live.token)).size,6);
+  const names=await fs.readdir(root);assert.equal(names.filter(name=>name.endsWith('.json')).length,2);
+  await assert.rejects(store.create({requestKey:key,name:'full.jpg',size:1}),error=>{
+    assert.equal(error.code,'UPLOAD_CAPACITY_FULL');const result=require('../services/reportUploadError').reportUploadError(error);assert.equal(result.data.fallbackAllowed,true);assert.equal(result.data.retryable,false);return true;
+  });
+});
+test('scheduled cleanup removes damaged metadata without deleting live resumable photos',async t=>{
+  const root=await temporary(t),store=createUploadStore({root});const live=await store.create({requestKey:key,name:'live.jpg',size:6});
+  const token='c'.repeat(48);await fs.writeFile(path.join(root,token+'.json'),'{broken');await fs.writeFile(path.join(root,token+'.part'),'orphan');
+  await store.clean();assert.equal((await store.status(live.token)).size,6);await assert.rejects(fs.stat(path.join(root,token+'.part')),{code:'ENOENT'});
+});
+test('full staging queue switches to multipart with all photos and releases only owned refs after confirmed success',async()=>{
+  for(const legacy of [true,false])for(const success of [true,false]){
+    const form=new FormData();form.append('requestKey',key);form.append('photos',new File(['photo'],'photo.jpg'));form.append('surveyEntrancePhoto',new File(['entrance'],'entrance.jpg'));form.append('surveyStationPhoto',new File(['station'],'station.jpg'));
+    const token='d'.repeat(48);let saved,uploads=0,discarded=0;
+    const capacity={ok:false,status:503,data:legacy?{error:'Очередь загрузок заполнена. Повторите позже.'}:{code:'UPLOAD_CAPACITY_FULL',fallbackAllowed:true}};
+    const api={photoId:()=> 'stable',ensureAttempt(){},deleteDraft(){},loadTransfers:async()=>({ok:true,value:{requestKey:key,files:{'photos:0:stable':{token,blob:form.get('photos')}}}}),saveTransfers:async value=>{saved=value;},
+      requestJson:async(url,options)=>{if(url.endsWith('/discard')){discarded++;assert.equal(options.body.requestKey,key);assert.equal(options.body.uploadedPhotos[0].token,token);return{ok:true};}return capacity;},
+      upload:async(_url,options)=>{uploads++;assert.equal(options.body,form);assert.equal(form.getAll('photos').length,1);assert.ok(form.get('surveyEntrancePhoto'));assert.ok(form.get('surveyStationPhoto'));return{ok:success,data:{success}};}};
+    transferBrowser(api,class{constructor(){throw Error('chunks must not start when capacity is full');}});
+    const result=await api.uploadResumable('/submit',{body:form});assert.equal(result.ok,success);assert.equal(uploads,1);assert.equal(saved.multipart,true);assert.equal(discarded,success?1:0);assert.equal(saved.cleanupRefs.length,success?0:1);
+  }
+});
+
+test('photo status sync uses a writable descriptor on hosted filesystems',async t=>{
+  const root=await temporary(t),store=createUploadStore({root}),created=await store.create({requestKey:key,name:'test.jpg',size:4}),open=fs.open;
+  fs.open=async(file,mode,...args)=>{const handle=await open(file,mode,...args);if(mode==='r')handle.sync=async()=>{throw Object.assign(Error('read-only fsync denied'),{code:'EPERM'});};return handle;};
+  try{assert.equal((await store.status(created.token)).offset,0);await store.append(created.token,0,Buffer.from('test'));assert.equal((await store.status(created.token)).offset,4);assert.equal(await fs.readFile(path.join(root,created.token+'.part'),'utf8'),'test');}finally{fs.open=open;}
 });

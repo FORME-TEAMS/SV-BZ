@@ -31,6 +31,7 @@ function createUploadStore({ root, maxReservedBytes = 2 * 1024 ** 3, now = Date.
       if (await fs.readFile(path.join(lock, 'owner'), 'utf8').catch(() => '') === owner) await fs.rm(lock, { recursive: true, force: true });
     }
   }
+  function validMeta(meta) { return meta && KEY.test(meta.requestKey || '') && Number.isSafeInteger(meta.size) && meta.size >= 1 && meta.size <= MAX_FILE_BYTES && Number.isFinite(meta.expiresAt) && EXTENSIONS.has(meta.ext); }
   async function metadata(token) {
     valid(token);
     let meta; try { meta = JSON.parse(await fs.readFile(file(token, '.json'), 'utf8')); }
@@ -38,18 +39,18 @@ function createUploadStore({ root, maxReservedBytes = 2 * 1024 ** 3, now = Date.
       if (error instanceof SyntaxError) { await remove(token).catch(() => {}); throw fail(410, 'Сохранённая загрузка повреждена. Фото будет загружено заново.'); }
       if (error.code === 'ENOENT') throw fail(410, 'Срок хранения загрузки истёк'); throw error;
     }
-    if (!meta || !KEY.test(meta.requestKey || '') || !Number.isSafeInteger(meta.size) || meta.size < 1 || meta.size > MAX_FILE_BYTES || !Number.isFinite(meta.expiresAt) || !EXTENSIONS.has(meta.ext)) {
+    if (!validMeta(meta)) {
       await remove(token).catch(() => {}); throw fail(410, 'Сохранённая загрузка повреждена. Фото будет загружено заново.');
     }
     if (meta.expiresAt <= now()) throw fail(410, 'Срок хранения загрузки истёк');
     return meta;
   }
   async function remove(token) { valid(token); await Promise.all(['.json', '.part'].map(ext => fs.rm(file(token, ext), { force: true }))); }
-  async function clean() {
+  async function clean() { return locked('quota', async () => {
     const names = await fs.readdir(root).catch(() => []);
     for (const name of names.filter(name => TOKEN.test(name.replace(/\.json$/, '')) && name.endsWith('.json'))) {
       const token = name.slice(0, -5);
-      try { await locked(token, async () => { const meta = JSON.parse(await fs.readFile(file(token, '.json'), 'utf8')); if (meta.expiresAt <= now()) await remove(token); }); }
+      try { await locked(token, async () => { let meta; try { meta = JSON.parse(await fs.readFile(file(token, '.json'), 'utf8')); } catch (error) { if (!(error instanceof SyntaxError)) throw error; } if (!validMeta(meta) || meta.expiresAt <= now()) await remove(token); }); }
       catch (error) { if (![409, 410].includes(error.status) && error.code !== 'ENOENT') console.error('Upload cleanup:', error.message); }
     }
     for (const name of names.filter(name => name.endsWith('.part') && TOKEN.test(name.slice(0, -5)))) {
@@ -57,7 +58,7 @@ function createUploadStore({ root, maxReservedBytes = 2 * 1024 ** 3, now = Date.
       const info = await fs.stat(file(token, '.part')).catch(() => null);
       if (info && now() - info.mtimeMs > TTL_MS && !names.includes(token + '.json')) await locked(token, () => remove(token)).catch(() => {});
     }
-  }
+  }); }
   async function create(input) {
     const name = path.basename(String(input.name || '')).slice(0, 180), ext = path.extname(name).toLowerCase();
     const size = Number(input.size), type = String(input.type || '').slice(0, 80), key = String(input.requestKey || '').toLowerCase();
@@ -73,14 +74,15 @@ function createUploadStore({ root, maxReservedBytes = 2 * 1024 ** 3, now = Date.
         catch (error) {
           if (error.code === 'ENOENT') continue;
           if (!(error instanceof SyntaxError)) throw error;
-          // A damaged reservation must not block every other device or bypass quota.
-          active++; reserved += MAX_FILE_BYTES; continue;
+          await locked(token, () => remove(token)); continue;
         }
-        if (!value) continue;
+        if (!validMeta(value)) { await locked(token, () => remove(token)); continue; }
+        const part = await fs.stat(file(token, '.part')).catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
+        if (!part || part.size > value.size) { await locked(token, () => remove(token)); continue; }
         if (value.expiresAt > now()) { reserved += value.size; active++; }
         else await locked(token, () => remove(token)).catch(error => { if (error.status !== 409) throw error; });
       }
-      if (active >= 2048 || reserved + size > maxReservedBytes) throw fail(503, 'Очередь загрузок заполнена. Повторите позже.');
+      if (active >= 2048 || reserved + size > maxReservedBytes) throw Object.assign(fail(503, 'Временная очередь фото заполнена. Переключаемся на отправку целиком.'), { code:'UPLOAD_CAPACITY_FULL' });
       let space = null;
       if (typeof fs.statfs === 'function') {
         try { space = await fs.statfs(root); }
@@ -108,7 +110,7 @@ function createUploadStore({ root, maxReservedBytes = 2 * 1024 ** 3, now = Date.
   async function status(token) { valid(token); return locked(token, async () => {
     const meta = await metadata(token);
     return existingPart(token, async () => {
-      const handle = await fs.open(file(token, '.part'), 'r');
+      const handle = await fs.open(file(token, '.part'), 'r+');
       try { await handle.sync(); const stat = await handle.stat(); return { token, offset: stat.size, size: meta.size, expiresAt: meta.expiresAt, chunkBytes: CHUNK_BYTES }; }
       finally { await handle.close(); }
     });
