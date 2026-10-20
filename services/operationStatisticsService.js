@@ -4,11 +4,17 @@ const { statisticsRange } = require('./reportFormStatistics');
 const { cityScopeForQuery } = require('./authService');
 const COLUMNS = { created: 'utc_created_dttm', completed: 'completed_at', status: 'last_status_dttm' };
 function utcBoundary(date, next = false) { return new Date(Date.parse(date + 'T00:00:00+03:00') + (next ? 86400000 : 0)).toISOString().slice(0,19).replace('T',' '); }
+function taskTypeValues(value) {
+  const values = value === undefined ? [] : Array.isArray(value) ? value : [value];
+  if (values.length > 1000 || values.some(item=>typeof item !== 'string' || item.length > 255)) throw Object.assign(new Error('Некорректный список типов задач'),{status:400});
+  return [...new Set(values.map(item=>item.trim()).filter(Boolean))];
+}
 function filtersFor(query = {}, user) {
   const range = statisticsRange(String(query.from || ''), String(query.to || ''));
   const dateBasis = String(query.dateBasis || 'status');
   if (!Object.prototype.hasOwnProperty.call(COLUMNS,dateBasis)) throw Object.assign(new Error('Неизвестная дата статистики'), { status: 400 });
-  const filters = { ...range, dateBasis, city: regionCode(query.city), fio: String(query.fio || '').trim(), taskType: String(query.taskType || '').trim(), status: String(query.status || '').trim(), priority: String(query.priority || '').trim() };
+  const taskTypes = taskTypeValues(query.taskType);
+  const filters = { taskTypes, ...range, dateBasis, city: regionCode(query.city), fio: String(query.fio || '').trim(), taskType: taskTypes.length === 1 ? taskTypes[0] : '', status: String(query.status || '').trim(), priority: String(query.priority || '').trim() };
   if (Object.values(filters).some(value => typeof value === 'string' && value.length > 255)) throw Object.assign(new Error('Слишком длинный фильтр'), { status: 400 });
   if (filters.status && !['completed','aborted','other'].includes(filters.status)) throw Object.assign(new Error('Неизвестный статус'), { status: 400 });
   const page = Math.floor(Number(query.page) || 1), pageSize = Math.floor(Number(query.pageSize) || 50);
@@ -20,7 +26,8 @@ function queryWhere(filters) {
   const { where, params } = scopeWhere(filters.scope);
   const column = COLUMNS[filters.dateBasis];
   where.push(`${column} >= ?`, `${column} < ?`); params.push(utcBoundary(filters.from), utcBoundary(filters.to, true));
-  for (const [property, field] of [['city',REGION_VALUE],['taskType','task_type'],['status','status_kind'],['priority','priority']]) if (filters[property]) { where.push(`${field} = ?`); params.push(filters[property]); }
+  for (const [property, field] of [['city',REGION_VALUE],['status','status_kind'],['priority','priority']]) if (filters[property]) { where.push(`${field} = ?`); params.push(filters[property]); }
+  if (filters.taskTypes.length) { where.push('task_type IN (?)'); params.push(filters.taskTypes); }
   if (filters.fio) { where.push("full_name LIKE ? ESCAPE '='"); params.push('%' + filters.fio.replace(/[=%_]/g, char => '=' + char) + '%'); }
   return { sql: 'WHERE ' + where.join(' AND '), params, column };
 }

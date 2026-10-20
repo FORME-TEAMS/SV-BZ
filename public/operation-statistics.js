@@ -1,12 +1,22 @@
 (function(global) {
   'use strict';
-  const $ = id => document.getElementById(id), ids = ['from','to','dateBasis','city','fio','taskType','status','priority'];
+  const $ = id => document.getElementById(id), ids = ['from','to','dateBasis','city','fio','status','priority'];
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[char]);
   const num = value => Number(value || 0).toLocaleString('ru-RU',{ maximumFractionDigits: 3 });
   const day = value => value.slice(8,10)+'.'+value.slice(5,7)+'.'+value.slice(0,4);
   const date = value => value ? new Date(value).toLocaleString('ru-RU',{ timeZone:'Europe/Moscow', year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit' }) : '—';
   const color = index => `hsl(${(index*137.508+215)%360},65%,43%)`;
   let generation = 0, controller, page = 1, snapshot, optionsReady = false, optionsPending = false;
+  const selectedTypes = new Set();
+  function typeSummary() { $('taskTypeSummary').textContent=selectedTypes.size ? 'Выбрано типов: '+selectedTypes.size : 'Все типы задач'; }
+  function addTaskType(value) {
+    if(!value||[...$('taskType').querySelectorAll('input')].some(input=>input.value===value))return;
+    const label=document.createElement('label'),input=document.createElement('input'),text=document.createElement('span');
+    label.className='op-type-option';input.type='checkbox';input.value=value;input.checked=selectedTypes.has(value);text.textContent=value;
+    input.addEventListener('change',()=>{if(input.checked)selectedTypes.add(value);else selectedTypes.delete(value);typeSummary();});
+    label.appendChild(input);label.appendChild(text);$('taskType').appendChild(label);
+  }
+  function clearTypes() { selectedTypes.clear();$('taskType').querySelectorAll('input').forEach(input=>input.checked=false);typeSummary(); }
   function preset() {
     if ($('period').value === 'custom') return;
     const end = new Date(Date.now()+10800000).toISOString().slice(0,10);
@@ -48,7 +58,7 @@
       if ([...$(id).options].some(option=>option.value===value)) return;
       const option=document.createElement('option');option.value=value;option.textContent=label;$(id).appendChild(option);
     }
-    data.byCity.forEach(row=>ensureOption('city',row.value,row.name));data.byType.forEach(row=>ensureOption('taskType',row.name,row.name));
+    data.byCity.forEach(row=>ensureOption('city',row.value,row.name));data.byType.forEach(row=>addTaskType(row.name));
     chart(data);
     const headers = ['Тип операции','Всего','Выполнены','Прерваны / отменены','Прочие','Факт','План'];
     const counts = row => [num(row.total),num(row.completed),num(row.aborted),num(row.other),num(row.fact),num(row.plan)];
@@ -73,7 +83,7 @@
     const current = ++generation;
     if (controller) controller.abort(); controller = typeof AbortController==='function'?new AbortController():null;
     const params = useSnapshot&&snapshot?new URLSearchParams(snapshot):new URLSearchParams();
-    if (!useSnapshot || !snapshot) ids.forEach(id=>params.set(id,$(id).value));
+    if (!useSnapshot || !snapshot) { ids.forEach(id=>params.set(id,$(id).value)); selectedTypes.forEach(value=>params.append('taskType',value)); }
     params.set('page',String(page)); params.set('pageSize','50');
     $('operationResults').hidden=true; $('operationResults').setAttribute('aria-busy','true'); $('operationMessage').className=''; $('operationMessage').textContent='Считаем статистику из базы…';
     try {
@@ -89,20 +99,24 @@
     if (optionsReady || optionsPending) return; optionsPending = true;
     const result=await global.ReportFormApi.requestJson('/api/operation-statistics/options');
     optionsPending = false; if(!result.ok)return; optionsReady = true;
-    for(const [id,list,label]of [['city',result.data.cities,'Все доступные города'],['taskType',result.data.types,'Все операции'],['priority',result.data.priorities,'Все приоритеты']]){
+    result.data.types.forEach(row=>addTaskType(row.value));
+    for(const [id,list,label]of [['city',result.data.cities,'Все доступные города'],['priority',result.data.priorities,'Все приоритеты']]){
       const selected=$(id).value;const priorities={high:'Высокий',medium:'Средний',low:'Низкий',negligible:'Незначительный'};
       $(id).innerHTML=`<option value="">${label}</option>`+list.filter(row=>row.value).map(row=>`<option value="${esc(row.value)}">${esc(row.name||(id==='priority'?priorities[row.value]:null)||row.value)}</option>`).join('');$(id).value=selected;
     }
   }
+  $('clearTaskTypes').addEventListener('click',clearTypes);
+  $('selectAllTaskTypes').addEventListener('click',()=>{$('taskType').querySelectorAll('input').forEach(input=>{input.checked=true;selectedTypes.add(input.value);});typeSummary();});
   $('operationFilters').addEventListener('submit',event=>{event.preventDefault();page=1;load();});
   $('period').addEventListener('change',()=>{preset();page=1;load();});
   ['from','to'].forEach(id=>$(id).addEventListener('change',()=>{$('period').value='custom';}));
   $('status').addEventListener('change',()=>{if(['aborted','other'].includes($('status').value)&&$('dateBasis').value==='completed')$('dateBasis').value='status';});
   $('previousOperations').addEventListener('click',()=>{if(page>1){page--;load(true);}});$('nextOperations').addEventListener('click',()=>{page++;load(true);});
-  $('resetOperationFilters').addEventListener('click',()=>{ids.forEach(id=>$(id).value='');$('dateBasis').value='status';$('period').value='30';preset();page=1;load();});
+  $('resetOperationFilters').addEventListener('click',()=>{ids.forEach(id=>$(id).value='');clearTypes();$('dateBasis').value='status';$('period').value='30';preset();page=1;load();});
   global.apiClient.json('/api/me').then(data=>{if(data.user?.role==='admin')$('importLink').hidden=false;}).catch(()=>{});
   preset();
   const initial=new URLSearchParams(global.location.search);
+  initial.getAll('taskType').filter(Boolean).forEach(value=>{selectedTypes.add(value);addTaskType(value);});typeSummary();
   for(const id of ['from','to','dateBasis']) if(initial.has(id)) $(id).value=initial.get(id);
   if(initial.has('from')||initial.has('to'))$('period').value='custom';
   load();

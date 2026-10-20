@@ -103,3 +103,12 @@ test('operation city filter uses export region_code and consistent Russian label
   const filters=filtersFor({city:' SoChI '},{role:'admin'}),where=queryWhere(filters);assert.equal(filters.city,'sochi');assert.match(where.sql,/LOWER\(TRIM\(region_code\)\)/);assert.equal(where.params.at(-1),'sochi');
   const item=normalizeItem({region_code:'moscow',region_name:'Москва и Московская область'});assert.equal(item.region_name,'Москва и Московская область');assert.equal(item.region_display_name,'Москва');
 });
+
+test('multiple task types use a parameterized union, preserve literal commas and accept legacy single selection',()=>{
+  for(const value of ['Выгрузка аппарата',['Выгрузка аппарата','Поиск зарядки','Выгрузка аппарата'],['Тип, с запятой','Тип & спецсимволы']]){
+    const filters=filtersFor({taskType:value},{role:'admin'}),where=queryWhere(filters);
+    assert.match(where.sql,/task_type IN \(\?\)/);assert.deepEqual(where.params.at(-1),[...new Set(Array.isArray(value)?value:[value])]);assert.doesNotMatch(where.sql,/Выгрузка|спецсимволы/);
+  }
+  assert.doesNotMatch(queryWhere(filtersFor({taskType:['',' ']},{role:'admin'})).sql,/task_type IN/);
+  for(const value of [{x:1},['x'.repeat(256)],Array(1001).fill('x')])assert.throws(()=>filtersFor({taskType:value},{role:'admin'}),/список типов/);
+});

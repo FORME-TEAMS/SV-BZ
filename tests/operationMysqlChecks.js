@@ -25,6 +25,10 @@ module.exports = async function operationMysqlChecks(pool) {
     await imports.runNext({pool});let job=await imports.jobs(initial.result.job.id);assert.equal(job.state,'done',job.error||'first import');assert.equal(job.inserted,6);await assert.rejects(fs.stat(initial.file),{code:'ENOENT'});
     const query={from:'2026-10-12',to:'2026-10-12',dateBasis:'status',fio:prefix};
     let result=await stats.statistics(query,owner);assert.equal(result.summary.total,6);assert.equal(result.summary.completed,5);assert.equal(result.summary.aborted,1);assert.equal(result.summary.fact,18);assert.equal(result.days[0].counts.reduce((a,b)=>a+b,0),6);
+    const multiple=await stats.statistics({...query,taskType:['Диагностика аппарата','Поиск зарядки'],pageSize:1},owner);
+    assert.equal(multiple.summary.total,2);assert.equal(multiple.byType.length,2);assert.equal(multiple.items.length,1);assert.equal(multiple.days[0].counts.reduce((a,b)=>a+b,0),2);assert.equal(multiple.filters.taskTypes.length,2);
+    assert.equal((await stats.statistics({...query,taskType:'Диагностика аппарата'},owner)).summary.total,1);
+    assert.equal((await stats.statistics({...query,taskType:['Диагностика аппарата','Поиск зарядки']},{role:'manager',cityScope:[S]})).summary.total,0);
     assert.equal(result.items.find(item=>item.task_id===values[0].task_id).last_status_dttm,'2026-10-11T21:54:53.333073Z');
     assert.equal((await stats.statistics({...query,dateBasis:'completed'},owner)).summary.total,5);
     assert.equal((await stats.statistics({...query,dateBasis:'created',from:'2026-10-10',to:'2026-10-10'},owner)).summary.total,6);
