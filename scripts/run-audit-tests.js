@@ -15,6 +15,7 @@ const files = [
   "tests/polygonMapNoPolygons.test.js",
   "tests/vendingExtendedFields.test.js",
   "tests/vendingUploadCache.test.js",
+  "tests/vendingUploadConfirmation.test.js",
   "tests/reportFormBrowserCompatibility.test.js",
   "tests/reportFormPerformance.test.js",
   "tests/reportFormServerSpeed.test.js",

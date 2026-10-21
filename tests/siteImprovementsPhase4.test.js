@@ -60,12 +60,17 @@ test('public preview/confirm/rollback API uses one canonical file and keeps the 
   assert.equal((await fs.readdir(root)).some(name => name.startsWith('.vending-upload-')), false, 'acknowledgement waits for temporary cleanup');
   assert.match(await fs.readFile(path.join(root, 'vending.csv'), 'utf8'), /\n1,/);
   const send = async (url, body) => { const response = await fetch(base + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return { status: response.status, data: await response.json() }; };
+  const check=()=>fetch(base+'/confirmation/'+preview.preview.token).then(response=>response.json());
+  assert.equal((await check()).applied,false);
   assert.equal((await send('/commit', { token: preview.preview.token })).data.success, true);
+  const confirmed=await check();assert.equal(confirmed.applied,true);assert.equal(confirmed.rows,1);assert.equal(confirmed.checksum,confirmed.current.checksum);
+  assert.equal((await send('/commit', { token: preview.preview.token })).data.alreadyApplied,true,'repeated confirmation is safe after lost acknowledgement');
   assert.match(await fs.readFile(path.join(root, 'vending.csv'), 'utf8'), /\n2,/);
   const history = await (await fetch(base + '/history')).json(); assert.equal(history.items.length, 1);
   assert.equal((await send('/rollback', { token: history.items[0].token, version: 'stale' })).status, 409);
   assert.equal((await send('/rollback', { token: history.items[0].token, version: history.version })).data.success, true);
   assert.match(await fs.readFile(path.join(root, 'vending.csv'), 'utf8'), /\n1,/);
+  const reverted=await check();assert.equal(reverted.applied,false);assert.equal(reverted.previouslyApplied,true);
 });
 
 test('backup verifies and restores data and photos, rejects damage, traversal and existing destinations', async t => {
@@ -125,4 +130,17 @@ test('async salary fallback retains defaults for a damaged legacy file and atomi
   vm.createContext(context); vm.runInContext(fss.readFileSync(path.join(__dirname, '../services/salarySettings.js'), 'utf8'), context);
   assert.equal((await context.module.exports.getSalarySettings()).engineeringRate, 600);
   await context.module.exports.updateSalarySettings({ engineeringRate: 900 }); assert.equal((await context.module.exports.getSalarySettings()).engineeringRate, 900);
+});
+
+test('vending confirmation distinguishes pre-rename sync failure from post-rename cache failure',async t=>{
+  const root=await temporary(t),imports=require('../services/vendingImportService'),prepared=require('../services/vendingsPreparedService'),input=path.join(root,'incoming.csv');
+  await fs.writeFile(path.join(root,'vending.csv'),csv(1));await fs.writeFile(input,csv(2));const preview=await imports.previewFile(root,input);
+  const open=fs.open,adopt=prepared.adoptPreparedUpload;
+  try{
+    fs.open=async(file,mode,...args)=>{const handle=await open(file,mode,...args);if(path.basename(String(file)).startsWith('.vending-replace-'))handle.sync=async()=>{throw Object.assign(Error('sync denied'),{code:'EPERM'});};return handle;};
+    await assert.rejects(imports.commitPreview(root,preview.token),error=>error.code==='EPERM');assert.equal((await imports.confirmation(root,preview.token)).applied,false);assert.equal(await fs.readFile(path.join(root,'vending.csv'),'utf8'),csv(1));
+    fs.open=async(file,mode,...args)=>{const handle=await open(file,mode,...args);if(mode==='r')handle.sync=async()=>{throw Object.assign(Error('read-only sync denied'),{code:'EPERM'});};return handle;};
+    prepared.adoptPreparedUpload=async()=>{throw Error('cache unavailable after rename');};
+    const result=await imports.commitPreview(root,preview.token);assert.equal(result.cachePending,true);assert.equal((await imports.confirmation(root,preview.token)).applied,true);assert.equal(await fs.readFile(path.join(root,'vending.csv'),'utf8'),csv(2));
+  }finally{fs.open=open;prepared.adoptPreparedUpload=adopt;}
 });

@@ -65,9 +65,10 @@ router.get('/history', async (req, res) => {
   try { res.set('Cache-Control', 'no-store').json({ items: await imports.listBackups(directory(req)), version: vendingSourceVersion(directory(req))?.version || '' }); }
   catch (_) { res.status(500).json({ error: 'Не удалось прочитать резервные версии.' }); }
 });
+router.get('/confirmation/:token', async(req,res)=>{try{res.set('Cache-Control','no-store').json(await imports.confirmation(directory(req),req.params.token));}catch(error){res.status(error.status||503).json({error:error.status?error.message:'Не удалось проверить содержимое активного файла.',code:error.code,requestId:req.requestId});}});
 router.post('/commit', rateLimit, express.json({ limit: '16kb' }), async (req, res) => {
   try { res.set('Cache-Control', 'no-store').json({ success: true, ...await imports.commitPreview(directory(req), req.body?.token) }); }
-  catch (error) { res.status(error.status || 500).json({ error: error.status ? error.message : 'Не удалось заменить файл.' }); }
+  catch (error) { console.error('Vending commit:',JSON.stringify({requestId:req.requestId,code:error.code,syscall:error.syscall}));res.status(error.status || 500).json({ error: error.status ? error.message : 'Сервер не подтвердил замену файла.',code:error.code,requestId:req.requestId }); }
 });
 router.post('/rollback', rateLimit, express.json({ limit: '16kb' }), async (req, res) => {
   try { res.set('Cache-Control', 'no-store').json({ success: true, ...await imports.rollback(directory(req), req.body?.token, req.body?.version) }); }

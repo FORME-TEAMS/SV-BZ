@@ -13,6 +13,11 @@ const codeRoot = path.resolve(__dirname, '..');
   await fs.mkdir('data'); await fs.writeFile('data/report_form_config.json', JSON.stringify({ fioOptionsByCity: { Москва: ['Иван'] }, categoryOptions: ['NRP'], placementSurvey: PLACEMENT_SURVEY }));
   const app = express(); app.use(express.json()); app.post('/api/public/client-metrics', (_req, res) => res.status(204).end()); app.get('/api/public/site-version', (_req, res) => res.json(require('../config/siteRelease.json')));
   const operationFixture = require('./fixtures/operationBrowser').install(app);
+  const vendingDir=path.join(root,'vending-data');await fs.mkdir(vendingDir);app.locals.vendingsDataDir=vendingDir;
+  const vendingCsv=number=>'display_number,franchisee_id,status,latitude,longitude\n'+number+',76663cd1-710b-490f-aabc-997660fee3f7,ok,55,37\n';
+  await fs.writeFile(path.join(vendingDir,'vending.csv'),vendingCsv(1));app.use('/api/public/vending',require('../routes/vendingUpload'));
+  app.get('/vending-upload',(_req,res)=>res.sendFile(path.join(codeRoot,'public/vending-upload.html')));
+
   app.get('/operation-statistics', (_req,res) => res.sendFile(path.join(codeRoot,'public/operation-statistics.html')));
   app.get('/operation-upload', (_req,res) => res.sendFile(path.join(codeRoot,'public/operation-upload.html')));
   const lostResponses = new Set(), submissionCounts = new Map(), stagingCounts = new Map();
@@ -120,6 +125,14 @@ const codeRoot = path.resolve(__dirname, '..');
         assert.match(await operationsPage.locator('#importResult').textContent(),/Добавлено/);
         assert.equal(await operationsPage.locator('#uploadOperations').isEnabled(),true);
         assert.deepEqual(errors,[],engine+' operation pages JS errors');await operationsPage.close();
+        const vendingPage=await browser.newPage({viewport:{width:390,height:844}});let commits=0;
+        vendingPage.on('request',request=>{if(request.url().endsWith('/api/public/vending/commit'))commits++;});
+        await vendingPage.goto(base+'/vending-upload');
+        await vendingPage.locator('#vendingFile').setInputFiles({name:'vending.csv',mimeType:'text/csv',buffer:Buffer.from(vendingCsv({chromium:2,firefox:3,webkit:4}[engine]))});
+        await vendingPage.locator('#vendingUploadButton').click();await vendingPage.locator('#vendingPreview').waitFor({state:'visible'});
+        await vendingPage.locator('#vendingCommit').click();await vendingPage.waitForFunction(()=>document.getElementById('vendingUploadStatus').textContent.includes('Замена подтверждена по содержимому'));
+        await vendingPage.reload();await vendingPage.waitForFunction(()=>document.getElementById('vendingUploadStatus').textContent.includes('Замена подтверждена по содержимому'));assert.equal(commits,1);
+        await vendingPage.close();console.log(engine+': vending replacement content verification and reload recovery passed');
         console.log(engine+': operation charts, employee/city detail, status/date filters and immediate upload progress passed');
         console.log(engine + ': real form, failed staging fallback, required photos, lost reply, persistent confirmation, draft reload and active service worker passed');
       } finally { await browser.close(); }

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru">
-<head><meta name="site-release" content="2b97c7480ff0200a"><script defer src="/site-update.js?v=ff44df1ab5fe"></script>
+<head><meta name="site-release" content="649cbc8b418dc5ee"><script defer src="/site-update.js?v=ff44df1ab5fe"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Обновления проекта</title>
@@ -48,6 +48,7 @@
             <h1>Обновления</h1>
             <p class="updates-intro">Что добавлено, исправлено и ускорено. Новые записи расположены сверху. Даты указаны по московскому времени.</p>
             <nav class="updates-dates" aria-label="Перейти к дате">
+              <a href="#day-2026-10-21">21 октября</a>
               <a href="#day-2026-10-20">20 октября</a>
               <a href="#day-2026-10-19">19 октября</a>
               <a href="#day-2026-10-17">17 октября</a>
@@ -59,6 +60,15 @@
           </header>
 
           <!-- Новые изменения добавляются отдельным блоком дня выше предыдущих. -->
+          <article class="updates-day" id="day-2026-10-21" aria-labelledby="title-2026-10-21">
+            <h2 id="title-2026-10-21"><time datetime="2026-10-21">21 октября 2026</time></h2>
+            <section class="updates-group"><h3>Подтверждение обновления аппаратов</h3><ul>
+              <li>Добавлена проверка фактической замены vending.csv по контрольной сумме содержимого. Страница различает активный загруженный файл, несовпадение и неизвестный результат при недоступности проверки.</li>
+              <li>После потери ответа или перезагрузки страницы результат можно проверить без повторной замены. Повторное подтверждение уже активного файла не создаёт лишнюю резервную копию.</li>
+              <li>Исправлена синхронизация файла на хостингах с ограничениями; сбой подготовки кеша после замены больше не выглядит как отказ замены самого CSV.</li>
+            </ul></section>
+          </article>
+
           <article class="updates-day" id="day-2026-10-20" aria-labelledby="title-2026-10-20">
             <h2 id="title-2026-10-20"><time datetime="2026-10-20">20 октября 2026</time></h2>
             <section class="updates-group"><h3>Несколько типов задач в статистике</h3><ul>
