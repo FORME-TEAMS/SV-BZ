@@ -110,10 +110,10 @@ test('public config coalesces concurrent loads and invalidates after admin setti
   assert.equal(reads, 4, 'one failed read, one shared read, one admin read, one read after invalidation');
 });
 
-test('form blocks double taps across duplicate check and upload, then unlocks without losing selected photos', async () => {
+test('form sends immediately without a duplicate check and blocks double taps during upload', async () => {
   const script = fs.readFileSync(path.join(__dirname, '../public/report-form.js'), 'utf8');
   const functionSource = script.slice(script.indexOf('async function submitReportForm('), script.indexOf("\nrf.addEventListener('submit'"));
-  let finishDuplicate, finishUpload, sends = 0, lastMessage = '', updateTasks = 0;
+  let finishUpload, sends = 0, lastMessage = '', updateTasks = 0;
   const button = { disabled: false }, photo = { name: 'original.jpg' };
   const context = {
     window: { SiteUpdate: { beginTask() { updateTasks++; return () => { updateTasks--; }; } } },
@@ -125,7 +125,7 @@ test('form blocks double taps across duplicate check and upload, then unlocks wi
     currentMachineNumberValue: () => '77', currentCategoryRule: () => ({ offlineReasonRequired: false }),
     validatePhotos: files => ({ valid: true, files }),
     setMessage: text => { lastMessage = text; }, showError: () => { throw new Error('unexpected validation error'); },
-    checkDuplicatesBeforeSubmit: () => new Promise(resolve => { finishDuplicate = resolve; }),
+    checkDuplicatesBeforeSubmit: () => { throw new Error('duplicate check must not run'); },
     ReportFormApi: {
       preparePhotos: async files => { assert.match(lastMessage, /Подготавливаем фото: 1 из 1/); return files; },
       upload: () => { sends++; return new Promise(resolve => { finishUpload = resolve; }); }
@@ -134,13 +134,7 @@ test('form blocks double taps across duplicate check and upload, then unlocks wi
   };
   vm.createContext(context); vm.runInContext(functionSource, context);
   const event = { preventDefault() {} };
-  let pending = context.submitReportForm(event);
-  await context.submitReportForm(event);
-  assert.equal(button.disabled, true); assert.equal(sends, 0); assert.equal(updateTasks, 1);
-  finishDuplicate(false); await pending;
-  assert.equal(button.disabled, false); assert.equal(context.reportSubmitting, false); assert.equal(updateTasks, 0);
-  context.checkDuplicatesBeforeSubmit = async () => true;
-  pending = context.submitReportForm(event);
+  const pending = context.submitReportForm(event);
   await new Promise(resolve => setImmediate(resolve));
   await context.submitReportForm(event);
   assert.equal(button.disabled, true); assert.equal(sends, 1);
@@ -213,32 +207,6 @@ test('decode and stalled encoding share a five-second deadline and late callback
   assert.equal(result[0], source); assert.equal(clock.timers.size, 0);
 });
 
-test('duplicate lookup cannot hold submission beyond 1.5 seconds even when the API client never settles', async () => {
-  const clock = preparationClock();
-  const api = browserApi({ apiClient: { json: () => new Promise(() => {}) } }, clock.runtime);
-  const source = fs.readFileSync(path.join(__dirname, '../public/report-form.js'), 'utf8');
-  const context = { ReportFormApi: api, URLSearchParams, DUPLICATE_CHECK_ENDPOINT: '/duplicates', duplicateOverrideKey: '', duplicateCheckKey: () => 'key', hideDuplicateWarning() {}, showDuplicateWarning() {}, setMessage() {} };
-  vm.createContext(context);
-  vm.runInContext(source.slice(source.indexOf('async function checkDuplicatesBeforeSubmit('), source.indexOf('function showError(')), context);
-  let accepted;
-  const pending = context.checkDuplicatesBeforeSubmit('Москва', '77', 'NRP').then(result => { accepted = result; });
-  await clock.advance(1499); assert.equal(accepted, undefined);
-  await clock.advance(1); await pending; assert.equal(accepted, true); assert.equal(clock.timers.size, 0);
-});
-
-test('a detected duplicate ends the loading message and prompts a decision instead of looking stuck', async () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/report-form.js'), 'utf8');
-  let message, tone, count;
-  const context = { URLSearchParams, DUPLICATE_CHECK_ENDPOINT: '/duplicates', duplicateOverrideKey: '', duplicateCheckKey: () => 'key', hideDuplicateWarning() {},
-    ReportFormApi: { requestJson: async () => ({ ok: true, data: { count: 2 } }) },
-    showDuplicateWarning: value => { count = value; }, setMessage: (text, type) => { message = text; tone = type; }
-  };
-  vm.createContext(context);
-  vm.runInContext(source.slice(source.indexOf('async function checkDuplicatesBeforeSubmit('), source.indexOf('function showError(')), context);
-  assert.equal(await context.checkDuplicatesBeforeSubmit('Москва', '77', 'NRP'), false);
-  assert.equal(count, 2); assert.notEqual(tone, 'loading'); assert.match(message, /Отправить всё равно/);
-});
-
 test('selection prewarms photos in one shared queue, drops replaced files and reuses results for submission', async () => {
   const images = [], released = []; let active = 0, peak = 0, draws = 0;
   const files = ['main', 'removed', 'entrance', 'station'].map(name => new File([new Uint8Array(600000)], name + '.jpg', { type: 'image/jpeg' }));
@@ -272,7 +240,7 @@ test('submission joins an in-flight preparation instead of decoding the same pho
   assert.equal(result[0], file); assert.equal(images, 1); assert.equal(clock.now(), 5000); assert.equal(clock.timers.size, 0);
 });
 
-test('an accepted attempt is confirmed before duplicate warnings or photo preparation on retry', async () => {
+test('an accepted attempt is confirmed before photo preparation on retry', async () => {
   const script = fs.readFileSync(path.join(__dirname, '../public/report-form.js'), 'utf8'); let cleared = 0, message = ''; const callbacks = [];
   const context = { window: {}, console, reportSubmitting: false, selectedReportPhotos: [{ name: 'photo.jpg' }], placementSurveyQuestions: [],
     validatePlacementSurvey: () => ({ valid: true, answers: {} }), validateSurveyPhotoSelection: () => true, surveyPhotosToUpload: () => [], competitorAlreadyPictured: () => false,

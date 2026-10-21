@@ -3,7 +3,6 @@ const API_BASE = ''; // legacy var
 
 const CONFIG_ENDPOINTS = ['/api/public/report-form/config'];
 const MACHINE_LOOKUP_ENDPOINT = '/api/public/report-form/machine-lookup';
-const DUPLICATE_CHECK_ENDPOINT = '/api/public/report-form/duplicates';
 const REPORT_FORM_DRAFT_KEY = 'report-form:draft:v2';
 const SUBMIT_ENDPOINTS = ['/api/public/report-form/submit'];
 const STATUS_ENDPOINT = '/api/public/report-form/status';
@@ -20,7 +19,6 @@ let resumableAvailable = false, formMaintenanceActive = false;
 let pendingReport = null, pendingTimer = null, resumingQueuedReport = false;
 let draftRevision = 0, draftSaveTimer = null, draftPhotosSaved = false;
 let maintenanceSettings = { title: 'Форма отключена', message: 'На техническое обслуживание, скоро мы вернемся.', until: '' };
-let duplicateOverrideKey = '';
 let currentMachineLookupItem = null;
 let reportSubmitting = false;
 let placementSurveyQuestions = [];
@@ -50,7 +48,6 @@ const offlineReasonField = document.getElementById('offlineReasonField');
 const offlineReason = document.getElementById('offlineReason');
 const machineLookupInfo = document.getElementById('machineLookupInfo');
 const machineNumberHint = document.getElementById('machineNumberHint');
-const duplicateWarning = document.getElementById('duplicateWarning');
 const categorySlaInfo = document.getElementById('categorySlaInfo');
 const categoryHintInfo = document.getElementById('categoryHintInfo');
 const draftRestoredNotice = document.getElementById('draftRestoredNotice');
@@ -198,7 +195,7 @@ function renderCategoryHint(item = currentMachineLookupItem) {
     button.textContent = 'Выбрать категорию';
     button.addEventListener('click', () => {
         category.value = hint.category;
-        resetDuplicateOverride();
+
         updateVoblerMode();
         saveDraft();
         renderCategoryHint();
@@ -873,7 +870,7 @@ function renderMachineNumberHint() {
     button.addEventListener('click', () => {
         machine.value = normalized;
         renderMachineNumberHint();
-        resetDuplicateOverride();
+
         updateProgress();
         saveDraft();
         lookupMachineDebounced();
@@ -887,48 +884,6 @@ function setMachineLookup(text = '', type = '') {
     machineLookupInfo.textContent = text;
     machineLookupInfo.dataset.type = type;
 }
-
-function duplicateCheckKey(city = '', machineNumber = '', categoryValue = '') {
-    return [city, machineNumber, categoryValue].map((value) => String(value || '').trim().toLowerCase()).join('|');
-}
-
-function resetDuplicateOverride() {
-    duplicateOverrideKey = '';
-}
-
-function hideDuplicateWarning() {
-    if (!duplicateWarning) return;
-    duplicateWarning.replaceChildren();
-    duplicateWarning.classList.add('is-hidden');
-}
-
-function showDuplicateWarning(count, key) {
-    if (!duplicateWarning) return;
-    duplicateWarning.replaceChildren();
-    const text = document.createElement('span');
-    text.textContent = `По этому аппарату и категории уже есть ${count} заявка(и). Проверьте, не дубль ли это.`;
-    const actions = document.createElement('div');
-    actions.className = 'rf-duplicate-actions';
-    const cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.className = 'rf-duplicate-btn is-secondary';
-    cancel.textContent = 'Вернуться и проверить';
-    cancel.addEventListener('click', () => { resetDuplicateOverride(); if (machine) machine.focus(); });
-    const submitAnyway = document.createElement('button');
-    submitAnyway.type = 'button';
-    submitAnyway.className = 'rf-duplicate-btn is-primary';
-    submitAnyway.textContent = 'Отправить всё равно';
-    submitAnyway.addEventListener('click', () => {
-        duplicateOverrideKey = key;
-        if (rf.requestSubmit) rf.requestSubmit(); else rf.dispatchEvent(new Event('submit', { cancelable: true }));
-    });
-    actions.append(cancel, submitAnyway);
-    duplicateWarning.append(text, actions);
-    duplicateWarning.classList.remove('is-hidden');
-    focusReportField(duplicateWarning);
-    try { cancel.focus({ preventScroll: true }); } catch (_) { cancel.focus(); }
-}
-
 
 const machineLookupRequests = new Map();
 let machineLookupRevision = 0;
@@ -970,31 +925,6 @@ function debounce(fn, delay = 350) {
 }
 
 const lookupMachineDebounced = debounce(lookupMachine, 350);
-
-async function checkDuplicatesBeforeSubmit(city, machineNumber, categoryValue) {
-    const key = duplicateCheckKey(city, machineNumber, categoryValue);
-    if (duplicateOverrideKey === key) {
-        hideDuplicateWarning();
-        return true;
-    }
-    hideDuplicateWarning();
-    try {
-        const params = new URLSearchParams({ city, machineNumber, category: categoryValue });
-        const { ok, data } = await ReportFormApi.requestJson(`${DUPLICATE_CHECK_ENDPOINT}?${params.toString()}`, { timeout: 1500 });
-        if (!ok || !data.count) return true;
-        // The server automatically retains the first report in this window.
-        // Send normally so it can also remove any existing duplicate files.
-        if (Array.isArray(data.items) && data.items.some(item => {
-            const age = Date.now() - Date.parse(item.createdAt);
-            return age >= 0 && age <= 5 * 60 * 1000;
-        })) return true;
-        showDuplicateWarning(data.count, key);
-        setMessage('⚠️ Найдена похожая заявка. Выберите «Вернуться и проверить» или «Отправить всё равно» в предупреждении.', '');
-        return false;
-    } catch (_error) {
-        return true;
-    }
-}
 
 function showError(element, message) {
     element.classList.add('error-field');
@@ -1127,7 +1057,6 @@ async function submitReportForm(e) {
 
         let submitResult = ReportFormApi.checkAttempt ? await ReportFormApi.checkAttempt(formData) : null;
         if (!submitResult) {
-        if (!(await checkDuplicatesBeforeSubmit(selectedCity, machineNumber, categoryValue))) return;
         if (typeof persistReportDraft === 'function') { clearTimeout(draftSaveTimer); await persistReportDraft(); }
         const allFiles = [...files, ...surveyFiles.map(slot => slot.file)];
         if (allFiles.length) setMessage(`⏳ Подготавливаем фото: 1 из ${allFiles.length}`, 'loading');
@@ -1146,11 +1075,9 @@ async function submitReportForm(e) {
         const result = submitResult.data || {};
 
         if (submitResult.ok && result.success) {
-            const successText = result.replayed ? `✓ Отправка подтверждена. Сохранена заявка №${result.submissionId}.` : result.deduplicated
-                ? `✓ Отчёт этого аппарата уже принят менее 5 минут назад. Сохранена заявка №${result.submissionId}, повторные фото удаляются.`
-                : result.submissionId ? `✓ Форма успешно отправлена. Номер заявки: ${result.submissionId}` : '✓ Форма успешно отправлена!';
+            const successText = result.replayed ? `✓ Отправка подтверждена. Сохранена заявка №${result.submissionId}.` : result.submissionId ? `✓ Форма успешно отправлена. Номер заявки: ${result.submissionId}` : '✓ Форма успешно отправлена!';
             setMessage(successText, 'success');
-            showToast(result.deduplicated ? `✅ Сохранена заявка №${result.submissionId}, повтор исключён` : result.submissionId ? `✅ Заявка №${result.submissionId} отправлена` : '✅ Форма успешно отправлена');
+            showToast(result.submissionId ? `✅ Заявка №${result.submissionId} отправлена` : '✅ Форма успешно отправлена');
             if (typeof draftRevision !== 'undefined' && draftRevision !== submissionRevision) {
                 cancelQueuedReport(); await persistReportDraft();
                 setMessage(successText + ' Изменения, сделанные во время отправки, оставлены в форме.', 'success'); return;
@@ -1188,11 +1115,11 @@ async function submitReportForm(e) {
 
 rf.addEventListener('submit', submitReportForm);
 bindSurveyPhotoInputs();
-if (category) category.addEventListener('change', () => { resetDuplicateOverride(); updateVoblerMode(); renderCategoryHint(); saveDraft(); });
+if (category) category.addEventListener('change', () => { updateVoblerMode(); renderCategoryHint(); saveDraft(); });
 if (comment) comment.addEventListener('input', () => { updateCommentCounter(); updateVoblerMode(); saveDraft(); });
-if (machine) machine.addEventListener('input', () => { resetDuplicateOverride(); hideDuplicateWarning(); currentMachineLookupItem = null; hideCategoryHint(); setMachineLookup(''); renderMachineNumberHint(); updateProgress(); saveDraft(); lookupMachineDebounced(); });
+if (machine) machine.addEventListener('input', () => {  currentMachineLookupItem = null; hideCategoryHint(); setMachineLookup(''); renderMachineNumberHint(); updateProgress(); saveDraft(); lookupMachineDebounced(); });
 if (fioSelect) fioSelect.addEventListener('change', () => { updateProgress(); saveDraft(); });
-if (citySelect) citySelect.addEventListener('change', () => { resetDuplicateOverride(); hideDuplicateWarning(); currentMachineLookupItem = null; hideCategoryHint(); updateCategorySlaInfo(); updateProgress(); saveDraft(); lookupMachineDebounced(); });
+if (citySelect) citySelect.addEventListener('change', () => {  currentMachineLookupItem = null; hideCategoryHint(); updateCategorySlaInfo(); updateProgress(); saveDraft(); lookupMachineDebounced(); });
 if (offlineReason) offlineReason.addEventListener('change', () => { updateProgress(); saveDraft(); });
 if (onlineYes) onlineYes.addEventListener('change', () => { updateVoblerMode(); saveDraft(); });
 if (onlineNo) onlineNo.addEventListener('change', () => { updateVoblerMode(); saveDraft(); });

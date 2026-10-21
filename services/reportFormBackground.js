@@ -2,7 +2,7 @@ const fs = require('fs/promises');
 const path = require('path');
 const { randomUUID } = require('crypto');
 function auditRecord(payload, result) {
-  const action = result.deduplicated ? 'duplicate_discarded' : 'accepted';
+  const action = result.replayed ? 'replay_confirmed' : result.deduplicated ? 'duplicate_discarded' : 'accepted';
   return { entityType: 'report_form_public_submit', entityId: action, action, createdBy: payload.auditCreatedBy || '',
     after: { city: payload.city, fio: payload.fio, category: payload.category, machineNumber: payload.machineNumber,
       photos: payload.photos?.length || 0, submissionId: result.submissionId, removedCount: result.removedCount || 0 } };

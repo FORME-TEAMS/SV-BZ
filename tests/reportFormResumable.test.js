@@ -78,6 +78,7 @@ test('real API accepts chunked survey photos, completes one report and acknowled
   assert.equal(rows[0].photos.length, 1); assert.ok(rows[0].formListsSnapshot.placementSurvey.photos.entrance);
   const invalid = await request('uploads/' + refs[0].token + '/chunk?offset=0', Buffer.alloc(CHUNK_BYTES + 1), true); assert.equal(invalid.status, 413);
   const cleanupPhoto=await request('uploads',{requestKey,name:'cleanup.jpg',size:1});
+  assert.equal(cleanupPhoto.status,200,JSON.stringify(cleanupPhoto.data));
   const cleanupRefs=[{token:cleanupPhoto.data.token}];
   assert.equal((await request('uploads/discard',{requestKey:crypto.randomUUID(),uploadedPhotos:cleanupRefs})).status,200);
   assert.equal((await fetch(base+'/api/public/report-form/uploads/'+cleanupPhoto.data.token)).status,200,'another request key cannot delete the session');

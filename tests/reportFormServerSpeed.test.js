@@ -66,43 +66,14 @@ test('duplicate candidates preserve numeric legacy forms and agree with client n
   assert.equal(literal.test('aaa7'), false);
 });
 
-test('real duplicate route uses only scoped machine metadata, not unrelated search fields or snapshots', async t => {
-  const dir = fs.mkdtempSync(path.join(__dirname, '.duplicate-speed-')), cwd = process.cwd();
-  process.chdir(dir); t.after(() => { process.chdir(cwd); fs.rmSync(dir, { recursive: true, force: true }); });
-  const records = [
-    ...Array.from({ length: 8 }, (_, i) => ({ id: i + 1, city: 'Москва', machine_number: '77', category: 'NRP', status: 'new', created_at: `2026-10-${String(i + 1).padStart(2, '0')}` })),
-    { id: 33, city: '', machine_number: '00077.0', category: 'NRP', status: 'done', created_at: '2026-10-15' },
-    { id: 99, city: 'Санкт-Петербург', machine_number: '77', category: 'NRP', created_at: '2026-10-16' },
-    { id: 100, city: 'Москва', machine_number: '77', category: 'Другое', created_at: '2026-10-17' },
-    { id: 101, city: 'Москва', machine_number: '77', category: 'NRP', deleted_at: '2026-10-17', created_at: '2026-10-17' },
-    { id: 102, city: 'Москва', machine_number: '177', category: 'NRP', fio: '77', description: '77', created_at: '2026-10-18' }
-  ];
-  const queries = [];
-  const pool = { query: async (sql, params) => {
-    queries.push({ sql, params });
-    assert.match(sql, /SELECT id, machine_number, category, status, created_at/);
-    assert.doesNotMatch(sql, /photos_json|snapshot|CONCAT_WS|description|\bfio\b/);
-    const [city, category, machine, pattern] = params;
-    const regex = new RegExp(pattern.replaceAll('[[:space:]]', '\\s'), 'i');
-    return [records.filter(row => !row.deleted_at && (row.city === city || (!row.city && sql.includes('OR city IS NULL'))) && row.category === category && (row.machine_number === machine || regex.test(row.machine_number)))
-      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id).slice(0, 20)];
-  } };
-  mockModules(t, { '../services/db': { getPool: async () => pool, isDevFallbackEnabled: () => false }, '../services/auditService': { logAudit: async () => true } }, ['../services/reportFormDb', '../routes/reportForm']);
+test('legacy duplicate endpoint returns no matches without querying reports or the database', async t => {
+  mockModules(t, { '../services/db': { getPool: async () => { throw new Error('database must not be consulted'); }, isDevFallbackEnabled: () => false } }, ['../services/reportFormDb', '../routes/reportForm']);
   const app = express(); app.use('/api', require('../routes/reportForm'));
   const server = app.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve)); t.after(() => new Promise(resolve => server.close(resolve)));
   const endpoint = 'http://127.0.0.1:' + server.address().port + '/api/public/report-form/duplicates';
-  const response = await fetch(endpoint + '?' + new URLSearchParams({ city: 'Москва', machineNumber: '00077.0', category: 'NRP' }));
-  assert.equal(response.status, 200); assert.equal(response.headers.get('cache-control'), 'no-store');
-  const data = await response.json(); assert.equal(data.count, 5); assert.equal(data.items[0].id, 33);
-  assert.ok(data.items.every(row => ![99, 100, 101, 102].includes(row.id)));
-  assert.deepEqual(Object.keys(data.items[0]).sort(), ['category', 'createdAt', 'id', 'status']);
-  const spb = await (await fetch(endpoint + '?' + new URLSearchParams({ city: 'Санкт-Петербург', machineNumber: '77', category: 'NRP' }))).json();
-  assert.equal(spb.count, 1); assert.equal(spb.items[0].id, 99);
-  const repository = require('../services/reportFormDb');
-  const before = queries.length;
-  assert.deepEqual(await repository.findRecentDuplicates({ city: 'Москва', machineNumber: '1'.repeat(256), category: 'NRP' }), []);
-  assert.equal(queries.length, before);
-  const attack = "NRP' OR 1=1 --";
-  assert.deepEqual(await repository.findRecentDuplicates({ city: 'Москва', machineNumber: '77', category: attack }), []);
-  assert.equal(queries.at(-1).params[1], attack); assert.ok(!queries.at(-1).sql.includes(attack));
+  for (const machineNumber of ['00077.0', '1'.repeat(256)]) {
+    const response = await fetch(endpoint + '?' + new URLSearchParams({ city: 'Москва', machineNumber, category: 'NRP' }));
+    assert.equal(response.status, 200); assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { count: 0, items: [] });
+  }
 });

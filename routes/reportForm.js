@@ -505,29 +505,10 @@ router.get('/public/report-form/machine-lookup', async (req, res) => {
   }
 });
 
-async function recentPublicDuplicates({ city, machineNumber, category }) {
-  const normalizedCity = normalizeReportFormCity(city);
-  const normalizedMachine = normalizeReportMachineNumber(machineNumber);
-  const normalizedCategory = String(category || '').trim();
-  if (!normalizedMachine || !normalizedCategory) return [];
-  if (await reportFormDb.isReady()) {
-    return await reportFormDb.findRecentDuplicates({ city: normalizedCity, machineNumber: normalizedMachine, category: normalizedCategory }) || [];
-  }
-  const rows = getSubmissions().filter((row) => !row.deletedAt && normalizeReportFormCity(row.city) === normalizedCity && row.category === normalizedCategory);
-  return rows
-    .filter((row) => normalizeReportMachineNumber(row.machineNumber) === normalizedMachine)
-    .slice(0, 5)
-    .map((row) => ({ id: row.id, createdAt: row.createdAt, status: normalizeSubmissionStatus(row.status), category: row.category }));
-}
-
-router.get('/public/report-form/duplicates', async (req, res) => {
+// Compatibility for already open forms: no report lookup or duplicate decision.
+router.get('/public/report-form/duplicates', (_req, res) => {
   res.set('Cache-Control', 'no-store');
-  try {
-    const items = await recentPublicDuplicates({ city: req.query.city, machineNumber: req.query.machineNumber, category: req.query.category });
-    res.json({ count: items.length, items });
-  } catch (error) {
-    res.status(500).json({ error: 'Не удалось проверить дубли' });
-  }
+  res.json({ count: 0, items: [] });
 });
 
 router.get('/public/report-form/config', async (_req,res)=>{
