@@ -12,9 +12,9 @@ const S = '77058ee0-dccc-4341-96bd-0d2f13951df4';
 const A = '3aa113db-f4af-44d2-94e1-714de13e2d9d';
 const root = path.resolve(__dirname, '..');
 
-test('public city form is unchanged outside the added placement survey', () => {
+test('public city form preserves city fields with placement survey and without duplicate warning', () => {
   for (const [file, expected] of [
-    ['public/report-form.html', '0c6fa208b8153d285001cf17b5cae893f95826dafda2b930186ba51f213f2473']
+    ['public/report-form.html', 'd4515416af46f9ad7260e3d50b12228cf933421fe39abad089fa5bdf1cc3f699']
   ]) {
     const content = fs.readFileSync(path.join(root, file), 'utf8')
       .replace(/        <section id="placementSurveySection"[\s\S]*?        <\/section>\n\n/, '')

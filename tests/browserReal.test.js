@@ -73,7 +73,7 @@ const codeRoot = path.resolve(__dirname, '..');
         await page.locator('#rf [type="submit"]').click();
         await page.waitForFunction(() => /Форма успешно отправлена/.test(document.getElementById('msg').textContent), null, { timeout: 30000 });
         const independentRows = JSON.parse(await fs.readFile(path.join(root, 'data/report_form_submissions.json'), 'utf8'));
-        assert.equal(independentRows.filter(row => row.machineNumber === 'ci-' + engine).length, 2, 'a new submission for the same station keeps its own report');
+        assert.equal(independentRows.filter(row => row.machineNumber === 'ci-' + engine).length, 1, 'automatic five-minute deduplication keeps the first report without a browser warning');
         assert.deepEqual(duplicateLookups, [], 'submission never requests duplicate checks');
         await page.locator('#machine').fill('draft-' + engine); await page.waitForTimeout(700); await page.reload(); await page.waitForFunction(expected => document.getElementById('machine').value === expected, 'draft-' + engine);
         await context.close();

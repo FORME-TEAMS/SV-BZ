@@ -13,12 +13,10 @@ if (!/^money_ci_[a-z0-9_]+$/.test(process.env.MYSQL_DATABASE || '') || process.e
     const payload = { city: 'Москва', fio: 'CI', machineNumber: machine, category: 'NRP', description: '', online: 'Да', photos: [], formListsSnapshot: {} };
     const attempts = Array.from({ length: 4 }, () => ({ ...payload, requestKey: crypto.randomUUID() }));
     const results = await Promise.all(attempts.map(value => reports.saveSubmissionDeduplicated(value)));
-    assert.equal(new Set(results.map(row => row.submissionId)).size, 4, 'independent concurrent requests produce separate reports');
-    const sameKeyResults = await Promise.all(Array.from({ length: 4 }, () => reports.saveSubmissionDeduplicated(attempts[0])));
-    assert.ok(sameKeyResults.every(row => row.submissionId === results[0].submissionId && row.replayed));
+    assert.equal(new Set(results.map(row => row.submissionId)).size, 1, 'concurrent requests produce one report');
     const replay = await reports.saveSubmissionDeduplicated(attempts[0]); assert.equal(replay.replayed, true); assert.equal(replay.submissionId, results[0].submissionId);
     await assert.rejects(reports.saveSubmissionDeduplicated({ ...attempts[0], description: 'changed' }), error => error.status === 409);
-    const [[count]] = await pool.query('SELECT COUNT(*) AS count FROM report_form_submissions WHERE machine_number = ?', [machine]); assert.equal(count.count, 4);
+    const [[count]] = await pool.query('SELECT COUNT(*) AS count FROM report_form_submissions WHERE machine_number = ?', [machine]); assert.equal(count.count, 1);
     const [[outbox]] = await pool.query('SELECT COUNT(*) AS count FROM report_form_audit_outbox'); assert.ok(outbox.count >= 4, 'audits commit with reports');
     await require('../services/reportFormBackground').drainAudits(pool); const [[audits]] = await pool.query('SELECT COUNT(*) AS count FROM audit_logs'); assert.ok(audits.count >= 4);
     const statistics = require('../services/reportFormStatistics');
@@ -35,6 +33,6 @@ if (!/^money_ci_[a-z0-9_]+$/.test(process.env.MYSQL_DATABASE || '') || process.e
     assert.ok(!stats.categories.some(row => row.name === 'Секрет'));
     console.log('Real MySQL: scoped daily category aggregation and Moscow midnight passed');
     await require('./operationMysqlChecks')(pool);
-    console.log('Real MySQL: fresh/repeated migrations, independent concurrent reports, replay, conflict rollback and audit outbox passed');
+    console.log('Real MySQL: fresh/repeated migrations, concurrent deduplication, replay, conflict rollback and audit outbox passed');
   } finally { await pool.end(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

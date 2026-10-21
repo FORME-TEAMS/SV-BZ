@@ -1,7 +1,8 @@
 const { getPool } = require('./db');
 const { DEFAULT_CITY_SCOPE, normalizeCityName, cityKey } = require('./reportFormCityDirectory');
-const { normalizeReportMachineNumber } = require('./reportFormMachineNumber');
+const { normalizeReportMachineNumber, duplicateMachinePattern } = require('./reportFormMachineNumber');
 const { requestFingerprint } = require('./reportSubmissionAttempt');
+const { createHash } = require('crypto');
 const { photoNames } = require('./reportFormDuplicateFiles');
 
 function safeJsonParse(value, fallback) {
@@ -82,7 +83,6 @@ async function insertSubmission(payload, executor) {
   return result.insertId;
 }
 
-// Historical method name retained for callers; only network retries are deduplicated.
 async function saveSubmissionDeduplicated(payload) {
   for (let attempt = 0; ; attempt++) {
     try { return await saveSubmissionDeduplicatedAttempt(payload); }
@@ -100,6 +100,7 @@ async function saveSubmissionDeduplicatedAttempt(payload) {
   if (!machine || machine.length > 255) {
     const error = new Error('Некорректный номер аппарата'); error.status = 400; throw error;
   }
+  const lockKey = createHash('sha256').update(JSON.stringify([city, machine])).digest('hex');
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
@@ -120,14 +121,44 @@ async function saveSubmissionDeduplicatedAttempt(payload) {
     const rememberAttempt = async id => {
       if (payload.requestKey) await connection.query('UPDATE report_form_submission_attempts SET submission_id = ? WHERE request_key = ?', [id, payload.requestKey]);
     };
-    // Only request_key identifies a retry. Separate submissions for the same
-    // station/category always create separate reports and keep all their photos.
-    const [[clock]] = await connection.query('SELECT CURRENT_TIMESTAMP AS now');
-    const submissionId = await insertSubmission({ ...payload, city, machineNumber: machine, createdAt: clock.now }, connection);
-    await rememberAttempt(submissionId);
-    const accepted = { submissionId, deduplicated: false, removedCount: 0 };
-    await require('./reportFormBackground').queueSubmissionAudit(connection, payload, accepted);
-    await connection.commit(); return accepted;
+    // The primary-key row lock covers even the first submission, when there is
+    // no report row to lock yet. It is released by commit/rollback automatically.
+    await connection.query(`INSERT INTO report_form_submission_locks (lock_key) VALUES (?)
+      ON DUPLICATE KEY UPDATE touched_at = CURRENT_TIMESTAMP`, [lockKey]);
+    const cityClause = shouldIncludeLegacyBlankCity([], city) ? "(city = ? OR city IS NULL OR city = '')" : 'city = ?';
+    const [rows] = await connection.query(
+      `SELECT id, machine_number, photos_json, form_lists_snapshot_json, created_at
+         FROM report_form_submissions
+        WHERE deleted_at IS NULL AND ${cityClause}
+          AND created_at >= CURRENT_TIMESTAMP - INTERVAL 5 MINUTE AND created_at <= CURRENT_TIMESTAMP
+          AND (machine_number = ? OR LOWER(machine_number) REGEXP ?)
+        ORDER BY created_at ASC, id ASC FOR UPDATE`, [city, machine, duplicateMachinePattern(machine)]);
+    const matches = rows.filter(row => normalizeReportMachineNumber(row.machine_number) === machine);
+    if (!matches.length) {
+      // Use the DB clock after acquiring the lock; photo processing and time
+      // waiting for other submissions must not shorten the duplicate window.
+      const [[clock]] = await connection.query('SELECT CURRENT_TIMESTAMP AS now');
+      const submissionId = await insertSubmission({ ...payload, city, machineNumber: machine, createdAt: clock.now }, connection);
+      await rememberAttempt(submissionId);
+      const accepted = { submissionId, deduplicated: false, removedCount: 0 };
+      await require('./reportFormBackground').queueSubmissionAudit(connection, payload, accepted);
+      await connection.commit(); return accepted;
+    }
+    const extras = matches.slice(1);
+    const files = new Set([payload, ...extras].flatMap(photoNames));
+    for (const filename of files) {
+      await connection.query('INSERT IGNORE INTO report_form_duplicate_photo_cleanup (filename) VALUES (?)', [filename]);
+    }
+    for (const row of extras) {
+      // Hard-delete duplicate snapshots, survey answers, status history and links.
+      await connection.query('UPDATE report_form_submission_attempts SET submission_id = ? WHERE submission_id = ?', [matches[0].id, row.id]);
+      await connection.query('DELETE FROM report_form_photo_references WHERE submission_id = ?', [row.id]);
+      await connection.query('DELETE FROM report_form_submissions WHERE id = ?', [row.id]);
+    }
+    await rememberAttempt(matches[0].id);
+    const duplicate = { submissionId: matches[0].id, deduplicated: true, removedCount: extras.length };
+    await require('./reportFormBackground').queueSubmissionAudit(connection, payload, duplicate);
+    await connection.commit(); return duplicate;
   } catch (error) {
     await connection.rollback();
     throw error;
@@ -285,6 +316,33 @@ async function markerReportCandidates(city) {
   return rows.map(row => ({ city: normalized, machineNumber: row.machine_number, category: row.category, online: row.online, status: row.status }));
 }
 
+async function findRecentDuplicates({ city, machineNumber, category } = {}) {
+  const normalizedCity = normalizeReportFormCity(city);
+  const machine = normalizeReportMachineNumber(machineNumber);
+  const selectedCategory = String(category || '').trim();
+  if (!machine || !selectedCategory || machine.length > 255 || selectedCategory.length > 255 || normalizedCity.length > 255) return [];
+  const pool = await getPool();
+  if (!pool) return null;
+  const cityClause = shouldIncludeLegacyBlankCity([], normalizedCity) ? "(city = ? OR city IS NULL OR city = '')" : 'city = ?';
+  const [rows] = await pool.query(
+    `SELECT id, machine_number, category, status, created_at
+       FROM report_form_submissions
+      WHERE deleted_at IS NULL AND ${cityClause} AND category = ?
+        AND (machine_number = ? OR LOWER(machine_number) REGEXP ?)
+      ORDER BY created_at DESC, id DESC LIMIT 20`,
+    [normalizedCity, selectedCategory, machine, duplicateMachinePattern(machine)]
+  );
+  // Keep normalization identical for new and historical numbers (e.g. 00077.0).
+  return rows.filter(row => normalizeReportMachineNumber(row.machine_number) === machine).slice(0, 5).map(row => ({
+    id: row.id,
+    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+    status: normalizeSubmissionStatus(row.status),
+    category: row.category
+  }));
+}
+
+
+
 async function getConfig() {
   const pool = await getPool();
   if (!pool) return null;
@@ -405,6 +463,7 @@ module.exports = {
   submissionSummary,
   submissionStatistics,
   reportDateBoundary,
+  findRecentDuplicates,
   markerReportCandidates,
   getConfig,
   saveConfig,

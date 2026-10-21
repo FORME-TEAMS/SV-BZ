@@ -1,6 +1,9 @@
 const fs = require('fs');
 const path = require('path');
+const { normalizeReportMachineNumber } = require('./reportFormMachineNumber');
+const { normalizeCityName, DEFAULT_CITY_SCOPE } = require('./reportFormCityDirectory');
 
+const DUPLICATE_WINDOW_MS = 5 * 60 * 1000;
 const URL_PREFIX = '/uploads/report-form/';
 const running = new Map();
 const backfillTimers = new Map();
@@ -32,26 +35,39 @@ function writeJson(file, value) {
   fs.renameSync(temporary, file);
 }
 
-// Historical name: only a repeated requestKey is deduplicated.
 function saveJsonSubmissionDeduplicated(submissionsPath, payload, now = Date.now()) {
   // All reads/writes here are synchronous: concurrent requests in the development
   // JSON fallback cannot interleave their decision and persistence.
   const rows = readJson(submissionsPath, []);
+  const city = value => normalizeCityName(value) || DEFAULT_CITY_SCOPE[0];
   const attempt = payload.requestKey ? rows.find(row => row.requestKey === payload.requestKey || row.attemptAliases?.some(alias => alias.key === payload.requestKey)) : null;
   const expectedFingerprint = attempt?.attemptAliases?.find(alias => alias.key === payload.requestKey)?.fingerprint || (attempt ? require('./reportSubmissionAttempt').requestFingerprint(attempt) : '');
   if (attempt && (attempt.deletedAt || expectedFingerprint !== require('./reportSubmissionAttempt').requestFingerprint(payload))) throw Object.assign(new Error('Ключ отправки уже использован или отчёт удалён'), { status: 409 });
-  if (!attempt) {
+  const matches = attempt ? [attempt] : rows.filter(row => !row.deletedAt && city(row.city) === city(payload.city)
+    && normalizeReportMachineNumber(row.machineNumber) === normalizeReportMachineNumber(payload.machineNumber)
+    && Date.parse(row.createdAt) >= now - DUPLICATE_WINDOW_MS && Date.parse(row.createdAt) <= now)
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || Number(a.id) - Number(b.id));
+  if (!matches.length) {
     const id = rows.reduce((max, row) => Number.isFinite(Number(row.id)) ? Math.max(max, Number(row.id) + 1) : max, now);
     writeJson(submissionsPath, [{ ...payload, id, createdAt: new Date(now).toISOString(), assignee: '', adminNote: '', statusHistory: [] }, ...rows]);
     return { submissionId: id, deduplicated: false, removedCount: 0 };
   }
-  // Clean only redundant uploads of this exact request. Never remove reports
-  // merely because their station, city or category happens to match.
+  const removed = new Set(matches.slice(1).map(row => String(row.id)));
   const queuePath = path.join(path.dirname(submissionsPath), 'report_form_duplicate_photo_cleanup.json');
   const queue = new Set(readJson(queuePath, []));
-  for (const name of photoNames(payload)) queue.add(name);
+  for (const record of [payload, ...matches.slice(1)]) for (const name of photoNames(record)) queue.add(name);
+  // Journal file cleanup before removing records, so a crash cannot lose the work.
   writeJson(queuePath, [...queue]);
-  return { submissionId: attempt.id, deduplicated: true, replayed: true, removedCount: 0 };
+  for (const extra of matches.slice(1)) {
+    const aliases = [...(extra.attemptAliases || [])];
+    if (extra.requestKey) aliases.push({ key: extra.requestKey, fingerprint: require("./reportSubmissionAttempt").requestFingerprint(extra) });
+    if (aliases.length) matches[0].attemptAliases = [...(matches[0].attemptAliases || []), ...aliases];
+  }
+  if (payload.requestKey && !attempt) {
+    matches[0].attemptAliases = [...(matches[0].attemptAliases || []), { key: payload.requestKey, fingerprint: require('./reportSubmissionAttempt').requestFingerprint(payload) }];
+  }
+  writeJson(submissionsPath, rows.filter(row => !removed.has(String(row.id))));
+  return { submissionId: matches[0].id, deduplicated: true, ...(attempt ? { replayed: true } : {}), removedCount: removed.size };
 }
 
 async function drainDuplicatePhotoCleanup({ pool = null, rootDir = process.cwd() } = {}) {
@@ -126,4 +142,4 @@ function startDuplicatePhotoCleanup() {
   return timer;
 }
 
-module.exports = { photoNames, saveJsonSubmissionDeduplicated, drainDuplicatePhotoCleanup, startDuplicatePhotoCleanup };
+module.exports = { DUPLICATE_WINDOW_MS, photoNames, saveJsonSubmissionDeduplicated, drainDuplicatePhotoCleanup, startDuplicatePhotoCleanup };
