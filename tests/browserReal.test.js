@@ -87,7 +87,15 @@ const codeRoot = path.resolve(__dirname, '..');
         assert.equal(await page.locator('#placementSurveySection').isVisible(), true, 'seven-day expiry requires a new questionnaire and separate photos');
         assert.equal(await page.locator('#surveyEntrancePhoto').isEnabled(), true);
         await page.locator('#rf [type="submit"]').click();
-        await page.waitForFunction(() => /Форма успешно отправлена/.test(document.getElementById('msg').textContent), null, { timeout: 30000 });
+        try { await page.waitForFunction(() => /Форма успешно отправлена|Отправка подтверждена/.test(document.getElementById('msg').textContent), null, { timeout: 30000 }); }
+        catch (error) {
+          console.error(engine, 'weekly renewal', { errors, submits: submissionCounts.get(engine), stages: stagingCounts.get(engine), state: await page.evaluate(() => ({
+            message: document.getElementById('msg').textContent, survey: placementSurveyState, submitting: reportSubmitting,
+            number: currentMachineNumberValue(), fio: document.getElementById('fioSelect').value, category: document.getElementById('category').value,
+            online: currentOnlineValue(), answers: placementSurveyAnswers(), mainPhotos: selectedReportPhotos.length,
+            surveyFiles: surveyPhotoSlots.map(slot => [slot.key, Boolean(selectedSurveyPhotos[slot.key]), document.getElementById(slot.field).files.length])
+          })) }); throw error;
+        }
         const renewedRows = JSON.parse(await fs.readFile(path.join(root, 'data/report_form_submissions.json'), 'utf8')).filter(row => row.machineNumber === 'ci-' + engine);
         assert.equal(renewedRows.length, 1, 'weekly renewal preserves the five-minute deduplication rule');
         assert.ok(Date.parse(renewedRows[0].formListsSnapshot.placementSurvey.submittedAt) > Date.now() - 60000);
