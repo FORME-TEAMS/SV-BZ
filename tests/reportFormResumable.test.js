@@ -77,7 +77,14 @@ test('real API accepts chunked survey photos, completes one report and acknowled
   const rows = JSON.parse(await fs.readFile('data/report_form_submissions.json', 'utf8')); assert.equal(rows.length, 1);
   assert.equal(rows[0].photos.length, 1); assert.ok(rows[0].formListsSnapshot.placementSurvey.photos.entrance);
   const invalid = await request('uploads/' + refs[0].token + '/chunk?offset=0', Buffer.alloc(CHUNK_BYTES + 1), true); assert.equal(invalid.status, 413);
-  const cleanupPhoto=await request('uploads',{requestKey,name:'cleanup.jpg',size:1});
+  // Finalize intentionally acknowledges before its background discard finishes.
+  // A new upload can legitimately pause while the quota lock is held.
+  let cleanupPhoto;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    cleanupPhoto = await request('uploads', { requestKey, name: 'cleanup.jpg', size: 1 });
+    if (cleanupPhoto.status !== 409 || cleanupPhoto.data.code !== 'UPLOAD_PAUSED') break;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
   assert.equal(cleanupPhoto.status,200,JSON.stringify(cleanupPhoto.data));
   const cleanupRefs=[{token:cleanupPhoto.data.token}];
   assert.equal((await request('uploads/discard',{requestKey:crypto.randomUUID(),uploadedPhotos:cleanupRefs})).status,200);
