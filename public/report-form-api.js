@@ -63,6 +63,7 @@
 
   let preparedPhotos = new WeakMap();
   const photoIds = new WeakMap();
+  const restoredPhotoFiles = new WeakSet();
   let slowMode = false;
   try { slowMode = global.localStorage.getItem('report-form:slow') === 'true' || Boolean(global.navigator && global.navigator.connection && global.navigator.connection.saveData); } catch (_) {}
   function photoId(file) { if (!photoIds.has(file)) photoIds.set(file, 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16))); return photoIds.get(file); }
@@ -81,8 +82,18 @@
     }).finally(() => clearTimeout(timer));
   }
   async function preparePhoto(file, budgetMs = PHOTO_PREPARE_LIMIT_MS) {
-    if (file.size < 512 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return file;
     const deadline = Date.now() + budgetMs;
+    // Small IndexedDB-backed Files can stall Firefox's multipart serializer.
+    // Materialize only restored small files, one at a time, within the existing
+    // preparation budget; keep chosen originals and large photo memory bounded.
+    if (restoredPhotoFiles.has(file) && file.size < 512 * 1024 && typeof file.arrayBuffer === 'function' && typeof global.File === 'function') {
+      try {
+        const bytes = await photoStep((resolve, reject) => file.arrayBuffer().then(resolve, reject), deadline);
+        const copy = new global.File([bytes], file.name || 'photo', { type: file.type, lastModified: file.lastModified });
+        photoIds.set(copy, photoId(file)); file = copy;
+      } catch (_) { return file; }
+    }
+    if (file.size < 512 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return file;
     let url, image, canvas;
     try {
       // Header reads, image decoding and encoding share one per-file budget.
@@ -238,8 +249,8 @@
   function storedPhoto(file) { return { id: photoId(file), blob: file, name: file.name || 'photo', lastModified: file.lastModified || 0 }; }
   function restoredPhoto(record) {
     if (!record || !record.blob || typeof record.blob.size !== 'number') return null;
-    try { if (typeof global.File === 'function') { var file = new global.File([record.blob], record.name, { type: record.blob.type, lastModified: record.lastModified }); if (/^[a-f0-9]{32}$/.test(record.id || '')) photoIds.set(file, record.id); return file; } } catch (_) {}
-    var blob = record.blob; if (/^[a-f0-9]{32}$/.test(record.id || '')) photoIds.set(blob, record.id);
+    try { if (typeof global.File === 'function') { var file = new global.File([record.blob], record.name, { type: record.blob.type, lastModified: record.lastModified }); if (/^[a-f0-9]{32}$/.test(record.id || '')) photoIds.set(file, record.id); restoredPhotoFiles.add(file); return file; } } catch (_) {}
+    var blob = record.blob; restoredPhotoFiles.add(blob); if (/^[a-f0-9]{32}$/.test(record.id || '')) photoIds.set(blob, record.id);
     try { Object.defineProperty(blob, 'name', { value: record.name, configurable: true }); Object.defineProperty(blob, 'lastModified', { value: record.lastModified, configurable: true }); } catch (_) {}
     return blob;
   }

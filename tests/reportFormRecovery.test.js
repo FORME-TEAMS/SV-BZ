@@ -223,3 +223,19 @@ test('permanent storage errors keep actionable server details without polling an
   xhr.status = 507; xhr.responseText = JSON.stringify({ error: 'Нет места', code: 'UPLOAD_STORAGE_FULL', retryable: false, requestId: 'reference' }); xhr.onload();
   const result = await pending; assert.equal(result.data.code, 'UPLOAD_STORAGE_FULL'); assert.equal(result.data.requestId, 'reference'); assert.equal(checks, 0);
 });
+
+
+test('small restored photos prepare independent readable bytes once while retaining their ID, filename and quality', async () => {
+  const db = indexedDatabase(), first = browser({ indexedDB: db }); const saved = snapshot();
+  await first.api.saveDraft(saved);
+  const second = browser({ indexedDB: db }); const restored = await second.api.loadDraft();
+  const files = [restored.photos[0], restored.surveyPhotos.entrance];
+  const prepared = await second.api.preparePhotos(files);
+  for (let i = 0; i < files.length; i++) {
+    assert.notEqual(prepared[i], files[i], 'multipart receives a memory-backed file rather than an IndexedDB file handle');
+    assert.equal(prepared[i].name, files[i].name); assert.equal(prepared[i].type, files[i].type);
+    assert.equal(await prepared[i].text(), await files[i].text()); assert.equal(prepared[i].size, files[i].size);
+    assert.equal(second.api.photoId(prepared[i]), second.api.photoId(files[i]));
+  }
+  const retry = await second.api.preparePhotos(files); assert.equal(retry[0], prepared[0], 'retry reuses the readable copy');
+});
