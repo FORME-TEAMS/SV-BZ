@@ -80,6 +80,18 @@ const codeRoot = path.resolve(__dirname, '..');
         const independentRows = JSON.parse(await fs.readFile(path.join(root, 'data/report_form_submissions.json'), 'utf8'));
         assert.equal(independentRows.filter(row => row.machineNumber === 'ci-' + engine).length, 1, 'automatic five-minute deduplication keeps the first report without a browser warning');
         assert.deepEqual(duplicateLookups, [], 'submission never requests duplicate checks');
+        const week = require('../services/reportFormSurveyStatus').SURVEY_INTERVAL_MS;
+        for (const record of independentRows.filter(row => row.machineNumber === 'ci-' + engine)) record.formListsSnapshot.placementSurvey.submittedAt = new Date(Date.now() - week - 1).toISOString();
+        await fs.writeFile(path.join(root, 'data/report_form_submissions.json'), JSON.stringify(independentRows));
+        await fill(page, 'ci-' + engine);
+        assert.equal(await page.locator('#placementSurveySection').isVisible(), true, 'seven-day expiry requires a new questionnaire and separate photos');
+        assert.equal(await page.locator('#surveyEntrancePhoto').isEnabled(), true);
+        await page.locator('#rf [type="submit"]').click();
+        await page.waitForFunction(() => /Форма успешно отправлена/.test(document.getElementById('msg').textContent), null, { timeout: 30000 });
+        const renewedRows = JSON.parse(await fs.readFile(path.join(root, 'data/report_form_submissions.json'), 'utf8')).filter(row => row.machineNumber === 'ci-' + engine);
+        assert.equal(renewedRows.length, 1, 'weekly renewal preserves the five-minute deduplication rule');
+        assert.ok(Date.parse(renewedRows[0].formListsSnapshot.placementSurvey.submittedAt) > Date.now() - 60000);
+
         await page.locator('#machine').fill('draft-' + engine); await page.waitForTimeout(700); await page.reload(); await page.waitForFunction(expected => document.getElementById('machine').value === expected, 'draft-' + engine);
         await context.close();
         const workerContext = await browser.newContext({ viewport: { width: 390, height: 844 } }), workerPage = await workerContext.newPage();

@@ -505,15 +505,18 @@ router.get('/public/report-form/machine-lookup', async (req, res) => {
   }
 });
 
+async function stationSurveyStatus(machineNumber) {
+  if (await reportFormDb.isReady()) return reportFormDb.placementSurveyStatus(machineNumber);
+  return require('../services/reportFormSurveyStatus').surveyStatusFromRows(getSubmissions(), machineNumber);
+}
 async function hasCompletedStationSurvey(machineNumber) {
-  if (await reportFormDb.isReady()) return reportFormDb.hasCompletedPlacementSurvey(machineNumber);
-  return require('../services/reportFormSurveyStatus').surveyCompletedInRows(getSubmissions(), machineNumber);
+  return (await stationSurveyStatus(machineNumber)).completed;
 }
 router.get('/public/report-form/survey-status', clientLimit('survey-status', { perClient: 120, perIp: 2400 }), async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const machineNumber = normalizeReportMachineNumber(req.query.machineNumber);
   if (!machineNumber || machineNumber.length > 255) return res.status(400).json({ error: 'Укажите номер аппарата' });
-  try { res.json({ machineNumber, completed: await hasCompletedStationSurvey(machineNumber) }); }
+  try { res.json({ machineNumber, ...await stationSurveyStatus(machineNumber) }); }
   catch (error) { res.status(503).json({ error: 'Не удалось проверить опрос аппарата' }); }
 });
 
@@ -656,7 +659,11 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, async (req,res,
     if (included !== undefined && !['true', 'false'].includes(included)) throw Object.assign(new Error('Некорректная отметка о фото конкурента.'), { status: 400 });
     surveyPhotos = validateSurveyPhotos(placementSurvey, req.files || [], included === 'true');
     if (body.surveyPolicy === 'first-report' && !placementSurvey && !await hasCompletedStationSurvey(machineNumberValue)) {
-      const error = new Error('По этому аппарату ещё нет заполненного опроса. Ответьте на вопросы и прикрепите фото опроса.');
+      // An accepted network attempt remains confirmable after the survey expires.
+      // Its replay is a receipt, not a new weekly report.
+      const accepted = !req.attemptChecked && requestKey(body.requestKey) ? await completedPublicAttempt(body, config) : null;
+      if (accepted) { cleanupUploadedFiles(req.files || []); return res.json({ ...accepted, city: normalizedCity }); }
+      const error = new Error('По этому аппарату нужен новый опрос: прошло 7 суток с последнего заполненного опроса либо его ещё не было. Ответьте на вопросы и прикрепите новые фото опроса.');
       error.status = 400; error.code = 'SURVEY_REQUIRED'; throw error;
     }
   }

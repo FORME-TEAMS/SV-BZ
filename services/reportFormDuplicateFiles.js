@@ -49,12 +49,16 @@ function saveJsonSubmissionDeduplicated(submissionsPath, payload, now = Date.now
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || Number(a.id) - Number(b.id));
   if (!matches.length) {
     const id = rows.reduce((max, row) => Number.isFinite(Number(row.id)) ? Math.max(max, Number(row.id) + 1) : max, now);
-    writeJson(submissionsPath, [{ ...payload, id, createdAt: new Date(now).toISOString(), assignee: '', adminNote: '', statusHistory: [] }, ...rows]);
+    writeJson(submissionsPath, [{ ...require('./reportFormSurveyStatus').stampSurveyPayload(payload, now), id, createdAt: new Date(now).toISOString(), assignee: '', adminNote: '', statusHistory: [] }, ...rows]);
     return { submissionId: id, deduplicated: false, removedCount: 0 };
   }
   let retiredSurveyPhotos = [];
-  const { completedSurvey } = require('./reportFormSurveyStatus');
-  const retainedSurvey = !completedSurvey(matches[0]) && [payload, ...matches.slice(1)].map(completedSurvey).find(Boolean);
+  const { completedSurvey, surveyCompletedInRows, surveySubmittedAt } = require('./reportFormSurveyStatus');
+  const historical = matches.slice(1).filter(record => completedSurvey(record) && Number.isFinite(surveySubmittedAt(record)) && surveySubmittedAt(record) <= now)
+    .sort((a, b) => surveySubmittedAt(b) - surveySubmittedAt(a));
+  const source = !attempt && !surveyCompletedInRows([matches[0]], payload.machineNumber, now)
+    && (completedSurvey(payload) ? payload : historical[0]);
+  const retainedSurvey = source && { ...completedSurvey(source), submittedAt: new Date(source === payload ? now : surveySubmittedAt(source)).toISOString() };
   if (retainedSurvey) {
     retiredSurveyPhotos = photoNames({ formListsSnapshot: { placementSurvey: require('./reportFormSurveyStatus').snapshotOf(matches[0]).placementSurvey } });
     // Preserve the fingerprint of an older network attempt before enriching its

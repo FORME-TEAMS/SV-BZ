@@ -24,6 +24,7 @@ let reportSubmitting = false;
 let placementSurveyQuestions = [];
 let placementSurveyState = { machine: '', status: 'empty' };
 const placementSurveyRequests = new Map();
+let placementSurveyExpiryTimer = null;
 const previewPhotoUrls = [];
 
 const rf = document.getElementById('rf');
@@ -351,7 +352,8 @@ function updatePlacementSurveyVisibility() {
         const status = placementSurveyState.status;
         notice.dataset.state = status;
         notice.textContent = status === 'pending' ? 'Проверяем, заполнен ли опрос по этому аппарату…'
-            : status === 'completed' ? 'Опрос по этому аппарату уже сохранён. Повторно отвечать и загружать фото опроса не нужно.'
+            : status === 'completed' ? 'Опрос по этому аппарату уже сохранён. Новый опрос и фото потребуются через 7 суток после последнего заполненного опроса.'
+            : status === 'required' && placementSurveyState.lastSurveyAt ? 'Прошло 7 суток после последнего заполненного опроса. Ответьте заново и прикрепите новые фото опроса.'
             : status === 'unavailable' ? 'Не удалось проверить предыдущий опрос. Можно заполнить его сейчас или повторить проверку при отправке.' : '';
         notice.hidden = !notice.textContent;
     }
@@ -359,6 +361,7 @@ function updatePlacementSurveyVisibility() {
     updateProgress();
 }
 function invalidatePlacementSurvey() {
+    clearTimeout(placementSurveyExpiryTimer);
     const machineNumber = currentMachineNumberValue().toLowerCase();
     if (placementSurveyState.machine && placementSurveyState.machine !== machineNumber) {
         restorePlacementSurvey({}); resetSurveyPhotos();
@@ -368,11 +371,12 @@ function invalidatePlacementSurvey() {
 }
 async function refreshPlacementSurveyStatus() {
     if (!placementSurveyQuestions.length) return;
+    clearTimeout(placementSurveyExpiryTimer);
     const machineNumber = currentMachineNumberValue().toLowerCase();
     if (!machineNumber) { placementSurveyState = { machine: '', status: 'empty' }; updatePlacementSurveyVisibility(); return; }
     let entry = placementSurveyRequests.get(machineNumber);
     if (!entry || entry.expiresAt <= Date.now()) {
-        entry = { expiresAt: Date.now() + 15000 };
+        entry = { requestedAt: Date.now(), expiresAt: Date.now() + 15000 };
         entry.promise = ReportFormApi.requestJson('/api/public/report-form/survey-status?' + new URLSearchParams({ machineNumber }), { timeout: 2500 });
         placementSurveyRequests.set(machineNumber, entry);
         if (placementSurveyRequests.size > 50) placementSurveyRequests.delete(placementSurveyRequests.keys().next().value);
@@ -384,7 +388,23 @@ async function refreshPlacementSurveyStatus() {
     if (machineNumber !== currentMachineNumberValue().toLowerCase()) return;
     const valid = response.ok && response.data && response.data.machineNumber === machineNumber && typeof response.data.completed === 'boolean';
     if (!valid) placementSurveyRequests.delete(machineNumber);
-    placementSurveyState = { machine: machineNumber, status: valid ? (response.data.completed ? 'completed' : 'required') : 'unavailable' };
+    // remainingMs comes from the server. Map it to this request's start time so
+    // browser timezone/clock offsets and network latency cannot extend validity.
+    const dueAt = valid && response.data.completed
+        ? entry.requestedAt + (Number.isFinite(response.data.remainingMs) ? response.data.remainingMs : 15000) : 0;
+    const remaining = Math.max(0, dueAt - Date.now());
+    const completed = valid && response.data.completed;
+    if (completed) {
+        entry.expiresAt = Math.min(entry.expiresAt, dueAt);
+        // Expire an open form at the boundary, including when its normal cache
+        // lifetime would otherwise still cover these last seconds.
+        placementSurveyExpiryTimer = setTimeout(() => {
+            placementSurveyRequests.delete(machineNumber);
+            if (!reportSubmitting && currentMachineNumberValue().toLowerCase() === machineNumber) void refreshPlacementSurveyStatus();
+        }, remaining);
+    }
+    placementSurveyState = { machine: machineNumber, status: valid ? (completed ? 'completed' : 'required') : 'unavailable',
+        lastSurveyAt: valid ? response.data.lastSurveyAt : null };
     updatePlacementSurveyVisibility();
 }
 
@@ -1215,9 +1235,9 @@ if (clearDraftNotice) clearDraftNotice.addEventListener('click', clearRestoredDr
 if (statusCheckBtn) statusCheckBtn.addEventListener('click', checkSubmissionStatus);
 if (statusCheckId) statusCheckId.addEventListener('keydown', (event) => { if (event.key === 'Enter') checkSubmissionStatus(); });
 if (typeof window.addEventListener === 'function') {
-    window.addEventListener('online', () => { if (pendingReport) pendingReport.tries = 0; scheduleQueuedReport(1000); });
-    window.addEventListener('pageshow', () => { scheduleQueuedReport(1000); });
-    if (document.addEventListener) document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleQueuedReport(1000); });
+    window.addEventListener('online', () => { if (!reportSubmitting) void refreshPlacementSurveyStatus(); if (pendingReport) pendingReport.tries = 0; scheduleQueuedReport(1000); });
+    window.addEventListener('pageshow', () => { if (!reportSubmitting) void refreshPlacementSurveyStatus(); scheduleQueuedReport(1000); });
+    if (document.addEventListener) document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (!reportSubmitting) void refreshPlacementSurveyStatus(); scheduleQueuedReport(1000); } });
 }
 const slowConnection = document.getElementById('slowConnection');
 if (slowConnection && ReportFormApi.setSlowMode) {

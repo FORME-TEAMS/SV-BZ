@@ -32,6 +32,18 @@ if (!/^money_ci_[a-z0-9_]+$/.test(process.env.MYSQL_DATABASE || '') || process.e
     const replayOriginal = await reports.saveSubmissionDeduplicated(oldAttempt); assert.equal(replayOriginal.replayed, true);
     const [[surveyRow]] = await pool.query('SELECT form_lists_snapshot_json FROM report_form_submissions WHERE id = ?', [original.submissionId]);
     assert.equal(JSON.parse(typeof surveyRow.form_lists_snapshot_json === 'string' ? surveyRow.form_lists_snapshot_json : JSON.stringify(surveyRow.form_lists_snapshot_json)).placementSurvey.photos.station, completedSurvey.photos.station);
+    const storedSnapshot = typeof surveyRow.form_lists_snapshot_json === 'string' ? JSON.parse(surveyRow.form_lists_snapshot_json) : surveyRow.form_lists_snapshot_json;
+    const submittedAt = Date.parse(storedSnapshot.placementSurvey.submittedAt), week = require('../services/reportFormSurveyStatus').SURVEY_INTERVAL_MS;
+    assert.ok(Number.isFinite(submittedAt));
+    assert.equal(await reports.hasCompletedPlacementSurvey(surveyMachine, submittedAt + week - 1), true);
+    assert.equal(await reports.hasCompletedPlacementSurvey(surveyMachine, submittedAt + week), false);
+    await reports.insertSubmission({ ...payload, machineNumber: surveyMachine, createdAt: new Date() });
+    assert.equal(await reports.hasCompletedPlacementSurvey(surveyMachine, submittedAt + week), false, 'ordinary reports do not renew a survey');
+    storedSnapshot.placementSurvey.submittedAt = new Date(Date.now() - week - 1000).toISOString();
+    await pool.query('UPDATE report_form_submissions SET form_lists_snapshot_json = ? WHERE id = ?', [JSON.stringify(storedSnapshot), original.submissionId]);
+    const renewedSurvey = await reports.saveSubmissionDeduplicated({ ...oldAttempt, requestKey: crypto.randomUUID(), formListsSnapshot: { placementSurvey: completedSurvey } });
+    assert.equal(renewedSurvey.submissionId, original.submissionId);
+    assert.equal(await reports.hasCompletedPlacementSurvey(surveyMachine), true, 'expired survey is refreshed even inside the duplicate window');
     await pool.query('UPDATE report_form_submissions SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?', [original.submissionId]);
     assert.equal(await reports.hasCompletedPlacementSurvey(surveyMachine), false);
     console.log('Real MySQL: station survey eligibility, retained first survey, retry and deleted report passed');

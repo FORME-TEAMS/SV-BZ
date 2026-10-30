@@ -138,7 +138,8 @@ async function saveSubmissionDeduplicatedAttempt(payload) {
       // Use the DB clock after acquiring the lock; photo processing and time
       // waiting for other submissions must not shorten the duplicate window.
       const [[clock]] = await connection.query('SELECT CURRENT_TIMESTAMP AS now');
-      const submissionId = await insertSubmission({ ...payload, city, machineNumber: machine, createdAt: clock.now }, connection);
+      const stamped = require('./reportFormSurveyStatus').stampSurveyPayload(payload, clock.now);
+      const submissionId = await insertSubmission({ ...stamped, city, machineNumber: machine, createdAt: clock.now }, connection);
       await rememberAttempt(submissionId);
       const accepted = { submissionId, deduplicated: false, removedCount: 0 };
       await require('./reportFormBackground').queueSubmissionAudit(connection, payload, accepted);
@@ -146,8 +147,17 @@ async function saveSubmissionDeduplicatedAttempt(payload) {
     }
     const extras = matches.slice(1);
     let retiredSurveyPhotos = [];
-    const { completedSurvey, snapshotOf } = require('./reportFormSurveyStatus');
-    const retainedSurvey = !completedSurvey(matches[0]) && [payload, ...extras].map(completedSurvey).find(Boolean);
+    const { completedSurvey, snapshotOf, surveyCompletedInRows, surveySubmittedAt } = require('./reportFormSurveyStatus');
+    let surveyNow = Date.now();
+    if (completedSurvey(payload)) {
+      const [[clock]] = await connection.query('SELECT CURRENT_TIMESTAMP AS now');
+      surveyNow = +new Date(clock.now);
+    }
+    const currentSurvey = surveyCompletedInRows([matches[0]], machine, surveyNow);
+    const historical = extras.filter(record => completedSurvey(record) && Number.isFinite(surveySubmittedAt(record)) && surveySubmittedAt(record) <= surveyNow)
+      .sort((a, b) => surveySubmittedAt(b) - surveySubmittedAt(a));
+    const source = !currentSurvey && (completedSurvey(payload) ? payload : historical[0]);
+    const retainedSurvey = source && { ...completedSurvey(source), submittedAt: new Date(source === payload ? surveyNow : surveySubmittedAt(source)).toISOString() };
     if (retainedSurvey) {
       retiredSurveyPhotos = photoNames({ formListsSnapshot: { placementSurvey: snapshotOf(matches[0]).placementSurvey } });
       const snapshot = { ...snapshotOf(matches[0]), placementSurvey: retainedSurvey };
@@ -325,18 +335,22 @@ async function markerReportCandidates(city) {
   return rows.map(row => ({ city: normalized, machineNumber: row.machine_number, category: row.category, online: row.online, status: row.status }));
 }
 
-async function hasCompletedPlacementSurvey(machineNumber) {
+async function placementSurveyStatus(machineNumber, now) {
+  const { surveyStatusFromRows } = require('./reportFormSurveyStatus');
   const machine = normalizeReportMachineNumber(machineNumber);
-  if (!machine || machine.length > 255) return false;
+  if (!machine || machine.length > 255) return surveyStatusFromRows([], machine, now);
   const pool = await getPool();
   if (!pool) throw new Error('Report database unavailable');
-  // New submissions have canonical machine numbers. The existing machine index
-  // bounds this lookup to one station; do not load the report list or its photos.
-  const [rows] = await pool.query(`SELECT form_lists_snapshot_json
+  // Read only this station's survey snapshots through the existing machine index.
+  // Reports without a survey never reset the seven-day interval.
+  const [rows] = await pool.query(`SELECT machine_number, created_at, form_lists_snapshot_json
     FROM report_form_submissions WHERE machine_number = ? AND deleted_at IS NULL
       AND JSON_LENGTH(JSON_EXTRACT(form_lists_snapshot_json, '$.placementSurvey.responses')) = ?`,
     [machine, require('./reportFormSurvey').PLACEMENT_SURVEY.questions.length]);
-  return rows.some(require('./reportFormSurveyStatus').completedSurvey);
+  return surveyStatusFromRows(rows, machine, now);
+}
+async function hasCompletedPlacementSurvey(machineNumber, now) {
+  return (await placementSurveyStatus(machineNumber, now)).completed;
 }
 
 async function findRecentDuplicates({ city, machineNumber, category } = {}) {
@@ -488,6 +502,7 @@ module.exports = {
   reportDateBoundary,
   findRecentDuplicates,
   hasCompletedPlacementSurvey,
+  placementSurveyStatus,
   markerReportCandidates,
   getConfig,
   saveConfig,
