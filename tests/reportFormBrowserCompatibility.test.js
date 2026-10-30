@@ -36,6 +36,7 @@ function browserProfile(options = {}) {
     focus(options) { if (options) throw new TypeError('focus options unsupported'); this.focused = true; }
     scrollIntoView(options) { if (options && typeof options === 'object') throw new TypeError('scroll options unsupported'); this.scrolled = true; }
     querySelector() { return submitButton; }
+    querySelectorAll() { return allNodes().filter(node => node.tagName === 'INPUT' && String(node.name || '').startsWith('survey_')); }
     reset() { this.resetCount = (this.resetCount || 0) + 1; }
   }
   const html = read('report-form.html');
@@ -60,7 +61,7 @@ function browserProfile(options = {}) {
     setRequestHeader() {}
     send(body) {
       requests.push({ method: this.method, url: this.url, body });
-      const data = this.method === 'POST' ? { success: true, submissionId: 77 } : this.url.includes('/config') ? config : this.url.includes('/duplicates') ? { count: 0 } : { items: [] };
+      const data = this.method === 'POST' ? { success: true, submissionId: 77 } : this.url.includes('/config') ? config : this.url.includes('/survey-status?') ? { machineNumber: new URLSearchParams(this.url.split('?')[1]).get('machineNumber'), completed: false } : this.url.includes('/duplicates') ? { count: 0 } : { items: [] };
       this.status = 200; this.responseText = JSON.stringify(data); queueMicrotask(() => this.onload());
     }
   }
@@ -91,9 +92,10 @@ test('whole form starts and submits with XHR, old DOM methods, non-iterable File
   const warmCalls = [], originalPrewarm = context.ReportFormApi.prewarmPhotos;
   context.ReportFormApi.prewarmPhotos = files => { warmCalls.push(Array.from(files, file => file.name)); originalPrewarm(files); };
   assert.equal(context.ReportFormStarted, true);
-  assert.equal(nodes.get('citySelect').value, 'Москва');
+  assert.equal(nodes.get('citySelect').value, 'Москва', nodes.get('msg').textContent);
   assert.ok(Array.from(nodes.get('fioSelect').options).some(option => option.value === 'Иван'));
   nodes.get('fioSelect').value = 'Иван'; nodes.get('machine').value = '77'; nodes.get('category').value = 'NRP'; nodes.get('onlineYes').checked = true;
+  await nodes.get('machine').fire('input'); await context.refreshPlacementSurveyStatus();
   await nodes.get('onlineYes').fire('change');
   assert.equal(nodes.get('onlineYes').parentElement.classList.contains('is-selected'), true, 'checked state works without CSS :has');
   for (const question of PLACEMENT_SURVEY.questions) {

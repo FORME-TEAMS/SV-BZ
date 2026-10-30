@@ -145,7 +145,16 @@ async function saveSubmissionDeduplicatedAttempt(payload) {
       await connection.commit(); return accepted;
     }
     const extras = matches.slice(1);
-    const files = new Set([payload, ...extras].flatMap(photoNames));
+    let retiredSurveyPhotos = [];
+    const { completedSurvey, snapshotOf } = require('./reportFormSurveyStatus');
+    const retainedSurvey = !completedSurvey(matches[0]) && [payload, ...extras].map(completedSurvey).find(Boolean);
+    if (retainedSurvey) {
+      retiredSurveyPhotos = photoNames({ formListsSnapshot: { placementSurvey: snapshotOf(matches[0]).placementSurvey } });
+      const snapshot = { ...snapshotOf(matches[0]), placementSurvey: retainedSurvey };
+      await connection.query('UPDATE report_form_submissions SET form_lists_snapshot_json = ? WHERE id = ?', [JSON.stringify(snapshot), matches[0].id]);
+      await require('./reportPhotoReferences').rememberPhotoReferences(connection, matches[0].id, { formListsSnapshot: snapshot });
+    }
+    const files = new Set([...retiredSurveyPhotos, ...[payload, ...extras].flatMap(photoNames)]);
     for (const filename of files) {
       await connection.query('INSERT IGNORE INTO report_form_duplicate_photo_cleanup (filename) VALUES (?)', [filename]);
     }
@@ -316,6 +325,20 @@ async function markerReportCandidates(city) {
   return rows.map(row => ({ city: normalized, machineNumber: row.machine_number, category: row.category, online: row.online, status: row.status }));
 }
 
+async function hasCompletedPlacementSurvey(machineNumber) {
+  const machine = normalizeReportMachineNumber(machineNumber);
+  if (!machine || machine.length > 255) return false;
+  const pool = await getPool();
+  if (!pool) throw new Error('Report database unavailable');
+  // New submissions have canonical machine numbers. The existing machine index
+  // bounds this lookup to one station; do not load the report list or its photos.
+  const [rows] = await pool.query(`SELECT form_lists_snapshot_json
+    FROM report_form_submissions WHERE machine_number = ? AND deleted_at IS NULL
+      AND JSON_LENGTH(JSON_EXTRACT(form_lists_snapshot_json, '$.placementSurvey.responses')) = ?`,
+    [machine, require('./reportFormSurvey').PLACEMENT_SURVEY.questions.length]);
+  return rows.some(require('./reportFormSurveyStatus').completedSurvey);
+}
+
 async function findRecentDuplicates({ city, machineNumber, category } = {}) {
   const normalizedCity = normalizeReportFormCity(city);
   const machine = normalizeReportMachineNumber(machineNumber);
@@ -464,6 +487,7 @@ module.exports = {
   submissionStatistics,
   reportDateBoundary,
   findRecentDuplicates,
+  hasCompletedPlacementSurvey,
   markerReportCandidates,
   getConfig,
   saveConfig,

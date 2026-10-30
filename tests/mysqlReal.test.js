@@ -19,6 +19,22 @@ if (!/^money_ci_[a-z0-9_]+$/.test(process.env.MYSQL_DATABASE || '') || process.e
     const [[count]] = await pool.query('SELECT COUNT(*) AS count FROM report_form_submissions WHERE machine_number = ?', [machine]); assert.equal(count.count, 1);
     const [[outbox]] = await pool.query('SELECT COUNT(*) AS count FROM report_form_audit_outbox'); assert.ok(outbox.count >= 4, 'audits commit with reports');
     await require('../services/reportFormBackground').drainAudits(pool); const [[audits]] = await pool.query('SELECT COUNT(*) AS count FROM audit_logs'); assert.ok(audits.count >= 4);
+    const { PLACEMENT_SURVEY, readPlacementSurvey } = require('../services/reportFormSurvey');
+    const answers = Object.fromEntries(PLACEMENT_SURVEY.questions.map(q => [q.id, q.options[0].id]));
+    const completedSurvey = { ...readPlacementSurvey(answers, '1'), photos: { entrance: '/uploads/report-form/ci-entry.webp', station: '/uploads/report-form/ci-station.webp' } };
+    const surveyMachine = 'survey-' + crypto.randomBytes(6).toString('hex');
+    const oldAttempt = { ...payload, machineNumber: surveyMachine, requestKey: crypto.randomUUID() };
+    const original = await reports.saveSubmissionDeduplicated(oldAttempt);
+    assert.equal(await reports.hasCompletedPlacementSurvey(surveyMachine), false);
+    const enriched = await reports.saveSubmissionDeduplicated({ ...oldAttempt, requestKey: crypto.randomUUID(), formListsSnapshot: { placementSurvey: completedSurvey } });
+    assert.equal(enriched.submissionId, original.submissionId, 'five-minute duplicate still keeps the first report');
+    assert.equal(await reports.hasCompletedPlacementSurvey(surveyMachine.toUpperCase()), true, 'completed survey survives automatic deduplication');
+    const replayOriginal = await reports.saveSubmissionDeduplicated(oldAttempt); assert.equal(replayOriginal.replayed, true);
+    const [[surveyRow]] = await pool.query('SELECT form_lists_snapshot_json FROM report_form_submissions WHERE id = ?', [original.submissionId]);
+    assert.equal(JSON.parse(typeof surveyRow.form_lists_snapshot_json === 'string' ? surveyRow.form_lists_snapshot_json : JSON.stringify(surveyRow.form_lists_snapshot_json)).placementSurvey.photos.station, completedSurvey.photos.station);
+    await pool.query('UPDATE report_form_submissions SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?', [original.submissionId]);
+    assert.equal(await reports.hasCompletedPlacementSurvey(surveyMachine), false);
+    console.log('Real MySQL: station survey eligibility, retained first survey, retry and deleted report passed');
     const statistics = require('../services/reportFormStatistics');
     const statsMachine = 'stats-' + crypto.randomBytes(6).toString('hex');
     for (const item of [

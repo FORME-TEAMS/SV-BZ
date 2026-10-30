@@ -505,6 +505,18 @@ router.get('/public/report-form/machine-lookup', async (req, res) => {
   }
 });
 
+async function hasCompletedStationSurvey(machineNumber) {
+  if (await reportFormDb.isReady()) return reportFormDb.hasCompletedPlacementSurvey(machineNumber);
+  return require('../services/reportFormSurveyStatus').surveyCompletedInRows(getSubmissions(), machineNumber);
+}
+router.get('/public/report-form/survey-status', clientLimit('survey-status', { perClient: 120, perIp: 2400 }), async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const machineNumber = normalizeReportMachineNumber(req.query.machineNumber);
+  if (!machineNumber || machineNumber.length > 255) return res.status(400).json({ error: 'Укажите номер аппарата' });
+  try { res.json({ machineNumber, completed: await hasCompletedStationSurvey(machineNumber) }); }
+  catch (error) { res.status(503).json({ error: 'Не удалось проверить опрос аппарата' }); }
+});
+
 // Compatibility for already open forms: no report lookup or duplicate decision.
 router.get('/public/report-form/duplicates', (_req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -641,12 +653,16 @@ router.post('/public/report-form/submit', publicSubmitRateLimit, async (req,res,
   try {
     placementSurvey = readPlacementSurvey(body.surveyAnswers, body.surveyVersion);
     const included = body.surveyCompetitorInStationPhoto;
-    if (included !== undefined && !['true', 'false'].includes(included)) throw new Error('Некорректная отметка о фото конкурента.');
+    if (included !== undefined && !['true', 'false'].includes(included)) throw Object.assign(new Error('Некорректная отметка о фото конкурента.'), { status: 400 });
     surveyPhotos = validateSurveyPhotos(placementSurvey, req.files || [], included === 'true');
+    if (body.surveyPolicy === 'first-report' && !placementSurvey && !await hasCompletedStationSurvey(machineNumberValue)) {
+      const error = new Error('По этому аппарату ещё нет заполненного опроса. Ответьте на вопросы и прикрепите фото опроса.');
+      error.status = 400; error.code = 'SURVEY_REQUIRED'; throw error;
+    }
   }
   catch (error) {
     cleanupUploadedFiles(req.files || []);
-    return res.status(400).json({ error: error.message });
+    return res.status(error.status || 503).json({ error: error.status === 400 ? error.message : 'Не удалось проверить сохранённый опрос. Повторите отправку.', ...(error.code === 'SURVEY_REQUIRED' ? { code: error.code } : {}) });
   }
   const formListsSnapshot = buildReportFormSnapshot({
     city: normalizedCity, fio: selectedFio, category: categoryValue,

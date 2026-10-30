@@ -242,7 +242,7 @@ test('submission joins an in-flight preparation instead of decoding the same pho
 
 test('an accepted attempt is confirmed before photo preparation on retry', async () => {
   const script = fs.readFileSync(path.join(__dirname, '../public/report-form.js'), 'utf8'); let cleared = 0, message = ''; const callbacks = [];
-  const context = { window: {}, console, reportSubmitting: false, selectedReportPhotos: [{ name: 'photo.jpg' }], placementSurveyQuestions: [],
+  const context = { placementSurveyRequests: new Map(), invalidatePlacementSurvey() {}, window: {}, console, reportSubmitting: false, selectedReportPhotos: [{ name: 'photo.jpg' }], placementSurveyQuestions: [],
     validatePlacementSurvey: () => ({ valid: true, answers: {} }), validateSurveyPhotoSelection: () => true, surveyPhotosToUpload: () => [], competitorAlreadyPictured: () => false,
     rf: { querySelector: () => ({ disabled: false }), reset() {} }, fioSelect: { value: 'Иван' }, citySelect: { value: 'Москва' }, category: { value: 'NRP' },
     document: { querySelector: () => ({ value: 'Да' }) }, comment: { value: '' }, offlineReasonOptions: [], offlineReason: { value: '' },
@@ -257,7 +257,7 @@ test('an accepted attempt is confirmed before photo preparation on retry', async
 
 test('permanent server storage failures show their reference and never claim an automatic retry is queued', async () => {
   const script = fs.readFileSync(path.join(__dirname, '../public/report-form.js'), 'utf8'); let queued = 0, message = '';
-  const context = { window: {}, console, reportSubmitting: false, selectedReportPhotos: [{ name: 'photo.jpg' }], placementSurveyQuestions: [],
+  const context = { placementSurveyRequests: new Map(), invalidatePlacementSurvey() {}, window: {}, console, reportSubmitting: false, selectedReportPhotos: [{ name: 'photo.jpg' }], placementSurveyQuestions: [],
     validatePlacementSurvey: () => ({ valid: true, answers: {} }), validateSurveyPhotoSelection: () => true, surveyPhotosToUpload: () => [], competitorAlreadyPictured: () => false,
     rf: { querySelector: () => ({ disabled: false }) }, fioSelect: { value: 'Иван' }, citySelect: { value: 'Москва' }, category: { value: 'NRP' },
     document: { querySelector: () => ({ value: 'Да' }) }, comment: { value: '' }, offlineReasonOptions: [], offlineReason: { value: '' },
@@ -268,4 +268,16 @@ test('permanent server storage failures show their reference and never claim an 
     FormData: class { append() {} }, SUBMIT_ENDPOINTS: ['/submit'], REPORT_FORM_SUBMIT_TIMEOUT_MS: 300000 };
   vm.createContext(context); vm.runInContext(script.slice(script.indexOf('async function submitReportForm('), script.indexOf("\nrf.addEventListener('submit'")), context);
   await context.submitReportForm({ preventDefault() {} }); assert.equal(queued, 0); assert.match(message, /reference/); assert.doesNotMatch(message, /ожидает повторной отправки/); assert.equal(context.reportSubmitting, false); assert.equal(context.selectedReportPhotos.length, 1);
+});
+
+test('hidden completed survey can match a recovered attempt without allocating another request key', () => {
+  const storage = new Map();
+  const api = browserApi({ localStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) } });
+  const body = () => { const form = new FormData(); for (const [key, value] of Object.entries({ city: 'Москва', fio: 'Иван', machineNumber: '77', category: 'NRP', online: 'Да', description: '', offlineReason: '', surveyVersion: '1', surveyAnswers: '{"competition":"none"}', surveyCompetitorInStationPhoto: 'false' })) form.append(key, value); return form; };
+  const first = body(); api.ensureAttempt(first); const key = first.get('requestKey');
+  const recovered = browserApi({ localStorage: { getItem: name => storage.get(name) || null, setItem: (name, value) => storage.set(name, value), removeItem: name => storage.delete(name) } });
+  assert.equal(recovered.matchesAttempt(body()), true); assert.equal(body().get('requestKey'), null);
+  const retry = body(); recovered.ensureAttempt(retry); assert.equal(retry.get('requestKey'), key);
+  const changed = body(); changed.delete('surveyVersion'); changed.delete('surveyAnswers'); changed.delete('surveyCompetitorInStationPhoto');
+  assert.equal(recovered.matchesAttempt(changed), false, 'a new survey-less report never reuses the older survey fingerprint');
 });

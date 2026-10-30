@@ -263,9 +263,16 @@
 
   function validAttempt(value) { return value && typeof value.signature === 'string' && typeof value.key === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value.key); }
   var activeAttempt = null;
+  function attemptSignature(body) {
+    return JSON.stringify(['city', 'fio', 'machineNumber', 'category', 'description', 'online', 'offlineReason', 'surveyVersion', 'surveyAnswers', 'surveyCompetitorInStationPhoto'].map(function(key) { return body.get(key); }));
+  }
+  function matchesAttempt(body) {
+    try { if (!activeAttempt) activeAttempt = JSON.parse(global.localStorage.getItem('report-form:attempt') || 'null'); } catch (_) {}
+    return Boolean(validAttempt(activeAttempt) && activeAttempt.signature === attemptSignature(body));
+  }
   function prepareAttempt(body) {
     if (!body || typeof body.get !== 'function' || !body.get('machineNumber') || body.get('requestKey')) return;
-    var signature = JSON.stringify(['city', 'fio', 'machineNumber', 'category', 'description', 'online', 'offlineReason', 'surveyVersion', 'surveyAnswers', 'surveyCompetitorInStationPhoto'].map(function(key) { return body.get(key); }));
+    var signature = attemptSignature(body);
     try { if (!activeAttempt) activeAttempt = JSON.parse(global.localStorage.getItem('report-form:attempt') || 'null'); } catch (_) {}
     var reused = Boolean(validAttempt(activeAttempt) && activeAttempt.signature === signature);
     if (!reused) {
@@ -358,7 +365,7 @@
     cacheConfig: value => draftStorage('put', 'config', { value, savedAt: Date.now() }),
     async cachedConfig() { const result = await draftStorage('get', 'config'); return result.ok && result.value && Date.now() - result.value.savedAt < 7 * 86400000 ? result.value.value : null; },
     resetAttempt: clearAttempt,
-    checkAttempt,
+    checkAttempt, matchesAttempt,
     prewarmPhotos,
     preparePhotos,
     upload,

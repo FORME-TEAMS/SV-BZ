@@ -23,6 +23,7 @@ const files = [
   "tests/reportPhotoQueue.test.js",
   "tests/reportPhotoService.test.js",
   "tests/reportFormSurvey.test.js",
+  "tests/reportFormSurveyStatus.test.js",
   "tests/reportFormSurveyPhotos.test.js",
   "tests/scheduleRecovery.test.js",
   "tests/siteUpdate.test.js",

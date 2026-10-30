@@ -105,6 +105,7 @@ test('new form renders native radio groups, validates missing choices and restor
     scrollIntoView() {}
   }
   const container = new Element('div'), section = new Element('section');
+  section.querySelectorAll = () => inputs;
   let message;
   const find = selector => {
     const match = selector.match(/name="([^"]+)"/);

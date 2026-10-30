@@ -18,6 +18,7 @@ test('public city form preserves city fields with placement survey and without d
   ]) {
     const content = fs.readFileSync(path.join(root, file), 'utf8')
       .replace(/        <section id="placementSurveySection"[\s\S]*?        <\/section>\n\n/, '')
+      .replace(/        <p id="placementSurveyStatus"[^\n]*\n/, '')
       .replace(/        <label id="slowConnectionOption"[^\n]*\n/, '')
       .replace(/        <p id="draftStorageStatus"[^\n]*\n/, '')
       .replace(/<script src="\/report-form-transfer\.js[^"]*"><\/script>\n/, '')

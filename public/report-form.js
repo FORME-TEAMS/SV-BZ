@@ -22,6 +22,8 @@ let maintenanceSettings = { title: 'Форма отключена', message: 'Н
 let currentMachineLookupItem = null;
 let reportSubmitting = false;
 let placementSurveyQuestions = [];
+let placementSurveyState = { machine: '', status: 'empty' };
+const placementSurveyRequests = new Map();
 const previewPhotoUrls = [];
 
 const rf = document.getElementById('rf');
@@ -308,11 +310,13 @@ function renderPlacementSurvey(survey) {
         container.appendChild(field);
     });
     restorePlacementSurvey(previous);
-    section.classList.toggle('is-hidden', !placementSurveyQuestions.length);
+    if (typeof updatePlacementSurveyVisibility === 'function') updatePlacementSurveyVisibility();
+    else section.classList.toggle('is-hidden', !placementSurveyQuestions.length);
     updateSurveyPhotoRequirements();
 }
 function validatePlacementSurvey() {
     const answers = placementSurveyAnswers();
+    if (typeof placementSurveyActive === 'function' && !placementSurveyActive()) return { valid: true, answers };
     const missing = placementSurveyQuestions.find(question => !question.options.some(option => option.id === answers[question.id]));
     if (missing) {
         const input = document.querySelector(`input[name="survey_${missing.id}"]`);
@@ -330,6 +334,60 @@ function focusReportField(element) {
         catch (_) { try { element.scrollIntoView(true); } catch (_ignored) {} }
     }
 }
+function placementSurveyActive() {
+    // Also used by isolated compatibility tests without the page state.
+    return placementSurveyQuestions.length > 0 && (typeof placementSurveyState === 'undefined'
+        || ['required', 'unavailable'].includes(placementSurveyState.status));
+}
+function updatePlacementSurveyVisibility() {
+    const active = placementSurveyActive();
+    const section = document.getElementById('placementSurveySection');
+    if (section) {
+        section.classList.toggle('is-hidden', !active);
+        section.querySelectorAll('input[type="radio"]').forEach(input => { input.disabled = !active; input.required = active; });
+    }
+    const notice = document.getElementById('placementSurveyStatus');
+    if (notice) {
+        const status = placementSurveyState.status;
+        notice.dataset.state = status;
+        notice.textContent = status === 'pending' ? 'Проверяем, заполнен ли опрос по этому аппарату…'
+            : status === 'completed' ? 'Опрос по этому аппарату уже сохранён. Повторно отвечать и загружать фото опроса не нужно.'
+            : status === 'unavailable' ? 'Не удалось проверить предыдущий опрос. Можно заполнить его сейчас или повторить проверку при отправке.' : '';
+        notice.hidden = !notice.textContent;
+    }
+    updateSurveyPhotoRequirements();
+    updateProgress();
+}
+function invalidatePlacementSurvey() {
+    const machineNumber = currentMachineNumberValue().toLowerCase();
+    if (placementSurveyState.machine && placementSurveyState.machine !== machineNumber) {
+        restorePlacementSurvey({}); resetSurveyPhotos();
+    }
+    placementSurveyState = { machine: machineNumber, status: machineNumber ? 'pending' : 'empty' };
+    updatePlacementSurveyVisibility();
+}
+async function refreshPlacementSurveyStatus() {
+    if (!placementSurveyQuestions.length) return;
+    const machineNumber = currentMachineNumberValue().toLowerCase();
+    if (!machineNumber) { placementSurveyState = { machine: '', status: 'empty' }; updatePlacementSurveyVisibility(); return; }
+    let entry = placementSurveyRequests.get(machineNumber);
+    if (!entry || entry.expiresAt <= Date.now()) {
+        entry = { expiresAt: Date.now() + 15000 };
+        entry.promise = ReportFormApi.requestJson('/api/public/report-form/survey-status?' + new URLSearchParams({ machineNumber }), { timeout: 2500 });
+        placementSurveyRequests.set(machineNumber, entry);
+        if (placementSurveyRequests.size > 50) placementSurveyRequests.delete(placementSurveyRequests.keys().next().value);
+    }
+    placementSurveyState = { machine: machineNumber, status: 'pending' };
+    updatePlacementSurveyVisibility();
+    let response;
+    try { response = await entry.promise; } catch (_) { response = { ok: false }; }
+    if (machineNumber !== currentMachineNumberValue().toLowerCase()) return;
+    const valid = response.ok && response.data && response.data.machineNumber === machineNumber && typeof response.data.completed === 'boolean';
+    if (!valid) placementSurveyRequests.delete(machineNumber);
+    placementSurveyState = { machine: machineNumber, status: valid ? (response.data.completed ? 'completed' : 'required') : 'unavailable' };
+    updatePlacementSurveyVisibility();
+}
+
 function createReportPreviewUrl(file) {
     try { return typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : ''; }
     catch (_) { return ''; }
@@ -382,21 +440,21 @@ function resetSurveyPhotos() {
     updateSurveyPhotoRequirements();
 }
 function updateSurveyPhotoRequirements() {
-    const active = placementSurveyQuestions.length > 0;
+    const active = placementSurveyActive();
     const hasCompetitor = active && surveyHasCompetitor();
     const section = document.getElementById('surveyCompetitorSection'); if (section) section.hidden = !hasCompetitor;
     const checkbox = document.getElementById('surveyCompetitorInStationPhoto');
-    if (checkbox) { checkbox.disabled = !hasCompetitor; if (!hasCompetitor) checkbox.checked = false; }
+    if (checkbox) { checkbox.disabled = !hasCompetitor; if (active && !hasCompetitor) checkbox.checked = false; }
     const thirdRequired = hasCompetitor && !competitorAlreadyPictured();
     surveyPhotoSlots.forEach(slot => {
         const input = document.getElementById(slot.field); if (!input) return;
         input.disabled = !active || (slot.key === 'competitor' && !thirdRequired);
         input.required = active && (slot.key !== 'competitor' || thirdRequired);
-        if (slot.key === 'competitor' && !thirdRequired && selectedSurveyPhotos.competitor) clearSurveyPhoto(slot);
+        if (active && slot.key === 'competitor' && !thirdRequired && selectedSurveyPhotos.competitor) clearSurveyPhoto(slot);
     });
 }
-function surveyPhotosToUpload() {
-    if (!placementSurveyQuestions.length) return [];
+function surveyPhotosToUpload(includeHidden = false) {
+    if (!placementSurveyQuestions.length || (!includeHidden && !placementSurveyActive())) return [];
     return surveyPhotoSlots.filter(slot => slot.key !== 'competitor' || (surveyHasCompetitor() && !competitorAlreadyPictured()))
         .map(slot => ({ ...slot, file: selectedSurveyPhotos[slot.key] }));
 }
@@ -465,6 +523,7 @@ function setListsReady(configData) {
     restoreDraftOnce();
     updateVoblerMode();
     lookupMachineDebounced();
+    void refreshPlacementSurveyStatus();
     updateProgress();
     setMessage('', '');
 }
@@ -557,7 +616,7 @@ function updateProgress() {
         ...(currentCategoryRule().photoRequired !== false ? [selectedReportPhotos.length ? 'photos' : ''] : []),
         ...(isOfflineReasonRequired() ? [(offlineReason && offlineReason.value)] : []),
         ...(currentCategoryRule().commentRequiredWhenNegative && currentOnlineValue() === currentCategoryRule().negativeAnswer ? [(comment && comment.value)] : []),
-        ...Object.values(placementSurveyAnswers()),
+        ...(placementSurveyActive() ? Object.values(placementSurveyAnswers()) : []),
         ...surveyPhotosToUpload().map(slot => slot.file ? slot.field : '')
     ];
     const total = values.length;
@@ -776,6 +835,7 @@ function clearRestoredDraftForm() {
     clearDraft();
     hideDraftNotice();
     if (rf) rf.reset();
+    invalidatePlacementSurvey();
     resetSurveyPhotos();
     selectedReportPhotos = [];
     renderSelectedPhotos();
@@ -809,6 +869,7 @@ function applyDraftFields(draft) {
     updateCommentCounter();
     updateProgress();
     showDraftNotice();
+    void refreshPlacementSurveyStatus();
 }
 
 async function restoreDraftOnce() {
@@ -869,6 +930,7 @@ function renderMachineNumberHint() {
     button.textContent = 'Применить';
     button.addEventListener('click', () => {
         machine.value = normalized;
+        invalidatePlacementSurvey(); placementSurveyStatusDebounced();
         renderMachineNumberHint();
 
         updateProgress();
@@ -925,6 +987,7 @@ function debounce(fn, delay = 350) {
 }
 
 const lookupMachineDebounced = debounce(lookupMachine, 350);
+const placementSurveyStatusDebounced = debounce(refreshPlacementSurveyStatus, 350);
 
 function showError(element, message) {
     element.classList.add('error-field');
@@ -961,6 +1024,13 @@ async function submitReportForm(e) {
     if (reportSubmitting) return;
     if (typeof formMaintenanceActive !== 'undefined' && formMaintenanceActive) return;
     setMessage('', '');
+    if (typeof refreshPlacementSurveyStatus === 'function') {
+        reportSubmitting = true;
+        const checkingButton = rf.querySelector('[type="submit"]');
+        if (checkingButton) checkingButton.disabled = true;
+        try { await refreshPlacementSurveyStatus(); }
+        finally { reportSubmitting = false; if (checkingButton) checkingButton.disabled = false; }
+    }
 
     const selectedFio = fioSelect.value.trim();
     const selectedCity = citySelect.value.trim();
@@ -1021,7 +1091,17 @@ async function submitReportForm(e) {
     const survey = validatePlacementSurvey();
     if (!survey.valid) return;
     if (!validateSurveyPhotoSelection()) return;
-    const surveyFiles = surveyPhotosToUpload();
+    // A recovered, already accepted attempt must keep its original fields/key,
+    // even when the station status now hides the completed survey.
+    let sendSurvey = typeof placementSurveyActive === 'function' ? placementSurveyActive() : placementSurveyQuestions.length > 0;
+    if (!sendSurvey && placementSurveyQuestions.length && ReportFormApi.matchesAttempt) {
+        const candidate = new FormData();
+        Object.entries({ city: selectedCity, fio: selectedFio, machineNumber, category: categoryValue, description: comment.value.trim(), online: online.value,
+            offlineReason: offlineReasonValue, surveyVersion: '1', surveyAnswers: JSON.stringify(survey.answers), surveyCompetitorInStationPhoto: String(competitorAlreadyPictured()) })
+            .forEach(([key, value]) => candidate.append(key, value));
+        sendSurvey = ReportFormApi.matchesAttempt(candidate);
+    }
+    const surveyFiles = surveyPhotosToUpload(sendSurvey);
     const surveyCompetitorIncluded = competitorAlreadyPictured();
     reportSubmitting = true;
     const finishSiteTask = window.SiteUpdate ? window.SiteUpdate.beginTask() : () => {};
@@ -1049,7 +1129,8 @@ async function submitReportForm(e) {
         formData.append('description', description);
         formData.append('online', online.value);
         formData.append('offlineReason', offlineReasonValue);
-        if (placementSurveyQuestions.length) {
+        formData.append('surveyPolicy', 'first-report');
+        if (sendSurvey) {
             formData.append('surveyVersion', '1');
             formData.append('surveyAnswers', JSON.stringify(survey.answers));
             formData.append('surveyCompetitorInStationPhoto', String(surveyCompetitorIncluded));
@@ -1062,7 +1143,7 @@ async function submitReportForm(e) {
         if (allFiles.length) setMessage(`⏳ Подготавливаем фото: 1 из ${allFiles.length}`, 'loading');
         const preparedFiles = await ReportFormApi.preparePhotos(allFiles, (done, total) => { if (total) setMessage(`⏳ Подготавливаем фото: ${Math.min(done + 1, total)} из ${total}`, 'loading'); });
         const uploadFiles = preparedFiles.slice(0, files.length);
-          if (placementSurveyQuestions.length) surveyFiles.forEach((slot, index) => ReportFormApi.appendPhoto ? ReportFormApi.appendPhoto(formData, slot.field, preparedFiles[files.length + index]) : formData.append(slot.field, preparedFiles[files.length + index], preparedFiles[files.length + index].name || 'survey-photo'));
+          if (sendSurvey) surveyFiles.forEach((slot, index) => ReportFormApi.appendPhoto ? ReportFormApi.appendPhoto(formData, slot.field, preparedFiles[files.length + index]) : formData.append(slot.field, preparedFiles[files.length + index], preparedFiles[files.length + index].name || 'survey-photo'));
           for (const file of uploadFiles) { if (ReportFormApi.appendPhoto) ReportFormApi.appendPhoto(formData, 'photos', file); else formData.append('photos', file, file.name || 'photo'); }
           setMessage('⏳ Отправляем...', 'loading');
           const sendReport = typeof resumableAvailable !== 'undefined' && resumableAvailable && ReportFormApi.uploadResumable ? ReportFormApi.uploadResumable : ReportFormApi.upload;
@@ -1085,6 +1166,8 @@ async function submitReportForm(e) {
             await clearDraft();
             hideDraftNotice();
             rf.reset();
+            placementSurveyRequests.delete(machineNumber.toLowerCase());
+            invalidatePlacementSurvey();
             resetSurveyPhotos();
             selectedReportPhotos = [];
             photos.value = '';
@@ -1094,6 +1177,10 @@ async function submitReportForm(e) {
             currentMachineLookupItem = null; hideCategoryHint(); setMachineLookup('');
             renderMachineNumberHint(); updateProgress();
         } else {
+            if (result.code === 'SURVEY_REQUIRED' && typeof placementSurveyState !== 'undefined') {
+                placementSurveyRequests.delete(machineNumber.toLowerCase());
+                if (currentMachineNumberValue() === machineNumber) { placementSurveyState = { machine: machineNumber.toLowerCase(), status: 'required' }; updatePlacementSurveyVisibility(); }
+            }
             if (typeof queueReport === 'function' && result.retryable !== false && result.code && (!submitResult.status || submitResult.status >= 500 || (submitResult.status === 409 && result.code === 'UPLOAD_PAUSED')) && (typeof draftRevision === 'undefined' || draftRevision === submissionRevision) && submissionSignature === JSON.stringify(draftPayload())) {
                 await queueReport(submissionSignature, (typeof resumingQueuedReport !== 'undefined' && resumingQueuedReport) ? queuedTries + 1 : 0);
             } else if (typeof cancelQueuedReport === 'function') cancelQueuedReport();
@@ -1117,7 +1204,7 @@ rf.addEventListener('submit', submitReportForm);
 bindSurveyPhotoInputs();
 if (category) category.addEventListener('change', () => { updateVoblerMode(); renderCategoryHint(); saveDraft(); });
 if (comment) comment.addEventListener('input', () => { updateCommentCounter(); updateVoblerMode(); saveDraft(); });
-if (machine) machine.addEventListener('input', () => {  currentMachineLookupItem = null; hideCategoryHint(); setMachineLookup(''); renderMachineNumberHint(); updateProgress(); saveDraft(); lookupMachineDebounced(); });
+if (machine) machine.addEventListener('input', () => { invalidatePlacementSurvey(); placementSurveyStatusDebounced();  currentMachineLookupItem = null; hideCategoryHint(); setMachineLookup(''); renderMachineNumberHint(); updateProgress(); saveDraft(); lookupMachineDebounced(); });
 if (fioSelect) fioSelect.addEventListener('change', () => { updateProgress(); saveDraft(); });
 if (citySelect) citySelect.addEventListener('change', () => {  currentMachineLookupItem = null; hideCategoryHint(); updateCategorySlaInfo(); updateProgress(); saveDraft(); lookupMachineDebounced(); });
 if (offlineReason) offlineReason.addEventListener('change', () => { updateProgress(); saveDraft(); });

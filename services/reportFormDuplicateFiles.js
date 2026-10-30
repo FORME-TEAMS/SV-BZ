@@ -52,9 +52,21 @@ function saveJsonSubmissionDeduplicated(submissionsPath, payload, now = Date.now
     writeJson(submissionsPath, [{ ...payload, id, createdAt: new Date(now).toISOString(), assignee: '', adminNote: '', statusHistory: [] }, ...rows]);
     return { submissionId: id, deduplicated: false, removedCount: 0 };
   }
+  let retiredSurveyPhotos = [];
+  const { completedSurvey } = require('./reportFormSurveyStatus');
+  const retainedSurvey = !completedSurvey(matches[0]) && [payload, ...matches.slice(1)].map(completedSurvey).find(Boolean);
+  if (retainedSurvey) {
+    retiredSurveyPhotos = photoNames({ formListsSnapshot: { placementSurvey: require('./reportFormSurveyStatus').snapshotOf(matches[0]).placementSurvey } });
+    // Preserve the fingerprint of an older network attempt before enriching its
+    // report with the first completed placement survey.
+    if (matches[0].requestKey && !matches[0].attemptAliases?.some(alias => alias.key === matches[0].requestKey)) {
+      matches[0].attemptAliases = [...(matches[0].attemptAliases || []), { key: matches[0].requestKey, fingerprint: require('./reportSubmissionAttempt').requestFingerprint(matches[0]) }];
+    }
+    matches[0].formListsSnapshot = { ...require('./reportFormSurveyStatus').snapshotOf(matches[0]), placementSurvey: retainedSurvey };
+  }
   const removed = new Set(matches.slice(1).map(row => String(row.id)));
   const queuePath = path.join(path.dirname(submissionsPath), 'report_form_duplicate_photo_cleanup.json');
-  const queue = new Set(readJson(queuePath, []));
+  const queue = new Set([...readJson(queuePath, []), ...retiredSurveyPhotos]);
   for (const record of [payload, ...matches.slice(1)]) for (const name of photoNames(record)) queue.add(name);
   // Journal file cleanup before removing records, so a crash cannot lose the work.
   writeJson(queuePath, [...queue]);

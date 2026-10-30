@@ -47,8 +47,10 @@ const codeRoot = path.resolve(__dirname, '..');
   async function fill(page, number) {
     await page.goto(base + '/report-form');
     await page.locator('#fioSelect').selectOption('Иван'); await page.locator('#category').selectOption('NRP'); await page.locator('#machine').fill(number); await page.locator('#onlineYes').locator('..').click();
-    for (const question of PLACEMENT_SURVEY.questions) await page.locator(`input[name="survey_${question.id}"][value="${question.options[0].id}"]`).locator('..').click();
-    for (const field of ['photos', 'surveyEntrancePhoto', 'surveyStationPhoto']) await page.locator('#' + field).setInputFiles({ name: field + '.jpg', mimeType: 'image/jpeg', buffer: photo });
+    await page.waitForFunction(() => ['required', 'completed', 'unavailable'].includes(document.getElementById('placementSurveyStatus').dataset.state));
+    const needsSurvey = await page.locator('#placementSurveySection').isVisible();
+    if (needsSurvey) for (const question of PLACEMENT_SURVEY.questions) await page.locator(`input[name="survey_${question.id}"][value="${question.options[0].id}"]`).locator('..').click();
+    for (const field of needsSurvey ? ['photos', 'surveyEntrancePhoto', 'surveyStationPhoto'] : ['photos']) await page.locator('#' + field).setInputFiles({ name: field + '.jpg', mimeType: 'image/jpeg', buffer: photo });
   }
   try {
     for (const [engine, launcher] of Object.entries({ chromium, firefox, webkit })) {
@@ -70,6 +72,9 @@ const codeRoot = path.resolve(__dirname, '..');
         await page.waitForTimeout(1200); assert.match(await page.locator('#msg').textContent(), /Отправка подтверждена/, 'confirmation remains visible');
         await fill(page, 'ci-' + engine);
         assert.equal(await page.locator('#duplicateWarning').count(), 0);
+        assert.equal(await page.locator('#placementSurveySection').isVisible(), false, 'completed station hides questions and survey photos');
+        assert.equal(await page.locator('#surveyEntrancePhoto').isDisabled(), true);
+        assert.equal(await page.locator('#photos').isEnabled(), true, 'main photos remain available');
         await page.locator('#rf [type="submit"]').click();
         await page.waitForFunction(() => /Форма успешно отправлена/.test(document.getElementById('msg').textContent), null, { timeout: 30000 });
         const independentRows = JSON.parse(await fs.readFile(path.join(root, 'data/report_form_submissions.json'), 'utf8'));
