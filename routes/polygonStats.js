@@ -267,7 +267,7 @@ function serializeVoblerCsv(parsed, rows) {
       ? `"${text.replace(/"/g, '""')}"`
       : text;
   };
-  return [parsed.header.map(escape).join(delimiter), ...rows.map((row) => row.values.map(escape).join(delimiter))].join('\\n') + '\\n';
+  return [parsed.header.map(escape).join(delimiter), ...rows.map((row) => row.values.map(escape).join(delimiter))].join('\n') + '\n';
 }
 
 async function activeMarkerReportNumbers(req, layer) {
