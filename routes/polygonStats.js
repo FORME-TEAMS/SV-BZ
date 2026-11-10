@@ -256,11 +256,18 @@ async function parseVoblerCsv(filePath) {
     const label = values[labelIdx >= 0 ? labelIdx : 3] || '';
     return { values, lat, lon, description, label };
   }).filter((row) => Number.isFinite(row.lat) && Number.isFinite(row.lon) && row.label);
-  return { header, rows, exists: true };
+  return { header, rows, delimiter: parsed.delimiter || ',', exists: true };
 }
 
 function serializeVoblerCsv(parsed, rows) {
-  return [parsed.header.join('\t'), ...rows.map((row) => row.values.join('\t'))].join('\n') + '\n';
+  const delimiter = parsed.delimiter || ',';
+  const escape = (value) => {
+    const text = String(value ?? '');
+    return /["\\r\\n]/.test(text) || text.includes(delimiter)
+      ? `"${text.replace(/"/g, '""')}"`
+      : text;
+  };
+  return [parsed.header.map(escape).join(delimiter), ...rows.map((row) => row.values.map(escape).join(delimiter))].join('\\n') + '\\n';
 }
 
 async function activeMarkerReportNumbers(req, layer) {
@@ -363,7 +370,10 @@ async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
       || vendingIndex.byDisplayNumber.get(normalizeVoblerKey(row.label));
     return { ...row, vending };
   });
-  const franchiseRows = linkedRows.filter((row) => row.vending?.franchiseeId === cityConfig.city);
+  // Marker CSV rows are the source of truth for map pins. Vendings metadata is
+  // optional: don't hide a pin just because its machine number is absent from
+  // the current vendings export (or its franchisee link has not been refreshed).
+  const franchiseRows = linkedRows.filter((row) => !row.vending || row.vending.franchiseeId === cityConfig.city);
   const visibleRows = franchiseRows.filter((row) => matchesPriority(row.vending || {}, priority));
   const removedCount = duplicateRemovedCount + reportFormRemovedCount;
   if (parsed.exists && removedCount > 0) {
@@ -387,7 +397,7 @@ async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
     stateLabel: layer.label,
     priority: normalizePriority(row.vending?.priority),
     priorityLabel: priorityLabel(row.vending?.priority),
-    franchiseeId: row.vending.franchiseeId,
+    franchiseeId: row.vending?.franchiseeId || cityConfig.city,
     color: layer.color,
     totalCells: Number.isFinite(row.vending?.totalCells) ? row.vending.totalCells : null,
     freeCells: Number.isFinite(row.vending?.freeCells) ? row.vending.freeCells : null,
