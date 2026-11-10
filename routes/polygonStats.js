@@ -263,7 +263,7 @@ function serializeVoblerCsv(parsed, rows) {
   const delimiter = parsed.delimiter || ',';
   const escape = (value) => {
     const text = String(value ?? '');
-    return /["\\r\\n]/.test(text) || text.includes(delimiter)
+    return /["\r\n]/.test(text) || text.includes(delimiter)
       ? `"${text.replace(/"/g, '""')}"`
       : text;
   };
