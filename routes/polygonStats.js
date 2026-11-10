@@ -324,23 +324,28 @@ async function buildSimPublicMapPayload(req, now = Date.now()) {
 }
 
 async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
-  const prepared = await ensurePreparedVendings(polygonMapLayersDataDir(req));
-  const priority = readPriorityFilter(req.query.priority);
-  const vendingIndex = getVendingsIndex(polygonMapLayersDataDir(req));
-  const vendingSignature = JSON.stringify({ source: vendingIndex.source || {}, version: prepared.version });
+  // Marker layers are isolated data sources: only their own CSV supplies map
+  // coordinates and labels. Vendings exports, franchise links, priorities and
+  // polygon files must not add, remove or alter marker pins.
   const filePath = markerFilePath(req, layer);
   const cache = markerCacheFor(layer.id);
   const stat = fs.existsSync(filePath) ? fs.statSync(filePath) : null;
-  const { cityConfig, polygonName, selectedPolygon } = publicMapSelectedPolygon(req);
-  const polygonSignature = `${cityConfig.city}::${priority}::${vendingSignature}::${polygonName}::${selectedPolygon?.name || ''}`;
-  if (cache.payload && cache.sourcePath === filePath && now - (cache.reportCheckedAt || cache.checkedAt) < 5000
-    && cache.sourceMtimeMs === (stat?.mtimeMs || 0) && cache.polygonSignature === polygonSignature) return cache.payload;
+  const sourceVersion = stat ? `${stat.size}:${stat.mtimeMs}` : 'missing';
+  const sourceSignature = `${filePath}::${sourceVersion}`;
+  if (cache.payload && cache.sourcePath === filePath
+    && now - (cache.reportCheckedAt || cache.checkedAt) < 5000
+    && cache.sourceMtimeMs === (stat?.mtimeMs || 0)
+    && cache.polygonSignature === sourceSignature) return cache.payload;
+
   const hiddenNumbers = await activeMarkerReportNumbers(req, layer);
   cache.reportCheckedAt = now;
   const reportFormSignature = [...hiddenNumbers].sort().join('|');
-  if (cache.payload && cache.sourcePath === filePath && (now - cache.checkedAt) < VOBLER_REFRESH_INTERVAL_MS && cache.sourceMtimeMs === (stat?.mtimeMs || 0) && cache.reportFormSignature === reportFormSignature && cache.polygonSignature === polygonSignature) {
-    return cache.payload;
-  }
+  if (cache.payload && cache.sourcePath === filePath
+    && now - cache.checkedAt < VOBLER_REFRESH_INTERVAL_MS
+    && cache.sourceMtimeMs === (stat?.mtimeMs || 0)
+    && cache.reportFormSignature === reportFormSignature
+    && cache.polygonSignature === sourceSignature) return cache.payload;
+
   const parsed = await parseVoblerCsv(filePath);
   const duplicateSeen = new Set();
   const duplicateNumberGroups = new Set();
@@ -361,20 +366,10 @@ async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
   const duplicateNumberGroupsCount = duplicateNumberGroups.size;
   const visibleRowsBeforePolygon = rowsWithoutDuplicates.filter((row) => !hiddenNumbers.has(normalizeVoblerKey(row.label)));
   const reportFormRemovedCount = rowsWithoutDuplicates.length - visibleRowsBeforePolygon.length;
-  const polygonRows = selectedPolygon
-    ? visibleRowsBeforePolygon.filter((row) => pointInPolygonGeometry(row.lon, row.lat, selectedPolygon.geometry))
-    : visibleRowsBeforePolygon;
-  const outsidePolygonCount = visibleRowsBeforePolygon.length - polygonRows.length;
-  const linkedRows = polygonRows.map((row) => {
-    const vending = vendingIndex.byDisplayNumber.get(String(row.label || '').trim().toLowerCase())
-      || vendingIndex.byDisplayNumber.get(normalizeVoblerKey(row.label));
-    return { ...row, vending };
-  });
-  // Marker CSV rows are the source of truth for map pins. Vendings metadata is
-  // optional: don't hide a pin just because its machine number is absent from
-  // the current vendings export (or its franchisee link has not been refreshed).
-  const franchiseRows = linkedRows.filter((row) => !row.vending || row.vending.franchiseeId === cityConfig.city);
-  const visibleRows = franchiseRows.filter((row) => matchesPriority(row.vending || {}, priority));
+
+  // Completed markers are removed using report-form submissions; otherwise
+  // every remaining valid row in the layer CSV is shown without cross-file filters.
+  const visibleRows = visibleRowsBeforePolygon;
   const removedCount = duplicateRemovedCount + reportFormRemovedCount;
   if (parsed.exists && removedCount > 0) {
     const release = await require('../services/fileLease').acquireFileLease(filePath + '.lock');
@@ -382,7 +377,7 @@ async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
     try {
       const latest = await fs.promises.stat(filePath);
       if (latest.mtimeMs === stat?.mtimeMs && latest.size === stat?.size) {
-        await fs.promises.writeFile(temporary, serializeVoblerCsv(parsed, visibleRowsBeforePolygon));
+        await fs.promises.writeFile(temporary, serializeVoblerCsv(parsed, visibleRows));
         await fs.promises.rename(temporary, filePath);
       }
     } finally { await fs.promises.rm(temporary, { force: true }); await release(); }
@@ -395,13 +390,13 @@ async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
     status: layer.id,
     state: layer.id,
     stateLabel: layer.label,
-    priority: normalizePriority(row.vending?.priority),
-    priorityLabel: priorityLabel(row.vending?.priority),
-    franchiseeId: row.vending?.franchiseeId || cityConfig.city,
+    priority: 'all',
+    priorityLabel: 'Все',
+    franchiseeId: '',
     color: layer.color,
-    totalCells: Number.isFinite(row.vending?.totalCells) ? row.vending.totalCells : null,
-    freeCells: Number.isFinite(row.vending?.freeCells) ? row.vending.freeCells : null,
-    dustPercent: row.vending?.dustPercent ?? null,
+    totalCells: null,
+    freeCells: null,
+    dustPercent: null,
     isEmpty: false,
     isFull: false,
     isOfflineOver24h: false,
@@ -411,20 +406,20 @@ async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
   }));
   const payload = {
     success: true,
-    city: cityConfig.city,
-    priority,
-    priorityLabel: priorityLabel(priority),
-    offlineThresholdHours: offlineThresholdHours(priority),
-    sourceVersion: prepared.version,
+    city: '',
+    priority: 'all',
+    priorityLabel: 'Все',
+    offlineThresholdHours: 0,
+    sourceVersion,
     vendingsFile: path.basename(filePath),
-    selectedPolygon: selectedPolygon?.name || polygonName || '',
+    selectedPolygon: '',
     excludedNrpCount: 0,
-    stats: { total: sourceRowsCount, [layer.id]: machines.length, excluded: { [`${layer.id}ReportForm`]: reportFormRemovedCount, [`${layer.id}Duplicate`]: duplicateRemovedCount, outsidePolygon: outsidePolygonCount } },
+    stats: { total: sourceRowsCount, [layer.id]: machines.length, excluded: { [`${layer.id}ReportForm`]: reportFormRemovedCount, [`${layer.id}Duplicate`]: duplicateRemovedCount } },
     mapInfo: {
       state: layer.id,
-      priority,
-      filteredByPriority: franchiseRows.length - visibleRows.length,
-      filteredByFranchise: linkedRows.length - franchiseRows.length,
+      priority: 'all',
+      filteredByPriority: 0,
+      filteredByFranchise: 0,
       layer: { id: layer.id, label: layer.label, fileName: layer.fileName, color: layer.color },
       layerLabel: layer.label,
       source: path.basename(filePath),
@@ -438,7 +433,7 @@ async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
       visibleLayer: machines.length,
       removedByReportForm: reportFormRemovedCount,
       removedDuplicates: duplicateRemovedCount,
-      outsidePolygon: outsidePolygonCount,
+      outsidePolygon: 0,
       hiddenInNrp: 0,
       offlineUnder24h: 0,
       visibleOfflineOver24hWithoutNrp: 0
@@ -450,7 +445,7 @@ async function buildMarkerPublicMapPayload(req, layer, now = Date.now()) {
   cache.sourcePath = filePath;
   cache.sourceMtimeMs = fs.existsSync(filePath) ? fs.statSync(filePath).mtimeMs : 0;
   cache.reportFormSignature = reportFormSignature;
-  cache.polygonSignature = polygonSignature;
+  cache.polygonSignature = sourceSignature;
   cache.payload = payload;
   return payload;
 }
