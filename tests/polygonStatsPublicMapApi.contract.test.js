@@ -99,7 +99,7 @@ async function request(baseUrl, route) {
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.mapInfo.state, 'vobler');
     assert.strictEqual(res.data.vendingsFile, 'vobler.csv');
-    assert.strictEqual(res.data.selectedPolygon, 'Катки.geojson');
+    assert.strictEqual(res.data.selectedPolygon, '', 'marker layer must not depend on polygon files');
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['77777']);
     assert.strictEqual(res.data.mapInfo.sourceRows, 4);
     assert.strictEqual(res.data.mapInfo.uniqueMachineNumbers, 3);
@@ -113,8 +113,8 @@ async function request(baseUrl, route) {
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=vobler&polygon=Узкий.geojson&city=Москва');
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.selectedPolygon, 'Узкий.geojson');
-    assert.deepStrictEqual(res.data.machines, []);
-    assert.strictEqual(res.data.mapInfo.outsidePolygon, 1);
+    assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['77777'], 'marker CSV rows must not be filtered by polygon files');
+    assert.strictEqual(res.data.mapInfo.outsidePolygon, 0);
     const voblerAfterCleanup = fs.readFileSync(path.join(dir, 'vobler.csv'), 'utf8');
     assert.ok(!voblerAfterCleanup.includes('87984'));
     assert.ok(!voblerAfterCleanup.includes('84921'));
@@ -124,6 +124,8 @@ async function request(baseUrl, route) {
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=vobler&polygon=Корецкий.geojson');
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['77777'], 'unlinked marker CSV rows must remain visible after the file is rewritten');
+    assert.strictEqual(res.data.mapInfo.filteredByPriority, 0, 'marker layer must not be filtered by vending priority');
+    assert.strictEqual(res.data.mapInfo.filteredByFranchise, 0, 'marker layer must not be filtered by vending franchise metadata');
     fs.writeFileSync(reportFormSubmissionsPath, JSON.stringify([
       { id: 1, machineNumber: '87984', category: 'Воблеры', createdAt: '2026-07-02T00:00:00.000Z' },
       { id: 2, machineNumber: '77777', category: 'Воблеры', createdAt: '2026-07-02T00:00:00.000Z' },
