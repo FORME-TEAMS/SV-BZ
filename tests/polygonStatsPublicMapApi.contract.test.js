@@ -120,7 +120,7 @@ async function request(baseUrl, route) {
     assert.ok(!voblerAfterCleanup.includes('84921'));
     assert.ok(!voblerAfterCleanup.includes('Delicatessen дубль'));
     assert.ok(voblerAfterCleanup.includes('77777'));
-    assert.ok(voblerAfterCleanup.split('\\n')[0].includes(','), 'vobler.csv must keep its comma delimiter after cleanup');
+    assert.ok(voblerAfterCleanup.split('\n')[0].includes(','), 'vobler.csv must keep its comma delimiter after cleanup');
     res = await request(baseUrl, '/api/polygon-stats/public-map?state=vobler&polygon=Корецкий.geojson');
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(res.data.machines.map((item) => item.displayNumber), ['77777'], 'unlinked marker CSV rows must remain visible after the file is rewritten');
