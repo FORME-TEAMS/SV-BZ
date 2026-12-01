@@ -16,7 +16,7 @@
         script.onload = null;
         script.onerror = null;
         if (error) {
-          script.remove();
+          if (script.parentNode) script.parentNode.removeChild(script);
           reject(error);
         } else if (window.ymaps) resolve(window.ymaps);
         else reject(new Error('Скрипт Яндекс.Карт загрузился, но API не инициализировалось.'));
