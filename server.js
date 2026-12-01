@@ -3,6 +3,7 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const https = require('https');
+const http = require('http');
 const crypto = require('crypto');
 const routes = require('./routes');
 const { initDb, hasConfig } = require('./services/db');
@@ -686,6 +687,28 @@ async function startServer() {
             // have to download the missing issuer from GlobalSign AIA themselves.
             cert: [leafCertificate, intermediateCertificate].filter(Boolean).join('\n') + '\n'
         };
+
+        // Serve plain HTTP only to redirect visitors to HTTPS. Without this
+        // listener, port 80 times out and users opening an http:// link cannot
+        // reach the site even though HTTPS on port 443 is healthy.
+        const HTTP_PORT = parseInt(process.env.HTTP_PORT || '80', 10);
+        const httpRedirectServer = http.createServer((req, res) => {
+            const requestPath = typeof req.url === 'string' && req.url.startsWith('/')
+                ? req.url
+                : '/';
+            res.writeHead(308, {
+                Location: `https://${DOMAIN}${requestPath}`,
+                'Cache-Control': 'no-store'
+            });
+            res.end();
+        });
+        httpRedirectServer.on('error', error => {
+            console.error(`\n⚠️ HTTP redirect listener could not start on port ${HTTP_PORT}: ${error.message}`);
+            console.error('Open TCP port 80 in Windows Firewall and ensure no other service owns it.');
+        });
+        httpRedirectServer.listen(HTTP_PORT, HOST, () => {
+            console.log(`↪️ HTTP redirect enabled on http://${DOMAIN}:${HTTP_PORT} → https://${DOMAIN}`);
+        });
 
         https.createServer(credentials, app).listen(PORT, HOST, () => {
             console.log(`\n🔐 HTTPS сервер запущен на https://${DOMAIN}:${PORT}`);
