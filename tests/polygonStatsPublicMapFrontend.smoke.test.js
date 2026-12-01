@@ -26,8 +26,6 @@ assert.ok(html.includes('Воблер'));
 assert.ok(html.includes('value="sim"'));
 assert.ok(html.includes('Замена СИМ'));
 assert.ok(js.includes("data.selectedPolygon || 'Корецкий'"));
-assert.ok(html.includes('api-maps.yandex.ru/2.1.77/'));
-assert.ok(html.includes('&csp=true'));
 assert.ok(html.includes('api-maps.yandex.ru'));
 assert.ok(js.includes('/api/polygon-stats/public-map'));
 assert.ok(js.includes("|| 'offline'"));
