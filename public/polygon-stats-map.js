@@ -1,6 +1,38 @@
 (function(){
   const apiJson = (url, options = {}) => window.apiClient.json(url, options);
   const byId = (id) => document.getElementById(id);
+  const YANDEX_MAPS_URL = 'https://api-maps.yandex.ru/2.1.77/?apikey=af322294-4703-4231-9453-02793a8f897c&lang=ru_RU&csp=true';
+  let yandexMapsPromise = null;
+  function ensureYandexMaps(timeoutMs = 20000) {
+    if (window.ymaps) return Promise.resolve(window.ymaps);
+    if (yandexMapsPromise) return yandexMapsPromise;
+    yandexMapsPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      let settled = false;
+      const finish = (error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        script.onload = null;
+        script.onerror = null;
+        if (error) {
+          script.remove();
+          reject(error);
+        } else if (window.ymaps) resolve(window.ymaps);
+        else reject(new Error('Скрипт Яндекс.Карт загрузился, но API не инициализировалось.'));
+      };
+      const timeout = setTimeout(() => finish(new Error('Не удалось загрузить api-maps.yandex.ru за 20 секунд. Возможны ограничения мобильного оператора, DNS или сетевого фильтра. Попробуйте Wi-Fi или другую сеть.')), timeoutMs);
+      script.async = true;
+      script.src = YANDEX_MAPS_URL;
+      script.onload = () => finish();
+      script.onerror = () => finish(new Error('Браузер не смог подключиться к api-maps.yandex.ru. Возможны ограничения мобильного оператора, DNS или сетевого фильтра. Попробуйте Wi-Fi или другую сеть.'));
+      document.head.appendChild(script);
+    }).catch((error) => {
+      yandexMapsPromise = null;
+      throw error;
+    });
+    return yandexMapsPromise;
+  }
   const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
   const fmt = (value) => value === null || value === undefined || !Number.isFinite(Number(value)) ? '—' : Number(value).toLocaleString('ru-RU');
   let publicMap = null;
@@ -159,11 +191,8 @@
     const el = byId('publicPolygonMap');
     if (!el) return;
     if (typeof ymaps === 'undefined') {
-      const script = document.getElementById('yandexMapsApi');
-      const detail = script?.dataset?.loadFailed === 'true'
-        ? 'Мобильная сеть или браузер не смогли получить api-maps.yandex.ru. Проверьте ограничения оператора, DNS, VPN и блокировщики.'
-        : 'API Яндекс.Карт не ответил. Проверьте доступ к api-maps.yandex.ru и *.maps.yandex.net из текущей сети.';
-      el.innerHTML = '<div class="polygon-stats-map-empty"><strong>Не удалось загрузить Яндекс.Карты</strong><p>' + escapeHtml(detail) + '</p><p>Попробуйте открыть эту страницу через Wi-Fi или другую мобильную сеть.</p></div>';
+      const detail = 'API Яндекс.Карт недоступно в текущей сети. Проверьте доступ к api-maps.yandex.ru и *.maps.yandex.net, DNS, VPN и сетевые фильтры.';
+      el.innerHTML = '<div class="polygon-stats-map-empty"><strong>Не удалось загрузить Яндекс.Карты</strong><p>' + escapeHtml(detail) + '</p><p>Попробуйте Wi-Fi или другую мобильную сеть.</p></div>';
       const error = new Error(detail);
       error.code = 'YANDEX_MAPS_UNAVAILABLE';
       throw error;
@@ -230,7 +259,8 @@
     updatePriorityControls();
     const priority = byId('publicPolygonMapPriority')?.value || '';
     if (!priority) {
-      renderMap([], sequence);
+      const mapElement = byId('publicPolygonMap');
+      if (mapElement) mapElement.innerHTML = '<div class="polygon-stats-map-empty">Выберите приоритет, чтобы загрузить карту.</div>';
       setStatus('Выберите приоритет, затем состояние аппаратов.');
       return;
     }
@@ -242,9 +272,12 @@
     if (city) params.set('city', city);
     if (polygon) params.set('polygon', polygon);
     else if (fixedFranchiseeId) params.set('scope', 'franchise');
+    const mapsPromise = ensureYandexMaps();
     let data;
     try { data = await apiJson(`/api/polygon-stats/public-map?${params.toString()}`, { timeout: 180000, signal }); }
     catch (error) { if (sequence !== requestSequence || error.name === 'AbortError') return; throw error; }
+    if (sequence !== requestSequence) return;
+    await mapsPromise;
     if (sequence !== requestSequence) return;
     loadedSourceVersion = data.sourceVersion || '';
     const freshness = byId('publicMapFreshness'), updated = data.sourceUpdatedAt ? new Date(data.sourceUpdatedAt) : null;
