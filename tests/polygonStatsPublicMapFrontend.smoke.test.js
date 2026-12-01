@@ -32,6 +32,7 @@ assert.ok(js.includes('script.async = true'));
 assert.ok(js.includes('timeoutMs = 20000'));
 assert.ok(!html.includes('api-maps.yandex.ru'));
 assert.ok(js.includes("error.code = 'YANDEX_MAPS_UNAVAILABLE'"));
+assert.ok(js.includes('polygon-stats-map-empty-message'));
 assert.ok(js.includes('/api/polygon-stats/public-map'));
 assert.ok(js.includes("|| 'offline'"));
 assert.ok(js.includes('new ymaps.Map'));
