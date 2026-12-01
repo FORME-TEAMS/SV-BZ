@@ -43,6 +43,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox webkit
+      - run: node tests/mapMobileNetwork.test.js
       - run: npm run test:browser-real
 
   mysql-regressions:
