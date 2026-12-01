@@ -14,6 +14,71 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Ensure local environment secrets are not tracked
+        run: |
+          if git ls-files --error-unmatch .env >/dev/null 2>&1; then
+            echo "::error::.env must not be committed"
+            exit 1
+          fi
+          tracked_env_files="$(git ls-files '.env.*' | grep -v '^.env.example
+      - run: npm run test:audit
+      - run: node tests/tasksPolygonStats.test.js
+      - run: node tests/tasksMapApi.contract.test.js
+      - run: node tests/airPolygonStatsService.test.js
+      - run: node tests/authServiceSecurity.test.js
+      - run: node tests/salaryApi.contract.test.js
+      - run: node tests/reportFormApi.contract.test.js
+      - run: node tests/observabilityApi.contract.test.js
+
+  browser-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:browser-real
+
+  mysql-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-password
+          MYSQL_DATABASE: money_ci_regressions
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -pci-only-password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      NODE_ENV: test
+      DB_ENABLED: 'true'
+      MYSQL_HOST: 127.0.0.1
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ci-only-password
+      MYSQL_DATABASE: money_ci_regressions
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:mysql-real
+ || true)"
+          if [ -n "$tracked_env_files" ]; then
+            echo "::error::Environment secret files must not be committed: $tracked_env_files"
+            exit 1
+          fi
       - run: npm run assets:check
       - run: npm run test:audit
       - run: node tests/tasksPolygonStats.test.js
