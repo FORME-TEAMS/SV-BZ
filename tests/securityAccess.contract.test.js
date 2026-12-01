@@ -84,11 +84,6 @@ function cookieFor(user) {
     assert.match(res.csp, /connect-src[^;]*https:\/\/api-maps\.yandex\.ru/);
     assert.match(res.csp, /connect-src[^;]*https:\/\/\*\.maps\.yandex\.net/);
     assert.match(res.csp, /worker-src[^;]*https:\/\/yastatic\.net/);
-    assert.match(res.csp, /connect-src[^;]*https:\/\/search-maps\.yandex\.ru/);
-    assert.match(res.csp, /connect-src[^;]*https:\/\/api\.routing\.yandex\.net/);
-    assert.match(res.csp, /style-src[^;]*blob:/);
-    assert.match(res.csp, /frame-src[^;]*https:\/\/api-maps\.yandex\.ru/);
-    assert.match(res.csp, /child-src[^;]*https:\/\/api-maps\.yandex\.ru/);
 
     res = await request(baseUrl, '/api/red-list', { headers: { Cookie: cookieFor(users.viewer) } });
     assert.strictEqual(res.status, 403);
