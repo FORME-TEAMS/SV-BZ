@@ -21,6 +21,7 @@ jobs:
             echo "::error::Environment secret files must not be committed"
             exit 1
           fi
+      - run: npm run assets:version
       - run: npm run assets:check
       - run: npm run test:audit
       - run: node tests/tasksPolygonStats.test.js
