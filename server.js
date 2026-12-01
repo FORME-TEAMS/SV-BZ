@@ -672,12 +672,19 @@ async function startServer() {
 
     const sslKeyPath = path.join(__dirname, 'ssl.key');
     const sslCertPath = path.join(__dirname, 'ssl.crt');
+    const sslCaPath = path.join(__dirname, 'ssl_ca.crt');
     const hasSslFiles = fs.existsSync(sslKeyPath) && fs.existsSync(sslCertPath);
 
     if (hasSslFiles) {
+        const leafCertificate = fs.readFileSync(sslCertPath, 'utf8').trim();
+        const intermediateCertificate = fs.existsSync(sslCaPath)
+            ? fs.readFileSync(sslCaPath, 'utf8').trim()
+            : '';
         const credentials = {
             key: fs.readFileSync(sslKeyPath, 'utf8'),
-            cert: fs.readFileSync(sslCertPath, 'utf8')
+            // Send the intermediate CA with the leaf certificate. Clients must not
+            // have to download the missing issuer from GlobalSign AIA themselves.
+            cert: [leafCertificate, intermediateCertificate].filter(Boolean).join('\n') + '\n'
         };
 
         https.createServer(credentials, app).listen(PORT, HOST, () => {
