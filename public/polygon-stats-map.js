@@ -158,7 +158,16 @@
   function renderMap(machines = [], sequence = requestSequence, scope = '') {
     const el = byId('publicPolygonMap');
     if (!el) return;
-    if (typeof ymaps === 'undefined') { el.innerHTML = '<div class="polygon-stats-map-empty">Яндекс.Карты не загрузились</div>'; return; }
+    if (typeof ymaps === 'undefined') {
+      const script = document.getElementById('yandexMapsApi');
+      const detail = script?.dataset?.loadFailed === 'true'
+        ? 'Мобильная сеть или браузер не смогли получить api-maps.yandex.ru. Проверьте ограничения оператора, DNS, VPN и блокировщики.'
+        : 'API Яндекс.Карт не ответил. Проверьте доступ к api-maps.yandex.ru и *.maps.yandex.net из текущей сети.';
+      el.innerHTML = '<div class="polygon-stats-map-empty"><strong>Не удалось загрузить Яндекс.Карты</strong><p>' + escapeHtml(detail) + '</p><p>Попробуйте открыть эту страницу через Wi-Fi или другую мобильную сеть.</p></div>';
+      const error = new Error(detail);
+      error.code = 'YANDEX_MAPS_UNAVAILABLE';
+      throw error;
+    }
     return new Promise((resolve, reject) => ymaps.ready(async () => {
       try {
         if (sequence !== requestSequence) return resolve();
