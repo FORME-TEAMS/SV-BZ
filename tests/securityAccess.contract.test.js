@@ -48,7 +48,7 @@ async function request(baseUrl, route, options = {}) {
   const text = await response.text();
   let data = {};
   try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { raw: text }; }
-  return { status: response.status, ok: response.ok, data, text };
+  return { status: response.status, ok: response.ok, data, text, csp: response.headers.get('content-security-policy') || '' };
 }
 
 function cookieFor(user) {
@@ -81,6 +81,9 @@ function cookieFor(user) {
     let res = await request(baseUrl, '/api/polygon-stats/polygons');
     assert.strictEqual(res.status, 200);
     assert.ok(Array.isArray(res.data.cities));
+    assert.match(res.csp, /connect-src[^;]*https:\/\/api-maps\.yandex\.ru/);
+    assert.match(res.csp, /connect-src[^;]*https:\/\/\*\.maps\.yandex\.net/);
+    assert.match(res.csp, /worker-src[^;]*https:\/\/yastatic\.net/);
 
     res = await request(baseUrl, '/api/red-list', { headers: { Cookie: cookieFor(users.viewer) } });
     assert.strictEqual(res.status, 403);
