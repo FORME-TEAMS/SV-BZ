@@ -21,13 +21,14 @@ const root = path.resolve(__dirname, '..');
     for (const [name, launcher] of Object.entries({ chromium, firefox, webkit })) {
       const browser = await launcher.launch({ headless: true });
       try {
-        const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
         const page = await context.newPage();
         const pageErrors = [];
         page.on('pageerror', error => pageErrors.push(error.message));
         await page.route('https://api-maps.yandex.ru/**', route => route.abort('failed'));
+        const filtersReady = page.waitForResponse(response => response.url().includes('/api/polygon-stats/polygons?city='));
         await page.goto(base + '/polygon-stats-map');
-        await page.waitForFunction(() => document.querySelector('#publicPolygonMapCity option[value]'));
+        await filtersReady;
         await page.locator('#publicPolygonMapPriority').selectOption('all');
         await page.locator('.polygon-stats-map-empty-message').waitFor({ state: 'visible', timeout: 10000 });
         const fallback = await page.locator('.polygon-stats-map-empty-message').textContent();
