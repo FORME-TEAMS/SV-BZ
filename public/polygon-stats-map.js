@@ -278,7 +278,15 @@
         apiJson(`/api/polygon-stats/public-map?${params.toString()}`, { timeout: 180000, signal }),
         ensureYandexMaps()
       ]);
-    } catch (error) { if (sequence !== requestSequence || error.name === 'AbortError') return; throw error; }
+    } catch (error) {
+      if (sequence !== requestSequence || error.name === 'AbortError') return;
+      if (/api-maps\.yandex\.ru|Яндекс.Карт/i.test(error.message || '')) {
+        const mapElement = byId('publicPolygonMap');
+        if (mapElement) mapElement.innerHTML = '<div class="polygon-stats-map-empty"><strong>Яндекс.Карты недоступны в этой сети</strong><p>' + escapeHtml(error.message) + '</p><p>Проверьте мобильного оператора или откройте страницу через Wi-Fi.</p></div>';
+        error.code = 'YANDEX_MAPS_UNAVAILABLE';
+      }
+      throw error;
+    }
     if (sequence !== requestSequence) return;
     loadedSourceVersion = data.sourceVersion || '';
     const freshness = byId('publicMapFreshness'), updated = data.sourceUpdatedAt ? new Date(data.sourceUpdatedAt) : null;
