@@ -71,3 +71,5 @@ assert.ok(!html.includes('onclick='));
 assert.ok(!js.includes('.onclick'));
 
 console.log('scheduleFrontend.smoke.test.js passed');
+
+assert.ok(html.includes('/style.css?v=8a9bd1a0038f'));
