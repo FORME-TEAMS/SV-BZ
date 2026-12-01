@@ -1,3 +1,8 @@
 node_modules/
 data/.vending-cache/
 data/.vending-upload-*.csv
+
+# Environment files may contain production credentials.
+.env
+.env.*
+!.env.example
