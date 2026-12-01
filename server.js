@@ -146,8 +146,8 @@ function securityHeaders(req, res, next) {
         "img-src 'self' https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://yandex.ru https://yastatic.net https://*.maps.yandex.net data:",
         "connect-src 'self' https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://suggest-maps.yandex.ru https://search-maps.yandex.ru https://*.maps.yandex.net https://yandex.ru https://api.routing.yandex.net",
         "worker-src 'self' data: https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://yastatic.net",
-        "frame-src https://api-maps.yandex.ru",
-        "child-src https://api-maps.yandex.ru",
+        "frame-src 'self' https://api-maps.yandex.ru",
+        "child-src 'self' https://api-maps.yandex.ru",
         "base-uri 'self'",
         "frame-ancestors 'none'",
         "form-action 'self'"
