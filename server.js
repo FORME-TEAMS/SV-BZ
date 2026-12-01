@@ -141,13 +141,11 @@ function securityHeaders(req, res, next) {
     res.setHeader('Content-Security-Policy', [
         "default-src 'self'",
         "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://suggest-maps.yandex.ru https://*.maps.yandex.net https://yandex.ru https://yastatic.net",
-        "style-src 'self' 'unsafe-inline' blob: https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://yastatic.net https://fleet.yandex.ru",
+        "style-src 'self' 'unsafe-inline' https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://yastatic.net https://fleet.yandex.ru",
         "font-src 'self' https://yastatic.net https://fleet.yandex.ru data:",
-        "img-src 'self' https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://yandex.ru https://yastatic.net https://*.maps.yandex.net data:",
-        "connect-src 'self' https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://suggest-maps.yandex.ru https://search-maps.yandex.ru https://*.maps.yandex.net https://yandex.ru https://api.routing.yandex.net",
+        "img-src 'self' https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://yastatic.net https://*.maps.yandex.net data:",
+        "connect-src 'self' https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://suggest-maps.yandex.ru https://*.maps.yandex.net https://yandex.ru",
         "worker-src 'self' data: https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://yastatic.net",
-        "frame-src https://api-maps.yandex.ru",
-        "child-src https://api-maps.yandex.ru",
         "base-uri 'self'",
         "frame-ancestors 'none'",
         "form-action 'self'"
