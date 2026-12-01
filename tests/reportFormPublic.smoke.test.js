@@ -16,6 +16,7 @@ assert.ok(accessRoutes.includes("'/api/public/report-form'"));
 assert.ok(html.includes('id="retryConfig"'));
 assert.ok(html.includes('id="citySelect"'));
 assert.ok(html.includes('/apiClient.js'));
+assert.ok(html.includes('/style.css?v=8a9bd1a0038f'));
 assert.ok(html.indexOf('/apiClient.js') < html.indexOf('/report-form-api.js'));
 assert.ok(html.includes('aria-live="polite"'));
 assert.ok(html.includes('rf-progress-card'));
