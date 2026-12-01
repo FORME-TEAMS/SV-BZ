@@ -140,11 +140,12 @@ function securityHeaders(req, res, next) {
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('Content-Security-Policy', [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' https://api-maps.yandex.ru https://yastatic.net",
-        "style-src 'self' 'unsafe-inline' https://yastatic.net https://fleet.yandex.ru",
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://suggest-maps.yandex.ru https://*.maps.yandex.net https://yandex.ru https://yastatic.net",
+        "style-src 'self' 'unsafe-inline' https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://yastatic.net https://fleet.yandex.ru",
         "font-src 'self' https://yastatic.net https://fleet.yandex.ru data:",
-        "img-src 'self' https://yastatic.net https://*.maps.yandex.net data:",
-        "connect-src 'self'",
+        "img-src 'self' https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://yastatic.net https://*.maps.yandex.net data:",
+        "connect-src 'self' https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://suggest-maps.yandex.ru https://*.maps.yandex.net https://yandex.ru",
+        "worker-src 'self' data: https://api-maps.yandex.ru https://*.api-maps.yandex.ru https://yastatic.net",
         "base-uri 'self'",
         "frame-ancestors 'none'",
         "form-action 'self'"
