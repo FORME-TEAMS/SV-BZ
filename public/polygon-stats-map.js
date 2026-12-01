@@ -192,7 +192,7 @@
     if (!el) return;
     if (typeof ymaps === 'undefined') {
       const detail = 'API Яндекс.Карт недоступно в текущей сети. Проверьте доступ к api-maps.yandex.ru и *.maps.yandex.net, DNS, VPN и сетевые фильтры.';
-      el.innerHTML = '<div class="polygon-stats-map-empty"><strong>Не удалось загрузить Яндекс.Карты</strong><p>' + escapeHtml(detail) + '</p><p>Попробуйте Wi-Fi или другую мобильную сеть.</p></div>';
+      el.innerHTML = '<div class="polygon-stats-map-empty"><div class="polygon-stats-map-empty-message"><strong>Не удалось загрузить Яндекс.Карты</strong><p>' + escapeHtml(detail) + '</p><p>Попробуйте Wi-Fi или другую мобильную сеть.</p></div></div>';
       const error = new Error(detail);
       error.code = 'YANDEX_MAPS_UNAVAILABLE';
       throw error;
@@ -282,7 +282,7 @@
       if (sequence !== requestSequence || error.name === 'AbortError') return;
       if (/api-maps\.yandex\.ru|Яндекс.Карт/i.test(error.message || '')) {
         const mapElement = byId('publicPolygonMap');
-        if (mapElement) mapElement.innerHTML = '<div class="polygon-stats-map-empty"><strong>Яндекс.Карты недоступны в этой сети</strong><p>' + escapeHtml(error.message) + '</p><p>Проверьте мобильного оператора или откройте страницу через Wi-Fi.</p></div>';
+        if (mapElement) mapElement.innerHTML = '<div class="polygon-stats-map-empty"><div class="polygon-stats-map-empty-message"><strong>Яндекс.Карты недоступны в этой сети</strong><p>' + escapeHtml(error.message) + '</p><p>Проверьте мобильного оператора или откройте страницу через Wi-Fi.</p></div></div>';
         error.code = 'YANDEX_MAPS_UNAVAILABLE';
       }
       throw error;
