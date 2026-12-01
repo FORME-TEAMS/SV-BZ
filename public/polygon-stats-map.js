@@ -272,12 +272,13 @@
     if (city) params.set('city', city);
     if (polygon) params.set('polygon', polygon);
     else if (fixedFranchiseeId) params.set('scope', 'franchise');
-    const mapsPromise = ensureYandexMaps();
     let data;
-    try { data = await apiJson(`/api/polygon-stats/public-map?${params.toString()}`, { timeout: 180000, signal }); }
-    catch (error) { if (sequence !== requestSequence || error.name === 'AbortError') return; throw error; }
-    if (sequence !== requestSequence) return;
-    await mapsPromise;
+    try {
+      [data] = await Promise.all([
+        apiJson(`/api/polygon-stats/public-map?${params.toString()}`, { timeout: 180000, signal }),
+        ensureYandexMaps()
+      ]);
+    } catch (error) { if (sequence !== requestSequence || error.name === 'AbortError') return; throw error; }
     if (sequence !== requestSequence) return;
     loadedSourceVersion = data.sourceVersion || '';
     const freshness = byId('publicMapFreshness'), updated = data.sourceUpdatedAt ? new Date(data.sourceUpdatedAt) : null;
